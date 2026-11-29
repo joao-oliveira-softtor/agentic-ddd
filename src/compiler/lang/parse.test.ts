@@ -238,6 +238,19 @@ describe('parseLang: the Delta', () => {
     },
   );
 
+  test.each([
+    ['example -> done', { from: ['example'], to: 'done' }],
+    ['exemplo | b -> c', { from: ['exemplo', 'b'], to: 'c' }],
+  ])(
+    'a state named example after a rule in a method body is a transition: %s',
+    (clause, transition) => {
+      const [m] = deltaOf(ent(`m() "d" {\nrule r "t" ${EX}\n${clause}\n}`))
+        .entities[0].methods;
+      expect(m.invariants).toHaveLength(1);
+      expect(m.transition).toEqual(transition);
+    },
+  );
+
   test('a method named static is not a static method', () => {
     const [plain] = deltaOf(ent('static() "x"')).entities[0].methods;
     expect([plain.name, 'static' in plain]).toEqual(['static', false]);

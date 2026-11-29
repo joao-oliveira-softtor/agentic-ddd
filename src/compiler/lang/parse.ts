@@ -189,12 +189,20 @@ class Parser {
     const id = this.nameAt(`${path}.id`);
     const text = this.textAt(`${path}.text`);
     const examples: Obj[] = [];
-    // `example (` is a method named example, which ends the list.
-    while (this.word('example') && !this.sign('(', 1)) {
+    while (this.exampleAhead()) {
       examples.push(this.example(`${path}.examples[${examples.length}]`));
     }
     if (examples.length === 0) this.expected('example');
     return { id, text, examples };
+  }
+
+  // `example (` is a method and `example ->` or `example |` a transition from a
+  // state named example: both end the list.
+  private exampleAhead(): boolean {
+    return (
+      this.word('example') &&
+      !['(', '|', '->'].some((sign) => this.sign(sign, 1))
+    );
   }
 
   private phrase(keyword: Keyword, path: string): string {
