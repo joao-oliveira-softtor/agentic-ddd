@@ -41,7 +41,7 @@ describe('checkLang', () => {
     const src = `module m\nevent Done of Ghost "d" {\n  a: string\n}`;
     const [e] = errorsOf(src);
     expect(e).toMatchObject({ line: 2, column: 15 });
-    expect(e?.code).toStartWith('delta.');
+    expect(e?.code).toBe('delta.reference-unknown');
   });
 
   test('an accented entity name is invalid, an accented state is fine', () => {
@@ -56,11 +56,29 @@ describe('checkLang', () => {
     ).toBe(true);
   });
 
-  test('errors come ordered by line', () => {
-    const src = `module m\nentity Order "d" {\n  states a | b\n  go() "d" {\n    a -> x\n  }\n  back() "d" {\n    b -> y\n  }\n}`;
-    const lines = errorsOf(src).map((e) => e.line);
-    expect(lines).toHaveLength(2);
-    expect(lines).toEqual([...lines].sort((a, b) => a - b));
+  test('errors are ordered by line, not by the Delta path order', () => {
+    // The Delta lists the entity error (line 8) before the event error (line 2).
+    const src = `module m
+event Done of Ghost "d" {
+  a: string
+}
+entity Order "d" {
+  states a | b
+  go() "d" {
+    a -> x
+  }
+}`;
+    expect(errorsOf(src).map((e) => e.line)).toEqual([2, 8]);
+  });
+
+  test('errors on one line are ordered by column', () => {
+    // The Delta lists the method error (column 36) before the name error (column 8).
+    const src = `module m
+entity order "d" { states a  go(p: Nope) "d" { a -> a } }`;
+    expect(errorsOf(src).map((e) => [e.code, e.line, e.column])).toEqual([
+      ['delta.invalid-identifier', 2, 8],
+      ['delta.reference-unknown', 2, 36],
+    ]);
   });
 
   test('a syntax error passes through', () => {
@@ -92,6 +110,12 @@ describe('positionOf', () => {
       line: 2,
       column: 1,
     });
+  });
+
+  test('falls back across several segments', () => {
+    expect(
+      positionOf(positions, 'entities[0].methods[1].params[3].type'),
+    ).toEqual({ line: 4, column: 3 });
   });
 
   test('a path with no parent is 1:1', () => {

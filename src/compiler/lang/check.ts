@@ -18,10 +18,9 @@ export function positionOf(positions: Positions, path: string): Position {
   return START;
 }
 
+// Same position keeps the validateDelta order (path, code, message): the sort is stable.
 const compareErrors = (a: LangError, b: LangError): number =>
-  a.line - b.line ||
-  a.column - b.column ||
-  (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
+  a.line - b.line || a.column - b.column;
 
 export function checkLang(source: string): CheckResult {
   const parsed = parseLang(source);
