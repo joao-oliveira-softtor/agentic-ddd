@@ -238,6 +238,13 @@ describe('parseLang: the Delta', () => {
     },
   );
 
+  test('a method named static is not a static method', () => {
+    const [plain] = deltaOf(ent('static() "x"')).entities[0].methods;
+    expect([plain.name, 'static' in plain]).toEqual(['static', false]);
+    const [both] = deltaOf(ent('static static() "x"')).entities[0].methods;
+    expect([both.name, both.static]).toEqual(['static', true]);
+  });
+
   test('a field named valor and states named emits are plain names', () => {
     expect(
       deltaOf('module m value V "d" {\nvalor: string\n}').valueObjects[0]
@@ -295,6 +302,48 @@ describe('parseLang: errors', () => {
       1,
       24,
     ],
+    ['module m value', 'expected a name, found the end of the file', 1, 15],
+    ['module m event', 'expected a name, found the end of the file', 1, 15],
+    [
+      'module m value V x',
+      'expected a text in double quotes, found "x"',
+      1,
+      18,
+    ],
+    ['module m value V "d" x', 'expected "{", found "x"', 1, 22],
+    [
+      'module m event V of E x',
+      'expected a text in double quotes, found "x"',
+      1,
+      23,
+    ],
+    [
+      'module m value V "d" {\n}\nx',
+      'expected entity, value or event, found "x"',
+      3,
+      1,
+    ],
+    [
+      'module m event V of E "d" { , }',
+      'expected a name or "}", found ","',
+      1,
+      29,
+    ],
+    [ent('rule }'), 'expected a name, found "}"', 3, 6],
+    [ent('rule r }'), 'expected a text in double quotes, found "}"', 3, 8],
+    [
+      ent('rule r "t" example given "a" when x'),
+      'expected a text in double quotes, found "x"',
+      3,
+      35,
+    ],
+    [
+      ent('rule r "t" example given "a" when "b" then x'),
+      'expected a text in double quotes, found "x"',
+      3,
+      44,
+    ],
+    [ent('m() "d" { a | }'), 'expected a name, found "}"', 3, 15],
     [ent('foo'), 'expected states, rule or a method, found "foo"', 3, 1],
     [
       ent('static foo "x"'),
@@ -447,5 +496,98 @@ describe('parseLang: positions', () => {
     ]) {
       expect(at(path)).toBeUndefined();
     }
+  });
+
+  test('the key set is exact, with a rule inside a method body', () => {
+    const rule = (p: string) =>
+      [
+        '',
+        '.id',
+        '.text',
+        '.examples[0]',
+        ...['given', 'when', 'then'].map((k) => `.examples[0].${k}`),
+      ].map((k) => p + k);
+    const sub = (p: string, ks: string[]) => ks.map((k) => p + k);
+    const source = `module shop
+value Money "An amount." {
+  amount: number
+}
+entity Product "A product." {
+  states draft | published
+  rule r "t"
+    ${EX}
+  static create(id: string): Product "d" {
+    emits ProductCreated, Other
+  }
+  publish() "p" {
+    draft | published -> draft
+    rule q "t"
+      ${EX}
+  }
+}
+event ProductCreated of Product "e" {
+  productId: string
+}
+`;
+    const E = 'entities[0]';
+    const expected = [
+      'module',
+      ...sub('valueObjects[0]', [
+        '',
+        '.name',
+        '.description',
+        '.fields',
+        '.fields[0]',
+        '.fields[0].name',
+        '.fields[0].type',
+      ]),
+      ...sub(E, [
+        '',
+        '.name',
+        '.description',
+        '.states',
+        '.states[0]',
+        '.states[1]',
+      ]),
+      ...rule(`${E}.invariants[0]`),
+      ...sub(`${E}.methods[0]`, [
+        '',
+        '.name',
+        '.description',
+        '.static',
+        '.params',
+        '.params[0]',
+        '.params[0].name',
+        '.params[0].type',
+        '.returns',
+        '.emits',
+        '.emits[0]',
+        '.emits[1]',
+      ]),
+      ...sub(`${E}.methods[1]`, [
+        '',
+        '.name',
+        '.description',
+        '.params',
+        '.transition',
+        '.transition.from[0]',
+        '.transition.from[1]',
+        '.transition.to',
+      ]),
+      ...rule(`${E}.methods[1].invariants[0]`),
+      ...sub('events[0]', [
+        '',
+        '.name',
+        '.entity',
+        '.description',
+        '.payload',
+        '.payload[0]',
+        '.payload[0].name',
+        '.payload[0].type',
+      ]),
+    ];
+    expect([...parsed(source).positions.keys()].sort()).toEqual(
+      expected.sort(),
+    );
   });
 });

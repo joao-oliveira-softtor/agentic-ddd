@@ -171,12 +171,17 @@ class Parser {
   private states(path: string, e: EntityOut): void {
     if (e.states) this.fail('states is declared twice');
     this.mark(`${path}.states`, this.next());
-    const states = [this.nameAt(`${path}.states[0]`)];
-    while (this.sign('|')) {
+    e.states = this.nameList(`${path}.states`, '|');
+  }
+
+  // One name, then any number of `separator name`; each name is mapped at `path[n]`.
+  private nameList(path: string, separator: string): string[] {
+    const names = [this.nameAt(`${path}[0]`)];
+    while (this.sign(separator)) {
       this.next();
-      states.push(this.nameAt(`${path}.states[${states.length}]`));
+      names.push(this.nameAt(`${path}[${names.length}]`));
     }
-    e.states = states;
+    return names;
   }
 
   private rule(path: string): Obj {
@@ -284,11 +289,7 @@ class Parser {
   private transition(path: string, m: MethodOut): void {
     if (m.transition) this.fail('the transition is declared twice');
     this.mark(path, this.at());
-    const from = [this.nameAt(`${path}.from[0]`)];
-    while (this.sign('|')) {
-      this.next();
-      from.push(this.nameAt(`${path}.from[${from.length}]`));
-    }
+    const from = this.nameList(`${path}.from`, '|');
     this.takeSign('->', '"|" or "->"');
     m.transition = { from, to: this.nameAt(`${path}.to`) };
   }
@@ -296,12 +297,7 @@ class Parser {
   private emits(path: string, m: MethodOut): void {
     if (m.emits) this.fail('emits is declared twice');
     this.mark(`${path}.emits`, this.next());
-    const emits = [this.nameAt(`${path}.emits[0]`)];
-    while (this.sign(',')) {
-      this.next();
-      emits.push(this.nameAt(`${path}.emits[${emits.length}]`));
-    }
-    m.emits = emits;
+    m.emits = this.nameList(`${path}.emits`, ',');
   }
 
   private valueObject(index: number): Obj {
