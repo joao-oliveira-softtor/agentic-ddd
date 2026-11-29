@@ -207,7 +207,7 @@ O pacote protege item, regras, contratos referenciados e critérios aplicáveis 
 
 Projetos ainda sem testes podem consultar `status`, `next` e `packet` para iniciar a implementação. A ausência de testes não certifica `done`; erros de importação ou coleta JUnit incompleta continuam impedindo consultas dinâmicas e verificação.
 
-Todos os comandos, exceto `spec`, aceitam `--config`. Consultas retornam 0 mesmo com trabalho pendente; uso inválido retorna 2, análise/verificação falha retorna 1. A cobertura do operator executa os use-cases via `FakeLlm` e a composição Nest, incluindo aprovação negada e concedida.
+Todos os comandos, exceto `spec`, `apply` e `publish-lock`, aceitam `--config`. Consultas retornam 0 mesmo com trabalho pendente; uso inválido retorna 2, análise/verificação falha retorna 1. A cobertura do operator executa os use-cases via `FakeLlm` e a composição Nest, incluindo aprovação negada e concedida.
 
 ## Linguagem de negócio
 
@@ -263,7 +263,7 @@ As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquiv
 
 Limites conhecidos da etapa 1:
 
-- Os tipos são os do Delta (a proposta de mudança do framework): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor e evento em `PascalCase`; método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
+- Os tipos são os do Delta (a descrição estruturada do que uma proposta acrescenta ou muda): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor e evento em `PascalCase`; método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
 - As mensagens de erro saem em inglês, e as de validação são as do Delta, com termos como "Delta" e "base".
 - O Delta só acrescenta: não remove nem renomeia. Isso não pesa na etapa 1, porque o arquivo descreve um módulo do zero, e pesa da etapa 4 em diante.
 
