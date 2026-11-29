@@ -211,7 +211,7 @@ Todos os comandos, exceto `spec`, aceitam `--config`. Consultas retornam 0 mesmo
 
 ## Linguagem de negócio
 
-É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. Hoje a etapa 1 só lê esse texto e o transforma em spec (o modelo neutro em JSON que o framework já usa). Um trecho de `examples/orders/orders.agentic`:
+É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. A etapa 1, já entregue, só lê esse texto e o transforma em spec (o modelo neutro em JSON que o framework já usa). Um trecho de `examples/orders/orders.agentic`:
 
 ```
 module orders
@@ -241,7 +241,7 @@ Para ler o arquivo e ver a spec:
 bun run agentic spec examples/orders/orders.agentic
 ```
 
-Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. O comando `spec` não lê `agentic.config.ts`.
+Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro de sintaxe ou de validação, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. Arquivo ausente ou ilegível sai como `<arquivo>: cannot read the file [lang.file-unreadable]`, sem linha nem coluna, também com 1. O comando `spec` não lê `agentic.config.ts`.
 
 As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquivo. Elas só valem onde a gramática espera uma: não são palavras reservadas.
 
@@ -263,7 +263,7 @@ As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquiv
 
 Limites conhecidos da etapa 1:
 
-- Os tipos são os do Delta (a proposta de mudança do framework): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta: só ASCII, entidade em `PascalCase`, método e campo em `camelCase`, id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
+- Os tipos são os do Delta (a proposta de mudança do framework): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor e evento em `PascalCase`; método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
 - As mensagens de erro saem em inglês, e as de validação são as do Delta, com termos como "Delta" e "base".
 - O Delta só acrescenta: não remove nem renomeia. Isso não pesa na etapa 1, porque o arquivo descreve um módulo do zero, e pesa da etapa 4 em diante.
 
@@ -367,7 +367,7 @@ bun run ci:docker --build                  # rebuild the image
 - **v0.6.0**: primeira publicação no npm, como `agentic-ddd`. Mensagens e texto gerado em inglês com códigos de erro estáveis, Domain MCP por HTTP com OAuth e acesso por módulo, `propose_change` e `agentic apply` com bundle compilado, adaptador Elysia e suporte nativo a Windows.
 - **v0.7.0**: robustez. O runtime passa a expor o erro de um run que falha, valida o payload dos eventos, não perde `publish` sem `await`, dá `ctx.signal` ao use-case e aceita um prazo para use-case fora de operator (504 nas rotas Elysia). O compilador aguenta checkout com CRLF ou BOM, falha antes de sobrescrever um `AGENTS.md` ilegível e não apaga as skills antes de regravá-las. O `agentic apply` roda o código do bundle que aplica: só aplique bundle de origem confiável ([ADR-0007](docs/adr/ADR-0007.md), D15).
 - **Foco atual**: medir se o modelo tático e o framework melhoram o aceite dos agentes, com o ciclo 22 (C0 contra F, pré-registrado e ainda sem execução real; [ADR-0006](docs/adr/ADR-0006.md), D10). O épico #26 está encerrado ([ADR-0003](docs/adr/ADR-0003.md)). O adapter real de LlmPort (#7) e a demonstração CLI com aprovação (#8) estão **em pausa** ([ADR-0004](docs/adr/ADR-0004.md)).
-- **Linguagem de negócio** (proposta, etapa 1 em andamento): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md) e o épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212).
+- **Linguagem de negócio** (etapa 1 entregue; as etapas seguintes são proposta): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md) e o épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212).
 - **Backlog**: `reactsTo`, contratos gerados e propostas paralelas. Veja [issues, dependências e critérios de aceite](docs/ROADMAP.md).
 
 Design: [`docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md`](docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md) · Decisões: [`docs/adr/ADR-0001.md`](docs/adr/ADR-0001.md)
