@@ -1,0 +1,451 @@
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseLang } from './parse';
+
+const ordersSource = readFileSync(
+  join(import.meta.dir, '../../../examples/orders/orders.agentic'),
+  'utf8',
+);
+
+const parsed = (source: string) => {
+  const r = parseLang(source);
+  if (!r.ok) throw new Error('unexpected error: ' + r.errors[0]?.message);
+  return r;
+};
+const deltaOf = (source: string) => parsed(source).delta as any;
+const errorOf = (source: string) => {
+  const r = parseLang(source);
+  if (r.ok) throw new Error('expected an error');
+  expect(r.errors).toHaveLength(1);
+  return r.errors[0];
+};
+// An entity at line 2; `body` starts on line 3, column 1.
+const ent = (body: string) => `module m\nentity E "d" {\n${body}\n}`;
+const EX = 'example given "a" when "b" then "c"';
+
+const example = (given: string, when: string, then: string) => ({
+  given,
+  when,
+  // eslint-disable-next-line unicorn/no-thenable
+  then,
+});
+const field = (name: string, type: string) => ({ name, type });
+const event = (name: string, description: string, payload: object[]) => ({
+  name,
+  entity: 'Order',
+  description,
+  payload,
+});
+
+const ordersDelta = {
+  module: 'orders',
+  ports: [],
+  useCases: [],
+  valueObjects: [
+    {
+      name: 'OrderItem',
+      description: 'Item de um pedido.',
+      fields: [
+        field('sku', 'string'),
+        field('quantity', 'number'),
+        field('unitPrice', 'number'),
+      ],
+    },
+    {
+      name: 'CreateOrderProps',
+      description: 'Dados para criar um pedido.',
+      fields: [
+        field('id', 'string'),
+        field('customerId', 'string'),
+        field('items', 'OrderItem[]'),
+      ],
+    },
+  ],
+  entities: [
+    {
+      name: 'Order',
+      description:
+        'Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado.',
+      states: ['pending', 'confirmed', 'cancelled'],
+      invariants: [
+        {
+          id: 'ao-menos-um-item',
+          text: 'Um pedido precisa ter ao menos um item.',
+          examples: [
+            example(
+              'um pedido sem itens',
+              'ele é criado',
+              'a criação é rejeitada',
+            ),
+          ],
+        },
+        {
+          id: 'total-nao-negativo',
+          text: 'O total do pedido (soma de quantidade × preço unitário) nunca pode ser negativo.',
+          examples: [
+            example(
+              'itens cuja soma é negativa',
+              'o pedido é criado',
+              'a criação é rejeitada',
+            ),
+          ],
+        },
+      ],
+      methods: [
+        {
+          name: 'create',
+          description: 'Cria um pedido pendente para um cliente.',
+          static: true,
+          params: [field('props', 'CreateOrderProps')],
+          returns: 'Order',
+          emits: ['OrderCreated'],
+        },
+        {
+          name: 'confirm',
+          description: 'Confirma um pedido pendente.',
+          params: [],
+          returns: 'void',
+          emits: ['OrderConfirmed'],
+          transition: { from: ['pending'], to: 'confirmed' },
+        },
+        {
+          name: 'cancel',
+          description: 'Cancela um pedido pendente ou confirmado.',
+          params: [field('reason', 'string')],
+          returns: 'void',
+          emits: ['OrderCancelled'],
+          transition: { from: ['pending', 'confirmed'], to: 'cancelled' },
+          invariants: [
+            {
+              id: 'cancelamento-exige-motivo',
+              text: 'Todo cancelamento precisa de um motivo não vazio.',
+              examples: [
+                example(
+                  'um pedido pendente',
+                  'ele é cancelado com motivo vazio',
+                  'o cancelamento é rejeitado',
+                ),
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  events: [
+    event('OrderCreated', 'Um pedido foi criado e está pendente.', [
+      field('orderId', 'string'),
+      field('customerId', 'string'),
+      field('total', 'number'),
+    ]),
+    event('OrderConfirmed', 'Um pedido pendente foi confirmado.', [
+      field('orderId', 'string'),
+    ]),
+    event('OrderCancelled', 'Um pedido foi cancelado.', [
+      field('orderId', 'string'),
+    ]),
+  ],
+};
+
+const english = `module shop
+
+value Money "An amount." {
+  amount: number
+}
+
+entity Product "A product." {
+  states draft | published
+
+  rule price-positive "The price is above zero."
+    example given "a product" when "its price is zero" then "it is rejected"
+
+  static create(id: string, price: Money): Product "Creates a draft product." {
+    emits ProductCreated
+  }
+
+  publish() "Publishes a draft." {
+    draft -> published
+  }
+}
+
+event ProductCreated of Product "A product was created." {
+  productId: string
+}
+`;
+const portuguese = `módulo shop
+
+valor Money "An amount." {
+  amount: number
+}
+
+entidade Product "A product." {
+  estados draft | published
+
+  regra price-positive "The price is above zero."
+    exemplo dado "a product" quando "its price is zero" então "it is rejected"
+
+  estático create(id: string, price: Money): Product "Creates a draft product." {
+    emite ProductCreated
+  }
+
+  publish() "Publishes a draft." {
+    draft -> published
+  }
+}
+
+evento ProductCreated de Product "A product was created." {
+  productId: string
+}
+`;
+const mixed = english
+  .replace('module', 'módulo')
+  .replace('rule', 'regra')
+  .replace('then', 'então')
+  .replace('emits', 'emite');
+
+describe('parseLang: the Delta', () => {
+  test('orders.agentic gives the expected Delta', () => {
+    expect(parsed(ordersSource).delta).toEqual(ordersDelta);
+  });
+
+  test('English, Portuguese and mixed spellings give the same Delta', () => {
+    const delta = parsed(english).delta;
+    expect((delta as any).module).toBe('shop');
+    expect(parsed(portuguese).delta).toEqual(delta);
+    expect(parsed(mixed).delta).toEqual(delta);
+  });
+
+  test('a rule after a method with a body belongs to the entity; one inside the body, to the method', () => {
+    const e = deltaOf(
+      ent(`m() "d" {\nrule inner "t" ${EX}\n}\nrule outer "t" ${EX}`),
+    ).entities[0];
+    expect(e.invariants.map((r: any) => r.id)).toEqual(['outer']);
+    expect(e.methods[0].invariants.map((r: any) => r.id)).toEqual(['inner']);
+  });
+
+  test.each(['rule', 'emits', 'example'])(
+    'a method named %s is read as a method',
+    (name) => {
+      const afterMethod = deltaOf(ent(`first() "d"\n${name}() "x"`));
+      expect(afterMethod.entities[0].methods.map((m: any) => m.name)).toEqual([
+        'first',
+        name,
+      ]);
+      const afterRule = deltaOf(ent(`rule r "t" ${EX}\n${name}() "x"`));
+      expect(afterRule.entities[0].invariants).toHaveLength(1);
+      expect(afterRule.entities[0].methods[0].name).toBe(name);
+    },
+  );
+
+  test('a field named valor and states named emits are plain names', () => {
+    expect(
+      deltaOf('module m value V "d" {\nvalor: string\n}').valueObjects[0]
+        .fields,
+    ).toEqual([field('valor', 'string')]);
+    const m = deltaOf(ent('m() "d" {\nemits -> emits\n}')).entities[0]
+      .methods[0];
+    expect(m.transition).toEqual({ from: ['emits'], to: 'emits' });
+  });
+
+  test('optional parameter, array types, void return and no braces', () => {
+    const m = deltaOf(ent('m(p?: T, q: T[][]) "d"')).entities[0].methods[0];
+    expect(m.params).toEqual([field('p?', 'T'), field('q', 'T[][]')]);
+    expect(m.returns).toBe('void');
+    expect('static' in m || 'emits' in m || 'transition' in m).toBe(false);
+    expect('invariants' in m).toBe(false);
+  });
+
+  test('emits A, B gives two events; an entity without states has no states key', () => {
+    const e = deltaOf(ent('m() "d" {\nemits A, B\n}')).entities[0];
+    expect(e.methods[0].emits).toEqual(['A', 'B']);
+    expect('states' in e).toBe(false);
+  });
+});
+
+describe('parseLang: errors', () => {
+  test('a lexer error is passed on as is', () => {
+    expect(errorOf('module m #')).toEqual({
+      code: 'lang.syntax',
+      message: 'unknown character "#"',
+      line: 1,
+      column: 10,
+    });
+  });
+
+  test.each([
+    ['', 'expected module, found the end of the file', 1, 1],
+    ['entity E', 'expected module, found "entity"', 1, 1],
+    ['module m x', 'expected entity, value or event, found "x"', 1, 10],
+    ['module m entity', 'expected a name, found the end of the file', 1, 16],
+    [
+      'module m entity E x',
+      'expected a text in double quotes, found "x"',
+      1,
+      19,
+    ],
+    ['module m entity E "d" x', 'expected "{", found "x"', 1, 23],
+    ['module m event V "d"', 'expected of, found a text', 1, 18],
+    ['module m event V of "d"', 'expected a name, found a text', 1, 21],
+    ['module m event V of E "d" x', 'expected "{", found "x"', 1, 27],
+    ['module m value V "d" { , }', 'expected a name or "}", found ","', 1, 24],
+    [
+      'module m entity E "d" {',
+      'expected states, rule or a method, found the end of the file',
+      1,
+      24,
+    ],
+    [ent('foo'), 'expected states, rule or a method, found "foo"', 3, 1],
+    [
+      ent('static foo "x"'),
+      'expected states, rule or a method, found "static"',
+      3,
+      1,
+    ],
+    [ent('states'), 'expected a name, found "}"', 4, 1],
+    [ent('states a |'), 'expected a name, found "}"', 4, 1],
+    [ent('rule r "t"'), 'expected example, found "}"', 4, 1],
+    [ent('rule r "t" example when'), 'expected given, found "when"', 3, 20],
+    [
+      ent('rule r "t" example given x'),
+      'expected a text in double quotes, found "x"',
+      3,
+      26,
+    ],
+    [
+      ent('rule r "t" example given "a" then'),
+      'expected when, found "then"',
+      3,
+      30,
+    ],
+    [
+      ent('rule r "t" example given "a" when "b" x'),
+      'expected then, found "x"',
+      3,
+      39,
+    ],
+    [ent('m(:'), 'expected a name or ")", found ":"', 3, 3],
+    [ent('m(a b'), 'expected ":", found "b"', 3, 5],
+    [ent('m(a: T b'), 'expected "," or ")", found "b"', 3, 8],
+    [ent('m(a: T'), 'expected "," or ")", found "}"', 4, 1],
+    [ent('m(a: T[x'), 'expected "]", found "x"', 3, 8],
+    [ent('m() x'), 'expected ":" or a text in double quotes, found "x"', 3, 5],
+    [ent('m() }'), 'expected ":" or a text in double quotes, found "}"', 3, 5],
+    [ent('m(): }'), 'expected a name, found "}"', 3, 6],
+    [ent('m(): T x'), 'expected a text in double quotes, found "x"', 3, 8],
+    [
+      ent('m() "d" { foo }'),
+      'expected a transition, emits or rule, found "foo"',
+      3,
+      11,
+    ],
+    [ent('m() "d" { a | b c }'), 'expected "|" or "->", found "c"', 3, 17],
+    [ent('m() "d" { a -> }'), 'expected a name, found "}"', 3, 16],
+    [ent('m() "d" { emits }'), 'expected a name, found "}"', 3, 17],
+    [ent('m() "d" { emits A, }'), 'expected a name, found "}"', 3, 20],
+  ])('%j reports %s at %i:%i', (source, message, line, column) => {
+    expect(errorOf(source)).toEqual({
+      code: 'lang.syntax',
+      message,
+      line,
+      column,
+    });
+  });
+
+  test.each([
+    ['states', ent('states a\nstates b'), 'states is declared twice', 4],
+    [
+      'the transition',
+      ent('m() "d" {\na -> b\nc -> d\n}'),
+      'the transition is declared twice',
+      5,
+    ],
+    [
+      'emits',
+      ent('m() "d" {\nemits A\nemits B\n}'),
+      'emits is declared twice',
+      5,
+    ],
+  ])(
+    '%s declared twice is reported at its second occurrence',
+    (_n, source, message, line) => {
+      expect(errorOf(source)).toEqual({
+        code: 'lang.syntax',
+        message,
+        line,
+        column: 1,
+      });
+    },
+  );
+
+  test.each([
+    'module m value V "d" { a: T, b: T }',
+    ent('m(a: T,) "d"'),
+    ent('m(a: T,, b: T) "d"'),
+  ])('a stray comma is a syntax error: %j', (source) => {
+    expect(errorOf(source).code).toBe('lang.syntax');
+  });
+});
+
+describe('parseLang: positions', () => {
+  const { positions } = parsed(ordersSource);
+  const at = (path: string) => positions.get(path);
+  const lines = ordersSource.split('\n');
+  const E = 'entities[0]';
+
+  test('the key places', () => {
+    expect(at('module')).toEqual({ line: 1, column: 8 });
+    expect(at(E)).toEqual({ line: 15, column: 1 });
+    expect(at(`${E}.states[1]`)).toEqual({ line: 16, column: 20 });
+    expect(at(`${E}.methods[1].transition.to`)).toEqual({
+      line: 29,
+      column: 16,
+    });
+    const then = '"o cancelamento é rejeitado"';
+    expect(at(`${E}.methods[2].invariants[0].examples[0].then`)).toEqual({
+      line: 37,
+      column: (lines[36] as string).indexOf(then) + 1,
+    });
+    expect(at('events[0].payload[1].type')).toEqual({ line: 43, column: 15 });
+  });
+
+  test('every path of the table is mapped', () => {
+    const M = `${E}.methods`;
+    const R = `${E}.invariants[0]`;
+    const present = [
+      'module',
+      ...['name', 'description', 'states', 'states[0]'].map((k) => `${E}.${k}`),
+      ...['', '.id', '.text', '.examples[0]'].map((k) => R + k),
+      ...['.given', '.when', '.then'].map((k) => `${R}.examples[0]${k}`),
+      ...['', '.name', '.static', '.params', '.params[0]'].map(
+        (k) => `${M}[0]${k}`,
+      ),
+      ...['.params[0].name', '.params[0].type', '.returns'].map(
+        (k) => `${M}[0]${k}`,
+      ),
+      ...['.emits', '.emits[0]'].map((k) => `${M}[0]${k}`),
+      ...['', '.from[0]', '.to'].map((k) => `${M}[2].transition${k}`),
+      `${M}[2].invariants[0].id`,
+      ...['', '.name', '.description', '.fields', '.fields[0]'].map(
+        (k) => `valueObjects[0]${k}`,
+      ),
+      ...['.fields[0].name', '.fields[0].type'].map(
+        (k) => `valueObjects[0]${k}`,
+      ),
+      ...['', '.name', '.entity', '.description', '.payload'].map(
+        (k) => `events[0]${k}`,
+      ),
+      ...['.payload[0]', '.payload[0].name'].map((k) => `events[0]${k}`),
+    ];
+    for (const path of present)
+      expect([path, at(path)]).toEqual([path, expect.any(Object)]);
+    for (const path of [
+      `${M}[1].static`,
+      `${M}[1].returns`,
+      'entities',
+      'ports',
+    ]) {
+      expect(at(path)).toBeUndefined();
+    }
+  });
+});
