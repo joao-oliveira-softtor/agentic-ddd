@@ -66,6 +66,16 @@ function readText(src: string, start: number): Text {
   return { message: 'text is not closed on the same line', at: start };
 }
 
+function readWord(
+  src: string,
+  i: number,
+): { kind: 'name' | 'sign'; value: string } | undefined {
+  const name = matchAt(NAME, src, i);
+  if (name !== undefined) return { kind: 'name', value: name };
+  const sign = matchAt(SIGN, src, i);
+  return sign === undefined ? undefined : { kind: 'sign', value: sign };
+}
+
 export function tokenize(source: string): TokenizeResult {
   const src = source.normalize('NFC').replace(/^\uFEFF/, '');
   const tokens: Token[] = [];
@@ -88,21 +98,15 @@ export function tokenize(source: string): TokenizeResult {
       tokens.push({ kind: 'text', value: text.value, ...here });
       i = text.end;
     } else {
-      const word = matchAt(NAME, src, i);
-      const sign = word === undefined ? matchAt(SIGN, src, i) : undefined;
-      const value = word ?? sign;
-      if (value === undefined) {
+      const word = readWord(src, i);
+      if (word === undefined) {
         return fail(
           `unknown character "${String.fromCodePoint(src.codePointAt(i) as number)}"`,
           here,
         );
       }
-      tokens.push({
-        kind: word === undefined ? 'sign' : 'name',
-        value,
-        ...here,
-      });
-      i += value.length;
+      tokens.push({ ...word, ...here });
+      i += word.value.length;
     }
   }
   tokens.push({ kind: 'end', value: '', line, column: i - lineStart + 1 });

@@ -140,8 +140,7 @@ class Parser {
 
   private entity(index: number): EntityOut {
     const path = `entities[${index}]`;
-    this.mark(path, this.next());
-    const name = this.nameAt(`${path}.name`);
+    const name = this.declared(path);
     const description = this.textAt(`${path}.description`);
     this.takeSign('{');
     const e: EntityOut = { name, description, invariants: [], methods: [] };
@@ -169,9 +168,19 @@ class Parser {
   }
 
   private states(path: string, e: EntityOut): void {
-    if (e.states) this.fail('states is declared twice');
-    this.mark(`${path}.states`, this.next());
-    e.states = this.nameList(`${path}.states`, '|');
+    e.states = this.keywordList(e.states, 'states', `${path}.states`, '|');
+  }
+
+  // `keyword name sep name ...`; `taken` is the list the keyword already filled.
+  private keywordList(
+    taken: unknown,
+    keyword: string,
+    path: string,
+    separator: string,
+  ): string[] {
+    if (taken) this.fail(`${keyword} is declared twice`);
+    this.mark(path, this.next());
+    return this.nameList(path, separator);
   }
 
   // One name, then any number of `separator name`; each name is mapped at `path[n]`.
@@ -303,23 +312,25 @@ class Parser {
   }
 
   private emits(path: string, m: MethodOut): void {
-    if (m.emits) this.fail('emits is declared twice');
-    this.mark(`${path}.emits`, this.next());
-    m.emits = this.nameList(`${path}.emits`, ',');
+    m.emits = this.keywordList(m.emits, 'emits', `${path}.emits`, ',');
+  }
+
+  // The keyword at `path`, then the declared name.
+  private declared(path: string): string {
+    this.mark(path, this.next());
+    return this.nameAt(`${path}.name`);
   }
 
   private valueObject(index: number): Obj {
     const path = `valueObjects[${index}]`;
-    this.mark(path, this.next());
-    const name = this.nameAt(`${path}.name`);
+    const name = this.declared(path);
     const description = this.textAt(`${path}.description`);
     return { name, description, fields: this.fields(`${path}.fields`) };
   }
 
   private event(index: number): Obj {
     const path = `events[${index}]`;
-    this.mark(path, this.next());
-    const name = this.nameAt(`${path}.name`);
+    const name = this.declared(path);
     this.takeWord('of');
     const entity = this.nameAt(`${path}.entity`);
     const description = this.textAt(`${path}.description`);
