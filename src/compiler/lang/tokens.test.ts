@@ -132,6 +132,11 @@ describe('tokenize', () => {
     };
     expect(errorOf('a "bc\\\nd')).toMatchObject(expected);
     expect(errorOf('a "bc\\')).toMatchObject(expected);
+    expect(errorOf('a "bc\\\r\nd')).toMatchObject(expected);
+  });
+
+  test('unknown escape shows a whole character outside the basic plane', () => {
+    expect(errorOf('a "\\😀"').message).toBe('unknown escape "\\😀"');
   });
 
   test('unknown escape points at the backslash', () => {
@@ -141,6 +146,8 @@ describe('tokenize', () => {
       line: 1,
       column: 6,
     });
+    // The column counts from the start of its own line.
+    expect(errorOf('a\nab "x\\q"')).toMatchObject({ line: 2, column: 6 });
   });
 });
 

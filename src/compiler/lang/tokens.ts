@@ -41,6 +41,10 @@ function matchAt(re: RegExp, src: string, i: number): string | undefined {
   return re.exec(src)?.[0];
 }
 
+// The whole character at `i`, not half of a surrogate pair.
+const charAt = (src: string, i: number): string =>
+  String.fromCodePoint(src.codePointAt(i) as number);
+
 type Text = { value: string; end: number } | { message: string; at: number };
 
 // Reads from the opening quote at `start`; a failure carries the index to blame.
@@ -54,11 +58,11 @@ function readText(src: string, start: number): Text {
       continue;
     }
     const next = src[i + 1];
-    // A backslash ending the line or the file leaves the text unclosed, not badly escaped.
-    if (next === undefined || next === '\n') break;
+    // A backslash ending the line (LF or CRLF) or the file leaves the text unclosed, not badly escaped.
+    if (next === undefined || next === '\n' || next === '\r') break;
     const resolved = ESCAPES[next];
     if (resolved === undefined) {
-      return { message: `unknown escape "\\${next}"`, at: i };
+      return { message: `unknown escape "\\${charAt(src, i + 1)}"`, at: i };
     }
     value += resolved;
     i++;
@@ -100,10 +104,7 @@ export function tokenize(source: string): TokenizeResult {
     } else {
       const word = readWord(src, i);
       if (word === undefined) {
-        return fail(
-          `unknown character "${String.fromCodePoint(src.codePointAt(i) as number)}"`,
-          here,
-        );
+        return fail(`unknown character "${charAt(src, i)}"`, here);
       }
       tokens.push({ ...word, ...here });
       i += word.value.length;
