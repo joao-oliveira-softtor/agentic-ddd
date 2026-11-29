@@ -53,9 +53,12 @@ function readText(src: string, start: number): Text {
       value += c;
       continue;
     }
-    const resolved = ESCAPES[src[i + 1] ?? ''];
+    const next = src[i + 1];
+    // A backslash ending the line or the file leaves the text unclosed, not badly escaped.
+    if (next === undefined || next === '\n') break;
+    const resolved = ESCAPES[next];
     if (resolved === undefined) {
-      return { message: `unknown escape "\\${src[i + 1] ?? ''}"`, at: i };
+      return { message: `unknown escape "\\${next}"`, at: i };
     }
     value += resolved;
     i++;
@@ -64,7 +67,7 @@ function readText(src: string, start: number): Text {
 }
 
 export function tokenize(source: string): TokenizeResult {
-  const src = source.normalize('NFC').replace(/^﻿/, '');
+  const src = source.normalize('NFC').replace(/^\uFEFF/, '');
   const tokens: Token[] = [];
   let i = 0;
   let line = 1;

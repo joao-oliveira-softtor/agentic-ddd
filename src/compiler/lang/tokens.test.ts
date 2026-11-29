@@ -86,7 +86,7 @@ describe('tokenize', () => {
 
   test('CRLF and BOM give the same positions as plain LF', () => {
     const plain = shape('a\n  b "t"\nc');
-    expect(shape('﻿a\r\n  b "t"\r\nc')).toEqual(plain);
+    expect(shape('\uFEFFa\r\n  b "t"\r\nc')).toEqual(plain);
   });
 
   test('a token on the third line has its line and column', () => {
@@ -121,6 +121,17 @@ describe('tokenize', () => {
     };
     expect(errorOf('a "x\nb"')).toMatchObject(expected);
     expect(errorOf('a "x')).toMatchObject(expected);
+  });
+
+  test('a backslash ending the line or the file leaves the text unclosed', () => {
+    const expected = {
+      code: 'lang.syntax',
+      message: 'text is not closed on the same line',
+      line: 1,
+      column: 3,
+    };
+    expect(errorOf('a "bc\\\nd')).toMatchObject(expected);
+    expect(errorOf('a "bc\\')).toMatchObject(expected);
   });
 
   test('unknown escape points at the backslash', () => {
