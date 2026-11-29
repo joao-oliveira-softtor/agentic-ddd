@@ -2,6 +2,7 @@ import { AgenticError, formatCoded } from '../contracts/codes';
 import { applyCommand } from './commands/apply';
 import { compileCommand } from './commands/compile';
 import { irCommand } from './commands/ir';
+import { specCommand } from './commands/spec';
 import { verifyCommand } from './commands/verify';
 import { USAGE } from './usage';
 import { statusCommand, nextCommand } from './commands/state';
@@ -19,6 +20,7 @@ const COMMANDS: Readonly<
   apply: applyCommand,
   compile: compileCommand,
   ir: irCommand,
+  spec: specCommand,
   verify: verifyCommand,
   status: statusCommand,
   next: nextCommand,
