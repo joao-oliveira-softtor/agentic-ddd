@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { neutralModel } from '../../compiler/bundle/neutral';
 import { EMPTY_IR } from '../../compiler/diff';
-import { checkLang } from '../../compiler/lang';
+import { checkLang } from '../../compiler/lang/index';
 import { formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
