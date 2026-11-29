@@ -10,10 +10,14 @@ const ORDERS = join(import.meta.dir, '../../../examples/orders/orders.agentic');
 function capture() {
   const out: string[] = [];
   const err: string[] = [];
-  spyOn(process.stdout, 'write').mockImplementation((chunk) => {
+  spyOn(process.stdout, 'write').mockImplementation(((
+    chunk: unknown,
+    done?: () => void,
+  ) => {
     out.push(String(chunk));
+    done?.();
     return true;
-  });
+  }) as typeof process.stdout.write);
   spyOn(console, 'error').mockImplementation((...args) => {
     err.push(args.join(' '));
   });
@@ -42,12 +46,10 @@ describe('specCommand', () => {
     const dir = await mkdtemp(join(tmpdir(), 'spec-'));
     try {
       const file = join(dir, 'bad.agentic');
-      await writeFile(file, 'module orders\n\n@@@\n');
+      await writeFile(file, 'module orders\n\n    @@@\n');
       const io = capture();
       expect(await specCommand([file])).toBe(1);
-      expect(io.err()).toMatch(
-        new RegExp(`${file}:\\d+:\\d+: .*\\[lang\\.[a-z-]+\\]`),
-      );
+      expect(io.err()).toBe(`${file}:3:5: unknown character "@" [lang.syntax]`);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

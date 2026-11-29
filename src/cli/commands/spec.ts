@@ -1,19 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { neutralModel } from '../../compiler/bundle/neutral';
-import type { IR } from '../../compiler/ir';
+import { EMPTY_IR } from '../../compiler/diff';
 import { checkLang } from '../../compiler/lang';
 import { formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
-
-const EMPTY_IR: IR = {
-  irVersion: 1,
-  modules: [],
-  entities: [],
-  events: [],
-  useCases: [],
-  operators: [],
-};
 
 export async function specCommand(args: readonly string[]): Promise<number> {
   const parsed = parseArgs(args, { booleans: [], values: [], positionals: 1 });
@@ -38,6 +29,10 @@ export async function specCommand(args: readonly string[]): Promise<number> {
     return 1;
   }
   const model = neutralModel(result.delta, [], EMPTY_IR);
-  process.stdout.write(`${JSON.stringify(model, null, 2)}\n`);
+  const text = `${JSON.stringify(model, null, 2)}\n`;
+  // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
+  await new Promise<void>((resolve) =>
+    process.stdout.write(text, () => resolve()),
+  );
   return 0;
 }
