@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- New command `agentic-ddd spec <file.agentic>` reads a module written in the business language (Portuguese or English fixed words, see [ADR-0009](docs/adr/ADR-0009.md)) and prints the neutral model as JSON. Syntax and validation errors print `<file>:<line>:<column>: <message> [<code>]` and exit 1. The decorators stay the source of truth: `compile` does not read the text yet (#213).
+
 - On Windows, the MCP hides another module's rule globs whatever their case (`Examples/Billing/**`), with the same case rule as `isInModule` (#195).
 
 - Internal: the operator loop and `runUseCase` now share one step executor (`executeStep`) for the emits guard, the drain and the outcome of a use-case execution. No behaviour change (#187).
