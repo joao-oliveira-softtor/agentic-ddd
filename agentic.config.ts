@@ -19,6 +19,7 @@ export default defineConfig({
       './test/ci-docker.test.ts',
       './test/evals.test.ts',
       './test/executor-roles.test.ts',
+      './test/lang-orders.test.ts',
       './test/mcp-http.test.ts',
       './test/mcp-publish.test.ts',
       './test/mcp-published.test.ts',

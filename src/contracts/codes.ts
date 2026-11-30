@@ -163,6 +163,12 @@ export const ERROR_CODES = {
   'ir.usecase-missing':
     'A class referenced as a use-case has no @AgentUseCase.',
 
+  // lang
+  'lang.file-unreadable':
+    'The business language file is missing or cannot be read.',
+  'lang.syntax':
+    'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
+
   // lint
   'lint.body-tokens': 'A generated skill body exceeds the token budget.',
   'lint.description-invalid':

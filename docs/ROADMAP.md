@@ -99,6 +99,21 @@ A linha de base do critério de sucesso é o A0 do piloto cycle-21 (Sonnet mediu
 
 À parte: [#106](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/106) (implementador sem supervisão), [#107](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/107) (migração do repositório para inglês) e [#108](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/108) (protocolo de verificação neutro).
 
+## Frente proposta — Linguagem de negócio
+
+Épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212), decidido no [ADR-0009](adr/ADR-0009.md). Objetivo: escrever o domínio em texto, em português ou inglês, e fazer desse texto a fonte do que hoje vem dos decorators.
+
+| Etapa | Issue                                                                                       | Entrega pretendida                                                                                                                                                                                                                | Depende de |
+| ----- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1     | [#213](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/213) | Texto vira spec: parser, validação, comando `spec`, prova com `orders`, ADR                                                                                                                                                       | —          |
+| 2     | [#214](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/214) | Vocabulário completo: casos de uso, ports, operators, relações; nomes de tipo e mensagens na língua do negócio                                                                                                                    | 1          |
+| 3     | [#215](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/215) | Grafo, ondas, pacotes e briefs a partir do texto. A decidir lá: montar a IR direto do texto (um segundo produtor de IR) ou reaproveitar o caminho que já existe (`renderDelta` mais compilação isolada, como `compileBundle` faz) | 2          |
+| 4     | [#216](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/216) | Decorators e esqueletos gerados a partir do texto, com trava no CI contra divergência; a D11 deixa de valer. Exige resolver remover e renomear                                                                                    | 3          |
+| 5     | [#217](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/217) | Diferença entre duas versões do texto vira proposta de mudança                                                                                                                                                                    | 4          |
+| 6     | [#218](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/218) | Servidor MCP aceita o texto no lugar do JSON; suporte de editor se a medição pedir                                                                                                                                                | 3          |
+
+Só a etapa 1 tem escopo fechado. As etapas 2 a 6 são direção: cada uma é reavaliada e ganha plano próprio quando chegar a vez dela, e a issue dela diz que o escopo é fechado nesse plano. Até a etapa 4, os decorators continuam sendo a fonte da verdade.
+
 ## Ordem das próximas frentes
 
 1. Épico #105: começam em paralelo #109, #110, #111, #112, #115, #117 e #123; as dependências estão nas próprias issues.

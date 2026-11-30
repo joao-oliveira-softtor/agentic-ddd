@@ -1,0 +1,53 @@
+module orders
+
+value OrderItem "Item de um pedido." {
+  sku: string
+  quantity: number
+  unitPrice: number
+}
+
+value CreateOrderProps "Dados para criar um pedido." {
+  id: string
+  customerId: string
+  items: OrderItem[]
+}
+
+entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado." {
+  states pending | confirmed | cancelled
+
+  rule ao-menos-um-item "Um pedido precisa ter ao menos um item."
+    example given "um pedido sem itens" when "ele é criado" then "a criação é rejeitada"
+
+  rule total-nao-negativo "O total do pedido (soma de quantidade × preço unitário) nunca pode ser negativo."
+    example given "itens cuja soma é negativa" when "o pedido é criado" then "a criação é rejeitada"
+
+  static create(props: CreateOrderProps): Order "Cria um pedido pendente para um cliente." {
+    emits OrderCreated
+  }
+
+  confirm() "Confirma um pedido pendente." {
+    pending -> confirmed
+    emits OrderConfirmed
+  }
+
+  cancel(reason: string) "Cancela um pedido pendente ou confirmado." {
+    pending | confirmed -> cancelled
+    emits OrderCancelled
+    rule cancelamento-exige-motivo "Todo cancelamento precisa de um motivo não vazio."
+      example given "um pedido pendente" when "ele é cancelado com motivo vazio" then "o cancelamento é rejeitado"
+  }
+}
+
+event OrderCreated of Order "Um pedido foi criado e está pendente." {
+  orderId: string
+  customerId: string
+  total: number
+}
+
+event OrderConfirmed of Order "Um pedido pendente foi confirmado." {
+  orderId: string
+}
+
+event OrderCancelled of Order "Um pedido foi cancelado." {
+  orderId: string
+}

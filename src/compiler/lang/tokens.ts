@@ -1,0 +1,115 @@
+import type { Coded } from '../../contracts/codes';
+
+export interface Position {
+  readonly line: number;
+  readonly column: number;
+}
+
+export interface LangError extends Coded, Position {}
+
+export type TokenKind = 'name' | 'text' | 'sign' | 'end';
+
+export interface Token extends Position {
+  readonly kind: TokenKind;
+  readonly value: string;
+}
+
+export type TokenizeResult =
+  { ok: true; tokens: Token[] } | { ok: false; error: LangError };
+
+const LETTER_OR_DIGIT = String.raw`[\p{L}\p{Nd}_]`;
+// A hyphen continues a name only when a letter, digit or _ follows it.
+const NAME = new RegExp(
+  String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
+  'uy',
+);
+const SIGN = /->|[{}():,|?[\]]/y;
+const SKIPPED = /(?:[ \t\r]+|\/\/[^\n]*)+/y;
+const ESCAPES: Readonly<Record<string, string>> = {
+  '"': '"',
+  '\\': '\\',
+  n: '\n',
+};
+
+const fail = (message: string, at: Position): TokenizeResult => ({
+  ok: false,
+  error: { code: 'lang.syntax', message, ...at },
+});
+
+function matchAt(re: RegExp, src: string, i: number): string | undefined {
+  re.lastIndex = i;
+  return re.exec(src)?.[0];
+}
+
+// The whole character at `i`, not half of a surrogate pair.
+const charAt = (src: string, i: number): string =>
+  String.fromCodePoint(src.codePointAt(i) as number);
+
+type Text = { value: string; end: number } | { message: string; at: number };
+
+// Reads from the opening quote at `start`; a failure carries the index to blame.
+function readText(src: string, start: number): Text {
+  let value = '';
+  for (let i = start + 1; i < src.length && src[i] !== '\n'; i++) {
+    const c = src[i] as string;
+    if (c === '"') return { value, end: i + 1 };
+    if (c !== '\\') {
+      value += c;
+      continue;
+    }
+    const next = src[i + 1];
+    // A backslash ending the line (LF or CRLF) or the file leaves the text unclosed, not badly escaped.
+    if (next === undefined || next === '\n' || next === '\r') break;
+    const resolved = ESCAPES[next];
+    if (resolved === undefined) {
+      return { message: `unknown escape "\\${charAt(src, i + 1)}"`, at: i };
+    }
+    value += resolved;
+    i++;
+  }
+  return { message: 'text is not closed on the same line', at: start };
+}
+
+function readWord(
+  src: string,
+  i: number,
+): { kind: 'name' | 'sign'; value: string } | undefined {
+  const name = matchAt(NAME, src, i);
+  if (name !== undefined) return { kind: 'name', value: name };
+  const sign = matchAt(SIGN, src, i);
+  return sign === undefined ? undefined : { kind: 'sign', value: sign };
+}
+
+export function tokenize(source: string): TokenizeResult {
+  const src = source.normalize('NFC').replace(/^\uFEFF/, '');
+  const tokens: Token[] = [];
+  let i = 0;
+  let line = 1;
+  let lineStart = 0;
+  while (i < src.length) {
+    const here = { line, column: i - lineStart + 1 };
+    const skipped = matchAt(SKIPPED, src, i);
+    if (skipped !== undefined) {
+      i += skipped.length;
+    } else if (src[i] === '\n') {
+      line++;
+      lineStart = ++i;
+    } else if (src[i] === '"') {
+      const text = readText(src, i);
+      if ('message' in text) {
+        return fail(text.message, { line, column: text.at - lineStart + 1 });
+      }
+      tokens.push({ kind: 'text', value: text.value, ...here });
+      i = text.end;
+    } else {
+      const word = readWord(src, i);
+      if (word === undefined) {
+        return fail(`unknown character "${charAt(src, i)}"`, here);
+      }
+      tokens.push({ ...word, ...here });
+      i += word.value.length;
+    }
+  }
+  tokens.push({ kind: 'end', value: '', line, column: i - lineStart + 1 });
+  return { ok: true, tokens };
+}
