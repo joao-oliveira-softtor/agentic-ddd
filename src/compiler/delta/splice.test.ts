@@ -411,8 +411,10 @@ describe('regionsOf', () => {
       'class:Order:extends',
       'const:payInput',
       'interface:OrderProps',
+      'method:Order.helper:params',
       'method:Order.helper:signature',
       'method:Order.pay:decorators',
+      'method:Order.pay:params',
       'method:Order.pay:signature',
     ]);
     const text = (k: RegionKey) => regions.get(k)!.text;
@@ -432,6 +434,7 @@ describe('regionsOf', () => {
     expect(text('method:Order.pay:signature')).toBe(
       'static pay(amount: number): void',
     );
+    expect(text('method:Order.pay:params')).toBe('amount: number');
     const r = regions.get('const:payInput')!;
     expect(REGIONS.slice(r.start, r.end)).toBe(r.text);
   });
@@ -457,7 +460,7 @@ describe('regionsOf', () => {
 
   test('a property is not a method region, even with a plain name', () => {
     const keys = [...regionsOf('class A { p: number = 1; m(): void {} }\n').keys()];
-    expect(keys).toEqual(['method:A.m:signature']);
+    expect(keys).toEqual(['method:A.m:signature', 'method:A.m:params']);
   });
 
   test('a decorator that is not the framework between two that are is refused with its code', () => {
@@ -512,6 +515,19 @@ describe('splice replace', () => {
     );
     expect(out).toContain(
       'static pay(amount: number, by: string): boolean {\n    this.total = amount; // hand-written\n  }',
+    );
+  });
+
+  test('the parameter list alone is replaced; async, static, the return type and the body stay', () => {
+    const src = `class A {\n  static async go(a: number): Promise<void> {\n    await a;\n  }\n}\n`;
+    const out = ok(src, {
+      path: 'a.ts',
+      imports: [],
+      target: null,
+      replace: [{ key: 'method:A.go:params', text: 'a: number, b: string' }],
+    });
+    expect(out).toBe(
+      `class A {\n  static async go(a: number, b: string): Promise<void> {\n    await a;\n  }\n}\n`,
     );
   });
 

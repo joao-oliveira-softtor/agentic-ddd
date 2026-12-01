@@ -51,6 +51,7 @@ export type RegionKey =
   | `class:${string}:extends`
   | `method:${string}.${string}:decorators`
   | `method:${string}.${string}:signature`
+  | `method:${string}.${string}:params`
   | `const:${string}`
   | `interface:${string}`;
 
@@ -694,6 +695,11 @@ function classRegions(cls: ts.ClassDeclaration, name: string, put: Put): void {
       m.getChildren().find((c) => c.kind === ts.SyntaxKind.CloseParenToken)!
     ).end;
     put(`method:${key}:signature`, start, end);
+    const [open, close] = [
+      ts.SyntaxKind.OpenParenToken,
+      ts.SyntaxKind.CloseParenToken,
+    ].map((k) => m.getChildren().find((c) => c.kind === k)!);
+    put(`method:${key}:params`, open!.end, close!.getStart());
   }
 }
 
