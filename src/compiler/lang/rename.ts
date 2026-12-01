@@ -128,6 +128,20 @@ const RENAMABLE = [
 const kindOf = (id: string): string => id.slice(0, id.indexOf(':'));
 const classOfMethod = (id: string): string => nameOf(id).split('.')[0]!;
 
+/** What the text says against the pair. */
+function textProblem(
+  { from, to }: RenamePair,
+  text: Sources,
+  taken: ReadonlySet<string>,
+): string | undefined {
+  if (!text.has(to)) return `${to} is not in the text`;
+  if (text.has(from)) return `${from} is still in the text`;
+  if (taken.has(to)) return `${to} is already the new id of another pair`;
+  if (kindOf(from) === 'method' && classOfMethod(from) !== classOfMethod(to))
+    return `${from} and ${to} must be in the same class`;
+  return undefined;
+}
+
 /** The reason the pair cannot be renamed, or undefined. */
 function problem(
   pair: RenamePair,
@@ -143,12 +157,7 @@ function problem(
   if (!code.has(from))
     return `${from} is not in the code of any module with a text`;
   if (code.has(to)) return `${to} is already in the code`;
-  if (!text.has(to)) return `${to} is not in the text`;
-  if (text.has(from)) return `${from} is still in the text`;
-  if (taken.has(to)) return `${to} is already the new id of another pair`;
-  if (kindOf(from) === 'method' && classOfMethod(from) !== classOfMethod(to))
-    return `${from} and ${to} must be in the same class`;
-  return undefined;
+  return textProblem(pair, text, taken);
 }
 
 /** The pair in `old=new` form if both ids are full ids that can be renamed, else the reason it cannot (`taken`: the new ids of the pairs before). */

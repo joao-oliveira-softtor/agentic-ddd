@@ -766,6 +766,77 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
       expect(await tsFiles(dir)).toEqual(before);
     }, 60_000);
 
+    describe('in process (the command functions are seen by coverage)', () => {
+      test('a method rename writes, plans in the child and prints in order', async () => {
+        const dir = await generated();
+        await writeFile(
+          join(dir, 'shop/shop.agentic'),
+          SHOP_MONEY.replace('close() "Fecha', 'seal() "Fecha').replace(
+            'uses Cart.close',
+            'uses Cart.seal',
+          ),
+        );
+        const io = capture();
+        expect(
+          await generate(dir, '--rename', 'method:Cart.close=method:Cart.seal'),
+        ).toBe(0);
+        expect(io.err()).toBe('');
+        expect(io.out()).toContain('wrote shop/domain/cart.ts');
+        expect(await read(dir, 'shop/domain/cart.ts')).toContain('seal()');
+      }, 60_000);
+
+      test('a refused second stage puts the files back and prints no wrote', async () => {
+        const dir = await generated();
+        await edit(
+          dir,
+          'shop/domain/line.ts',
+          'export class Line extends AggregateRoot<string> {',
+          'export class Line extends AggregateRoot<string> {\n  get total(): number {\n    return 1;\n  }\n',
+        );
+        await writeFile(
+          join(dir, 'shop/shop.agentic'),
+          SHOP_MONEY.replace(/\bCart\b/g, 'Basket')
+            .replace('  contains Line\n', '')
+            .replace(
+              'entity Line "Uma linha do carrinho." {\n  states active\n}\n\n',
+              '',
+            ),
+        );
+        const before = await tsFiles(dir);
+        const io = capture();
+        expect(
+          await generate(dir, '--rename', 'entity:Cart=entity:Basket'),
+        ).toBe(1);
+        expect(io.err()).toContain('lang.remove-implemented');
+        expect(io.out()).not.toContain('wrote');
+        expect(await tsFiles(dir)).toEqual(before);
+      }, 60_000);
+
+      test.each([
+        ['an id that is in no module', 'entity:Nope=entity:Cart', 2],
+        ['a pair that is not full ids', 'Cart=Basket', 2],
+      ])(
+        '%s exits 2',
+        async (_, pair, code) => {
+          const dir = await generated();
+          const io = capture();
+          expect(await generate(dir, '--rename', pair)).toBe(code);
+          expect(io.err()).toContain('lang.rename-invalid');
+        },
+        60_000,
+      );
+
+      test('a text with an error exits 1 before any rename', async () => {
+        const dir = await generated();
+        await writeFile(join(dir, 'shop/shop.agentic'), 'module shop\nwat');
+        const io = capture();
+        expect(
+          await generate(dir, '--rename', 'entity:Cart=entity:Basket'),
+        ).toBe(1);
+        expect(io.err()).toContain('shop.agentic:');
+      }, 60_000);
+    });
+
     test('a rename whose generate is then refused leaves every file as it was', async () => {
       const dir = await generated();
       await edit(

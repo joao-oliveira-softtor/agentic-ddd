@@ -865,6 +865,39 @@ function wholeLines(source: string, node: ts.Node, file: ts.SourceFile): Edit {
   return { start, end, text: '' };
 }
 
+/** The edit that drops the gone names from one import declaration, if it has any. */
+function unimportOne(
+  file: ts.SourceFile,
+  source: string,
+  fragment: Fragment,
+  gone: ReadonlySet<string>,
+  decl: ts.ImportDeclaration,
+): Edit[] {
+  const named = decl.importClause?.namedBindings;
+  if (!named || !ts.isNamedImports(named)) return [];
+  const spec = specOf(decl);
+  const from = spec.startsWith('.')
+    ? specKey(posix.join(posix.dirname(fragment.path), spec))
+    : undefined;
+  const keep = named.elements.filter(
+    (e) => !gone.has(`${from} ${(e.propertyName ?? e.name).text}`),
+  );
+  if (keep.length === named.elements.length) return [];
+  if (keep.length > 0)
+    return [
+      {
+        start: named.getStart(file),
+        end: named.end,
+        text: `{ ${keep.map((e) => e.getText(file)).join(', ')} }`,
+      },
+    ];
+  const kept = decl.importClause!.name;
+  if (kept) return [{ start: kept.end, end: named.end, text: '' }];
+  const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
+  const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
+  return [{ start, end: decl.end + line.length, text: '' }];
+}
+
 function unimportEdits(
   file: ts.SourceFile,
   source: string,
@@ -873,29 +906,7 @@ function unimportEdits(
   const gone = new Set(
     (fragment.unimport ?? []).map((u) => `${u.from} ${u.name}`),
   );
-  return file.statements.filter(ts.isImportDeclaration).flatMap((decl) => {
-    const named = decl.importClause?.namedBindings;
-    if (!named || !ts.isNamedImports(named)) return [];
-    const spec = specOf(decl);
-    const from = spec.startsWith('.')
-      ? specKey(posix.join(posix.dirname(fragment.path), spec))
-      : undefined;
-    const keep = named.elements.filter(
-      (e) => !gone.has(`${from} ${(e.propertyName ?? e.name).text}`),
-    );
-    if (keep.length === named.elements.length) return [];
-    if (keep.length > 0)
-      return [
-        {
-          start: named.getStart(file),
-          end: named.end,
-          text: `{ ${keep.map((e) => e.getText(file)).join(', ')} }`,
-        },
-      ];
-    const kept = decl.importClause!.name;
-    if (kept) return [{ start: kept.end, end: named.end, text: '' }];
-    const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
-    const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
-    return [{ start, end: decl.end + line.length, text: '' }];
-  });
+  return file.statements
+    .filter(ts.isImportDeclaration)
+    .flatMap((decl) => unimportOne(file, source, fragment, gone, decl));
 }
