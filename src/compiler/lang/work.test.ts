@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { AgenticError } from '../ir';
 import { renderBrief } from '../briefs';
 import { checkLang } from './check';
@@ -59,7 +60,10 @@ describe('textStatus and textWaves', () => {
 
 const ORDERS_FILE = 'examples/orders/orders.agentic';
 const ordersIr = () => {
-  const r = checkLang(readFileSync(ORDERS_FILE, 'utf8'), { file: ORDERS_FILE });
+  const r = checkLang(
+    readFileSync(join(import.meta.dir, '../../..', ORDERS_FILE), 'utf8'),
+    { file: ORDERS_FILE },
+  );
   if (!r.ok) throw new Error('expected orders to be valid');
   return r.ir;
 };
