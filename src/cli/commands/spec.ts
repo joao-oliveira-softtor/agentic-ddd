@@ -21,7 +21,7 @@ const VALUES = ['--packet', '--brief'] as const;
 
 function render(
   option: string | undefined,
-  item: string,
+  item: string | undefined,
   ir: IR,
   delta: Parameters<typeof neutralModel>[0],
 ): string {
@@ -35,9 +35,9 @@ function render(
         .map((w, i) => `${i + 1}. ${w.join(', ')}\n`)
         .join('');
     case '--packet':
-      return textPacket(ir, item);
+      return textPacket(ir, item ?? '');
     case '--brief':
-      return textBrief(ir, item);
+      return textBrief(ir, item ?? '');
     default:
       return `${JSON.stringify(neutralModel(delta, [], EMPTY_IR), null, 2)}\n`;
   }
@@ -71,6 +71,28 @@ function tryRender(
   }
 }
 
+/** Lê o arquivo; recusa o que fica fora da pasta atual quando a saída é por item (--packet, --brief). */
+async function loadSource(
+  file: string,
+  byItem: boolean,
+): Promise<string | undefined> {
+  const failure =
+    byItem && isOutsideRoot(file)
+      ? ({
+          code: 'lang.file-outside-root',
+          message: 'the file is outside the current folder',
+        } as const)
+      : undefined;
+  const source = failure
+    ? undefined
+    : await readFile(file, 'utf8').catch(() => undefined);
+  if (source === undefined)
+    console.error(
+      `${file}: ${formatCoded(failure ?? { code: 'lang.file-unreadable', message: 'cannot read the file' })}`,
+    );
+  return source;
+}
+
 export async function specCommand(args: readonly string[]): Promise<number> {
   const parsed = parseArgs(args, {
     booleans: BOOLEANS,
@@ -87,27 +109,9 @@ export async function specCommand(args: readonly string[]): Promise<number> {
     return 2;
   }
   const file = parsed.positionals[0]!;
-  if (
-    option !== undefined &&
-    parsed.values.has(option) &&
-    isOutsideRoot(file)
-  ) {
-    const outside = {
-      code: 'lang.file-outside-root',
-      message: 'the file is outside the current folder',
-    } as const;
-    console.error(`${file}: ${formatCoded(outside)}`);
-    return 1;
-  }
-  const source = await readFile(file, 'utf8').catch(() => undefined);
-  if (source === undefined) {
-    const unreadable = {
-      code: 'lang.file-unreadable',
-      message: 'cannot read the file',
-    } as const;
-    console.error(`${file}: ${formatCoded(unreadable)}`);
-    return 1;
-  }
+  const item = parsed.values.get(option ?? '');
+  const source = await loadSource(file, item !== undefined);
+  if (source === undefined) return 1;
   const result = checkLang(source, {
     file: toPosix(relative(process.cwd(), file)),
   });
@@ -116,13 +120,7 @@ export async function specCommand(args: readonly string[]): Promise<number> {
       console.error(`${file}:${e.line}:${e.column}: ${formatCoded(e)}`);
     return 1;
   }
-  const text = tryRender(
-    file,
-    option,
-    parsed.values.get(option ?? '') ?? '',
-    result.ir,
-    result.delta,
-  );
+  const text = tryRender(file, option, item, result.ir, result.delta);
   if (text === undefined) return 1;
   // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
   await new Promise<void>((resolve) =>
