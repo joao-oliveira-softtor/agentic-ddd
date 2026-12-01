@@ -1,4 +1,14 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  spyOn,
+  test,
+} from 'bun:test';
 import {
   access,
   link,
@@ -19,6 +29,8 @@ import {
 } from '@agentic-ddd/compiler';
 import * as archive from './changes/archive';
 import { checkSnapshot } from './snapshot';
+import { SHOP_MONEY } from './lang/__fixtures__/shop';
+import { main } from '../cli/main';
 import { bootstrapChanges } from '../../test/helpers/bootstrap';
 
 const ROOT = resolve(import.meta.dir, '../..');
@@ -532,5 +544,174 @@ export default defineConfig({
     expect(result.drafted).toBeNull();
     const changes = await readdir(join(out, 'changes')).catch(() => []);
     expect(changes.some((d) => d.endsWith('com-regra-invalida'))).toBe(false);
+  });
+});
+
+describe('compile (lang.drift)', () => {
+  let dir: string;
+  const cfg = () => join(dir, 'agentic.config.ts');
+  // A child process: the edited files are imported again (this process caches modules).
+  const cli = (...flags: string[]) => {
+    const r = Bun.spawnSync(
+      [
+        'bun',
+        join(ROOT, 'src/cli/main.ts'),
+        'compile',
+        '--config',
+        cfg(),
+        ...flags,
+      ],
+      { cwd: ROOT },
+    );
+    return {
+      code: r.exitCode,
+      text: r.stdout.toString() + r.stderr.toString(),
+    };
+  };
+  const check = () => cli('--check');
+  const edits = new Map<string, string>();
+  const edit = async (file: string, change: (s: string) => string) => {
+    const path = join(dir, file);
+    const before = await readFile(path, 'utf8');
+    if (!edits.has(path)) edits.set(path, before);
+    await writeFile(path, change(before));
+  };
+
+  beforeAll(async () => {
+    await mkdir(join(ROOT, '.tmp'), { recursive: true });
+    dir = await mkdtemp(join(ROOT, '.tmp', 'drift-'));
+    await mkdir(join(dir, 'shop'));
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    await writeFile(
+      cfg(),
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'shop.agentic' }] });
+`,
+    );
+    spyOn(console, 'log').mockImplementation(() => {});
+    expect(await main(['generate', '--config', cfg()])).toBe(0);
+    const draft = await compile({
+      configPath: cfg(),
+      mode: 'write',
+      draftChange: 'shop-from-text',
+    });
+    const proposal = join(dir, draft.drafted!);
+    await writeFile(
+      proposal,
+      (await readFile(proposal, 'utf8')).replace(MOTIVO_PLACEHOLDER, 'Motivo.'),
+    );
+    expect((await compile({ configPath: cfg(), mode: 'write' })).ok).toBe(true);
+    mock.restore();
+  }, 60_000);
+
+  afterEach(async () => {
+    for (const [path, content] of edits) await writeFile(path, content);
+    edits.clear();
+  });
+
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+
+  test('code that equals its text passes', async () => {
+    expect(check().code).toBe(0);
+  });
+
+  test('a description edited by hand in the code fails with lang.drift and the item', async () => {
+    await edit('shop/application/close-cart.ts', (s) =>
+      s.replace(
+        "description: 'Fecha um carrinho.'",
+        "description: 'Fecha o carrinho.'",
+      ),
+    );
+    const r = check();
+    expect(r.code).toBe(1);
+    expect(r.text).toContain('[lang.drift]');
+    expect(r.text).toContain('modified usecase:close_cart');
+    expect(r.text).toContain('run `bun run agentic generate`');
+  });
+
+  test('the gate runs in write mode too and writes nothing', async () => {
+    await edit('shop/application/close-cart.ts', (s) =>
+      s.replace('.min(1)', ''),
+    );
+    const r = cli();
+    expect(r.code).toBe(1);
+    expect(r.text).toContain('modified usecase:close_cart');
+    expect(r.text).not.toContain('file(s) updated');
+  });
+
+  test('a constraint removed by hand (.min(1)) fails', async () => {
+    await edit('shop/application/close-cart.ts', (s) =>
+      s.replace('.min(1)', ''),
+    );
+    const r = check();
+    expect(r.code).toBe(1);
+    expect(r.text).toContain('[lang.drift]');
+  });
+
+  test('code ahead of the text (a use case only in the code) fails naming its id', async () => {
+    const source = await readFile(
+      join(dir, 'shop/application/close-cart.ts'),
+      'utf8',
+    );
+    await writeFile(
+      join(dir, 'shop/application/open-cart.ts'),
+      source
+        .replaceAll('close_cart', 'open_cart')
+        .replaceAll('CloseCart', 'OpenCart')
+        .replaceAll('closeCart', 'openCart'),
+    );
+    try {
+      const r = check();
+      expect(r.code).toBe(1);
+      expect(r.text).toContain('[lang.drift]');
+      expect(r.text).toContain('usecase:open_cart');
+      expect(r.text).toContain('run `bun run agentic generate`');
+    } finally {
+      await rm(join(dir, 'shop/application/open-cart.ts'));
+    }
+  });
+
+  // Same line numbers: the lock records them, so a shifted line is a lock drift, not a lang one.
+  test('a method body, formatting and a new import are not drift', async () => {
+    await edit(
+      'shop/domain/cart.ts',
+      (s) =>
+        s
+          .replace('return notImplemented();', 'return;')
+          .replace(
+            'import { Line }',
+            "import { randomUUID } from 'node:crypto'; import { Line }",
+          ) + '\n\n\n// a comment\nvoid randomUUID;\n',
+    );
+    const r = check();
+    expect(r.text).not.toContain('lang.drift');
+    expect(r.code).toBe(0);
+  });
+
+  test('a text error is a compile error with the file, line and lang code', async () => {
+    await edit('shop/shop.agentic', () => 'module shop\nwat');
+    const r = check();
+    expect(r.code).toBe(1);
+    expect(r.text).toContain('shop/shop.agentic:2:1');
+    expect(r.text).toContain('[lang.syntax]');
+  });
+
+  test('a text of another module fails with lang.module-mismatch', async () => {
+    await edit('shop/shop.agentic', (s) =>
+      s.replace('module shop', 'module loja'),
+    );
+    expect(check().text).toContain('[lang.module-mismatch]');
+  });
+
+  test('a module without text is not compared', async () => {
+    await edit('shop/shop.agentic', (s) =>
+      s.replace('"Fecha um carrinho."', '"Outra."'),
+    );
+    await edit('agentic.config.ts', (s) =>
+      s.replace(", text: 'shop.agentic'", ''),
+    );
+    const r = check();
+    expect(r.text).not.toContain('lang.');
+    expect(r.code).toBe(0);
   });
 });

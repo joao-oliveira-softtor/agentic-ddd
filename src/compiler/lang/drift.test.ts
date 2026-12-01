@@ -1,0 +1,225 @@
+import { describe, expect, test } from 'bun:test';
+import type { IR } from '../../contracts/ir';
+import { EMPTY_IR } from '../diff';
+import { checkLang } from './check';
+import { textDrift } from './drift';
+import { SHOP_MONEY, SHOP_OPERATOR } from './__fixtures__/shop';
+
+function irOf(source: string): IR {
+  const r = checkLang(source, { file: 'shop.agentic' });
+  if (!r.ok) throw new Error(JSON.stringify(r.errors));
+  return r.ir;
+}
+
+// The IR is read-only for its users; the tests build drift by writing to a copy.
+const loose = (ir: IR): any => structuredClone(ir);
+
+const source = (s: string) => ({ source: s });
+// What the text cannot say, added in memory: a use-case invariant, a method-bound rule, a value-object rule.
+const EXTRA_BASE = (): IR => {
+  const ir = loose(irOf(SHOP_OPERATOR));
+  const rule = (id: string, on: string | null) => ({
+    id,
+    text: 't',
+    on,
+    ...source('a:1'),
+  });
+  ir.useCases[0]!.invariants = [rule('invariant:create_product/r', null)];
+  ir.entities[0]!.invariants = [
+    rule('invariant:Product/r', 'method:Product.publish'),
+  ];
+  ir.valueObjects![0]!.invariants = [rule('invariant:Price/r', null)];
+  return ir;
+};
+
+const BASES = [EXTRA_BASE, () => irOf(SHOP_MONEY)];
+
+// Every compared field of src/contracts/ir.ts, by path (array positions are 0). `source` is not compared on purpose; adapters are ignored by textDrift (the text cannot declare them).
+const FIELDS = [
+  'entities.0.id',
+  'entities.0.name',
+  'entities.0.module',
+  'entities.0.description',
+  'entities.0.states',
+  'entities.0.contains',
+  'entities.0.references',
+  'entities.0.invariants.0.id',
+  'entities.0.invariants.0.text',
+  'entities.0.invariants.0.on',
+  'entities.0.methods.0.id',
+  'entities.0.methods.0.name',
+  'entities.0.methods.0.static',
+  'entities.0.methods.0.description',
+  'entities.0.methods.0.transition',
+  'entities.0.methods.0.transition.from',
+  'entities.0.methods.0.transition.to',
+  'entities.0.methods.0.emits',
+  'valueObjects.0.id',
+  'valueObjects.0.name',
+  'valueObjects.0.module',
+  'valueObjects.0.description',
+  'valueObjects.0.invariants.0.id',
+  'valueObjects.0.invariants.0.text',
+  'valueObjects.0.invariants.0.on',
+  'events.0.id',
+  'events.0.name',
+  'events.0.module',
+  'events.0.description',
+  'events.0.payloadSchema',
+  'ports.0.id',
+  'ports.0.name',
+  'ports.0.module',
+  'ports.0.description',
+  'ports.0.root',
+  'ports.0.methods.0.name',
+  'ports.0.methods.0.description',
+  'useCases.0.id',
+  'useCases.0.name',
+  'useCases.0.module',
+  'useCases.0.description',
+  'useCases.0.whenToUse',
+  'useCases.0.whenNotToUse',
+  'useCases.0.inputSchema',
+  'useCases.0.outputSchema',
+  'useCases.0.uses',
+  'useCases.0.emits',
+  'useCases.0.ports',
+  'useCases.0.invariants.0.id',
+  'useCases.0.invariants.0.text',
+  'useCases.0.invariants.0.on',
+  'operators.0.id',
+  'operators.0.name',
+  'operators.0.module',
+  'operators.0.description',
+  'operators.0.instructions',
+  'operators.0.useCases',
+  'operators.0.requiresApproval',
+  'operators.0.limits',
+  'operators.0.limits.maxSteps',
+  'operators.0.limits.timeoutMs',
+  'operators.0.model',
+] as const;
+
+const get = (root: unknown, path: string): unknown =>
+  path
+    .split('.')
+    .reduce<any>(
+      (v, k) => (v === undefined || v === null ? undefined : v[k]),
+      root,
+    );
+
+function mutate(v: unknown): unknown {
+  if (typeof v === 'string') return v + '!';
+  if (typeof v === 'boolean') return !v;
+  if (typeof v === 'number') return v + 1;
+  if (v === null) return { from: ['x'], to: 'y' };
+  if (Array.isArray(v)) return [...v, 'x'];
+  return { ...(v as object), 'x-changed': true };
+}
+
+function setAt(ir: IR, path: string, value: unknown): IR {
+  const copy = structuredClone(ir);
+  const keys = path.split('.');
+  const last = keys.pop()!;
+  (get(copy, keys.join('.')) as any)[last] = value;
+  return copy;
+}
+
+describe('textDrift', () => {
+  test('is empty when the code equals the text', () => {
+    const ir = irOf(SHOP_MONEY);
+    expect(textDrift(ir, ir, 'shop')).toEqual([]);
+  });
+
+  test('names the added, modified and removed items of the module, never another module or an adapter', () => {
+    const text = irOf(SHOP_MONEY);
+    const code = loose(text);
+    code.useCases[0]!.description += '!';
+    code.events = [];
+    code.entities.push({
+      ...code.entities[0]!,
+      id: 'entity:Extra',
+      module: 'other',
+    });
+    code.adapters = [
+      {
+        id: 'adapter:Repo',
+        name: 'Repo',
+        module: 'shop',
+        description: 'd',
+        implements: 'port:P',
+        source: 'a:1',
+      },
+    ];
+    expect(
+      textDrift(code, text, 'shop').map((d) => `${d.kind} ${d.id}`),
+    ).toEqual(['added event:CartClosed', 'modified usecase:close_cart']);
+    expect(textDrift(EMPTY_IR, text, 'other')).toEqual([]);
+  });
+
+  test('code ahead of the text is an item removed from the text', () => {
+    const text = irOf(SHOP_MONEY);
+    const code = loose(text);
+    code.useCases.push({
+      ...code.useCases[0]!,
+      id: 'usecase:open_cart',
+      name: 'open_cart',
+    });
+    expect(
+      textDrift(code, text, 'shop').map((d) => `${d.kind} ${d.id}`),
+    ).toEqual(['removed usecase:open_cart']);
+  });
+
+  describe.each(FIELDS.map((path) => [path] as const))('field %s', (path) => {
+    test('changing it in the code makes the drift non-empty', () => {
+      const ir = BASES.map((b) => b()).find((b) => get(b, path) !== undefined);
+      if (!ir) throw new Error(`no base IR has ${path}`);
+      const code = setAt(ir, path, mutate(get(ir, path)));
+      expect(textDrift(code, ir, 'shop')).not.toEqual([]);
+    });
+  });
+
+  test('every field of the elements of the bases is in the table or is `source`', () => {
+    const leaves = new Set<string>();
+    const walk = (v: unknown, path: string): void => {
+      const key = path.split('.').pop() ?? '';
+      // An empty list holds no field: its elements are checked where a base has one.
+      if (Array.isArray(v) && v.length === 0) return;
+      if (
+        Array.isArray(v) &&
+        typeof v[0] === 'object' &&
+        !key.endsWith('Schema')
+      ) {
+        v.forEach((x, i) => walk(x, `${path}.${i}`));
+        return;
+      }
+      if (
+        v !== null &&
+        typeof v === 'object' &&
+        !Array.isArray(v) &&
+        !key.endsWith('Schema')
+      ) {
+        for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+        return;
+      }
+      leaves.add(path);
+    };
+    for (const base of BASES.map((b) => b()))
+      for (const k of [
+        'entities',
+        'valueObjects',
+        'events',
+        'ports',
+        'useCases',
+        'operators',
+      ] as const)
+        if (base[k]?.length) walk(base[k], k);
+    const known = new Set<string>(FIELDS);
+    const missing = [...leaves]
+      .map((p) => p.replace(/\.(\d+)/g, '.0'))
+      .filter(
+        (p) => !known.has(p) && !p.endsWith('.source') && !/^\w+$/.test(p),
+      );
+    expect(missing).toEqual([]);
+  });
+});

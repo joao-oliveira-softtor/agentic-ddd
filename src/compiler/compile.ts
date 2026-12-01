@@ -18,6 +18,7 @@ import {
 } from './ir';
 import { lintRendered, type LintFinding } from './lint';
 import { importModules } from './load';
+import { langErrors } from './lang/drift';
 import { readLock, serializeLock } from './lock';
 import { fillMarkers, loadRules, RuleError, type Rule } from './rules';
 import { renderAll, type Rendered } from './render/index';
@@ -133,6 +134,8 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     drafted: null,
   };
   if (errors.length > 0) return { ...empty, ok: false, errors };
+  const lang = await langErrors(config.root, config.modules, ir);
+  if (lang.length > 0) return { ...empty, ok: false, errors: lang };
 
   // Before --draft-change: an invalid rule must not leave a draft written without a warning.
   let rules: Rule[];
