@@ -48,6 +48,29 @@ function isOutsideRoot(file: string): boolean {
   return rel === '..' || rel.startsWith('../') || isAbsolute(rel);
 }
 
+function chosenOption(parsed: {
+  flags: ReadonlySet<string>;
+  values: ReadonlyMap<string, string>;
+}): string | undefined | Error {
+  const all = [...BOOLEANS, ...VALUES];
+  const chosen = all.filter((o) => parsed.flags.has(o) || parsed.values.has(o));
+  if (chosen.length > 1) return new Error(`use only one of ${all.join(', ')}`);
+  return chosen[0];
+}
+
+function tryRender(
+  file: string,
+  ...args: Parameters<typeof render>
+): string | undefined {
+  try {
+    return render(...args);
+  } catch (error) {
+    if (!(error instanceof AgenticError)) throw error;
+    console.error(`${file}: ${formatCoded(error)}`);
+    return undefined;
+  }
+}
+
 export async function specCommand(args: readonly string[]): Promise<number> {
   const parsed = parseArgs(args, {
     booleans: BOOLEANS,
@@ -58,18 +81,17 @@ export async function specCommand(args: readonly string[]): Promise<number> {
     console.error(`${parsed}\n${USAGE}`);
     return 2;
   }
-  const chosen = [...BOOLEANS, ...VALUES].filter(
-    (o) => parsed.flags.has(o) || parsed.values.has(o),
-  );
-  if (chosen.length > 1) {
-    console.error(
-      `use only one of ${[...BOOLEANS, ...VALUES].join(', ')}\n${USAGE}`,
-    );
+  const option = chosenOption(parsed);
+  if (option instanceof Error) {
+    console.error(`${option.message}\n${USAGE}`);
     return 2;
   }
-  const option = chosen[0];
   const file = parsed.positionals[0]!;
-  if (parsed.values.has(option ?? '') && isOutsideRoot(file)) {
+  if (
+    option !== undefined &&
+    parsed.values.has(option) &&
+    isOutsideRoot(file)
+  ) {
     const outside = {
       code: 'lang.file-outside-root',
       message: 'the file is outside the current folder',
@@ -94,19 +116,14 @@ export async function specCommand(args: readonly string[]): Promise<number> {
       console.error(`${file}:${e.line}:${e.column}: ${formatCoded(e)}`);
     return 1;
   }
-  let text: string;
-  try {
-    text = render(
-      option,
-      parsed.values.get(option ?? '') ?? '',
-      result.ir,
-      result.delta,
-    );
-  } catch (error) {
-    if (!(error instanceof AgenticError)) throw error;
-    console.error(`${file}: ${formatCoded(error)}`);
-    return 1;
-  }
+  const text = tryRender(
+    file,
+    option,
+    parsed.values.get(option ?? '') ?? '',
+    result.ir,
+    result.delta,
+  );
+  if (text === undefined) return 1;
   // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
   await new Promise<void>((resolve) =>
     process.stdout.write(text, () => resolve()),
