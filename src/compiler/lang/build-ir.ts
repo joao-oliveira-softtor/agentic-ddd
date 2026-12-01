@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { z, type ZodType } from 'zod';
-import { byId } from '../canonical';
+import { byId, compareStrings } from '../canonical';
 import {
   parseType,
   splitOptional,
@@ -165,7 +165,7 @@ export function langIR({ delta, positions, file }: LangIRInput): IR {
       root: `entity:${p.root}`,
       methods: p.methods
         .map((m) => ({ name: m.name, description: m.description }))
-        .sort((a, b) => (a.name < b.name ? -1 : 1)),
+        .sort((a, b) => compareStrings(a.name, b.name)),
       source: at(`ports[${i}]`),
     }))
     .sort(byId);
