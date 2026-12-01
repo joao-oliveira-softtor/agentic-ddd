@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -312,5 +313,78 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(io.code).toBe(1);
     expect(io.err).toContain('lang.not-expressible');
     expect(io.err).toContain('operator:cart-operator');
+  }, 60_000);
+
+  test('a module folder linked outside the project is never written through, even for a changed item', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    const outside = await mkdtemp(join(tmpdir(), 'gen-outside-'));
+    dirs.push(outside);
+    await cp(join(dir, 'shop/domain'), join(outside, 'domain'), {
+      recursive: true,
+    });
+    await rm(join(dir, 'shop/domain'), { recursive: true });
+    await symlink(
+      join(outside, 'domain'),
+      join(dir, 'shop/domain'),
+      'junction',
+    );
+    const before = await readFile(join(outside, 'domain/cart.ts'));
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace('"Um carrinho."', '"Outro carrinho."'),
+    );
+    expect(fresh(dir).code).toBe(1);
+    expect(await readFile(join(outside, 'domain/cart.ts'))).toEqual(before);
+  }, 60_000);
+
+  test('when a second module is refused, the first module is not written', async () => {
+    const dir = await project({});
+    await mkdir(join(dir, 'other'));
+    await writeFile(
+      join(dir, 'other/other.agentic'),
+      `module other
+
+entity Thing "Uma coisa." {
+  states on
+
+  go() "Vai." {
+    on -> on
+  }
+}
+
+usecase run_thing "Roda." {
+  when "Quando."
+  uses Thing.go
+}
+
+operator run-operator "Opera." {
+  instructions "Rode."
+  can run_thing
+}
+`,
+    );
+    await writeFile(
+      join(dir, 'agentic.config.ts'),
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'shop.agentic' }, { name: 'other', path: 'other', text: 'other.agentic' }] });
+`,
+    );
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'other/operators/run.operator.ts',
+      "  name: 'run-operator',",
+      "  name: 'run-operator',\n  limits: { maxSteps: 3, timeoutMs: 1000 },",
+    );
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace('"Um carrinho."', '"Outro carrinho."'),
+    );
+    const files = await tsFiles(dir);
+    const io = fresh(dir);
+    expect(io.code).toBe(1);
+    expect(io.err).toContain('lang.not-expressible');
+    expect(await tsFiles(dir)).toEqual(files);
   }, 60_000);
 });
