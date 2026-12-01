@@ -279,7 +279,7 @@ export function validateDelta(
 }
 
 /** A client string for an error message: quoted, and cut so a hostile value cannot bloat the report. */
-const show = (v: string): string =>
+export const show = (v: string): string =>
   JSON.stringify(v.length > 80 ? `${v.slice(0, 80)}...` : v);
 
 function pathOf(path: readonly PropertyKey[]): string {
