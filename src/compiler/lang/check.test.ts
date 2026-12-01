@@ -1291,6 +1291,41 @@ describe('checkProposal', () => {
   });
 });
 
+describe('proposal edges', () => {
+  const broken = 'module shop\n\nentity {';
+  test('an unreadable text fails with a lang error in both entry points', () => {
+    expect(fails(parseProposal(broken))[0].code).toStartWith('lang.');
+    expect(fails(checkProposal(broken, baseIR()))[0].code).toStartWith('lang.');
+  });
+
+  test('a single contains is refused as not proposable', () => {
+    const text = 'module shop\n\nentity A "a." {\n  contains Order\n}\n';
+    expect(fails(parseProposal(text)).map((e) => e.code)).toEqual([
+      'lang.not-proposable',
+    ]);
+  });
+
+  test('a single references is refused as not proposable', () => {
+    const text = 'module shop\n\nentity A "a." {\n  references Order\n}\n';
+    expect(fails(parseProposal(text)).map((e) => e.code)).toEqual([
+      'lang.not-proposable',
+    ]);
+  });
+
+  test('exactly 10 errors are not announced as cut', () => {
+    const text =
+      'module shop\n\n' +
+      Array.from(
+        { length: 10 },
+        (_, i) => `event Gone${i} of Ghost "g." {\n  id: text\n}\n`,
+      ).join('\n');
+    const errors = fails(checkProposal(text, baseIR()));
+    expect(proposalMessage(errors as never)).toStartWith(
+      '10 error(s) in the text:\n',
+    );
+  });
+});
+
 describe('proposalMessage', () => {
   test('keeps the first 10 of 15 errors', () => {
     const text =

@@ -19,6 +19,7 @@ import {
   leftovers,
   shopProposal,
   shopRepo as sharedShopRepo,
+  SETTLE_TEXT,
 } from '../../../test/helpers/shop-repo';
 import { compileBundle, type Bundle } from './index';
 import { neutralLeaks } from './__fixtures__/neutral-testkit';
@@ -634,6 +635,24 @@ writeFileSync(out, JSON.stringify(base));`,
       text: 'not a text',
     }).catch((e: Error) => e);
     expect(error).toMatchObject({ code: expect.stringMatching(/^lang\./) });
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
+  test('refuses a text that does not check against the base commit, with the first error code and every line', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: SETTLE_TEXT('Order.refund').replace(
+        'usecase',
+        'entity Order "Again." {\n  states a | b\n}\n\nusecase',
+      ),
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: 'delta.name-collision' });
+    expect((error as Error).message).toContain('[delta.reference-unknown]');
+    expect((error as Error).message).toStartWith(
+      '3 error(s) in the text:\n3:8: ',
+    );
     expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
   }, 60_000);
 
