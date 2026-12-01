@@ -448,6 +448,18 @@ describe('regionsOf', () => {
     expect(keys.some((k) => k.endsWith(':decorators'))).toBe(false);
   });
 
+  test('only a single plain const is a region; a multi-declaration or destructuring const is not', () => {
+    const keys = [
+      ...regionsOf('const a = 1, b = 2;\nconst { c } = o;\nconst d = 4;\n').keys(),
+    ];
+    expect(keys).toEqual(['const:d']);
+  });
+
+  test('a property is not a method region, even with a plain name', () => {
+    const keys = [...regionsOf('class A { p: number = 1; m(): void {} }\n').keys()];
+    expect(keys).toEqual(['method:A.m:signature']);
+  });
+
   test('a decorator that is not the framework between two that are is refused with its code', () => {
     const src = `@AgentEntity({})\n@Other()\n@Invariant({})\nclass A {}\n`;
     try {
@@ -456,6 +468,7 @@ describe('regionsOf', () => {
     } catch (e) {
       expect(e).toBeInstanceOf(AgenticError);
       expect((e as AgenticError).code).toBe('delta.splice-unexpected-shape');
+      expect((e as AgenticError).message).toContain('@Other()');
     }
   });
 });
@@ -571,6 +584,48 @@ describe('splice replace', () => {
     expect(out).toBe(
       "const orderPayload = 1;\n\n@AgentEntity({ description: 'b' })\nexport class Order {}\n",
     );
+  });
+
+  test('the same splice gives the same text whichever order the replace and the insertion are listed', () => {
+    const source = "@AgentEntity({ description: 'a' })\nexport class Order {}\n";
+    const dec = { key: 'class:Order:decorators', text: "@AgentEntity({ description: 'b' })" } as const;
+    const add = { key: 'const:orderPayload', text: 'const orderPayload = 1;', before: 'Order' } as const;
+    const out = ok(source, { path: 'domain/order.ts', imports: [], target: null, replace: [add, dec] });
+    expect(out).toBe(
+      "const orderPayload = 1;\n\n@AgentEntity({ description: 'b' })\nexport class Order {}\n",
+    );
+  });
+
+  test('two insertions before the same class keep the order they were listed in', () => {
+    const out = ok('export class Order {}\n', {
+      path: 'domain/order.ts',
+      imports: [],
+      target: null,
+      replace: [
+        { key: 'const:a', text: 'const a = 1;', before: 'Order' },
+        { key: 'const:b', text: 'const b = 2;', before: 'Order' },
+        { key: 'const:c', text: 'const c = 3;', before: 'Order' },
+      ],
+    });
+    expect(out).toBe(
+      'const a = 1;\n\nconst b = 2;\n\nconst c = 3;\n\nexport class Order {}\n',
+    );
+  });
+
+  test('an insertion before a class whose comment starts the file lands at offset 0', () => {
+    const out = ok(
+      '// first\nexport class Order {}\n',
+      rep('const:a', 'const a = 1;', 'Order'),
+    );
+    expect(out).toBe('const a = 1;\n\n// first\nexport class Order {}\n');
+  });
+
+  test('an anonymous default class is skipped when looking for the class to insert before', () => {
+    const out = ok(
+      'export default class {}\nexport class Order {}\n',
+      rep('const:a', 'const a = 1;', 'Order'),
+    );
+    expect(out).toBe('export default class {}\nconst a = 1;\n\nexport class Order {}\n');
   });
 
   test('`before` naming a class that does not exist is refused', () => {
