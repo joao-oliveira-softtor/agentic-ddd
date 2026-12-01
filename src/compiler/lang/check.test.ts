@@ -915,7 +915,42 @@ usecase close_cart "Fecha um carrinho." {
     let source = 'module m\n';
     for (let i = 0; source.length <= 250 * 1024; i++)
       source += `entity E${i} "e." {\n  states a | b\n  contains ${repeat(10, 'Q')}\n}\n`;
-    expect(errorsOf(source).length).toBeLessThanOrEqual(2);
+    const { length } = errorsOf(source);
+    expect(length).toBeGreaterThan(0);
+    expect(length).toBeLessThanOrEqual(2);
+  });
+
+  test('exactly 200 operators are accepted', () => {
+    const operators = Array.from({ length: 200 }, (_, i) =>
+      operator('can close_cart', `op-${i}`),
+    ).join('');
+    expect(checkLang(CART + operators).ok).toBe(true);
+  });
+
+  test('the overflow error points at the 201st operator', () => {
+    const operators = Array.from({ length: 201 }, (_, i) =>
+      operator('can close_cart', `op-${i}`),
+    ).join('');
+    const source = CART + operators;
+    const [e] = errorsOf(source);
+    const line =
+      source.split('\n').findIndex((l) => l.startsWith('operator op-200 ')) + 1;
+    expect([e!.line, e!.column]).toEqual([line, 1]);
+  });
+
+  test('101 states in a transition name "transition"', () => {
+    const from = Array.from({ length: 101 }, () => 'a').join(' | ');
+    const source = `module m\n\nentity E "e." {\n  states a | b\n  go() "g." {\n    ${from} -> b\n  }\n}\n`;
+    expect(overflow(source)).toEqual(tooMany('transition', 100));
+  });
+
+  test('101 names in the needs of a use case name "needs"', () => {
+    const ports = Array.from({ length: 101 }, (_, i) => `P${i}`);
+    const source = `${CART}${ports.map((p) => `port ${p} of Cart "x." { }\n`).join('')}usecase u "x." {\n  when "w"\n  needs ${ports.join(', ')}\n}\n`;
+    expect(overflow(source)).toEqual([
+      ...tooMany('port', 100),
+      ...tooMany('needs', 100),
+    ]);
   });
 
   test('"enxurrada distinta": one error per distinct unknown name and list', () => {
