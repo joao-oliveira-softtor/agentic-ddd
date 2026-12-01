@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { USAGE, main } from './main';
+
+const MISSING = join(tmpdir(), 'agentic-ddd-missing-main-test');
 
 function captureErrors() {
   const lines: string[] = [];
@@ -32,7 +36,7 @@ describe('main', () => {
 
   test('a coded error prints its message with the code, exit 1', async () => {
     const lines = captureErrors();
-    expect(await main(['apply', '/nonexistent-bundle'])).toBe(1);
+    expect(await main(['apply', join(MISSING, 'bundle')])).toBe(1);
     expect(lines).toEqual([
       'agentic-ddd: the bundle is not intact: bundle.json is missing [apply.hash-mismatch]',
     ]);
@@ -41,7 +45,7 @@ describe('main', () => {
   test('any other error prints its message, exit 1', async () => {
     const lines = captureErrors();
     expect(
-      await main(['ir', '--config', '/nonexistent/agentic.config.ts']),
+      await main(['ir', '--config', join(MISSING, 'agentic.config.ts')]),
     ).toBe(1);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toStartWith('agentic-ddd: Cannot find module');
