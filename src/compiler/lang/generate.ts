@@ -76,12 +76,12 @@ export function generateModule(input: {
   );
   for (const d of diff)
     if (d.kind !== 'added') throw unsupported(`${d.id} is ${d.kind}`);
-  const write = renderText(text.delta, text.extras, { conventions })
-    .map((f) => ({ path: posix.join(module.path, f.path), content: f.content }))
-    .filter((f) => !files.has(f.path));
-  // shortcut: an added item whose file exists is told apart only when no file at all is new; a file per item arrives with the later slice.
-  if (diff.length > 0 && write.length === 0)
-    throw unsupported('the files of the added items already exist');
+  const write = renderText(text.delta, text.extras, { conventions }).map(
+    (f) => ({ path: posix.join(module.path, f.path), content: f.content }),
+  );
+  // A subset is never written: with a change pending, any file that exists is generate over existing code.
+  if (diff.length > 0 && write.some((f) => files.has(f.path)))
+    throw unsupported('a file of the module already exists');
   return {
     write: diff.length === 0 ? [] : write,
     remove: [],

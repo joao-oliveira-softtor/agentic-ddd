@@ -14,6 +14,7 @@ import {
 } from './additions-fixture';
 import { literal, renderDelta, renderText } from './render';
 import { sampleDelta } from './sample';
+import { SHOP_MONEY } from '../lang/__fixtures__/shop';
 import type { Delta } from './schema';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -465,55 +466,6 @@ describe('additions to existing items', () => {
       );
   });
 });
-
-const SHOP_MONEY = `module shop
-
-entity Cart "Um carrinho." {
-  states open | closed
-  contains Line
-
-  rule fechado-tem-itens "Um carrinho só fecha com ao menos uma linha."
-    example given "um carrinho vazio" when "ele é fechado" then "o fechamento é rejeitado"
-
-  static open(id: string): Cart "Abre um carrinho."
-  close() "Fecha o carrinho." {
-    open -> closed
-    emits CartClosed
-  }
-}
-
-entity Line "Uma linha do carrinho." {
-  states active
-}
-
-value Money "Um valor." {
-  amount: number min 0 "Valor em reais"
-  note?: string
-}
-
-event CartClosed of Cart "Fechado." {
-  items: Money[]
-}
-
-usecase close_cart "Fecha um carrinho." {
-  when "Quando o cliente termina."
-  input {
-    cart_id: string min 1 "Id do carrinho"
-    items: Money[] min 1
-  }
-  output {
-    status: string values "closed"
-  }
-  uses Cart.close
-  emits CartClosed
-}
-
-operator cart-operator "Opera carrinhos." {
-  instructions "Feche carrinhos."
-  can close_cart
-  approval close_cart
-}
-`;
 
 describe('renderText round trip (shop-money)', () => {
   let proj = '';

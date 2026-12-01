@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { analyzeProject } from '../../compiler/compile';
@@ -108,6 +109,16 @@ describe('generate command', () => {
     const io = capture();
     expect(await generate(dir)).toBe(1);
     expect(io.err()).toContain('lang.text-outside-module');
+  });
+
+  test('a rendered file that already exists exits 1 and writes nothing', async () => {
+    const dir = await project({});
+    await mkdir(join(dir, 'shop/domain'), { recursive: true });
+    await writeFile(join(dir, 'shop/domain/cart.ts'), 'export {};\n');
+    const io = capture();
+    expect(await generate(dir)).toBe(1);
+    expect(io.err()).toContain('lang.generate-unsupported');
+    expect(existsSync(join(dir, 'shop/operators'))).toBe(false);
   });
 
   test('--module ghost exits 2', async () => {

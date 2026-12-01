@@ -61,6 +61,14 @@ describe('generateModule', () => {
     );
   });
 
+  test('refuses when any rendered file exists, writing no subset', () => {
+    const first = generate(EMPTY_IR);
+    const one = first.write[0]!;
+    expect(
+      codeOf(() => generate(EMPTY_IR, new Map([[one.path, one.content]]))),
+    ).toBe('lang.generate-unsupported');
+  });
+
   test('refuses a removed item (code has more than the text)', () => {
     const more = checked(
       SHOP_MONEY + '\nentity Extra "Extra." {\n  states on\n}\n',
