@@ -562,22 +562,31 @@ function removeAll(ctx: Context, ids: readonly string[]): string[] {
     ]);
   }
   const deleted: string[] = [];
+  const gone = ids
+    .filter((id) => !hasKind(id, 'method'))
+    .map((id) => ({
+      name: classOfId(id),
+      from: sourceFile(ctx, id).replace(/\.ts$/, ''),
+    }));
   for (const [file, remove] of byFile) {
     apply(ctx, file, { imports: [], target: null, remove });
     if (!onlyImports(ctx.out.get(file)!)) continue;
     ctx.out.delete(file);
     deleted.push(file);
   }
-  dropImports(ctx, ids.filter((id) => !hasKind(id, 'method')).map(classOfId));
+  dropImports(ctx, gone);
   return deleted.sort();
 }
 
 /** No file keeps an import of a class that is gone (the generated operator imports its use cases). */
-function dropImports(ctx: Context, names: readonly string[]): void {
-  if (names.length === 0) return;
+function dropImports(
+  ctx: Context,
+  gone: readonly { name: string; from: string }[],
+): void {
+  if (gone.length === 0) return;
   for (const [file, content] of ctx.out)
-    if (names.some((n) => content.includes(n)))
-      apply(ctx, file, { imports: [], target: null, unimport: names });
+    if (gone.some((g) => content.includes(g.name)))
+      apply(ctx, file, { imports: [], target: null, unimport: gone });
 }
 
 /** One hint per removed item for which the same run adds one of its kind: that may be a rename. */

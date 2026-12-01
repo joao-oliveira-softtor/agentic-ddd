@@ -671,6 +671,26 @@ describe('generateModule, removal', () => {
     );
   });
 
+  test('a value object whose constructor changes what it passes to super is refused', () => {
+    const extra = '\nvalue Tag "Tag." {\n  name: string\n}\n';
+    const hand = body(
+      'shop/domain/tag.ts',
+      'super(props);',
+      'super(normalize(props));',
+    );
+    expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+      'valueobject:Tag',
+    );
+  });
+
+  test('an import of the same name from another path survives the removal', () => {
+    const other = (f: Map<string, string>) =>
+      f.set(CART, `import { Extra } from '@other/pkg';\n${f.get(CART)!}`);
+    const result = dropping(SHOP_MONEY, EXTRA_ENTITY, other)();
+    expect(result.remove).toEqual([EXTRA]);
+    expect(result.write).toEqual([]);
+  });
+
   test('an event goes from a shared events file with its payload constant', () => {
     const extra = '\nevent CartPinged of Cart "Pinged." {\n  at: string\n}\n';
     const result = dropping(SHOP_MONEY, extra)();

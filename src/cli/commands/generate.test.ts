@@ -220,7 +220,10 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     const out = new Map<string, string>();
     for (const n of await readdir(join(dir, 'shop'), { recursive: true }))
       if (n.endsWith('.ts'))
-        out.set(n.split('\\').join('/'), await readFile(join(dir, 'shop', n), 'utf8'));
+        out.set(
+          n.split('\\').join('/'),
+          await readFile(join(dir, 'shop', n), 'utf8'),
+        );
     return out;
   }
 
@@ -532,6 +535,25 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(existsSync(join(dir, EXTRA_FILE))).toBe(true);
     expect(await tsFiles(dir)).toEqual(before);
   }, 60_000);
+
+  test('a deletion names the link itself, not the file it points to', async () => {
+    const dir = await project({});
+    await writeFile(join(dir, 'shop/real.ts'), 'x');
+    await symlink(join(dir, 'shop/real.ts'), join(dir, 'shop/link.ts'));
+    const [target] = await resolveTargets(dir, [
+      {
+        module: { name: 'shop', path: 'shop' },
+        result: {
+          write: [],
+          remove: ['shop/link.ts'],
+          changed: [],
+          removed: [],
+          hints: [],
+        },
+      },
+    ]);
+    expect(target!.link).toBe(join(dir, 'shop/link.ts'));
+  });
 
   test('a deletion that escapes the module folder, by .. or by a linked folder, is refused before any is done', async () => {
     const dir = await project({});

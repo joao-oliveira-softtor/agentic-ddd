@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import ts from 'typescript';
 import { AgenticError } from '../../contracts/codes';
 import type { Coded } from '../ir';
@@ -49,8 +50,11 @@ export interface Fragment {
    * const, interface or type by `name`, or, with `cls`, a method of that class. A missing one is refused.
    */
   readonly remove?: readonly { readonly name: string; readonly cls?: string }[];
-  /** Named imports dropped by local name (the declaration goes when none is left); names the file does not import are ignored. */
-  readonly unimport?: readonly string[];
+  /**
+   * Named imports dropped: the export `name`, imported from the module at `from` (a path like
+   * `path`, without extension; a package import never matches). Others are ignored; the declaration goes when none is left.
+   */
+  readonly unimport?: readonly { readonly name: string; readonly from: string }[];
 }
 
 export type RegionKey =
@@ -832,11 +836,24 @@ function member(
   );
 }
 
-/** The node's lines, with its leading comments and the blank lines after it; before a closing brace or the end, the blank lines before it. */
+/** Where the comments attached to the node begin: those with no blank line between them and it. */
+function attachedFrom(
+  source: string,
+  node: ts.Node,
+  file: ts.SourceFile,
+): number {
+  let at = node.getStart(file);
+  const comments = ts.getLeadingCommentRanges(source, node.pos) ?? [];
+  for (const c of [...comments].reverse()) {
+    if (/\n[ \t]*\r?\n/.test(source.slice(c.end, at))) break;
+    at = c.pos;
+  }
+  return at;
+}
+
+/** The node's lines, with its attached comments and the blank lines after it; before a closing brace or the end, the blank lines before it. */
 function wholeLines(source: string, node: ts.Node, file: ts.SourceFile): Edit {
-  const first =
-    ts.getLeadingCommentRanges(source, node.pos)?.[0]?.pos ??
-    node.getStart(file);
+  const first = attachedFrom(source, node, file);
   let start = source.lastIndexOf('\n', first - 1) + 1;
   let end = node.end;
   while (/[ \t]/.test(source[end] ?? '')) end++;
@@ -853,11 +870,19 @@ function unimportEdits(
   source: string,
   fragment: Fragment,
 ): Edit[] {
-  const gone = new Set(fragment.unimport ?? []);
+  const gone = new Set(
+    (fragment.unimport ?? []).map((u) => `${u.from} ${u.name}`),
+  );
   return file.statements.filter(ts.isImportDeclaration).flatMap((decl) => {
     const named = decl.importClause?.namedBindings;
     if (!named || !ts.isNamedImports(named)) return [];
-    const keep = named.elements.filter((e) => !gone.has(e.name.text));
+    const spec = specOf(decl);
+    const from = spec.startsWith('.')
+      ? specKey(posix.join(posix.dirname(fragment.path), spec))
+      : undefined;
+    const keep = named.elements.filter(
+      (e) => !gone.has(`${from} ${(e.propertyName ?? e.name).text}`),
+    );
     if (keep.length === named.elements.length) return [];
     if (keep.length > 0)
       return [

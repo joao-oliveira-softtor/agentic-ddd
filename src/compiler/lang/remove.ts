@@ -61,16 +61,28 @@ const portsConstructor = (count: number) => (m: ts.ClassElement) =>
   );
 
 /** `constructor(props) { super(props); }` */
-const superConstructor = (m: ts.ClassElement) =>
-  ts.isConstructorDeclaration(m) &&
-  m.parameters.length === 1 &&
-  m.body?.statements.length === 1 &&
-  ts.isExpressionStatement(m.body.statements[0]!) &&
-  isCall(
-    m.body.statements[0].expression,
-    1,
-    (e) => e.kind === ts.SyntaxKind.SuperKeyword,
+const superConstructor = (m: ts.ClassElement) => {
+  if (!ts.isConstructorDeclaration(m) || m.parameters.length !== 1)
+    return false;
+  const [only, ...more] = m.body?.statements ?? [];
+  const arg =
+    only !== undefined &&
+    ts.isExpressionStatement(only) &&
+    ts.isCallExpression(only.expression)
+      ? only.expression.arguments[0]
+      : undefined;
+  return (
+    more.length === 0 &&
+    isCall(
+      only && ts.isExpressionStatement(only) ? only.expression : undefined,
+      1,
+      (e) => e.kind === ts.SyntaxKind.SuperKeyword,
+    ) &&
+    arg !== undefined &&
+    ts.isIdentifier(arg) &&
+    arg.text === m.parameters[0]!.name.getText()
   );
+};
 
 const abstractSignature = (m: ts.ClassElement) =>
   ts.isMethodDeclaration(m) && m.body === undefined;

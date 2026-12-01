@@ -72,13 +72,20 @@ export async function resolveTargets(
   root: string,
   results: readonly Planned[],
 ) {
-  const targets: { path: string; target: string; content?: string }[] = [];
+  const targets: {
+    path: string;
+    target: string;
+    /** The path of the file itself: a link is deleted, not the file it points to. */
+    link: string;
+    content?: string;
+  }[] = [];
   for (const { module, result } of results) {
     const top = await realpath(resolve(root, module.path));
     const guarded = async (path: string, content?: string) =>
       targets.push({
         path,
         target: await realInside(top, inside(root, path)),
+        link: inside(root, path),
         content,
       });
     for (const f of result.write) await guarded(f.path, f.content);
@@ -107,7 +114,7 @@ async function writeAll(
   const targets = await resolveTargets(root, results);
   for (const t of targets) {
     if (t.content === undefined) {
-      await rm(t.target);
+      await rm(t.link);
       console.log(`removed ${t.path}`);
       continue;
     }

@@ -812,6 +812,15 @@ export class Order {
     expect(result.ok && result.source).toContain('export class Order {\n}\n');
   });
 
+  test('a comment separated from the class by a blank line stays', () => {
+    const source =
+      '/** header */\n\n// about A\nexport class A {}\n\nexport class B {}\n';
+    const result = run([{ name: 'A' }], source);
+    expect(result.ok && result.source).toBe(
+      '/** header */\n\nexport class B {}\n',
+    );
+  });
+
   test('CRLF files stay CRLF', () => {
     const source = 'export class A {}\r\n\r\nexport class B {}\r\n';
     const result = run([{ name: 'B' }], source);
@@ -829,8 +838,11 @@ export class Order {
 });
 
 describe('splice unimport', () => {
-  const run = (source: string, unimport: string[]) =>
-    splice(source, { path: 'a.ts', imports: [], target: null, unimport });
+  // `from` is the extensionless path of the file the class lived in, like `a.ts`
+  const run = (source: string, unimport: { name: string; from: string }[]) =>
+    splice(source, { path: 'dir/a.ts', imports: [], target: null, unimport });
+  const at = (from: string, ...names: string[]) =>
+    names.map((name) => ({ name, from }));
 
   test('a name goes from a list, a lone import goes with its line, a default stays', () => {
     const source = `import { A, B } from './x';
@@ -840,7 +852,11 @@ import { F } from './w';
 
 export class K {}
 `;
-    const result = run(source, ['B', 'C', 'E']);
+    const result = run(source, [
+      ...at('dir/x', 'B'),
+      ...at('dir/y', 'C'),
+      ...at('dir/z', 'E'),
+    ]);
     expect(result.ok && result.source).toBe(`import { A } from './x';
 import D from './z';
 import { F } from './w';
@@ -849,8 +865,17 @@ export class K {}
 `);
   });
 
+  test('a name imported from another path is kept', () => {
+    const source =
+      "import { A } from '@other/pkg';\nimport { A as B } from '../x';\nimport { A as C } from './x';\n\nexport class K {}\n";
+    const result = run(source, at('dir/x', 'A'));
+    expect(result.ok && result.source).toBe(
+      "import { A } from '@other/pkg';\nimport { A as B } from '../x';\n\nexport class K {}\n",
+    );
+  });
+
   test('a name the file does not import changes nothing', () => {
     const source = "import { A } from './x';\n\nexport class K {}\n";
-    expect(run(source, ['Z'])).toEqual({ ok: true, source });
+    expect(run(source, at('dir/x', 'Z'))).toEqual({ ok: true, source });
   });
 });
