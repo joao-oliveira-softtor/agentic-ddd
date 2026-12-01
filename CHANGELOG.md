@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
+
 - Error messages of the business language now come out in the business wording, in English or Portuguese by the first word of the file (`módulo` gives Portuguese); `list of` / `lista de` and the type words `texto`, `número`, `booleano`, `data-hora` are accepted, and names may carry combining marks. The code in brackets and the `<file>:<line>:<column>` format do not change (#225).
 
 - The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR except value objects (#224).

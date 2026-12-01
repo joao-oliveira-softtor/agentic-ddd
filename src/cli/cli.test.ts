@@ -7,6 +7,7 @@ import {
   rm,
   writeFile,
 } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { MOTIVO_PLACEHOLDER } from '@agentic-ddd/compiler';
@@ -254,4 +255,62 @@ describe('agentic-ddd compile (CLI)', () => {
   test('ir with an extra argument exits 2', () => {
     expect(run('ir', 'extra').code).toBe(2);
   });
+});
+
+describe('agentic-ddd ir (CLI, stdout is a pipe)', () => {
+  test(
+    'a result larger than the pipe buffer is not cut (#219)',
+    async () => {
+      await mkdir(join(out, 'app'));
+      await writeFile(
+        join(out, 'tsconfig.json'),
+        JSON.stringify({
+          compilerOptions: {
+            experimentalDecorators: true,
+            paths: { '@agentic-ddd/*': [join(ROOT, 'src/*/index.ts')] },
+          },
+        }),
+      );
+      await writeFile(
+        join(out, 'agentic.config.ts'),
+        `export default { modules: [{ name: 'app', path: 'app' }] };`,
+      );
+      const text = 'x'.repeat(300_000);
+      await writeFile(
+        join(out, 'app/big.ts'),
+        `import { AggregateRoot } from '@agentic-ddd/core';
+import { AgentEntity, Invariant } from '@agentic-ddd/decorators';
+@Invariant({ id: 'big', text: '${text}' })
+@AgentEntity({ description: 'Big.' })
+export class Big extends AggregateRoot<string> {}`,
+      );
+      const args = [
+        'src/cli/main.ts',
+        'ir',
+        '--config',
+        join(out, 'agentic.config.ts'),
+      ];
+      const file = join(out, 'ir.json');
+      const toFile = Bun.spawn(['bun', ...args], {
+        cwd: ROOT,
+        stdout: Bun.file(file),
+      });
+      expect(await toFile.exited).toBe(0);
+      const expected = (await readFile(file)).length;
+      expect(expected).toBeGreaterThan(300_000);
+
+      // A slow reader: the CLI must wait for the pipe to drain instead of exiting under it.
+      const piped = spawn('bun', args, {
+        cwd: ROOT,
+        stdio: ['ignore', 'pipe', 'inherit'],
+      });
+      const exited = new Promise((done) => piped.on('exit', done));
+      await Promise.race([exited, Bun.sleep(2000)]);
+      let received = 0;
+      for await (const chunk of piped.stdout) received += chunk.length;
+      expect(received).toBe(expected);
+      expect(await exited).toBe(0);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 });
