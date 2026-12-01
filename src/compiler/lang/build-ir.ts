@@ -35,12 +35,35 @@ type Method = Entity['methods'][number];
 type Rule = Entity['invariants'][number];
 type Field = { readonly name: string; readonly type: string };
 
-function zodOf(t: TypeExpr): ZodType {
+type ValueFields = ReadonlyMap<string, readonly Field[]>;
+const MAX_OPEN_VALUES = 5; // decision A: depth, the low end of #218 note 1 (5 to 10)
+const MAX_EXPANDED_FIELDS = 100; // decision A: size per schema, Delta LIMITS.fields
+/** One per schema: `expanded` counts the value object fields written so far. */
+interface Expansion {
+  readonly values: ValueFields;
+  expanded: number;
+}
+
+function valueOf(t: string, x: Expansion, open: readonly string[]): ZodType {
+  const fields = x.values.get(t);
+  if (
+    !fields ||
+    open.includes(t) ||
+    open.length >= MAX_OPEN_VALUES ||
+    x.expanded + fields.length > MAX_EXPANDED_FIELDS
+  ) {
+    return z.unknown();
+  }
+  x.expanded += fields.length;
+  return z.object(shapeOf(fields, x, [...open, t]));
+}
+
+function zodOf(t: TypeExpr, x: Expansion, open: readonly string[]): ZodType {
   switch (t.kind) {
     case 'array':
-      return z.array(zodOf(t.of));
+      return z.array(zodOf(t.of, x, open));
     case 'ref':
-      return z.unknown();
+      return valueOf(t.name, x, open);
     case 'primitive':
       return primitive(t.name);
     default:
@@ -64,16 +87,26 @@ function primitive(name: 'string' | 'number' | 'boolean' | 'Date'): ZodType {
 }
 
 // The Delta was validated, so every type parses.
-function fieldsSchema(
+function shapeOf(
   fields: readonly Field[],
-  io: 'input' | 'output',
-): JsonSchema {
+  x: Expansion,
+  open: readonly string[],
+): Record<string, ZodType> {
   const shape: Record<string, ZodType> = {};
   for (const f of fields) {
     const { id, optional } = splitOptional(f.name);
-    const type = zodOf(parseType(f.type)!);
+    const type = zodOf(parseType(f.type)!, x, open);
     shape[id] = optional ? type.optional() : type;
   }
+  return shape;
+}
+
+function fieldsSchema(
+  fields: readonly Field[],
+  io: 'input' | 'output',
+  values: ValueFields,
+): JsonSchema {
+  const shape = shapeOf(fields, { values, expanded: 0 }, []);
   const json: JsonSchema = {
     ...(z.toJSONSchema(z.object(shape), { io }) as JsonSchema),
   };
@@ -181,13 +214,14 @@ function eventOf(
   i: number,
   module: string,
   at: At,
+  values: ValueFields,
 ): IREvent {
   return {
     id: `event:${e.name}`,
     name: e.name,
     module,
     description: e.description,
-    payloadSchema: fieldsSchema(e.payload, 'output'),
+    payloadSchema: fieldsSchema(e.payload, 'output', values),
     source: at(`events[${i}]`),
   };
 }
@@ -216,6 +250,7 @@ function useCaseOf(
   i: number,
   module: string,
   at: At,
+  values: ValueFields,
 ): IRUseCase {
   return {
     id: `usecase:${u.name}`,
@@ -224,8 +259,8 @@ function useCaseOf(
     description: u.description,
     whenToUse: u.whenToUse,
     whenNotToUse: u.whenNotToUse ?? null,
-    inputSchema: fieldsSchema(u.input, 'input'),
-    outputSchema: fieldsSchema(u.output, 'output'),
+    inputSchema: fieldsSchema(u.input, 'input', values),
+    outputSchema: fieldsSchema(u.output, 'output', values),
     uses: [...u.uses].sort(),
     emits: u.emits.map((e) => `event:${e}`).sort(),
     ...(u.ports?.length && {
@@ -259,6 +294,9 @@ export function langIR({ delta, extras, positions, file }: LangIRInput): IR {
   const at: At = (path) => `${file}:${positionOf(positions, path).line}`;
   const module = delta.module;
   const entityNames = new Set(delta.entities.map((e) => e.name));
+  const values: ValueFields = new Map(
+    delta.valueObjects.map((v) => [v.name, v.fields]),
+  );
 
   const valueObjects = delta.valueObjects
     .map((v, i) => valueObjectOf(v, i, module, at))
@@ -275,9 +313,11 @@ export function langIR({ delta, extras, positions, file }: LangIRInput): IR {
       .sort(byId),
     ...(valueObjects.length > 0 && { valueObjects }),
     ...(ports.length > 0 && { ports }),
-    events: delta.events.map((e, i) => eventOf(e, i, module, at)).sort(byId),
+    events: delta.events
+      .map((e, i) => eventOf(e, i, module, at, values))
+      .sort(byId),
     useCases: delta.useCases
-      .map((u, i) => useCaseOf(u, i, module, at))
+      .map((u, i) => useCaseOf(u, i, module, at, values))
       .sort(byId),
     operators: (extras?.operators ?? [])
       .map((o, j) => operatorOf(o, j, module, at))
