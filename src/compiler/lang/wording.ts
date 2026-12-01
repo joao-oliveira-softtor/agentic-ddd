@@ -110,7 +110,9 @@ const HAND_PT: Readonly<Record<string, string>> = {
 const listWordPt = (word: string): string =>
   Object.hasOwn(KEYWORDS, word)
     ? KEYWORDS[word as keyof typeof KEYWORDS][1]!
-    : (HAND_PT[word] ?? word);
+    : Object.hasOwn(HAND_PT, word)
+      ? HAND_PT[word]
+      : word;
 const BAD_NAME = 'delta.invalid-identifier';
 const COLLISION = 'delta.name-collision';
 const SCHEMA = 'delta.schema-invalid';

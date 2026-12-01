@@ -487,6 +487,18 @@ describe('localize: dictionaries of expected and found', () => {
     expect(localize({ code: 'lang.syntax', message }, 'en')).toBe(message);
   });
 
+  test('a list named "constructor" keeps its name, not a function body', () => {
+    expect(
+      localize(
+        {
+          code: 'delta.schema-invalid',
+          message: 'too many items in the "constructor" list: the limit is 200',
+        },
+        'pt',
+      ),
+    ).toBe('há itens demais na lista "constructor": o limite é 200');
+  });
+
   test.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
     '%s is text, never a function from the prototype',
     (word) => {
