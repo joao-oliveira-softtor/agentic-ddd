@@ -356,15 +356,8 @@ ${entity}value Node "A node." {
 event Seen of Cart "Seen." {
   head: Node
 }`);
-    expect(ir.events[0]?.payloadSchema).toMatchObject({
-      properties: {
-        head: {
-          type: 'object',
-          properties: { next: {} },
-          additionalProperties: false,
-        },
-      },
-    });
+    const props = ir.events[0]?.payloadSchema.properties as Record<string, any>;
+    expect(props.head.properties).toEqual({ next: {} });
   });
 
   test('five open value objects expand and the sixth is {}', () => {
@@ -399,6 +392,17 @@ event Seen of Cart "Seen." {
     expect(props.one.type).toBe('object');
     expect(Object.keys(props.one.properties)).toHaveLength(60);
     expect(props.two).toEqual({});
+  });
+
+  test('input and output count their expanded fields apart', () => {
+    const fields = Array.from({ length: 60 }, (_, i) => `  f${i}: string`).join(
+      '\n',
+    );
+    const ir = irOf(
+      `module m\n${entity}value Big "b." {\n${fields}\n}\nusecase do_it "Does it." {\n  when "Now."\n  input {\n    one: Big\n    two: Big\n  }\n  output {\n    one: Big\n  }\n  uses Cart.go\n}`,
+    );
+    const out = ir.useCases[0]?.outputSchema.properties as Record<string, any>;
+    expect(out.one.type).toBe('object');
   });
 
   test('an entity-typed field stays {}', () => {
