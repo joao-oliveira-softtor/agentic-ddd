@@ -184,9 +184,9 @@ const ROWS: readonly Row[] = [
   ],
   [
     'delta.type-invalid',
-    '"text[][]" nests lists more than 5 levels deep',
-    '"text[][]" nests lists more than 5 levels deep',
-    '"text[][]" tem listas dentro de listas em mais de 5 níveis',
+    '"text[][][][][][]" nests lists more than 5 levels deep',
+    '"text[][][][][][]" nests lists more than 5 levels deep',
+    '"text[][][][][][]" tem listas dentro de listas em mais de 5 níveis',
   ],
   [
     'delta.reference-unknown',

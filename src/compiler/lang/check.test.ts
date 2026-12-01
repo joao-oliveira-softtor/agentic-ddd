@@ -247,11 +247,14 @@ describe('checkLang extras', () => {
     expect(codes(src)).toEqual(['delta.name-collision']);
   });
 
-  test('delta and extras errors come together, sorted by line', () => {
+  test('extras errors wait for a valid Delta', () => {
     const src = `module m\nentity A "a." {\n  states s\n  contains Ghost\n  go() "g." {\n    s -> nowhere\n  }\n}`;
     expect(errorsOf(src).map((e) => [e.line, e.code])).toEqual([
-      [4, 'delta.reference-unknown'],
       [6, 'delta.reference-unknown'],
+    ]);
+    const valid = src.replace('s -> nowhere', 's -> s');
+    expect(errorsOf(valid).map((e) => [e.line, e.code])).toEqual([
+      [4, 'delta.reference-unknown'],
     ]);
   });
 });
@@ -280,11 +283,13 @@ describe('checkLang IR rules', () => {
     const r = checkLang(
       `module m usecase u "x" { when "w" } operator op "x" { instructions "i" can u approval ${names} }`,
     );
-    expect(r.ok).toBe(false);
-    expect(
-      !r.ok &&
-        r.errors.some((e) => e.code === 'validate.operator-approval-unknown'),
-    ).toBe(true);
+    // No throw (stack safety); the 800k names overflow the 200 cap, one error.
+    expect(!r.ok && r.errors.map((e) => [e.code, e.message])).toEqual([
+      [
+        'delta.schema-invalid',
+        'too many items in the "approval" list: the limit is 200',
+      ],
+    ]);
   }, 30_000);
 
   test('operator name format', () => {
