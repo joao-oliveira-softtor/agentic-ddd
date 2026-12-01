@@ -179,11 +179,23 @@ describe('keywords', () => {
         seen.set(s, keyword);
       }
     }
-    expect(Object.keys(KEYWORDS)).toHaveLength(26);
+    expect(Object.keys(KEYWORDS)).toHaveLength(27);
   });
 
   test('declares the lang error codes', () => {
     expect(ERROR_CODES).toHaveProperty(['lang.syntax']);
     expect(ERROR_CODES).toHaveProperty(['lang.file-unreadable']);
+  });
+
+  test('a combining mark continues a name and never starts one', () => {
+    const name = 'e\u0323\u0301';
+    expect(tokenize(`a${name}b`)).toMatchObject({
+      ok: true,
+      tokens: [{ kind: 'name', value: `a${name}b`.normalize('NFC') }, { kind: 'end' }],
+    });
+    expect(tokenize('\u0301x')).toMatchObject({
+      ok: false,
+      error: { message: 'unknown character "\u0301"' },
+    });
   });
 });

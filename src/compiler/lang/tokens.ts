@@ -17,7 +17,8 @@ export interface Token extends Position {
 export type TokenizeResult =
   { ok: true; tokens: Token[] } | { ok: false; error: LangError };
 
-const LETTER_OR_DIGIT = String.raw`[\p{L}\p{Nd}_]`;
+// \p{M}: a mark continues a name (ẹ́ is e + two marks) but never starts one.
+const LETTER_OR_DIGIT = String.raw`[\p{L}\p{M}\p{Nd}_]`;
 // A hyphen continues a name only when a letter, digit or _ follows it.
 const NAME = new RegExp(
   String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,

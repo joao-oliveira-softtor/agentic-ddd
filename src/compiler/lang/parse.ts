@@ -1,5 +1,9 @@
-import { KEYWORDS, isKeyword, type Keyword } from './keywords';
+import { KEYWORDS, TYPE_WORDS, isKeyword, type Keyword } from './keywords';
 import { tokenize, type LangError, type Position, type Token } from './tokens';
+
+const typeOfWord = (word: string): string =>
+  Object.entries(TYPE_WORDS).find(([, words]) => words.includes(word))?.[0] ??
+  word;
 
 export type Positions = ReadonlyMap<string, Position>;
 export interface LangOperator {
@@ -357,9 +361,18 @@ class Parser {
   }
 
   private type(path: string): string {
+    this.mark(path, this.at());
+    return this.typeBody();
+  }
+
+  private typeBody(): string {
+    if (this.word('list') && this.word('of', 1)) {
+      this.next();
+      this.next();
+      return this.typeBody() + '[]';
+    }
     const first = this.takeName();
-    this.mark(path, first);
-    let text = first.value;
+    let text = typeOfWord(first.value);
     while (this.sign('[')) {
       this.next();
       this.takeSign(']');

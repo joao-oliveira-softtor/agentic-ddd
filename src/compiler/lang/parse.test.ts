@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateDelta } from '../delta/schema';
+import { PRIMITIVE_NAMES } from '../bundle/neutral';
+import { TYPE_WORDS } from './keywords';
 import { parseLang } from './parse';
 import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
@@ -1050,6 +1052,78 @@ describe('parseLang: relations and operator', () => {
     expect(at('operators[0].requiresApproval[0]')).toEqual({
       line: 54,
       column: 12,
+    });
+  });
+});
+
+describe('parseLang: friendly types', () => {
+  const fieldType = (type: string) =>
+    deltaOf(`module m\nvalue V "d" {\n  f: ${type}\n}`).valueObjects[0].fields[0]
+      .type;
+
+  test('the five examples', () => {
+    expect(fieldType('list of text')).toBe('string[]');
+    expect(fieldType('lista de lista de OrderItem')).toBe('OrderItem[][]');
+    expect(fieldType('list of number[]')).toBe('number[][]');
+    expect(fieldType('string')).toBe('string');
+    expect(fieldType('Texto')).toBe('Texto');
+  });
+
+  test('every type word, in both languages', () => {
+    for (const [type, words] of Object.entries(TYPE_WORDS)) {
+      for (const w of words) {
+        expect(fieldType(w)).toBe(type);
+        const d = deltaOf(
+          `module m\nentity E "d" {\n  m(p: ${w}): ${w} "d"\n}`,
+        ).entities[0].methods[0];
+        expect(d.params[0].type).toBe(type);
+        expect(d.returns).toBe(type);
+      }
+    }
+  });
+
+  test('the first spelling of each row is the one the spec prints', () => {
+    for (const [type, words] of Object.entries(TYPE_WORDS)) {
+      expect(words[0]).toBe(PRIMITIVE_NAMES[type as keyof typeof PRIMITIVE_NAMES]);
+    }
+  });
+
+  test('no type word is in two rows', () => {
+    const all = Object.values(TYPE_WORDS).flat();
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  test('list of without a name', () => {
+    expect(errorOf('module m\nvalue V "d" {\n  f: list of }')).toMatchObject({
+      message: 'expected a name, found "}"',
+    });
+  });
+
+  test('the position of a list type is the word list', () => {
+    const { positions } = parsed('module m\nvalue V "d" {\n  f: list of text\n}');
+    expect(positions.get('valueObjects[0].fields[0].type')).toEqual({
+      line: 3,
+      column: 6,
+    });
+  });
+
+  test('fields called list and text stay valid', () => {
+    const fields = deltaOf(
+      'module m\nvalue V "d" {\n  list: text\n  text: list of list\n}',
+    ).valueObjects[0].fields;
+    expect(fields).toMatchObject([
+      { name: 'list', type: 'string' },
+      { name: 'text', type: 'list[]' },
+    ]);
+  });
+
+  test('R7: a name with combining marks is one name', () => {
+    const states = deltaOf(
+      ent('states e\u0323\u0301gbe\u0323\u0301 | x'),
+    ).entities[0].states;
+    expect(states).toHaveLength(2);
+    expect(errorOf(ent('states \u0301x'))).toMatchObject({
+      message: 'unknown character "\u0301"',
     });
   });
 });
