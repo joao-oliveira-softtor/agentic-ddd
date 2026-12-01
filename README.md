@@ -312,17 +312,20 @@ As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquiv
 | instruções  | `instructions` | `instruções`, `instrucoes` |
 | pode        | `can`          | `pode`                     |
 | aprovação   | `approval`     | `aprovação`, `aprovacao`   |
+| lista       | `list`         | `lista`                    |
 
 Os tipos de campo e de parâmetro aceitam as grafias abaixo (as duas línguas, misturadas se quiser), ou o nome de uma entidade ou de um objeto de valor declarado no arquivo, ou `list of` / `lista de` seguido de um deles ou de um tipo da tabela:
 
-| Tipo      | Inglês    | Português          |
-| --------- | --------- | ------------------ |
-| texto     | `string`  | `texto`            |
-| número    | `number`  | `número`, `numero` |
-| booleano  | `boolean` | `booleano`         |
-| data-hora | `Date`    | `data-hora`        |
+| Tipo      | Inglês      | Português          |
+| --------- | ----------- | ------------------ |
+| texto     | `text`      | `texto`            |
+| número    | `number`    | `número`, `numero` |
+| booleano  | `boolean`   | `booleano`         |
+| data-hora | `timestamp` | `data-hora`        |
 
-As mensagens de erro saem na língua da primeira palavra do arquivo: se for uma grafia portuguesa (`módulo`, `entidade`...), em português; qualquer outro caso, inclusive arquivo vazio, em inglês. O código entre colchetes e o formato `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` não mudam. Só `arquivo ilegível` fica sempre em inglês, porque sem conteúdo não há língua para escolher. O mesmo erro (estado `shipped` que a entidade não tem):
+`string`, `number`, `boolean` e `Date` também são aceitos.
+
+As mensagens de erro saem na língua da primeira palavra do arquivo: se for uma grafia portuguesa (`módulo`, `entidade`...), em português; qualquer outro caso, inclusive arquivo vazio, em inglês. O código entre colchetes e o formato `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` não mudam. Só `cannot read the file` (arquivo ilegível) fica sempre em inglês, porque sem conteúdo não há língua para escolher. O mesmo erro (estado `shipped` que a entidade não tem):
 
 ```
 orders.agentic:5:16: state "shipped" is not in the states of this entity [delta.reference-unknown]
