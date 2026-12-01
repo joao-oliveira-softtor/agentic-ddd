@@ -244,6 +244,14 @@ describe('langErrors', () => {
     expect(await langErrors(root, [shop], irOf(SHOP_MONEY))).toEqual([]);
   });
 
+  test('a single drifted item is reported', async () => {
+    await write(SHOP_MONEY);
+    const code = loose(irOf(SHOP_MONEY));
+    code.useCases[0].description += '!';
+    const [e] = await langErrors(root, [shop], code);
+    expect(e?.message).toContain('modified usecase:close_cart');
+  });
+
   test('a module without text is not read or compared', async () => {
     expect(
       await langErrors(root, [{ name: 'shop', path: 'shop' }], EMPTY_IR),
