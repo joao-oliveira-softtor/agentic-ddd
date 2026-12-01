@@ -170,7 +170,7 @@ interface Base extends BaseOutput {
  * created), refused with `bundle.path-escape` unless it is inside `top` (or equal, with `same`).
  * The message shows `path` from `top` when it is written inside, never where it or a link points.
  */
-async function realInside(
+export async function realInside(
   top: string,
   path: string,
   same = false,
@@ -213,7 +213,7 @@ async function readInside(top: string, path: string): Promise<string> {
  * Writes `target` as a new file renamed over it: a hard link planted there is replaced, not
  * written through, and the last path step cannot be swapped between the check and the write.
  */
-async function replaceFile(target: string, content: string): Promise<void> {
+export async function replaceFile(target: string, content: string): Promise<void> {
   const temp = `${target}.${randomUUID()}.tmp`;
   await writeFile(temp, content, { flag: 'wx' });
   await rename(temp, target);
