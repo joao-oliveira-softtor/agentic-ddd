@@ -13,16 +13,24 @@ const ROOT = join(import.meta.dir, '..');
 const SCHEMAS = new Set(['payloadSchema', 'inputSchema', 'outputSchema']);
 
 type Schema = {
-  properties?: Record<string, { type?: string }>;
+  type?: string;
+  properties?: Record<string, Schema>;
+  items?: Schema;
   required?: string[];
 };
 
-const schemaShape = (schema: Schema) => ({
+const propShape = (name: string, prop: Schema) => {
+  const type = prop.type === 'integer' ? 'number' : (prop.type ?? 'any');
+  if (type === 'array' && prop.items?.properties)
+    return [name, type, schemaShape(prop.items)];
+  if (type === 'object' && prop.properties)
+    return [name, type, schemaShape(prop)];
+  return [name, type];
+};
+
+const schemaShape = (schema: Schema): unknown => ({
   properties: Object.entries(schema.properties ?? {})
-    .map(([name, { type }]) => [
-      name,
-      type === 'integer' ? 'number' : (type ?? 'any'),
-    ])
+    .map(([name, prop]) => propShape(name, prop))
     .sort(([a], [b]) => (a! < b! ? -1 : 1)),
   required: [...(schema.required ?? [])].sort(),
 });
@@ -79,6 +87,25 @@ describe('orders.agentic', () => {
     expect(result.ir.useCases).not.toEqual([]);
     expect(result.ir.operators).not.toEqual([]);
     expect(normalize(result.ir)).toEqual(normalize(ir));
+    // The line above only holds the items shape if both sides write it in full.
+    const createOrder = (normalize(result.ir) as IR).useCases.find(
+      (u) => u.id === 'usecase:create_order',
+    );
+    expect(
+      (createOrder!.inputSchema as unknown as { properties: unknown[] })
+        .properties,
+    ).toContainEqual([
+      'items',
+      'array',
+      {
+        properties: [
+          ['quantity', 'number'],
+          ['sku', 'string'],
+          ['unit_price', 'number'],
+        ],
+        required: ['quantity', 'sku', 'unit_price'],
+      },
+    ]);
   });
 
   test('gives the same work items and waves as the decorators, value objects aside', async () => {
