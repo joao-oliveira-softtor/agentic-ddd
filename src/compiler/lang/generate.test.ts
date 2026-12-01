@@ -824,6 +824,41 @@ describe('generateModule, removal', () => {
     );
   });
 
+  const BASKET = SHOP_MONEY.replace(/\bCart\b/g, 'Basket');
+
+  test('a refused removal whose run adds an item of the kind suggests the rename', () => {
+    const code = codeOfText(SHOP_MONEY);
+    body(
+      CART,
+      SKELETON_OPEN,
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    )(code.files);
+    expect(refused(() => run(BASKET, code.files, code.ir))).toEndWith(
+      '; if it was renamed, run generate --rename entity:Cart=entity:Basket',
+    );
+  });
+
+  test('a rename hint pairs a method only with one of its own class, and an entity with the new entity', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const { hints } = run(BASKET, code.files, code.ir);
+    expect(hints).toContain(
+      'hint: to keep the body, run generate --rename entity:Cart=entity:Basket',
+    );
+    expect(hints.filter((h) => h.includes('method:'))).toEqual([]);
+  });
+
+  test('a removal with nothing added of its kind has no suggestion', () => {
+    const code = codeOfText(SHOP_MONEY);
+    body(
+      CART,
+      SKELETON_OPEN,
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    )(code.files);
+    expect(refused(() => run(NO_OPEN, code.files, code.ir))).not.toContain(
+      'renamed',
+    );
+  });
+
   test('an item with no source in the code is refused with its id, even with --allow-remove', () => {
     const code = codeOfText(SHOP_MONEY + EXTRA_ENTITY);
     const ir = {

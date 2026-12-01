@@ -527,12 +527,18 @@ const topRemoved = (gone: readonly string[]): string[] =>
       !gone.includes(`entity:${nameOf(id).split('.')[0]}`),
   );
 
+const renameAdvice = (pairs: readonly string[]): string =>
+  pairs.length === 0
+    ? ''
+    : `; if it was renamed, run generate ${pairs.map((p) => `--rename ${p}`).join(' ')}`;
+
 /** Refuses, before anything is edited, a removal that would delete code the text cannot say. */
 function checkRemovable(
   ctx: Context,
   ids: readonly string[],
   code: IR,
   allowRemove: boolean,
+  added: readonly string[],
 ): void {
   const lost = ids.filter((id) => !ctx.files.has(sourceFile(ctx, id)));
   if (lost.length > 0)
@@ -547,7 +553,8 @@ function checkRemovable(
   if (kept.length > 0 && !allowRemove)
     throw refuseRemoval(
       kept,
-      'has written code (a body, or a member the text cannot say); remove it by hand, or run generate --allow-remove to delete the declaration whole',
+      'has written code (a body, or a member the text cannot say); remove it by hand, or run generate --allow-remove to delete the declaration whole' +
+        renameAdvice(renameArgs(kept, added)),
     );
 }
 
@@ -589,19 +596,33 @@ function dropImports(
       apply(ctx, file, { imports: [], target: null, unimport: gone });
 }
 
-/** One hint per removed item for which the same run adds one of its kind: that may be a rename. */
-function renameHints(
+const kindOfId = (id: string): string => id.slice(0, id.indexOf(':'));
+
+/** The added item a removed one may have been renamed to: of its kind, and for a method in its class. */
+const renamedTo = (old: string, added: readonly string[]): string | undefined =>
+  added.find(
+    (id) =>
+      kindOfId(id) === kindOfId(old) &&
+      (!hasKind(old, 'method') || classOfId(id) === classOfId(old)),
+  );
+
+const renameArgs = (
   gone: readonly string[],
   added: readonly string[],
-): string[] {
-  const kind = (id: string): string => id.slice(0, id.indexOf(':'));
-  return gone.flatMap((old) => {
-    const to = added.find((id) => kind(id) === kind(old));
-    return to === undefined
-      ? []
-      : [`hint: to keep the body, run generate --rename ${old}=${to}`];
+): string[] =>
+  gone.flatMap((old) => {
+    const to = renamedTo(old, added);
+    return to === undefined ? [] : [`${old}=${to}`];
   });
-}
+
+/** One hint per removed item for which the same run adds one it may have been renamed to. */
+const renameHints = (
+  gone: readonly string[],
+  added: readonly string[],
+): string[] =>
+  renameArgs(gone, added).map(
+    (pair) => `hint: to keep the body, run generate --rename ${pair}`,
+  );
 
 // --- Parameters ---
 
@@ -710,8 +731,8 @@ export function generateModule(input: {
     where: placesOf(sources),
   };
   const dropped = topRemoved(gone);
-  checkRemovable(ctx, dropped, codeIR, input.allowRemove);
   const { added, modified } = changesOf(diff, text.ir, codeIR, new Set(gone));
+  checkRemovable(ctx, dropped, codeIR, input.allowRemove, added);
   addAll(ctx, added);
   replaceAll(ctx, modified);
   const remove = removeAll(ctx, dropped);
