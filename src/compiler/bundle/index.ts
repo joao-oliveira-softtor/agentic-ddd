@@ -39,6 +39,11 @@ import { renderDelta, type RenderResult } from '../delta/render';
 import { validateDelta, type Delta } from '../delta/schema';
 import { splice, type Fragment } from '../delta/splice';
 import { parseProposal, type AcceptanceCriterion } from '../changes/proposal';
+import {
+  checkProposal,
+  parseProposal as parseTextProposal,
+  proposalMessage,
+} from '../lang/index';
 import { analysisSchema, type CandidateAnalysis } from './analysis';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -72,7 +77,9 @@ export {
 
 export interface BundleInput {
   /** The Delta as received: validated here, against the base commit's lock. */
-  readonly delta: unknown;
+  readonly delta?: unknown;
+  /** Instead of `delta`: the change in the business language, checked here against the base commit's lock (the caller sends exactly one). */
+  readonly text?: string;
   /** The project root inside the base git repository (a checkout with its `node_modules`); it need not be the repository top. */
   readonly baseRoot: string;
   /** The project config, absolute or relative to `baseRoot`; it must be committed. Default `<baseRoot>/agentic.config.ts`. */
@@ -275,7 +282,7 @@ type BaseOutput = Exclude<z.infer<typeof baseOutputSchema>, { error: unknown }>;
 async function loadBase(
   dir: string,
   configRel: string,
-  delta: unknown,
+  wanted: unknown,
   run: { cliEntry: string; remaining: () => number; hide: readonly string[] },
 ): Promise<Base> {
   if (!existsSync(join(dir, configRel)))
@@ -283,7 +290,6 @@ async function loadBase(
       'bundle.config-missing',
       `the project config ${quote(configRel)} is not committed in the base ref`,
     );
-  const wanted = (delta as { module?: unknown } | null)?.module;
   const out = join(dir, '.bundle-base.json');
   await runCandidateCli(
     dir,
@@ -333,9 +339,34 @@ type Rendered = Extract<RenderResult, { ok: true }> & {
   readonly delta: Delta;
 };
 
+/** The module `loadBase` asks for: from the text alone (no base yet), or from the Delta as received. */
+function moduleOf(input: Pick<BundleInput, 'delta' | 'text'>): unknown {
+  if (input.text === undefined)
+    return (input.delta as { module?: unknown } | null)?.module;
+  const parsed = parseTextProposal(input.text);
+  if (!parsed.ok)
+    throw new AgenticError(
+      parsed.errors[0]!.code,
+      proposalMessage(parsed.errors),
+    );
+  return parsed.module;
+}
+
 /** One source of truth: the base commit (lock, conventions, `changes/`), never the working copy. */
-async function renderOnBase(delta: unknown, base: Base): Promise<Rendered> {
-  const checked = validateDelta(delta, { base: base.lock.ir });
+async function renderOnBase(
+  input: Pick<BundleInput, 'delta' | 'text'>,
+  base: Base,
+): Promise<Rendered> {
+  if (input.text !== undefined) {
+    const checked = checkProposal(input.text, base.lock.ir);
+    if (!checked.ok)
+      throw new AgenticError(
+        checked.errors[0]!.code,
+        proposalMessage(checked.errors),
+      );
+    return renderChecked(checked.delta, base);
+  }
+  const checked = validateDelta(input.delta, { base: base.lock.ir });
   if (!checked.ok)
     throw new AgenticError(
       checked.errors[0]!.code,
@@ -344,7 +375,11 @@ async function renderOnBase(delta: unknown, base: Base): Promise<Rendered> {
         .map((e) => `${e.path}: ${e.message}`)
         .join('; '),
     );
-  const rendered = renderDelta(checked.delta, {
+  return renderChecked(checked.delta, base);
+}
+
+async function renderChecked(delta: Delta, base: Base): Promise<Rendered> {
+  const rendered = renderDelta(delta, {
     conventions: base.config.conventions ?? DEFAULT_CONVENTIONS,
     base: base.lock.ir,
     existingFiles: await filesUnder(base.moduleRoot),
@@ -354,7 +389,7 @@ async function renderOnBase(delta: unknown, base: Base): Promise<Rendered> {
       'bundle.delta-invalid',
       `the Delta does not render against the base: ${quote(JSON.stringify(rendered.errors), 4000)}`,
     );
-  return { ...rendered, delta: checked.delta };
+  return { ...rendered, delta };
 }
 
 async function extendFile(base: Base, fragment: Fragment): Promise<void> {
@@ -664,12 +699,13 @@ export async function compileBundle(input: BundleInput): Promise<Bundle> {
     2 * timeoutMs,
     async (dir) => {
       const hide = [input.baseRoot, top];
-      const base = await loadBase(dir, configRel, input.delta, {
+      const wanted = moduleOf(input);
+      const base = await loadBase(dir, configRel, wanted, {
         cliEntry,
         remaining,
         hide,
       });
-      const rendered = await renderOnBase(input.delta, base);
+      const rendered = await renderOnBase(input, base);
       await writeRendered(base, rendered);
       const numbered = await writeProposal(base, proposal);
       const analysis = await analyzeTree({
