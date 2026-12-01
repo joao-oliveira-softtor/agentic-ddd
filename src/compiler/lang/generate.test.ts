@@ -382,6 +382,30 @@ describe('generateModule over code, regions', () => {
       expect(r.hints).toEqual([]);
     });
 
+    test('a nameless class in the file does not stop the parameters from following the text', () => {
+      const text = SHOP_MONEY.replace(
+        'open(id: string)',
+        'open(id: string, owner: string)',
+      );
+      const files = withFile(
+        code,
+        CART,
+        (c) => `export default class {}\n${c}`,
+      );
+      expect(contentOf(over(code, text, files), CART)).toContain(
+        'open(id: string, owner: string): Cart',
+      );
+    });
+
+    test('a method the code lists but its file no longer declares is left alone', () => {
+      const files = withFile(code, CART, (c) =>
+        c.replace(OPEN, 'readonly open = 1;'),
+      );
+      const r = over(code, SHOP_MONEY, files);
+      expect(r.write).toEqual([]);
+      expect(r.hints).toEqual([]);
+    });
+
     test('a parameter the body does not use may be renamed', () => {
       const text = SHOP_MONEY.replace('open(id: string)', 'open(key: string)');
       expect(contentOf(over(code, text), CART)).toContain(
