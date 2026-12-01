@@ -1,12 +1,7 @@
 import { posix } from 'node:path';
-import { z, type ZodType } from 'zod';
+import { z } from 'zod';
 import { byId, compareStrings } from '../canonical';
-import {
-  parseType,
-  splitOptional,
-  type Delta,
-  type TypeExpr,
-} from '../delta/schema';
+import type { Delta } from '../delta/schema';
 import type {
   IR,
   IREntity,
@@ -20,6 +15,7 @@ import type {
   JsonSchema,
 } from '../../contracts/ir';
 import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
+import { fieldSteps, toZod, type FieldRulesMap, type Step } from './fields';
 import { positionOf, type LangExtras, type Positions } from './parse';
 
 export interface LangIRInput {
@@ -36,81 +32,20 @@ type Rule = Entity['invariants'][number];
 type Field = { readonly name: string; readonly type: string };
 
 type ValueFields = ReadonlyMap<string, readonly Field[]>;
-const MAX_OPEN_VALUES = 5; // decision A: depth, the low end of #218 note 1 (5 to 10)
-const MAX_EXPANDED_FIELDS = 100; // decision A: size per schema, Delta LIMITS.fields
-/** One per schema: `expanded` counts the value object fields written so far. */
-interface Expansion {
-  readonly values: ValueFields;
-  expanded: number;
-}
-
-function valueOf(t: string, x: Expansion, open: readonly string[]): ZodType {
-  const fields = x.values.get(t);
-  if (
-    !fields ||
-    open.includes(t) ||
-    open.length >= MAX_OPEN_VALUES ||
-    x.expanded + fields.length > MAX_EXPANDED_FIELDS
-  ) {
-    return z.unknown();
-  }
-  x.expanded += fields.length;
-  return z.object(shapeOf(fields, x, [...open, t]));
-}
-
-function zodOf(t: TypeExpr, x: Expansion, open: readonly string[]): ZodType {
-  switch (t.kind) {
-    case 'array':
-      return z.array(zodOf(t.of, x, open));
-    case 'ref':
-      return valueOf(t.name, x, open);
-    case 'primitive':
-      return primitive(t.name);
-    default:
-      throw new Error('Unhandled case: ' + String(t satisfies never));
-  }
-}
-
-function primitive(name: 'string' | 'number' | 'boolean' | 'Date'): ZodType {
-  switch (name) {
-    case 'string':
-      return z.string();
-    case 'number':
-      return z.number();
-    case 'boolean':
-      return z.boolean();
-    case 'Date':
-      return z.iso.datetime();
-    default:
-      throw new Error('Unhandled case: ' + String(name satisfies never));
-  }
-}
-
-// The Delta was validated, so every type parses.
-function shapeOf(
-  fields: readonly Field[],
-  x: Expansion,
-  open: readonly string[],
-): Record<string, ZodType> {
-  const shape: Record<string, ZodType> = {};
-  // Same key as render.ts: the raw name, `?` included.
-  const sorted = [...fields].sort((x, y) => compareStrings(x.name, y.name));
-  for (const f of sorted) {
-    const { id, optional } = splitOptional(f.name);
-    const type = zodOf(parseType(f.type)!, x, open);
-    shape[id] = optional ? type.optional() : type;
-  }
-  return shape;
-}
+// No rules exist in the language yet (the parser adds them).
+const NO_RULES: FieldRulesMap = new Map();
 
 function fieldsSchema(
   fields: readonly Field[],
   io: 'input' | 'output',
   values: ValueFields,
+  owner: string,
 ): JsonSchema {
-  const shape = shapeOf(fields, { values, expanded: 0 }, []);
+  const steps: Step[] = [
+    { kind: 'object', fields: fieldSteps(fields, owner, NO_RULES, values) },
+  ];
   const json: JsonSchema = {
-    ...(z.toJSONSchema(z.object(shape), { io }) as JsonSchema),
+    ...(z.toJSONSchema(toZod(steps), { io }) as JsonSchema),
   };
   delete json.$schema;
   return json;
@@ -223,7 +158,12 @@ function eventOf(
     name: e.name,
     module,
     description: e.description,
-    payloadSchema: fieldsSchema(e.payload, 'output', values),
+    payloadSchema: fieldsSchema(
+      e.payload,
+      'output',
+      values,
+      `event:${e.name}/payload`,
+    ),
     source: at(`events[${i}]`),
   };
 }
@@ -261,8 +201,18 @@ function useCaseOf(
     description: u.description,
     whenToUse: u.whenToUse,
     whenNotToUse: u.whenNotToUse ?? null,
-    inputSchema: fieldsSchema(u.input, 'input', values),
-    outputSchema: fieldsSchema(u.output, 'output', values),
+    inputSchema: fieldsSchema(
+      u.input,
+      'input',
+      values,
+      `usecase:${u.name}/input`,
+    ),
+    outputSchema: fieldsSchema(
+      u.output,
+      'output',
+      values,
+      `usecase:${u.name}/output`,
+    ),
     uses: [...u.uses].sort(),
     emits: u.emits.map((e) => `event:${e}`).sort(),
     ...(u.ports?.length && {
