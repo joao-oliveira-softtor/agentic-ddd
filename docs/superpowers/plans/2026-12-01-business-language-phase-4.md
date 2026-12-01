@@ -50,7 +50,7 @@ A #216 diz "Direction only" e não lista exclusões. As exclusões abaixo são m
 ## Não objetivos
 
 - Diferença entre duas versões do texto virar proposta de mudança: é a etapa 5 (#217). Aqui, depois de gerar, a proposta continua saindo de `compile --draft-change <slug>`, que já existe.
-- Texto no servidor MCP e limites contra entrada de fora (etapa 6, #218). Suporte de editor. O Delta e o `propose_change` do MCP não mudam nesta etapa (decisões A e C).
+- Texto no servidor MCP e limites contra entrada de fora (etapa 6, #218). Suporte de editor. O Delta e o `propose_change` do MCP não mudam nesta etapa (decisões A e C). Num módulo em texto, um bundle (`apply`) ou um `propose_change` continuam escrevendo decorators pelo `renderDelta`; o `compile` seguinte falha com `lang.drift`, e o caminho é escrever a mudança no `.agentic` e rodar `generate` (que apaga o que o bundle escreveu se ainda for esqueleto). Recusar bundle em módulo em texto fica para a etapa 6, junto com o texto no MCP.
 - Gerar corpos, testes, infraestrutura (repositório, `orders.module.ts`, `elysia.ts`) ou adapters: o texto não os descreve.
 - Restrições além de descrição, mínimo, inteiro e valores fixos (máximo, expressão regular, formato, regra entre campos): ficam no corpo ou numa regra (`rule`), como a "ao menos um item" já fica.
 - O que o texto não sabe dizer e o código sabe: regra de caso de uso (o Delta não tem, `schema.ts:147-160`), regra de objeto de valor (`langIR` as deixa vazias), `limits` e `model` do operator (o texto usa os padrões). Um módulo que usa algum deles não migra nesta etapa: `generate` recusa com `lang.not-expressible` (Task 9).
@@ -415,7 +415,8 @@ Os nomes `LangIRInput`, `ResolvedModule` e `CheckOk` são os tipos que já exist
 | Risco | Tratamento |
 |---|---|
 | O `replace` apaga código à mão escrito dentro de uma região gerada (comentário entre argumentos de um decorator) | Aceito e dito no brief: é região gerada (decisão D). Teste da Task 8 com comentário fora das regiões guardado |
-| O gerador apaga código escrito | Só apaga esqueleto, comparado pelo impressor do TypeScript; o resto pede `--allow-remove` (decisão C); testes da Task 10 com getter a mais e corpo escrito |
+| O gerador apaga código escrito | Só apaga declaração com forma de esqueleto (tabela da decisão C, pela AST); o resto pede `--allow-remove`; testes da Task 10 com getter a mais, corpo escrito, método com parâmetros e objeto de valor com campos |
+| Bundle ou `propose_change` em módulo em texto | `lang.drift` no `compile`; dito em Não objetivos; recusa explícita fica para a #218 |
 | Renomear quebra imports | Serviço de renomeação do TypeScript na pasta do módulo; critério da Task 11 roda `typecheck` no projeto temporário e um segundo `generate` |
 | Divergência entre a IR do texto e o código gerado | Uma árvore de passos só (`fields.ts`, Task 3), percorrida pelos dois lados; volta completa nas Tasks 3, 5, 6 e 9 |
 | Falso alarme da trava por `source`, ordem, adapters, `modules` | `semanticDiff` ignora `source` e não tem elemento de módulo; adapters filtrados; ordem por B1; teste da Task 7 que reformata o arquivo e muda um corpo e não dispara |
@@ -515,7 +516,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Origem: R3, R4, decisão D.
 - Arquivos: `src/compiler/lang/drift.ts` (criar) e teste, `src/compiler/compile.ts`, `src/compiler/compile.test.ts`, `src/contracts/codes.ts`.
 - `textDrift` de "Tipos novos". `compile` (os dois modos), para cada módulo com `text`: `checkLang` do arquivo (erro de texto vira erro do `compile`); `lang.module-mismatch` como na Task 6; `textDrift` não vazio vira o problema `lang.drift` com uma linha por item (`<kind> <id>`) e "run `bun run agentic generate`", saída 1, pelo mesmo caminho de erros que o `compile` já usa.
-- Casos (projeto temporário gerado como na Task 6): sem mudança, `compile --check` sai 0; descrição de um `@AgentUseCase` editada à mão sai 1 com `[lang.drift]` e `modified usecase:close_cart`; `.min(1)` tirado à mão sai 1; corpo de método alterado, arquivo reformatado e import novo saem 0; módulo sem `text` não é comparado; **um teste por campo**: para cada campo de conteúdo de `elementsOf` (`diff.ts:42`), mudar esse campo na IR do código (em memória) faz `textDrift` não vazio.
+- Casos (projeto temporário gerado como na Task 6): sem mudança, `compile --check` sai 0; descrição de um `@AgentUseCase` editada à mão sai 1 com `[lang.drift]` e `modified usecase:close_cart`; `.min(1)` tirado à mão sai 1; corpo de método alterado, arquivo reformatado e import novo saem 0; módulo sem `text` não é comparado; **um teste por campo**: para cada campo da IR de cada elemento (lista fixada no teste a partir de `src/contracts/ir.ts`), mudar esse campo na IR do código (em memória) faz `textDrift` não vazio; o teste guarda contra um campo novo da IR que `elementsOf` (`diff.ts:42`) esqueça.
 - Critério: `bun test src/compiler/lang src/compiler/compile.test.ts` passa; `bun run agentic compile --check` no repositório passa (o `orders` ainda não tem `text`).
 
 ### Fatia D: gerar sobre código existente
@@ -534,8 +535,8 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Modelo: sonnet. Depende de: Task 8.
 - Origem: R1, R2; Não objetivos (`lang.not-expressible`).
 - Arquivos: `src/compiler/lang/generate.ts`, teste, `src/cli/commands/generate.ts`, teste.
-- Antes do plano: se a IR do código do módulo tem regra de caso de uso, regra de objeto de valor, ou operator com `limits`/`model` diferentes dos padrões, lança `lang.not-expressible` com os ids. Ramo `added`: só para item cuja classe ainda não existe; se o arquivo que `renderText` daria já existe, a classe entra como bloco no fim dele (`Fragment`, `splice.ts:119`). Um método novo numa entidade que existe é `modified` da entidade, não `added`. Ramo `modified`: o arquivo do item é o do `source` dele na IR do código (o trecho antes de `:`; sem `source`, lança `lang.not-expressible` com o id); compara `regionsOf(arquivo atual)` com `regionsOf(arquivo que renderText escreveria no mesmo caminho)`, só nas chaves da classe do item; o texto de cada região é comparado depois de normalizado por `ts.createPrinter().printNode` (a formatação do usuário, por exemplo do `prettier`, não conta como diferença); chave cujo texto normalizado difere vira `replace` com o texto cru do render; chave do render que falta no arquivo (método novo, decorator novo) vira adição de membro ou de decorator, pelo caminho de hoje (`splice.ts:478`, `:521`). O ramo `removed` continua lançando até a Task 10.
-- Casos (projeto temporário): gerar, escrever à mão o corpo de `Cart.close` e de `execute` e um getter em `Cart`, mudar no texto a descrição de `close_cart`, tirar uma regra e acrescentar um método `reopen()` → `generate` sai 0; corpos e getter ficam, a descrição mudou, a regra saiu, `reopen` é esqueleto; `compile` sem `lang.drift`; um segundo `generate` não muda nenhum arquivo; módulo com operator de `limits` mudado à mão sai 1 com `lang.not-expressible`.
+- Antes do plano: se a IR do código do módulo tem regra de caso de uso, regra de objeto de valor, ou operator com `limits`/`model` diferentes dos padrões, lança `lang.not-expressible` com os ids. Ramo `added`: só para item cuja classe ainda não existe; se o arquivo que `renderText` daria já existe, a classe entra como bloco no fim dele (`Fragment`, `splice.ts:119`). Um método novo numa entidade que existe é `modified` da entidade, não `added`. Ramo `modified`: o arquivo do item é o do `source` dele na IR do código (o trecho antes de `:`; sem `source`, lança `lang.not-expressible` com o id); compara `regionsOf(arquivo atual)` com `regionsOf(arquivo que renderText escreveria no mesmo caminho)`, só nas chaves da classe do item; o texto de cada região é comparado depois de normalizado por `ts.createPrinter().printNode` (a formatação do usuário, por exemplo do `prettier`, não conta como diferença); chave cujo texto normalizado difere vira `replace` com o texto cru do render; chave do render que falta no arquivo (método novo, decorator novo) vira adição de membro ou de decorator, pelo caminho de hoje (`splice.ts:478`, `:521`). Itens `invariant:` (adicionados, removidos ou mudados) nunca são tratados sozinhos: viram `modified` do dono (`on` da regra; `null` é a entidade, senão o método), e o bloco de decorators do dono é regenerado; ficam fora do ramo `removed` e da dica de `--rename`. O ramo `removed` continua lançando até a Task 10.
+- Casos (projeto temporário): gerar, escrever à mão o corpo de `Cart.close` e de `execute` e um getter em `Cart`, mudar no texto a descrição de `close_cart`, tirar a regra `fechado-tem-itens` e acrescentar um método `reopen()` → `generate` sai 0; corpos e getter ficam, a descrição mudou, a regra saiu, `reopen` é esqueleto; `compile` sem `lang.drift`; um segundo `generate` não muda nenhum arquivo; módulo com operator de `limits` mudado à mão sai 1 com `lang.not-expressible`.
 - Critério: `bun test src/compiler/lang src/cli` passa.
 
 ### Fatia E: remover e renomear
@@ -546,7 +547,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Origem: R5, decisão C.
 - Arquivos: `src/compiler/delta/splice.ts`, `splice.test.ts`, `src/compiler/lang/generate.ts`, teste, `src/cli/commands/generate.ts`, teste, `src/cli/usage.ts`, `src/contracts/codes.ts`.
 - Ramo `removed`: para cada item, acha a declaração pelo arquivo do `source` do item na IR do código (o trecho antes de `:`; sem `source`, lança `lang.remove-implemented` com o id) e aplica a tabela "É esqueleto quando" da decisão C, pela AST. Esqueleto: `remove` (edição nova do `splice`, apaga a declaração inteira com os decorators; um método sai da classe). Não esqueleto: junta em `lang.remove-implemented` e não escreve nada (saída 1), a menos que `--allow-remove`. Arquivo que ficou só com imports é apagado. Se um item do mesmo tipo foi criado no mesmo `generate`, acrescenta a dica de `--rename`.
-- Casos: uma linha da tabela "É esqueleto quando" por teste, nos dois sentidos (esqueleto sai; com um membro a mais, é recusado); método esqueleto com parâmetros removido do texto sai; método com corpo escrito é recusado com o id; com `--allow-remove` sai; entidade com getter a mais é recusada; caso de uso esqueleto removido apaga o arquivo e some do operator (região regenerada); operator esqueleto removido apaga o arquivo; evento removido sai do arquivo de eventos; método removido e outro criado mostram a dica.
+- Casos: uma linha da tabela "É esqueleto quando" por teste, nos dois sentidos (esqueleto sai; com um membro a mais, é recusado); método esqueleto com parâmetros removido do texto sai; objeto de valor com campos, sem membro escrito, sai; método com corpo escrito é recusado com o id; com `--allow-remove` sai; entidade com getter a mais é recusada; caso de uso esqueleto removido apaga o arquivo e some do operator (região regenerada); operator esqueleto removido apaga o arquivo; evento removido sai do arquivo de eventos; método removido e outro criado mostram a dica.
 - Critério: `bun test src/compiler/delta src/compiler/lang src/cli` passa.
 
 ### Task 11: renomear
@@ -554,8 +555,8 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Modelo: sonnet. Depende de: Task 10.
 - Origem: R5, decisão C.
 - Arquivos: os da Task 10.
-- `--rename <velho>=<novo>` (repetível): ids completos do mesmo tipo (`method:Order.cancel=method:Order.void`, `usecase:a=usecase:b`, `entity:A=entity:B`, `event:A=event:B`, `valueobject:A=valueobject:B`, `operator:a=operator:b`). Recusa `lang.rename-invalid` (saída 2) se o velho não está na IR do código, o novo não está na IR do texto, ou os tipos diferem. Para classe e método: `ts.LanguageService.findRenameLocations` sobre os `.ts` da pasta do módulo (um `LanguageServiceHost` mínimo em memória, sobre o mapa `files`, com as `compilerOptions` do `tsconfig.json` da raiz lidas por `ts.readConfigFile` e `ts.parseJsonConfigFileContent`), aplicado antes do plano da Task 9; para caso de uso e operator, o nome de negócio (`name`) muda pela regeneração do decorator e a classe é renomeada pelo serviço com o nome que `renderText` dá. Depois disso o item não aparece como `removed` nem como `added`.
-- Casos: renomear método com corpo guarda o corpo e atualiza a chamada num teste dentro da pasta do módulo; renomear entidade atualiza os imports dos outros arquivos, e o projeto temporário passa no `typecheck` (`tsc --noEmit` com o `tsconfig` do teste) e num segundo `generate` sem mudança; renomear caso de uso atualiza o operator e o `uses`; id velho inexistente sai 2.
+- `--rename <velho>=<novo>` (repetível): ids completos do mesmo tipo (`method:Order.cancel=method:Order.void`, `usecase:a=usecase:b`, `entity:A=entity:B`, `event:A=event:B`, `valueobject:A=valueobject:B`, `operator:a=operator:b`). Recusa `lang.rename-invalid` (saída 2) se o velho não está na IR do código, o novo não está na IR do texto, ou os tipos diferem. Para classe e método: `ts.LanguageService.findRenameLocations` sobre os `.ts` da pasta do módulo (um `LanguageServiceHost` mínimo em memória, sobre o mapa `files`, com as `compilerOptions` do `tsconfig.json` da raiz lidas por `ts.readConfigFile` e `ts.parseJsonConfigFileContent`), aplicado antes do plano da Task 9; para caso de uso e operator, o nome de negócio (`name`) muda pela regeneração do decorator e a classe é renomeada pelo serviço com o nome que `renderText` dá. Na mesma passada, renomeia também os nomes derivados que o render tira do nome do item: `<Nome>Props` (objeto de valor), `<nome>Input`/`<nome>Output` e os tipos `<Nome>Input`/`<Nome>Output` (caso de uso), a interface do payload (evento). O arquivo do item é achado pelo `source` dele na IR do código. Depois disso o item não aparece como `removed` nem como `added`.
+- Casos: renomear método com corpo guarda o corpo e atualiza a chamada num teste dentro da pasta do módulo; renomear entidade atualiza os imports dos outros arquivos, e o projeto temporário passa no `typecheck` (`tsc --noEmit` com o `tsconfig` do teste) e num segundo `generate` sem mudança; renomear caso de uso atualiza o operator e o `uses`, e a constante e o tipo de entrada antigos não ficam no arquivo; id velho inexistente sai 2.
 - Critério: `bun test src/compiler/delta src/compiler/lang src/cli` passa.
 
 ### Fatia F: instruções dos agentes
@@ -698,6 +699,10 @@ module shop
 entity Cart "Um carrinho." {
   states open | closed
   contains Line
+
+  rule fechado-tem-itens "Um carrinho só fecha com ao menos uma linha."
+    example given "um carrinho vazio" when "ele é fechado" then "o fechamento é rejeitado"
+
   static open(id: string): Cart "Abre um carrinho."
   close() "Fecha o carrinho." {
     open -> closed
@@ -738,7 +743,7 @@ operator cart-operator "Opera carrinhos." {
 }
 ```
 
-Sem as restrições (`min …`, `values …` e as descrições dos campos), este texto passa no `checkLang` em `cc7fecd` (conferido por mim: `entity:Cart` com `contains` `["entity:Line"]`). Com as restrições, a Task 4 confere.
+Sem as restrições (`min …`, `values …` e as descrições dos campos), este texto passa no `checkLang` em `cc7fecd` (conferido por mim: `entity:Cart` com `contains` `["entity:Line"]` e a regra `invariant:Cart/fechado-tem-itens` com `on: null`). Com as restrições, a Task 4 confere.
 
 `orders.agentic` depois da Task 14, só os blocos que mudam (o resto igual):
 
