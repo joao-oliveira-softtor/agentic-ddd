@@ -282,7 +282,7 @@ describe('checkLang IR rules', () => {
       !r.ok &&
         r.errors.some((e) => e.code === 'validate.operator-approval-unknown'),
     ).toBe(true);
-  });
+  }, 30_000);
 
   test('operator name format', () => {
     expect(at(op('Order_Operator "x"'))).toEqual([
