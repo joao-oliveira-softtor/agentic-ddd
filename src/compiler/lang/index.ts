@@ -1,6 +1,12 @@
-export { checkLang, positionOf, type CheckResult } from './check';
+export { checkLang, type CheckResult } from './check';
+export { langIR } from './build-ir';
 export { KEYWORDS, isKeyword, type Keyword } from './keywords';
-export { parseLang, type ParseResult, type Positions } from './parse';
+export {
+  parseLang,
+  positionOf,
+  type ParseResult,
+  type Positions,
+} from './parse';
 export {
   tokenize,
   type LangError,

@@ -1,0 +1,166 @@
+import { posix } from 'node:path';
+import { z, type ZodType } from 'zod';
+import { byId } from '../canonical';
+import {
+  parseType,
+  splitOptional,
+  type Delta,
+  type TypeExpr,
+} from '../delta/schema';
+import type {
+  IR,
+  IREntity,
+  IREvent,
+  IRInvariant,
+  IRMethod,
+  IRValueObject,
+  JsonSchema,
+} from '../../contracts/ir';
+import { positionOf, type Positions } from './parse';
+
+export interface LangIRInput {
+  readonly delta: Delta;
+  readonly positions: Positions;
+  /** Path of the `.agentic` file with `/` separators; it becomes `source` and the module path. */
+  readonly file: string;
+}
+
+type Entity = Delta['entities'][number];
+type Method = Entity['methods'][number];
+type Rule = Entity['invariants'][number];
+type Field = { readonly name: string; readonly type: string };
+
+function zodOf(t: TypeExpr): ZodType {
+  switch (t.kind) {
+    case 'array':
+      return z.array(zodOf(t.of));
+    case 'ref':
+      return z.unknown();
+    case 'primitive':
+      return primitive(t.name);
+    default:
+      throw new Error('Unhandled case: ' + String(t satisfies never));
+  }
+}
+
+function primitive(name: 'string' | 'number' | 'boolean' | 'Date'): ZodType {
+  switch (name) {
+    case 'string':
+      return z.string();
+    case 'number':
+      return z.number();
+    case 'boolean':
+      return z.boolean();
+    case 'Date':
+      return z.iso.datetime();
+    default:
+      throw new Error('Unhandled case: ' + String(name satisfies never));
+  }
+}
+
+// The Delta was validated, so every type parses.
+function fieldsSchema(
+  fields: readonly Field[],
+  io: 'input' | 'output',
+): JsonSchema {
+  const shape: Record<string, ZodType> = {};
+  for (const f of fields) {
+    const { id, optional } = splitOptional(f.name);
+    const type = zodOf(parseType(f.type)!);
+    shape[id] = optional ? type.optional() : type;
+  }
+  const json: JsonSchema = {
+    ...(z.toJSONSchema(z.object(shape), { io }) as JsonSchema),
+  };
+  delete json.$schema;
+  return json;
+}
+
+function invariant(
+  entity: string,
+  rule: Rule,
+  on: string | null,
+  source: string,
+): IRInvariant {
+  return { id: `invariant:${entity}/${rule.id}`, text: rule.text, on, source };
+}
+
+function methodOf(entity: string, m: Method, source: string): IRMethod {
+  return {
+    id: `method:${entity}.${m.name}`,
+    name: m.name,
+    static: m.static ?? false,
+    description: m.description,
+    transition: m.transition
+      ? { from: [...m.transition.from], to: m.transition.to }
+      : null,
+    emits: (m.emits ?? []).map((e) => `event:${e}`).sort(),
+    source,
+  };
+}
+
+export function langIR({ delta, positions, file }: LangIRInput): IR {
+  const at = (path: string) => `${file}:${positionOf(positions, path).line}`;
+  const module = delta.module;
+
+  const entityOf = (e: Entity, i: number): IREntity => {
+    const path = `entities[${i}]`;
+    const own = e.invariants.map((r, j) =>
+      invariant(e.name, r, null, at(`${path}.invariants[${j}]`)),
+    );
+    const ofMethods = e.methods.flatMap((m, k) =>
+      (m.invariants ?? []).map((r, j) =>
+        invariant(
+          e.name,
+          r,
+          `method:${e.name}.${m.name}`,
+          at(`${path}.methods[${k}].invariants[${j}]`),
+        ),
+      ),
+    );
+    return {
+      id: `entity:${e.name}`,
+      name: e.name,
+      module,
+      description: e.description,
+      states: [...(e.states ?? [])],
+      invariants: [...own, ...ofMethods].sort(byId),
+      methods: e.methods
+        .map((m, k) => methodOf(e.name, m, at(`${path}.methods[${k}]`)))
+        .sort(byId),
+      source: at(path),
+    };
+  };
+
+  const valueObjects: IRValueObject[] = delta.valueObjects
+    .map((v, i) => ({
+      id: `valueobject:${v.name}`,
+      name: v.name,
+      module,
+      description: v.description,
+      invariants: [],
+      source: at(`valueObjects[${i}]`),
+    }))
+    .sort(byId);
+
+  const events: IREvent[] = delta.events
+    .map((e, i) => ({
+      id: `event:${e.name}`,
+      name: e.name,
+      module,
+      description: e.description,
+      payloadSchema: fieldsSchema(e.payload, 'output'),
+      source: at(`events[${i}]`),
+    }))
+    .sort(byId);
+
+  return {
+    irVersion: 1,
+    modules: [{ name: module, path: posix.dirname(file) }],
+    entities: delta.entities.map(entityOf).sort(byId),
+    ...(valueObjects.length > 0 && { valueObjects }),
+    events,
+    useCases: [],
+    operators: [],
+  };
+}

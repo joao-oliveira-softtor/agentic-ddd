@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLang, positionOf } from './check';
+import { checkLang } from './check';
+import { positionOf } from './parse';
 
 const ordersSource = readFileSync(
   join(import.meta.dir, '../../../examples/orders/orders.agentic'),
@@ -25,6 +26,15 @@ entity Order "d" {
 describe('checkLang', () => {
   test('the orders example is valid', () => {
     expect(checkLang(ordersSource).ok).toBe(true);
+  });
+
+  test('a valid file returns the IR built with the given file', () => {
+    const r = checkLang(ordersSource, {
+      file: 'examples/orders/orders.agentic',
+    });
+    if (!r.ok) throw new Error('expected ok');
+    expect(r.ir.entities[0]!.id).toBe('entity:Order');
+    expect(r.ir.modules[0]!.path).toBe('examples/orders');
   });
 
   test('a transition to an unknown state points at the state', () => {
