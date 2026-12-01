@@ -1,8 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { IR } from '../../contracts/ir';
 import { EMPTY_IR } from '../diff';
 import { checkLang } from './check';
-import { textDrift } from './drift';
+import { langErrors, textDrift } from './drift';
 import { SHOP_MONEY, SHOP_OPERATOR } from './__fixtures__/shop';
 
 function irOf(source: string): IR {
@@ -221,5 +224,72 @@ describe('textDrift', () => {
         (p) => !known.has(p) && !p.endsWith('.source') && !/^\w+$/.test(p),
       );
     expect(missing).toEqual([]);
+  });
+});
+
+describe('langErrors', () => {
+  let root: string;
+  const shop = { name: 'shop', path: 'shop', text: 'shop.agentic' };
+  const write = (source: string) =>
+    writeFile(join(root, 'shop/shop.agentic'), source);
+
+  beforeAll(async () => {
+    root = await mkdtemp(join(tmpdir(), 'lang-drift-'));
+    await mkdir(join(root, 'shop'));
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  test('no drift, no errors', async () => {
+    await write(SHOP_MONEY);
+    expect(await langErrors(root, [shop], irOf(SHOP_MONEY))).toEqual([]);
+  });
+
+  test('a module without text is not read or compared', async () => {
+    expect(
+      await langErrors(root, [{ name: 'shop', path: 'shop' }], EMPTY_IR),
+    ).toEqual([]);
+  });
+
+  test('drift is one problem: first line, one line per item, the generate phrase, source = the text file', async () => {
+    await write(SHOP_MONEY);
+    expect(await langErrors(root, [shop], EMPTY_IR)).toEqual([
+      {
+        code: 'lang.drift',
+        source: 'shop/shop.agentic',
+        message: [
+          'the code of module "shop" differs from its text',
+          ...textDrift(EMPTY_IR, irOf(SHOP_MONEY), 'shop').map(
+            (d) => `${d.kind} ${d.id}`,
+          ),
+          'run `bun run agentic generate`',
+        ].join('\n'),
+      },
+    ]);
+  });
+
+  test('a text error carries file:line:column and the lang code', async () => {
+    await write('module shop\nwat');
+    const [e, ...rest] = await langErrors(root, [shop], EMPTY_IR);
+    expect(rest).toEqual([]);
+    expect(e).toMatchObject({
+      code: 'lang.syntax',
+      source: 'shop/shop.agentic:2:1',
+    });
+  });
+
+  test('a text of another module is lang.module-mismatch and not compared', async () => {
+    await write(SHOP_MONEY.replace('module shop', 'module loja'));
+    const errors = await langErrors(root, [shop], EMPTY_IR);
+    expect(errors.map((e) => e.code)).toEqual(['lang.module-mismatch']);
+  });
+
+  test('every module is checked, in order', async () => {
+    await write('module shop\nwat');
+    const ghost = { name: 'ghost', path: 'shop', text: 'missing.agentic' };
+    const errors = await langErrors(root, [shop, ghost], EMPTY_IR);
+    expect(errors.map((e) => e.code)).toEqual([
+      'lang.syntax',
+      'lang.file-unreadable',
+    ]);
   });
 });
