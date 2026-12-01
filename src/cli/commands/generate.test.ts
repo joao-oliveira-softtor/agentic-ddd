@@ -708,6 +708,30 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
       expect(await tsFiles(dir)).toEqual(before);
     }, 60_000);
 
+    test('two pairs with the same new id exit 2 and write nothing', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bCart\b/g, 'Basket')
+          .replace('  contains Line\n', '')
+          .replace(
+            'entity Line "Uma linha do carrinho." {\n  states active\n}\n\n',
+            '',
+          ),
+      );
+      const before = await tsFiles(dir);
+      const run = fresh(
+        dir,
+        '--rename',
+        'entity:Cart=entity:Basket',
+        '--rename',
+        'entity:Line=entity:Basket',
+      );
+      expect(run.code).toBe(2);
+      expect(run.err).toContain('already the new id of another pair');
+      expect(await tsFiles(dir)).toEqual(before);
+    }, 60_000);
+
     test('a rename whose generate is then refused leaves every file as it was', async () => {
       const dir = await generated();
       await edit(

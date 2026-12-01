@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { checkPair, renameIn, renameModule } from './rename';
+import { AgenticError } from '../../contracts/codes';
 
 const FILES = new Map([
   [
@@ -69,6 +70,16 @@ describe('checkPair', () => {
     });
   });
 
+  test('refuses an old id that is still in the text, and a new id another pair already takes', () => {
+    const still = sources(['usecase:a', 'usecase:b']);
+    expect(checkPair('usecase:a=usecase:b', code, still)).toContain(
+      'is still in the text',
+    );
+    expect(
+      checkPair('entity:A=entity:B', code, text, new Set(['entity:B'])),
+    ).toContain('already the new id of another pair');
+  });
+
   test.each([
     ['usecase:a', '<old-id>=<new-id>'],
     ['usecase:zz=usecase:b', 'is not in the code'],
@@ -126,5 +137,44 @@ describe('renameModule', () => {
     const op = out.get('m/operators/cart.operator.ts')!;
     expect(op).toContain('class BasketOperator');
     expect(op).toContain("name: 'basket-operator'");
+  });
+
+  test('an entity: the `uses` entries of its methods follow', () => {
+    const uc = new Map([
+      [
+        'm/domain/cart.ts',
+        "@AgentEntity({ name: 'Cart' })\nexport class Cart {\n  close() {}\n}\n",
+      ],
+      [
+        'm/application/close.ts',
+        "@AgentUseCase({ uses: ['method:Cart.close', 'method:Other.x'] })\nexport class Close {}\n",
+      ],
+    ]);
+    const out = renameModule(
+      uc,
+      [{ from: 'entity:Cart', to: 'entity:Basket' }],
+      new Map([['entity:Cart', 'm/domain/cart.ts:2']]),
+    );
+    expect(out.get('m/application/close.ts')).toContain(
+      "uses: ['method:Basket.close', 'method:Other.x']",
+    );
+  });
+
+  test('a declaration the service cannot find is refused, not skipped', () => {
+    const odd = new Map([
+      ['m/domain/cart.ts', 'export function Cart() {}\n'],
+    ]);
+    try {
+      renameModule(
+        odd,
+        [{ from: 'entity:Cart', to: 'entity:Basket' }],
+        new Map([['entity:Cart', 'm/domain/cart.ts:1']]),
+      );
+      throw new Error('no error');
+    } catch (error) {
+      expect(error).toBeInstanceOf(AgenticError);
+      expect((error as AgenticError).code).toBe('lang.rename-invalid');
+      expect((error as AgenticError).message).toContain('entity:Cart');
+    }
   });
 });

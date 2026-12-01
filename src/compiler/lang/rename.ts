@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import ts from 'typescript';
+import { AgenticError } from '../../contracts/codes';
 import { literal } from '../delta/render';
 import { nameOf, ownedRegions } from './generate';
 import { derivedNames } from './remove';
@@ -132,6 +133,7 @@ function problem(
   pair: RenamePair,
   code: Sources,
   text: Sources,
+  taken: ReadonlySet<string>,
 ): string | undefined {
   const { from, to } = pair;
   if (kindOf(from) !== kindOf(to))
@@ -142,16 +144,19 @@ function problem(
     return `${from} is not in the code of any module with a text`;
   if (code.has(to)) return `${to} is already in the code`;
   if (!text.has(to)) return `${to} is not in the text`;
+  if (text.has(from)) return `${from} is still in the text`;
+  if (taken.has(to)) return `${to} is already the new id of another pair`;
   if (kindOf(from) === 'method' && classOfMethod(from) !== classOfMethod(to))
     return `${from} and ${to} must be in the same class`;
   return undefined;
 }
 
-/** The pair in `old=new` form if both ids are full ids that can be renamed, else the reason it cannot. */
+/** The pair in `old=new` form if both ids are full ids that can be renamed, else the reason it cannot (`taken`: the new ids of the pairs before). */
 export function checkPair(
   arg: string,
   code: Sources,
   text: Sources,
+  taken: ReadonlySet<string> = new Set(),
 ): RenamePair | string {
   const [from, to, ...rest] = arg.split('=');
   if (
@@ -163,7 +168,7 @@ export function checkPair(
   )
     return `${arg} is not <old-id>=<new-id> (full ids, e.g. usecase:a=usecase:b)`;
   const pair = { from, to };
-  return problem(pair, code, text) ?? pair;
+  return problem(pair, code, text, taken) ?? pair;
 }
 
 interface Step {
@@ -267,6 +272,13 @@ const renameName = (text: string, { from, to }: RenamePair): string =>
 const named = (kind: string): boolean =>
   kind === 'usecase' || kind === 'operator';
 
+const found = (text: string, file: string, step: Step): boolean =>
+  declaration(
+    ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true),
+    step.from,
+    step.cls,
+  ) !== undefined;
+
 function renameOne(
   files: Files,
   pair: RenamePair,
@@ -275,6 +287,12 @@ function renameOne(
 ): Map<string, string> {
   const file = sources.get(pair.from)!.split(':')[0]!;
   let out = new Map(files);
+  const [first] = stepsOf(pair);
+  if (!found(files.get(file)!, file, first!))
+    throw new AgenticError(
+      'lang.rename-invalid',
+      `${pair.from}: its declaration is not in ${file} (rename it by hand)`,
+    );
   for (const step of stepsOf(pair))
     out = renameIn(out, file, step.from, step.to, step.cls, options);
   if (named(kindOf(pair.from))) out.set(file, renameName(out.get(file)!, pair));

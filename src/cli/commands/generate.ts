@@ -17,7 +17,7 @@ import {
   renameModule,
   type RenamePair,
 } from '../../compiler/lang/rename';
-import { formatCoded } from '../../contracts/codes';
+import { AgenticError, formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
 import type { LangError } from '../../compiler/lang/tokens';
@@ -178,6 +178,7 @@ function pairsByModule(
 ): Map<ModuleConfig, RenamePair[]> | number {
   const code = sourcesOf(ir);
   const byModule = new Map<ModuleConfig, RenamePair[]>();
+  const taken = new Set<string>();
   for (const arg of renames) {
     const source = code.get(arg.split('=')[0]!);
     const owner = modules.find((m) => source?.startsWith(`${m.path}/`));
@@ -185,8 +186,14 @@ function pairsByModule(
       return invalid(
         `${arg}: the old id is not in the code of a module with a text`,
       );
-    const pair = checkPair(arg, code, sourcesOf(texts.get(owner.name)!.ir));
+    const pair = checkPair(
+      arg,
+      code,
+      sourcesOf(texts.get(owner.name)!.ir),
+      taken,
+    );
     if (typeof pair === 'string') return invalid(pair);
+    taken.add(pair.to);
     byModule.set(owner, [...(byModule.get(owner) ?? []), pair]);
   }
   return byModule;
@@ -229,7 +236,13 @@ async function renameAll(
   const plan: Renamed['plan'] = [];
   for (const [module, list] of pairs) {
     const files = await moduleFiles(config.root, module.path);
-    const after = renameModule(files, list, sourcesOf(ir), options);
+    let after: Map<string, string>;
+    try {
+      after = renameModule(files, list, sourcesOf(ir), options);
+    } catch (error) {
+      if (error instanceof AgenticError) return invalid(error.message);
+      throw error;
+    }
     const write = [...after]
       .filter(([path, content]) => files.get(path) !== content)
       .map(([path, content]) => ({ path, content }));
