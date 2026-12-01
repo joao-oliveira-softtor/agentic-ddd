@@ -19,6 +19,52 @@ export type CheckResult =
 const compareErrors = (a: LangError, b: LangError): number =>
   a.line - b.line || a.column - b.column;
 
+// #218 note 4: "The Delta caps its arrays at 200"
+const MAX_EXTRAS = 200;
+
+// English word of a list in the text, by the last non-index segment of its Delta path; the same
+// word is the Keyword id, so wording.ts finds the Portuguese one in KEYWORDS.
+const HAND_WORDS: Readonly<Record<string, string>> = {
+  methods: 'method',
+  params: 'parameter',
+  fields: 'field',
+  payload: 'field',
+  from: 'transition',
+};
+const SEGMENT_WORDS: Readonly<Record<string, string>> = {
+  entities: 'entity',
+  valueObjects: 'value',
+  events: 'event',
+  useCases: 'usecase',
+  ports: 'port',
+  invariants: 'rule',
+  examples: 'example',
+  requiresApproval: 'approval',
+  operators: 'operator',
+  states: 'states',
+  emits: 'emits',
+  uses: 'uses',
+  input: 'input',
+  output: 'output',
+  contains: 'contains',
+  references: 'references',
+};
+function listWord(path: string): string {
+  const segments = path.replaceAll(/\[\d+\]/g, '').split('.');
+  const last = segments.at(-1) ?? '';
+  const parent = segments.at(-2);
+  if (last === 'ports' && parent === 'useCases') return 'needs';
+  if (last === 'useCases' && parent === 'operators') return 'can';
+  return (
+    (Object.hasOwn(HAND_WORDS, last)
+      ? HAND_WORDS[last]
+      : SEGMENT_WORDS[last]) ?? last
+  );
+}
+
+const tooMany = (word: string, limit: number) =>
+  `too many items in the "${word}" list: the limit is ${limit}`;
+
 // Names cited by `contains`, `references`, `can` and `approval` must exist and be listed once.
 function checkExtras(
   delta: Delta,
@@ -39,16 +85,26 @@ function checkExtras(
     exists: ReadonlySet<string> | null,
     unknown: (name: string) => string,
   ) => {
+    if (names.length > MAX_EXTRAS)
+      return add(
+        'delta.schema-invalid',
+        tooMany(listWord(path), MAX_EXTRAS),
+        `${path}[${MAX_EXTRAS}]`,
+      );
+    // One error per distinct name: a hostile list cannot multiply them.
     const seen = new Set<string>();
+    const repeated = new Set<string>();
     names.forEach((name, n) => {
-      if (exists && !exists.has(name))
+      if (exists && !seen.has(name) && !exists.has(name))
         add('delta.reference-unknown', unknown(name), `${path}[${n}]`);
-      if (seen.has(name))
+      if (seen.has(name) && !repeated.has(name)) {
+        repeated.add(name);
         add(
           'delta.name-collision',
           `"${name}" is listed twice`,
           `${path}[${n}]`,
         );
+      }
       seen.add(name);
     });
   };
@@ -58,15 +114,27 @@ function checkExtras(
     list(r.contains, `entities[${i}].contains`, known, unknownName);
     list(r.references, `entities[${i}].references`, known, unknownName);
   });
-  extras.operators.forEach((o, j) => {
-    list(
-      o.useCases,
-      `operators[${j}].useCases`,
-      useCases,
-      (x) => `use case "${x}" is not declared in this file`,
+  if (extras.operators.length > MAX_EXTRAS)
+    add(
+      'delta.schema-invalid',
+      tooMany('operator', MAX_EXTRAS),
+      `operators[${MAX_EXTRAS}]`,
     );
-    list(o.requiresApproval, `operators[${j}].requiresApproval`, null, String);
-  });
+  else
+    extras.operators.forEach((o, j) => {
+      list(
+        o.useCases,
+        `operators[${j}].useCases`,
+        useCases,
+        (x) => `use case "${x}" is not declared in this file`,
+      );
+      list(
+        o.requiresApproval,
+        `operators[${j}].requiresApproval`,
+        null,
+        String,
+      );
+    });
   return errors;
 }
 
@@ -116,11 +184,14 @@ function checkCanonical(
   const errors = [
     ...(checked.ok ? [] : checked.errors).map(({ code, message, path }) => ({
       code,
-      message,
+      message: message.replace(
+        /^Too big: expected array to have <=(\d+) items$/,
+        (_, n) => tooMany(listWord(path), Number(n)),
+      ),
       ...positionOf(positions, path),
     })),
-    // The parser always builds the arrays checkExtras reads, even when validateDelta rejects the Delta.
-    ...checkExtras(parsed.delta as Delta, extras, positions),
+    // Only a valid Delta: the extras then hold at most 200 names per list and the Delta's own limits hold.
+    ...(checked.ok ? checkExtras(checked.delta, extras, positions) : []),
   ];
   if (!checked.ok || errors.length > 0)
     return { ok: false, errors: errors.sort(compareErrors) };

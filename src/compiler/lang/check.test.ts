@@ -647,8 +647,8 @@ const ROWS: Row[] = [
     entity(
       `go(${Array.from({ length: 21 }, (_, i) => `p${i}: string`).join(', ')}) "x"`,
     ),
-    'too many items in this list: the limit is 20',
-    'há itens demais nesta lista: o limite é 20',
+    'too many items in the "parameter" list: the limit is 20',
+    'há itens demais na lista "parâmetro": o limite é 20',
   ),
   row(
     'C37',
@@ -800,10 +800,139 @@ describe('checkLang list depth (#218 note 3)', () => {
   });
 
   test('list of x6 and 97 [] give the same code', () => {
-    const lo = deepErrors(
-      depthText('module', `${'list of '.repeat(6)}text`),
-    );
+    const lo = deepErrors(depthText('module', `${'list of '.repeat(6)}text`));
     expect(lo.map((e) => e.code)).toEqual(['delta.type-invalid']);
-    expect(deepErrors(depthText('module', `text${'[]'.repeat(97)}`))).toHaveLength(1);
+    expect(
+      deepErrors(depthText('module', `text${'[]'.repeat(97)}`)),
+    ).toHaveLength(1);
+  });
+});
+
+describe('checkLang list caps (#218 notes 1, 2 and 4)', () => {
+  const CART = `module shop
+
+entity Cart "Um carrinho." {
+  states open | closed
+  static open(id: string): Cart "Abre um carrinho."
+  close() "Fecha o carrinho." {
+    open -> closed
+  }
+}
+
+usecase close_cart "Fecha um carrinho." {
+  when "Quando o cliente termina."
+  uses Cart.close
+}
+`;
+  const repeat = (n: number, word: string) =>
+    Array.from({ length: n }, () => word).join(', ');
+  const operator = (inside: string, name = 'big-op') =>
+    `\noperator ${name} "Opera." {\n  instructions "Feche."\n  ${inside}\n}\n`;
+  const overflow = (source: string) =>
+    errorsOf(source).map(({ code, message }) => ({ code, message }));
+  const tooMany = (word: string, limit = 200) => [
+    {
+      code: 'delta.schema-invalid' as const,
+      message: `too many items in the "${word}" list: the limit is ${limit}`,
+    },
+  ];
+
+  test('201 operators give one error naming the list', () => {
+    const operators = Array.from({ length: 201 }, (_, i) =>
+      operator('can close_cart', `op-${i}`),
+    ).join('');
+    expect(overflow(CART + operators)).toEqual(tooMany('operator'));
+  });
+
+  test.each([
+    ['can', (n: number) => `can ${repeat(n, 'close_cart')}`],
+    [
+      'approval',
+      (n: number) => `can close_cart\n  approval ${repeat(n, 'close_cart')}`,
+    ],
+  ])('an operator with 201 names in %s gives one error', (word, inside) => {
+    expect(overflow(CART + operator(inside(201)))).toEqual(tooMany(word));
+  });
+
+  test.each(['contains', 'references'])(
+    'an entity with 201 names in %s gives one error',
+    (word) => {
+      const source = CART.replace(
+        '  states open',
+        `  ${word} ${repeat(201, 'Cart')}\n  states open`,
+      );
+      expect(overflow(source)).toEqual(tooMany(word));
+    },
+  );
+
+  test('100,000 repeated names give one error', () => {
+    expect(
+      overflow(CART + operator(`can ${repeat(100_000, 'close_cart')}`)),
+    ).toEqual(tooMany('can'));
+  });
+
+  test('a value with 101 fields names "field", in both languages', () => {
+    const fields = (n: number) =>
+      Array.from({ length: n }, (_, i) => `f${i}: string`).join('\n  ');
+    const value = (kw: string, v: string) =>
+      `${kw} m\n\nvalue V "v." {\n  ${fields(101)}\n}\n`.replace('value', v);
+    expect(overflow(value('module', 'value'))).toEqual(tooMany('field', 100));
+    expect(overflow(value('módulo', 'valor'))).toEqual([
+      {
+        code: 'delta.schema-invalid' as const,
+        message: 'há itens demais na lista "campo": o limite é 100',
+      },
+    ]);
+  });
+
+  test('201 entities name "entity"', () => {
+    const entities = Array.from(
+      { length: 201 },
+      (_, i) => `entity E${i} "e." {\n  states a | b\n}\n`,
+    ).join('');
+    expect(overflow(`module m\n\n${entities}`)).toEqual(tooMany('entity'));
+  });
+
+  test('201 names in Portuguese use the Portuguese word', () => {
+    const source = CART.replace('module', 'módulo').replace(
+      '  states open',
+      `  contém ${repeat(201, 'Cart')}\n  states open`,
+    );
+    expect(overflow(source)).toEqual([
+      {
+        code: 'delta.schema-invalid' as const,
+        message: 'há itens demais na lista "contém": o limite é 200',
+      },
+    ]);
+  });
+
+  test('"enxurrada": a file over 250 KiB gives at most 2 errors', () => {
+    let source = 'module m\n';
+    for (let i = 0; source.length <= 250 * 1024; i++)
+      source += `entity E${i} "e." {\n  states a | b\n  contains ${repeat(10, 'Q')}\n}\n`;
+    expect(errorsOf(source).length).toBeLessThanOrEqual(2);
+  });
+
+  test('"enxurrada distinta": one error per distinct unknown name and list', () => {
+    const names = Array.from({ length: 200 }, (_, i) => `N${i}`).join(', ');
+    const source = `module m\n${Array.from({ length: 200 }, (_, i) => `entity E${i} "e." {\n  states a | b\n  contains ${names}\n}\n`).join('')}`;
+    expect(errorsOf(source)).toHaveLength(200 * 200);
+  });
+
+  test('N4b: a chain of 200 entities that each contain the next terminates', () => {
+    const source = `module m\n${Array.from({ length: 200 }, (_, i) => `entity E${i} "e." {\n  states a | b\n${i < 199 ? `  contains E${i + 1}\n` : ''}}\n`).join('')}`;
+    expect(checkLang(source).ok).toBe(true);
+  });
+
+  test('a repeated and an unknown name are each reported once per list', () => {
+    const source = CART.replace(
+      '  states open',
+      '  contains Ghost, Ghost, Ghost, Cart, Cart\n  states open',
+    );
+    expect(overflow(source).map((e) => e.code)).toEqual([
+      'delta.reference-unknown',
+      'delta.name-collision',
+      'delta.name-collision',
+    ]);
   });
 });

@@ -100,6 +100,17 @@ const PASCAL_EN =
 const PASCAL_PT =
   'comece com letra maiúscula, use só letras sem acento e dígitos, e evite palavras que a linguagem de programação já usa, como Date ou Map (por exemplo: Order, OrderItem)';
 const NOT_DECLARED = 'delta.reference-unknown';
+// The English list word is a Keyword id (its Portuguese spelling is the second one in KEYWORDS) or one of four by hand.
+const HAND_PT: Readonly<Record<string, string>> = {
+  method: 'método',
+  parameter: 'parâmetro',
+  field: 'campo',
+  transition: 'transição',
+};
+const listWordPt = (word: string): string =>
+  Object.hasOwn(KEYWORDS, word)
+    ? KEYWORDS[word as keyof typeof KEYWORDS][1]!
+    : (HAND_PT[word] ?? word);
 const BAD_NAME = 'delta.invalid-identifier';
 const COLLISION = 'delta.name-collision';
 const SCHEMA = 'delta.schema-invalid';
@@ -328,6 +339,13 @@ const ROWS: readonly Row[] = [
     String.raw`Too big: expected string to have <=(\d+) characters`,
     'this name or text is too long: the limit is $1 characters',
     'este nome ou texto é longo demais: o limite é de $1 caracteres',
+  ),
+  row(
+    SCHEMA,
+    String.raw`too many items in the "(.+)" list: the limit is (\d+)`,
+    null,
+    ([word, limit]) =>
+      `há itens demais na lista "${listWordPt(word!)}": o limite é ${limit}`,
   ),
   row(
     SCHEMA,

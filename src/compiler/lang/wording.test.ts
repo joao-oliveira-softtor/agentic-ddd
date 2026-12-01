@@ -280,6 +280,18 @@ const ROWS: readonly Row[] = [
   ],
   [
     'delta.schema-invalid',
+    'too many items in the "can" list: the limit is 200',
+    null,
+    'há itens demais na lista "pode": o limite é 200',
+  ],
+  [
+    'delta.schema-invalid',
+    'too many items in the "parameter" list: the limit is 20',
+    null,
+    'há itens demais na lista "parâmetro": o limite é 20',
+  ],
+  [
+    'delta.schema-invalid',
     'Too big: expected array to have <=20 items',
     'too many items in this list: the limit is 20',
     'há itens demais nesta lista: o limite é 20',
