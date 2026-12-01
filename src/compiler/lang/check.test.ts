@@ -706,6 +706,58 @@ const ROWS: Row[] = [
   ),
 ];
 
+// What the lexer, parser, validateDelta and validate say before localize (one error per row).
+const CANONICAL: Record<string, string> = {
+  C1: 'unknown character "@"',
+  C2: 'text is not closed on the same line',
+  C3: 'unknown escape "\\q"',
+  C4: 'expected entity, value, event, port, usecase or operator, found "x"',
+  C5: 'states is declared twice',
+  C6: '"Orders" is not a valid kebab-case module name',
+  C7: '"order" is not a valid PascalCase entity name',
+  C8: '"item" is not a valid PascalCase value object name',
+  C9: '"repo" is not a valid PascalCase port name',
+  C10: '"made" is not a valid PascalCase event name',
+  C11: '"Cancel" is not a valid snake_case use-case name',
+  C12: '"Cancel" is not a valid camelCase method name',
+  C13: '"Reason" is not a valid camelCase parameter name',
+  C14: '"Total" is not a valid field name',
+  C15: '"Bad_Id" is not a valid kebab-case invariant id',
+  C16: '"constructor" clashes with a built-in or inherited member',
+  C17: '"con" is a reserved Windows device name and cannot be a file name',
+  C18: 'class "Date" would shadow a name the generated file uses',
+  C19: 'port "Class" would give a constructor parameter named after a reserved word',
+  C48: '"method:order.create" must look like method:Entity.method',
+  C20: '"invariant:Order/r" is declared twice in the Delta',
+  C21: 'class "Order" ("entity:Order") is already declared in this Delta',
+  C22: '"Made" is listed twice',
+  C23: '"money[]" is not an allowed type',
+  C24: 'type "Money" is not declared',
+  C25: 'event "Ghost" is not declared in module "m"',
+  C26: 'state "shipped" is not declared',
+  C29: 'entity "Ghost" is not declared in this Delta or in module "m" of the base',
+  C30: '"method:Order.ghost" is not declared in module "m"',
+  C31: '"method:Order.create" emits "Made", which is missing from emits',
+  C32: 'event "Made" is not emitted by any method in uses',
+  C33: 'port "Ghost" is not declared in module "m"',
+  C46: '"Ghost" is not an entity or value declared in this file',
+  C47: 'use case "ghost_case" is not declared in this file',
+  C34: 'must not be empty or whitespace only',
+  C35: 'a required parameter cannot follow an optional one',
+  C36: 'must have at most 1000 characters',
+  C27: 'Too big: expected string to have <=200 characters',
+  C28: 'Too big: expected array to have <=20 items',
+  C37: 'operator:Order_Op: name must be kebab-case with up to 64 characters',
+  C38: 'operator:op: requiresApproval cites usecase:v, which is not in useCases',
+  C39: 'operator:op: description is required and cannot be empty',
+  C40: 'operator:op: instructions is required and cannot be empty',
+  C41: 'duplicate ID operator:op (also declared in module.agentic:3)',
+  C42: 'entity:Order: references can only point to an entity, not to valueobject:Money',
+  C43: 'entity:C is in the contains of more than one owner (entity:A, entity:B)',
+  C44: 'entity:B: contains cycle between entities',
+  C45: 'port:Repo: root cites entity:B, which is not an aggregate root',
+};
+
 const messagesOf = (source: string) => errorsOf(source).map((e) => e.message);
 
 describe('checkLang messages in the business wording (Appendix C)', () => {
@@ -717,9 +769,9 @@ describe('checkLang messages in the business wording (Appendix C)', () => {
     expect(messagesOf(source('módulo'))).toContain(pt);
   });
 
-  // A row whose pattern stopped matching would print the canonical English in a Portuguese file.
-  test('no Portuguese message is the English one', () => {
-    for (const { id, source, en } of ROWS)
-      expect(messagesOf(source('módulo')), id).not.toContain(en);
+  // A row whose pattern stopped matching would print the canonical message in a Portuguese file.
+  test('no Portuguese message is the canonical one', () => {
+    for (const { id, source } of ROWS)
+      expect(messagesOf(source('módulo')), id).not.toContain(CANONICAL[id]!);
   });
 });
