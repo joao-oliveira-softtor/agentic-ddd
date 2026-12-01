@@ -84,27 +84,32 @@ const portsConstructor = (count: number) => (m: ts.ClassElement) =>
     ),
   );
 
-/** `constructor(props) { super(props); }` */
+/** The only argument of a `super(x)` statement. */
+function superArgument(
+  st: ts.Statement | undefined,
+): ts.Expression | undefined {
+  const call = st && ts.isExpressionStatement(st) ? st.expression : undefined;
+  return call &&
+    ts.isCallExpression(call) &&
+    call.arguments.length === 1 &&
+    call.expression.kind === ts.SyntaxKind.SuperKeyword
+    ? call.arguments[0]
+    : undefined;
+}
+
+const passes = (arg: ts.Expression | undefined, p: ts.ParameterDeclaration) =>
+  arg !== undefined && ts.isIdentifier(arg) && arg.text === p.name.getText();
+
+/** `constructor(props) { super(props); }`, the parameter with no modifier (it would declare a field). */
 const superConstructor = (m: ts.ClassElement) => {
   if (!ts.isConstructorDeclaration(m) || m.parameters.length !== 1)
     return false;
-  const [only, ...more] = m.body?.statements ?? [];
-  const arg =
-    only !== undefined &&
-    ts.isExpressionStatement(only) &&
-    ts.isCallExpression(only.expression)
-      ? only.expression.arguments[0]
-      : undefined;
+  const param = m.parameters[0]!;
+  const body = m.body?.statements ?? [];
   return (
-    more.length === 0 &&
-    isCall(
-      only && ts.isExpressionStatement(only) ? only.expression : undefined,
-      1,
-      (e) => e.kind === ts.SyntaxKind.SuperKeyword,
-    ) &&
-    arg !== undefined &&
-    ts.isIdentifier(arg) &&
-    arg.text === m.parameters[0]!.name.getText()
+    param.modifiers === undefined &&
+    body.length === 1 &&
+    passes(superArgument(body[0]), param)
   );
 };
 
@@ -125,34 +130,40 @@ const portCount = (ir: IR, id: string): number =>
 const ALL = (ok: (m: ts.ClassElement) => boolean) => (c: ts.ClassDeclaration) =>
   c.members.every(ok);
 
-function shapeOf(
-  kind: string,
-  id: string,
-  ir: IR,
-): (c: ts.ClassDeclaration) => boolean {
+type Shape = (c: ts.ClassDeclaration) => boolean;
+
+const entityShape = (id: string, ir: IR): Shape => {
+  const names = methodsOf(ir, id);
+  return ALL((m) => names.has(nameOfMember(m) ?? '') && notImplementedBody(m));
+};
+
+const useCaseShape = (id: string, ir: IR): Shape => {
+  const ctor = portsConstructor(portCount(ir, id));
+  const written = (m: ts.ClassElement) =>
+    nameOfMember(m) === 'execute' && notImplementedBody(m);
+  return (c) =>
+    c.members.some((m) => nameOfMember(m) === 'execute') &&
+    c.members.every((m) => ctor(m) || written(m));
+};
+
+const valueObjectShape: Shape = (c) =>
+  c.members.length === 1 && superConstructor(c.members[0]!);
+
+const noMembers: Shape = (c) => c.members.length === 0;
+
+function shapeOf(kind: string, id: string, ir: IR): Shape {
   switch (kind) {
-    case 'entity': {
-      const names = methodsOf(ir, id);
-      return ALL(
-        (m) => names.has(nameOfMember(m) ?? '') && notImplementedBody(m),
-      );
-    }
-    case 'usecase': {
-      const ctor = portsConstructor(portCount(ir, id));
-      return (c) =>
-        c.members.some((m) => nameOfMember(m) === 'execute') &&
-        c.members.every(
-          (m) =>
-            ctor(m) || (nameOfMember(m) === 'execute' && notImplementedBody(m)),
-        );
-    }
+    case 'entity':
+      return entityShape(id, ir);
+    case 'usecase':
+      return useCaseShape(id, ir);
     case 'valueobject':
-      return (c) => c.members.length === 1 && superConstructor(c.members[0]!);
+      return valueObjectShape;
     case 'port':
       return ALL(abstractSignature);
     case 'event':
     case 'operator':
-      return (c) => c.members.length === 0;
+      return noMembers;
     default:
       throw new Error('Unhandled kind: ' + kind);
   }

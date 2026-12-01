@@ -723,6 +723,18 @@ describe('generateModule, removal', () => {
     );
   });
 
+  test('a value object whose constructor parameter declares a field is refused', () => {
+    const extra = '\nvalue Tag "Tag." {\n  name: string\n}\n';
+    const hand = body(
+      'shop/domain/tag.ts',
+      'constructor(props: TagProps)',
+      'constructor(private props: TagProps)',
+    );
+    expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+      'valueobject:Tag',
+    );
+  });
+
   test('an import of the same name from another path survives the removal', () => {
     const other = (f: Map<string, string>) =>
       f.set(CART, `import { Extra } from '@other/pkg';\n${f.get(CART)!}`);
