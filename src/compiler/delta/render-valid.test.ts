@@ -370,6 +370,7 @@ usecase complete_refund "Completes a refund." {
 `;
   const checked = checkProposal(text, baseIR());
   if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+  expect(checked.delta.entities[0]?.description).toBe(HOSTILE);
   return checked.delta;
 }
 

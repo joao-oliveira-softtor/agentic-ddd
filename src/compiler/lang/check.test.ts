@@ -1119,6 +1119,30 @@ operator refund-operator "o." {
   can close_refund
 }
 `;
+const RELATION_FIRST = `module shop
+
+entity Refund "r." {
+  states a | b
+  contains Line
+}
+
+operator refund-operator "o." {
+  instructions "i."
+  can close_refund
+}
+`;
+const OPERATOR_FIRST = `module shop
+
+operator refund-operator "o." {
+  instructions "i."
+  can close_refund
+}
+
+entity Refund "r." {
+  states a | b
+  contains Line
+}
+`;
 const CONTAINS = `module shop
 
 entity Refund "r." {
@@ -1171,6 +1195,15 @@ describe('parseProposal', () => {
       ['lang.not-proposable', line],
     ]);
     expect(errors[0].message).toStartWith('operators and relations');
+  });
+
+  test.each([
+    ['the relation', RELATION_FIRST, 5],
+    ['the operator', OPERATOR_FIRST, 3],
+  ])('reports %s when it comes first', (_, text, line) => {
+    expect(fails(parseProposal(text)).map((e) => [e.code, e.line])).toEqual([
+      ['lang.not-proposable', line],
+    ]);
   });
 
   test('says it in Portuguese when the text is', () => {
