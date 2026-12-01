@@ -21,6 +21,7 @@ import { positionOf, type Positions } from './parse';
 export interface LangIRInput {
   readonly delta: Delta;
   readonly positions: Positions;
+  /** Path of the `.agentic` file with `/` separators; it becomes `source` and the module path. */
   readonly file: string;
 }
 

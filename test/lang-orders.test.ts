@@ -55,6 +55,9 @@ describe('orders.agentic', () => {
       configPath: join(ROOT, 'agentic.config.ts'),
     });
     expect(errors).toEqual([]);
+    // Guards against a vacuous pass: both sides must carry the compared content.
+    expect(result.ir.entities).not.toEqual([]);
+    expect(result.ir.events).not.toEqual([]);
     expect(normalize(result.ir)).toEqual(normalize(ir));
   });
 });
