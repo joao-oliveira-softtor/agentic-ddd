@@ -220,7 +220,7 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     const out = new Map<string, string>();
     for (const n of await readdir(join(dir, 'shop'), { recursive: true }))
       if (n.endsWith('.ts'))
-        out.set(n, await readFile(join(dir, 'shop', n), 'utf8'));
+        out.set(n.split('\\').join('/'), await readFile(join(dir, 'shop', n), 'utf8'));
     return out;
   }
 
