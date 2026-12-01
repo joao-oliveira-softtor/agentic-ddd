@@ -246,7 +246,7 @@ Motivo dos cortes: regra de PR pequena com um assunto e uma sub-issue (CLAUDE.md
 
 ### Base da pilha
 
-A pilha nasce da **última branch da etapa 3 (fatia C, sub-issue #234)**. O nome dela não existe ainda: estará nas PRs abertas da etapa 3 quando a execução começar (`gh pr list` filtrando por `#234`).
+A pilha nasce da **última branch da etapa 3 (fatia C, sub-issue #234)**. Em 2026-12-01 ela já existe como `feat/lang-value-shape-234` (worktree `lang-215-c` de outro gestor); confirmar pela PR aberta da #234 quando a execução começar.
 
 Por quê, já que o caminho do MCP não chama grafo, ondas, pacote nem brief da etapa 3:
 
@@ -380,8 +380,8 @@ Lote: Tasks 1, 2 e 3 em paralelo; o gestor junta `wording.ts`.
 - Seções: "Decisões abertas" D.
 - Arquivos: `src/compiler/lang/wording.ts`, `src/compiler/lang/wording.test.ts`, `src/compiler/lang/tokens.ts`, `src/compiler/lang/tokens.test.ts`.
 - `wording.ts`: as leituras de `EXPECTED`, `FOUND` e `TWICE` (hoje `:140` e `:146`) passam a `Object.hasOwn(X, k) ? X[k] : undefined`, em linha, como `src/mcp/tools.ts:128`.
-- `tokens.ts`: `LETTER_OR_DIGIT` (hoje `:21`) passa a `` String.raw`(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{Nd}_]` `` (a `RegExp` de `NAME`, `:24`, já usa a flag `u`).
-- Casos: `localize` em português de `expected constructor, found "x"` e de `toString is declared twice` devolve `constructor`/`toString` como texto, nunca o corpo de uma função; o texto "construtor" do Apêndice C passa no `checkLang` e `Object.hasOwn(ir.events[0].payloadSchema.properties, 'constructor')` é verdadeiro; estado `pending` + U+FE0F dá `unknown character "U+FE0F"`; estado `concluído` continua aceito; os testes atuais da etapa 2 com marcas combinantes passam sem mudança.
+- `tokens.ts`: `LETTER_OR_DIGIT` (hoje `:21`) passa a `` String.raw`(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{Nd}_]` `` (a `RegExp` de `NAME`, `:24`, já usa a flag `u`), e a primeira letra de `NAME` (`[\p{L}_]`) ganha a mesma guarda: `(?!\p{Default_Ignorable_Code_Point})[\p{L}_]`. Motivo: os preenchedores do hangul (U+3164, U+115F, U+1160, U+FFA0) são letras e ignoráveis; conferido em `cc7fecd`, `states \u3164x | y` passa hoje.
+- Casos: `localize` em português de `expected constructor, found "x"` e de `toString is declared twice` devolve `constructor`/`toString` como texto, nunca o corpo de uma função; o texto "construtor" do Apêndice C passa no `checkLang` e `Object.hasOwn(ir.events[0].payloadSchema.properties, 'constructor')` é verdadeiro; estado `pending` + U+FE0F dá `unknown character "U+FE0F"`; estado `\u3164x` dá `unknown character "U+3164"`; estado `concluído` continua aceito; os testes atuais da etapa 2 com marcas combinantes passam sem mudança.
 - Critério: `bun test src/compiler/lang` passa.
 
 ### Fatia C: o MCP aceita o texto
@@ -429,7 +429,7 @@ Lote: Tasks 1, 2 e 3 em paralelo; o gestor junta `wording.ts`.
 - Origem: decisão H.
 - Arquivos: `skills/agentic-ddd/references/business-language.md` (criar), `skills/agentic-ddd/SKILL.md` (uma linha no índice), `src/mcp/skills.test.ts` (um caso).
 - Fonte da verdade da sintaxe: `src/compiler/lang/keywords.ts` (palavras em inglês e português), `examples/orders/orders.agentic` (cada construção em uso) e o Apêndice C. Nada de sintaxe de memória.
-- Conteúdo, em inglês, até 120 linhas: o que é o texto; as construções (`module`, `entity` com `states`, `rule`/`example`, métodos, `static` e transições, `value`, `event … of`, `port`, `usecase` com `when`/`unless`/`input`/`output`/`uses`/`emits`/`needs`), cada uma com a palavra portuguesa ao lado; o texto "refund" do Apêndice C; o que `propose_change` aceita (F1: só itens novos e autossuficientes, sem operator e sem relação; o mesmo `text` nunca vai significar módulo inteiro); os limites (256 KiB, 5 níveis de lista, 200 por lista dos extras, os do Delta). Índice do `SKILL.md`: `- [Business language](references/business-language.md): write a proposal as \`.agentic\` text for \`propose_change\`.`
+- Conteúdo, em inglês, até 120 linhas (escolha minha, para caber numa leitura do `authoring_guide`): o que é o texto; as construções (`module`, `entity` com `states`, `rule`/`example`, métodos, `static` e transições, `value`, `event … of`, `port`, `usecase` com `when`/`unless`/`input`/`output`/`uses`/`emits`/`needs`), cada uma com a palavra portuguesa ao lado; o texto "refund" do Apêndice C; o que `propose_change` aceita (F1: só itens novos e autossuficientes, sem operator e sem relação; o mesmo `text` nunca vai significar módulo inteiro); os limites (256 KiB, 5 níveis de lista, 200 por lista dos extras, os do Delta). Índice do `SKILL.md`: `- [Business language](references/business-language.md): write a proposal as \`.agentic\` text for \`propose_change\`.`
 - `skills:install --check` não precisa de cópia nova: `.claude/skills/agentic-ddd` e `.agents/skills/agentic-ddd` são links para `skills/agentic-ddd`.
 - Critério: `bun test src/mcp/skills.test.ts src/mcp/skills-wiring.test.ts test/package-audit.test.ts` passa, com um caso novo em `skills.test.ts`, no padrão dos casos que hoje conferem `references/authoring.md` (`:90-96`), que confere `references/business-language.md` na lista de documentos; `bun run skills:install --check` passa.
 
