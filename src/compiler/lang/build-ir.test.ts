@@ -501,6 +501,6 @@ describe('langIR without extras', () => {
       positions: parsed.positions,
       file: 'a/b/x.agentic',
     });
-    expect(ir.valueObjects.map((v) => v.name)).toEqual(['Money']);
+    expect(ir.valueObjects!.map((v) => v.name)).toEqual(['Money']);
   });
 });
