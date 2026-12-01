@@ -164,8 +164,12 @@ export const ERROR_CODES = {
     'A class referenced as a use-case has no @AgentUseCase.',
 
   // lang
+  'lang.brief-invalid':
+    'A brief built from the business language cannot be rendered (for example, it is over the token budget).',
   'lang.file-unreadable':
     'The business language file is missing or cannot be read.',
+  'lang.file-outside-root':
+    'A business language file given to --packet or --brief is outside the current folder.',
   'lang.syntax':
     'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
 

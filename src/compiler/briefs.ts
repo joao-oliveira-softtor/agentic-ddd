@@ -31,6 +31,8 @@ export interface BriefInput {
   /** Regras do time já filtradas (briefRules). */
   readonly rules?: readonly Rule[];
   readonly rulesMaxTokens?: number;
+  /** Pasta do módulo vindo do texto `.agentic`: o executor escolhe o arquivo `*.ts` dentro dela. */
+  readonly textModulePath?: string;
 }
 
 export const DEFAULT_MAX_TOKENS = 6000;
@@ -237,6 +239,14 @@ export function renderBrief(input: BriefInput): string {
     );
   const role = roleForLayer(facts.layer);
   const classItem = isClassScopeItem(facts.id);
+  const where =
+    input.textModulePath === undefined
+      ? `\`${facts.sourcePath}\``
+      : `a \`*.ts\` file under \`${input.textModulePath}\` that declares \`${facts.id}\``;
+  const forbidden =
+    input.textModulePath === undefined
+      ? FORBIDDEN
+      : [...FORBIDDEN, 'business language files (`*.agentic`)'];
   return checkBudget(
     [
       classItem && role === 'domain'
@@ -245,8 +255,8 @@ export function renderBrief(input: BriefInput): string {
       '',
       '## Files',
       '',
-      `- May change: \`${facts.sourcePath}\` (only ${classItem ? 'the class' : 'the inside of the body'} of \`${facts.id}\`, same line count) and \`*.test.ts\` files.`,
-      `- May not change: ${FORBIDDEN.join('; ')}.`,
+      `- May change: ${where} (only ${classItem ? 'the class' : 'the inside of the body'} of \`${facts.id}\`, same line count) and \`*.test.ts\` files.`,
+      `- May not change: ${forbidden.join('; ')}.`,
       '',
       '## Packet',
       '',
