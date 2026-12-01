@@ -394,6 +394,18 @@ event Seen of Cart "Seen." {
     expect(props.two).toEqual({});
   });
 
+  test('a value object of exactly 100 fields is still written in full', () => {
+    const fields = Array.from(
+      { length: 100 },
+      (_, i) => `  f${i}: string`,
+    ).join('\n');
+    const schema = inputOf(
+      `module m\n${entity}value Big "b." {\n${fields}\n}\n${useCaseWith('    one: Big')}`,
+    );
+    const props = schema?.properties as Record<string, any>;
+    expect(Object.keys(props.one.properties)).toHaveLength(100);
+  });
+
   test('input and output count their expanded fields apart', () => {
     const fields = Array.from({ length: 60 }, (_, i) => `  f${i}: string`).join(
       '\n',
