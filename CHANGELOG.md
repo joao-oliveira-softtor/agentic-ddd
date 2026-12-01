@@ -2,7 +2,7 @@
 
 ## [Não lançado]
 
-- The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR (#224).
+- The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR except value objects (#224).
 
 - The business language declares `port` and `usecase` (`when`, `unless`, `input`, `output`, `uses`, `emits`, `needs`); the IR built from the text now carries `ports` and `useCases`, `orders.agentic` declares its three use cases, and the `orders` equivalence test compares `useCases` too (#223).
 

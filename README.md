@@ -276,7 +276,7 @@ bun run agentic spec examples/orders/orders.agentic
 
 Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro de sintaxe ou de validação, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. Arquivo ausente ou ilegível sai como `<arquivo>: cannot read the file [lang.file-unreadable]`, sem linha nem coluna, também com 1. O comando `spec` não lê `agentic.config.ts`.
 
-Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem adapters nem regras de caso de uso, que o texto ainda não declara). Relações (`contains`, `references`) e operators aparecem na IR (`--ir`), não na spec:
+Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem adapters nem regras de caso de uso, que o texto ainda não declara). Relações (`contains`, `references`) e operators aparecem na IR (`--ir`), não na spec; o `limits` e o `model` do operator saem sempre com os padrões do framework:
 
 ```bash
 bun run agentic spec examples/orders/orders.agentic --ir
@@ -316,7 +316,7 @@ As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquiv
 Limites conhecidos da etapa 1:
 
 - Os tipos são os do Delta (a descrição estruturada do que uma proposta acrescenta ou muda): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor, evento e porta em `PascalCase`; caso de uso em `snake_case` (por exemplo `cancel_order`); método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
-- As mensagens de erro saem em inglês, e as de validação são as do Delta, com termos como "Delta" e "base".
+- As mensagens de erro saem em inglês, e as de validação são as do Delta, com termos como "Delta" e "base"; a etapa 3 também imprime as mensagens das regras da IR, com o id da regra (por exemplo `operator:op: requiresApproval cites usecase:v, which is not in useCases`).
 - O Delta só acrescenta: não remove nem renomeia. Isso não pesa na etapa 1, porque o arquivo descreve um módulo do zero, e pesa da etapa 4 em diante.
 
 Os decorators continuam sendo a fonte da verdade até que sejam gerados a partir do texto. Hoje o `.agentic` não gera código nem muda o `compile`. As etapas seguintes estão no [roadmap](docs/ROADMAP.md). A decisão está no [ADR-0009](docs/adr/ADR-0009.md).
