@@ -93,6 +93,28 @@ describe('generateModule', () => {
     );
   });
 
+  test('writes nothing, and does not refuse, when the code equals the text and its files exist', () => {
+    const first = generate(EMPTY_IR);
+    const files = new Map(first.write.map((w) => [w.path, w.content]));
+    expect(generate(checked(SHOP_MONEY).ir, files).write).toEqual([]);
+  });
+
+  test('refuses a single added item whose file exists', () => {
+    const text = checked(
+      'module shop\n\nentity Extra "Extra." {\n  states on\n}\n',
+    );
+    const run = () =>
+      generateModule({
+        module,
+        text,
+        codeIR: EMPTY_IR,
+        files: new Map([['shop/domain/extra.ts', 'export {};']]),
+        allowRemove: false,
+        conventions: DEFAULT_CONVENTIONS,
+      });
+    expect(codeOf(run)).toBe('lang.generate-unsupported');
+  });
+
   test('refuses a removed item (code has more than the text)', () => {
     const more = checked(
       SHOP_MONEY + '\nentity Extra "Extra." {\n  states on\n}\n',
