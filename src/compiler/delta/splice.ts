@@ -44,6 +44,11 @@ export interface Fragment {
     readonly text: string;
     readonly before?: string;
   }[];
+  /**
+   * Declarations removed whole, with their decorators and leading comments: a top-level class,
+   * const, interface or type by `name`, or, with `cls`, a method of that class. A missing one is refused.
+   */
+  readonly remove?: readonly { readonly name: string; readonly cls?: string }[];
 }
 
 export type RegionKey =
@@ -100,6 +105,7 @@ export function splice(source: string, fragment: Fragment): SpliceResult {
       ...importEdits(file, fragment.imports, bound),
       ...targetEdits(file, source, fragment),
       ...replaceEdits(file, source, fragment),
+      ...removeEdits(file, source, fragment),
       ...appendEdits(file, source, fragment, bound),
     ].map((e) => ({ ...e, text: e.text.replace(/\r?\n/g, eol) }));
     // Applied from the end so earlier offsets stay valid; at one start the longer edit goes first (an
@@ -199,7 +205,7 @@ const isNamedDeclaration = (node: ts.Statement): node is NamedDeclaration =>
     ts.isEnumDeclaration,
   ].some((is) => is(node));
 
-function declaredNames(node: ts.Statement): string[] {
+export function declaredNames(node: ts.Statement): string[] {
   if (isNamedDeclaration(node)) return node.name ? [node.name.text] : [];
   if (ts.isVariableStatement(node))
     return node.declarationList.declarations.flatMap((d) =>
@@ -767,4 +773,74 @@ function insertBefore(
     ts.getLeadingCommentRanges(file.text, cls.pos)?.[0]?.pos ??
     cls.getStart(file);
   return { start: at, end: at, text: `${text}\n\n` };
+}
+
+// --- Removing declarations ---
+
+function removeEdits(
+  file: ts.SourceFile,
+  source: string,
+  fragment: Fragment,
+): Edit[] {
+  const spans = (fragment.remove ?? []).map(({ name, cls }) => {
+    const path = fragment.path;
+    const node =
+      cls === undefined
+        ? topLevel(file, name, path)
+        : member(file, cls, name, path);
+    return wholeLines(source, node, file);
+  });
+  // neighbours share their blank lines: one edit per run, or the second would cut what follows
+  return spans
+    .sort((a, b) => a.start - b.start)
+    .reduce<Edit[]>((out, e) => {
+      const last = out.at(-1);
+      if (last && e.start <= last.end)
+        out[out.length - 1] = { ...last, end: Math.max(last.end, e.end) };
+      else out.push(e);
+      return out;
+    }, []);
+}
+
+function topLevel(file: ts.SourceFile, name: string, path: string): ts.Node {
+  const found = file.statements.find((st) => declaresName(st, name));
+  if (!found) return missing(`${path} declares no ${JSON.stringify(name)}`);
+  if (declaredNames(found).length > 1)
+    unexpected(`${path}: ${name} shares its statement with other names`);
+  return found;
+}
+
+function member(
+  file: ts.SourceFile,
+  cls: string,
+  name: string,
+  path: string,
+): ts.Node {
+  const owner = file.statements.find(
+    (st): st is ts.ClassDeclaration =>
+      ts.isClassDeclaration(st) && st.name?.text === cls,
+  );
+  if (!owner) return missing(`${path} has no class ${JSON.stringify(cls)}`);
+  const found = owner.members.find(
+    (m) => ts.isMethodDeclaration(m) && m.name.getText(file) === name,
+  );
+  return (
+    found ?? missing(`${path}: ${cls} has no method ${JSON.stringify(name)}`)
+  );
+}
+
+/** The node's lines, with its leading comments and the blank lines after it; before a closing brace or the end, the blank lines before it. */
+function wholeLines(source: string, node: ts.Node, file: ts.SourceFile): Edit {
+  const first =
+    ts.getLeadingCommentRanges(source, node.pos)?.[0]?.pos ??
+    node.getStart(file);
+  let start = source.lastIndexOf('\n', first - 1) + 1;
+  let end = node.end;
+  while (/[ \t]/.test(source[end] ?? '')) end++;
+  end += /^(\r?\n)([ \t]*\r?\n)*/.exec(source.slice(end))?.[0].length ?? 0;
+  if (/^\s*(\}|$)/.test(source.slice(end))) {
+    const head = source.slice(0, start).trimEnd();
+    start = head.length === 0 ? 0 : source.indexOf('\n', head.length) + 1;
+  }
+  return { start, end, text: '' };
 }

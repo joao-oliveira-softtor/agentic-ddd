@@ -704,3 +704,126 @@ export class OrderPaid extends DomainEvent<z.infer<typeof orderPaidPayload>> {}
     }
   });
 });
+
+describe('splice remove', () => {
+  const FILE = `import { z } from 'zod';
+
+// the input
+export const payInput = z.object({});
+
+/** The order. */
+@AgentEntity({ description: 'An order.' })
+export class Order {
+  /** pays */
+  @AgentMethod({ description: 'Pays.' })
+  pay(): void {
+    return notImplemented();
+  }
+
+  cancel(): void {
+    return notImplemented();
+  }
+}
+
+export class Last {}
+`;
+  const run = (remove: NonNullable<Fragment['remove']>, source = FILE) =>
+    splice(source, {
+      path: 'domain/order.ts',
+      imports: [],
+      target: null,
+      remove,
+    });
+
+  test('a class goes whole with its decorators and comments, and a blank line with it', () => {
+    const result = run([{ name: 'Order' }]);
+    expect(result).toEqual({
+      ok: true,
+      source: `import { z } from 'zod';
+
+// the input
+export const payInput = z.object({});
+
+export class Last {}
+`,
+    });
+  });
+
+  test('the last statement takes its preceding blank line, and a const goes with its comment', () => {
+    const result = run([{ name: 'Last' }, { name: 'payInput' }]);
+    expect(result.ok && result.source).toBe(`import { z } from 'zod';
+
+/** The order. */
+@AgentEntity({ description: 'An order.' })
+export class Order {
+  /** pays */
+  @AgentMethod({ description: 'Pays.' })
+  pay(): void {
+    return notImplemented();
+  }
+
+  cancel(): void {
+    return notImplemented();
+  }
+}
+`);
+  });
+
+  test('a method goes from its class with decorators and comments; the class stays', () => {
+    const result = run([{ cls: 'Order', name: 'pay' }]);
+    expect(result.ok && result.source).toContain(
+      'export class Order {\n  cancel(): void {',
+    );
+    expect(result.ok && result.source).not.toContain('Pays.');
+  });
+
+  test('the last method leaves no blank line before the brace', () => {
+    const result = run([{ cls: 'Order', name: 'cancel' }]);
+    expect(result.ok && result.source).toContain(
+      '    return notImplemented();\n  }\n}\n\nexport class Last',
+    );
+  });
+
+  test('a missing name is delta.splice-anchor-missing', () => {
+    for (const r of [
+      { name: 'Ghost' },
+      { cls: 'Order', name: 'ghost' },
+      { cls: 'Ghost', name: 'pay' },
+    ]) {
+      const result = run([r]);
+      expect(result.ok === false && result.error.code).toBe(
+        'delta.splice-anchor-missing',
+      );
+    }
+  });
+
+  test('a statement that declares several names is refused', () => {
+    const result = run([{ name: 'a' }], 'export const a = 1, b = 2;\n');
+    expect(result.ok === false && result.error.code).toBe(
+      'delta.splice-unexpected-shape',
+    );
+  });
+
+  test('neighbouring methods go together without cutting the brace', () => {
+    const result = run([
+      { cls: 'Order', name: 'pay' },
+      { cls: 'Order', name: 'cancel' },
+    ]);
+    expect(result.ok && result.source).toContain('export class Order {\n}\n');
+  });
+
+  test('CRLF files stay CRLF', () => {
+    const source = 'export class A {}\r\n\r\nexport class B {}\r\n';
+    const result = run([{ name: 'B' }], source);
+    expect(result.ok && result.source).toBe('export class A {}\r\n');
+  });
+
+  test('removing every statement leaves the imports only', () => {
+    const result = run([
+      { name: 'Order' },
+      { name: 'Last' },
+      { name: 'payInput' },
+    ]);
+    expect(result.ok && result.source).toBe("import { z } from 'zod';\n\n");
+  });
+});
