@@ -112,7 +112,7 @@ A linha de base do critério de sucesso é o A0 do piloto cycle-21 (Sonnet mediu
 | 5     | [#217](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/217) | Diferença entre duas versões do texto vira proposta de mudança                                                                                                                                                                    | 4          |
 | 6     | [#218](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/218) | Servidor MCP aceita o texto no lugar do JSON; suporte de editor se a medição pedir                                                                                                                                                | 3          |
 
-As etapas 1 e 2 têm escopo fechado (a 2 no [ADR-0010](adr/ADR-0010.md)). As etapas 3 a 6 são direção: cada uma é reavaliada e ganha plano próprio quando chegar a vez dela, e a issue dela diz que o escopo é fechado nesse plano. Até a etapa 4, os decorators continuam sendo a fonte da verdade.
+As etapas 1 e 2 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md)). As etapas 3 a 6 são direção: cada uma é reavaliada e ganha plano próprio quando chegar a vez dela, e a issue dela diz que o escopo é fechado nesse plano. Até a etapa 4, os decorators continuam sendo a fonte da verdade.
 
 ## Ordem das próximas frentes
 

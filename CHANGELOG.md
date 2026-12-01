@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- Error messages of the business language now come out in the business wording, in English or Portuguese by the first word of the file (`módulo` gives Portuguese); `list of` / `lista de` and the type words `texto`, `número`, `booleano`, `data-hora` are accepted, and names may carry combining marks. The code in brackets and the `<file>:<line>:<column>` format do not change (#225).
+
 - The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR except value objects (#224).
 
 - The business language declares `port` and `usecase` (`when`, `unless`, `input`, `output`, `uses`, `emits`, `needs`); the IR built from the text now carries `ports` and `useCases`, `orders.agentic` declares its three use cases, and the `orders` equivalence test compares `useCases` too (#223).
