@@ -1279,7 +1279,9 @@ describe('proposalMessage', () => {
     const errors = fails(checkProposal(text, baseIR()));
     expect(errors.length).toBe(15);
     const message = proposalMessage(errors as never);
-    expect(message.split('; ').length).toBe(10);
-    expect(message).toMatch(/^3:\d+: .*\[delta\.reference-unknown\]/);
+    const lines = message.split('\n');
+    expect(lines[0]).toBe('15 error(s) in the text, first 10:');
+    expect(lines.length).toBe(11);
+    expect(lines[1]).toMatch(/^3:\d+: .*\[delta\.reference-unknown\]$/);
   });
 });

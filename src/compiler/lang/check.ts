@@ -249,10 +249,11 @@ export function checkProposal(
 }
 
 export const proposalMessage = (errors: readonly LangError[]): string =>
+  `${errors.length} error(s) in the text${errors.length > 10 ? ', first 10' : ''}:\n` +
   errors
     .slice(0, 10)
     .map((e) => `${e.line}:${e.column}: ${formatCoded(e)}`)
-    .join('; ');
+    .join('\n');
 
 function positionedErrors(
   errors: readonly { code: LangError['code']; message: string; path: string }[],

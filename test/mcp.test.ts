@@ -297,7 +297,9 @@ describe('agentic mcp (stdio) propose_change', () => {
       const unknown = await fail(SETTLE_TEXT('Order.refund'));
       expect(unknown).toContain('[delta.reference-unknown]');
       expect(unknown).toContain('5:');
-      expect((await fail(ERRORS_15)).split('; ')).toHaveLength(10);
+      const many = (await fail(ERRORS_15)).split('\n');
+      expect(many[0]).toContain('15 error(s) in the text, first 10');
+      expect(many).toHaveLength(11);
       const pte = await fail(ERRO_PT);
       expect(pte).toContain('a entidade');
       expect(pte).toContain('[delta.reference-unknown]');
