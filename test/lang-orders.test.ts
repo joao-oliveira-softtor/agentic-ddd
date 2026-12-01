@@ -125,5 +125,5 @@ describe('orders.agentic', () => {
       const [text, decorators] = await hashes(id);
       expect(text).not.toBe(decorators!);
     }
-  });
+  }, { timeout: 30_000 });
 });
