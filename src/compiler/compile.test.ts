@@ -589,19 +589,27 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
 `,
     );
     spyOn(console, 'log').mockImplementation(() => {});
-    expect(await main(['generate', '--config', cfg()])).toBe(0);
-    const draft = await compile({
-      configPath: cfg(),
-      mode: 'write',
-      draftChange: 'shop-from-text',
-    });
-    const proposal = join(dir, draft.drafted!);
-    await writeFile(
-      proposal,
-      (await readFile(proposal, 'utf8')).replace(MOTIVO_PLACEHOLDER, 'Motivo.'),
-    );
-    expect((await compile({ configPath: cfg(), mode: 'write' })).ok).toBe(true);
-    mock.restore();
+    try {
+      expect(await main(['generate', '--config', cfg()])).toBe(0);
+      const draft = await compile({
+        configPath: cfg(),
+        mode: 'write',
+        draftChange: 'shop-from-text',
+      });
+      const proposal = join(dir, draft.drafted!);
+      await writeFile(
+        proposal,
+        (await readFile(proposal, 'utf8')).replace(
+          MOTIVO_PLACEHOLDER,
+          'Motivo.',
+        ),
+      );
+      expect((await compile({ configPath: cfg(), mode: 'write' })).ok).toBe(
+        true,
+      );
+    } finally {
+      mock.restore();
+    }
   }, 60_000);
 
   afterEach(async () => {
@@ -712,6 +720,14 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     );
     const r = check();
     expect(r.text).not.toContain('lang.');
+    expect(r.code).toBe(0);
+  });
+
+  // Last: write mode rewrites the lock and the generated files of the project.
+  test('lines inserted at the top of a file move the source lines: write mode exits 0 without lang.drift', async () => {
+    await edit('shop/domain/cart.ts', (s) => `\n\n\n\n// a comment\n${s}`);
+    const r = cli();
+    expect(r.text).not.toContain('lang.drift');
     expect(r.code).toBe(0);
   });
 });

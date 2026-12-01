@@ -39,7 +39,7 @@ export async function langErrors(
       errors.push({
         code: 'lang.drift',
         message: [
-          `the code of module "${module.name}" differs from its text`,
+          `the code of module "${module.name}" differs from its text; to match the text, the code needs:`,
           ...drift.map((d) => `${d.kind} ${d.id}`),
           'run `bun run agentic generate`',
         ].join('\n'),

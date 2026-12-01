@@ -2,7 +2,18 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { IR } from '../../contracts/ir';
+import type {
+  IR,
+  IREntity,
+  IREvent,
+  IRInvariant,
+  IRMethod,
+  IROperator,
+  IRPort,
+  IRTransition,
+  IRUseCase,
+  IRValueObject,
+} from '../../contracts/ir';
 import { EMPTY_IR } from '../diff';
 import { checkLang } from './check';
 import { langErrors, textDrift } from './drift';
@@ -103,6 +114,132 @@ const FIELDS = [
   'operators.0.model',
 ] as const;
 
+// One key list per element kind, typed against src/contracts/ir.ts: a new IR field fails the type check until it is listed here, and then FIELDS must name it.
+const KEYS = [
+  [
+    'entities.0',
+    {
+      id: true,
+      name: true,
+      module: true,
+      description: true,
+      states: true,
+      invariants: true,
+      methods: true,
+      contains: true,
+      references: true,
+      source: true,
+    } satisfies Record<keyof IREntity, true>,
+  ],
+  [
+    'valueObjects.0',
+    {
+      id: true,
+      name: true,
+      module: true,
+      description: true,
+      invariants: true,
+      source: true,
+    } satisfies Record<keyof IRValueObject, true>,
+  ],
+  [
+    'events.0',
+    {
+      id: true,
+      name: true,
+      module: true,
+      description: true,
+      payloadSchema: true,
+      source: true,
+    } satisfies Record<keyof IREvent, true>,
+  ],
+  [
+    'ports.0',
+    {
+      id: true,
+      name: true,
+      module: true,
+      description: true,
+      root: true,
+      methods: true,
+      source: true,
+    } satisfies Record<keyof IRPort, true>,
+  ],
+  [
+    'ports.0.methods.0',
+    { name: true, description: true } satisfies Record<
+      keyof IRPort['methods'][number],
+      true
+    >,
+  ],
+  [
+    'useCases.0',
+    {
+      id: true,
+      name: true,
+      module: true,
+      description: true,
+      whenToUse: true,
+      whenNotToUse: true,
+      inputSchema: true,
+      outputSchema: true,
+      uses: true,
+      emits: true,
+      ports: true,
+      invariants: true,
+      source: true,
+    } satisfies Record<keyof IRUseCase, true>,
+  ],
+  [
+    'operators.0',
+    {
+      id: true,
+      name: true,
+      module: true,
+      description: true,
+      instructions: true,
+      useCases: true,
+      requiresApproval: true,
+      limits: true,
+      model: true,
+      source: true,
+    } satisfies Record<keyof IROperator, true>,
+  ],
+  [
+    'operators.0.limits',
+    { maxSteps: true, timeoutMs: true } satisfies Record<
+      keyof IROperator['limits'],
+      true
+    >,
+  ],
+  [
+    'entities.0.methods.0',
+    {
+      id: true,
+      name: true,
+      static: true,
+      description: true,
+      transition: true,
+      emits: true,
+      source: true,
+    } satisfies Record<keyof IRMethod, true>,
+  ],
+  [
+    'entities.0.methods.0.transition',
+    { from: true, to: true } satisfies Record<keyof IRTransition, true>,
+  ],
+  ...['entities.0', 'valueObjects.0', 'useCases.0'].map(
+    (p) =>
+      [
+        `${p}.invariants.0`,
+        { id: true, text: true, on: true, source: true } satisfies Record<
+          keyof IRInvariant,
+          true
+        >,
+      ] as const,
+  ),
+] as const;
+
 const get = (root: unknown, path: string): unknown =>
   path
     .split('.')
@@ -171,6 +308,17 @@ describe('textDrift', () => {
     expect(
       textDrift(code, text, 'shop').map((d) => `${d.kind} ${d.id}`),
     ).toEqual(['removed usecase:open_cart']);
+  });
+
+  // `source` is not compared; the lists of methods and invariants are covered by their own key lists.
+  test.each(
+    KEYS.flatMap(([prefix, keys]) =>
+      Object.keys(keys)
+        .filter((k) => !['source', 'methods', 'invariants'].includes(k))
+        .map((k) => `${prefix}.${k}`),
+    ),
+  )('key %s is in FIELDS', (path) => {
+    expect(FIELDS as readonly string[]).toContain(path);
   });
 
   describe.each(FIELDS.map((path) => [path] as const))('field %s', (path) => {
@@ -265,7 +413,7 @@ describe('langErrors', () => {
         code: 'lang.drift',
         source: 'shop/shop.agentic',
         message: [
-          'the code of module "shop" differs from its text',
+          'the code of module "shop" differs from its text; to match the text, the code needs:',
           ...textDrift(EMPTY_IR, irOf(SHOP_MONEY), 'shop').map(
             (d) => `${d.kind} ${d.id}`,
           ),
