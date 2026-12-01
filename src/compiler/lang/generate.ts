@@ -197,13 +197,13 @@ const sameCode = (a: string, b: string): boolean =>
 const isRule = (id: string): boolean => id.startsWith('invariant:');
 const hasKind = (id: string, kind: string): boolean =>
   id.startsWith(`${kind}:`);
-const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
+export const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
 
 const operatorClass = (name: string): string =>
   `${pascalOfSnake(name.replace(/-operator$/, '').replace(/-/g, '_'))}Operator`;
 
 /** The class that declares the element, and the generated regions it owns (decorators first). */
-function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
+export function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
   const name = nameOf(id);
   const own = (cls: string, ...more: RegionKey[]) => ({
     cls,

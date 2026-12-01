@@ -152,7 +152,7 @@ export function isSkeleton(
 }
 
 /** The top-level declarations the renderer derives from an item, besides its class. */
-function derivedNames(id: string, cls: string): string[] {
+export function derivedNames(id: string, cls: string): string[] {
   const name = id.slice(id.indexOf(':') + 1);
   switch (id.slice(0, id.indexOf(':'))) {
     case 'valueobject':

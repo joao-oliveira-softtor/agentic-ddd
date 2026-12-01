@@ -182,6 +182,8 @@ export const ERROR_CODES = {
     'The code has something the business language cannot say (a use-case or value-object rule, an operator with limits or model other than the defaults), so generate would lose it.',
   'lang.remove-implemented':
     'An item left the text but its code has more than the generated skeleton (a written body or an extra member), or has no source file to find it in; generate removes it only with --allow-remove.',
+  'lang.rename-invalid':
+    'A --rename pair is not two full ids of the same kind, or the old id is not in the code of the module, or the new id is not in its text.',
   'lang.syntax':
     'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
 

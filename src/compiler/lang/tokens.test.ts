@@ -193,6 +193,7 @@ describe('keywords', () => {
     expect(ERROR_CODES).toHaveProperty(['lang.text-outside-module']);
     expect(ERROR_CODES).toHaveProperty(['lang.remove-implemented']);
     expect(ERROR_CODES).toHaveProperty(['lang.not-expressible']);
+    expect(ERROR_CODES).toHaveProperty(['lang.rename-invalid']);
   });
 
   test('digits make a number token', () => {
