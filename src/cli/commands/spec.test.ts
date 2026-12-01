@@ -36,6 +36,28 @@ describe('specCommand', () => {
     expect(model.invariants).toHaveLength(3);
   });
 
+  test('--ir prints the IR as JSON with exit 0', async () => {
+    const io = capture();
+    expect(await specCommand([ORDERS, '--ir'])).toBe(0);
+    const ir = JSON.parse(io.out());
+    expect(ir.irVersion).toBe(1);
+    expect(ir.modules[0].name).toBe('orders');
+  });
+
+  test('--ir with an invalid file reports the error, exit 1', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'spec-'));
+    try {
+      const file = join(dir, 'bad.agentic');
+      await writeFile(file, 'module orders\n\n    @@@\n');
+      const io = capture();
+      expect(await specCommand([file, '--ir'])).toBe(1);
+      expect(io.err()).toContain('[lang.syntax]');
+      expect(io.out()).toBe('');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('main routes spec to the command', async () => {
     const io = capture();
     expect(await main(['spec', ORDERS])).toBe(0);

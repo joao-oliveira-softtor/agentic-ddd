@@ -1,4 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import { relative, resolve } from 'node:path';
+import { stableStringify } from '../../compiler/canonical';
+import { toPosix } from '../../compiler/ir';
 import { neutralModel } from '../../compiler/bundle/neutral';
 import { EMPTY_IR } from '../../compiler/diff';
 import { checkLang } from '../../compiler/lang/index';
@@ -7,7 +10,11 @@ import { parseArgs } from '../args';
 import { USAGE } from '../usage';
 
 export async function specCommand(args: readonly string[]): Promise<number> {
-  const parsed = parseArgs(args, { booleans: [], values: [], positionals: 1 });
+  const parsed = parseArgs(args, {
+    booleans: ['--ir'],
+    values: [],
+    positionals: 1,
+  });
   if (typeof parsed === 'string') {
     console.error(`${parsed}\n${USAGE}`);
     return 2;
@@ -22,14 +29,17 @@ export async function specCommand(args: readonly string[]): Promise<number> {
     console.error(`${file}: ${formatCoded(unreadable)}`);
     return 1;
   }
-  const result = checkLang(source);
+  const result = checkLang(source, {
+    file: toPosix(relative(process.cwd(), resolve(file))),
+  });
   if (!result.ok) {
     for (const e of result.errors)
       console.error(`${file}:${e.line}:${e.column}: ${formatCoded(e)}`);
     return 1;
   }
-  const model = neutralModel(result.delta, [], EMPTY_IR);
-  const text = `${JSON.stringify(model, null, 2)}\n`;
+  const text = parsed.flags.has('--ir')
+    ? stableStringify(result.ir)
+    : `${JSON.stringify(neutralModel(result.delta, [], EMPTY_IR), null, 2)}\n`;
   // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
   await new Promise<void>((resolve) =>
     process.stdout.write(text, () => resolve()),
