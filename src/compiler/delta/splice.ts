@@ -1,4 +1,5 @@
 import ts from 'typescript';
+import { AgenticError } from '../../contracts/codes';
 import type { Coded } from '../ir';
 import { literal } from './render';
 import { compareText as cmp } from './schema';
@@ -26,7 +27,10 @@ export interface Fragment {
   /** Decorators added after the target class's last decorator. */
   readonly classDecorators?: readonly string[];
   /** Members added before the target class's closing brace. */
-  readonly members?: readonly { readonly name: string; readonly text: string }[];
+  readonly members?: readonly {
+    readonly name: string;
+    readonly text: string;
+  }[];
   /** Elements appended to array properties of the `@AgentUseCase` options. */
   readonly arrays?: readonly {
     readonly property: string;
@@ -34,6 +38,29 @@ export interface Fragment {
   }[];
   /** Top-level statements appended at the end of the file. */
   readonly appended?: readonly string[];
+  /**
+   * Generated regions replaced whole (see `regionsOf`). A missing key is refused, unless `before`
+   * names a class: the text is then inserted as a new top-level statement right before it.
+   */
+  readonly replace?: readonly {
+    readonly key: RegionKey;
+    readonly text: string;
+    readonly before?: string;
+  }[];
+}
+
+export type RegionKey =
+  | `class:${string}:decorators`
+  | `class:${string}:extends`
+  | `method:${string}.${string}:decorators`
+  | `method:${string}.${string}:signature`
+  | `const:${string}`
+  | `interface:${string}`;
+
+export interface Region {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
 }
 
 export type SpliceResult =
@@ -46,14 +73,12 @@ interface Edit {
   readonly text: string;
 }
 
-class Refusal extends Error {
+class Refusal extends AgenticError {
   constructor(
-    readonly code:
-      | 'delta.splice-anchor-missing'
-      | 'delta.splice-unexpected-shape',
+    code: 'delta.splice-anchor-missing' | 'delta.splice-unexpected-shape',
     message: string,
   ) {
-    super(message);
+    super(code, message);
   }
 }
 const missing = (m: string): never => {
@@ -70,23 +95,13 @@ const unexpected = (m: string): never => {
  */
 export function splice(source: string, fragment: Fragment): SpliceResult {
   try {
-    const file = ts.createSourceFile(
-      'target.ts',
-      source,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TS,
-    );
-    // shortcut: parseDiagnostics is not public API; replace it if a TypeScript upgrade drops it (the broken-file tests fail then).
-    const syntax = (file as unknown as { parseDiagnostics: readonly unknown[] })
-      .parseDiagnostics;
-    if (syntax.length > 0)
-      unexpected(`${fragment.path} does not parse as TypeScript`);
+    const file = parse(source, fragment.path);
     const eol = dominantEol(source);
     const bound = importBindings(file);
     const edits = [
       ...importEdits(file, fragment.imports, bound),
       ...targetEdits(file, source, fragment),
+      ...replaceEdits(file, source, fragment),
       ...appendEdits(file, source, fragment, bound),
     ].map((e) => ({ ...e, text: e.text.replace(/\r?\n/g, eol) }));
     // Applied from the end so earlier offsets stay valid; ties keep their creation order.
@@ -103,6 +118,21 @@ export function splice(source: string, fragment: Fragment): SpliceResult {
     throw e;
   }
 }
+
+const parse = (source: string, path: string): ts.SourceFile => {
+  const file = ts.createSourceFile(
+    'target.ts',
+    source,
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TS,
+  );
+  // shortcut: parseDiagnostics is not public API; replace it if a TypeScript upgrade drops it (the broken-file tests fail then).
+  const syntax = (file as unknown as { parseDiagnostics: readonly unknown[] })
+    .parseDiagnostics;
+  if (syntax.length > 0) unexpected(`${path} does not parse as TypeScript`);
+  return file;
+};
 
 // Inserted text is built with "\n"; it takes the file's dominant EOL so CRLF files stay pure CRLF.
 const dominantEol = (source: string): string => {
@@ -207,7 +237,9 @@ const specOf = (d: ts.ImportDeclaration): string =>
 
 /** Every name the imports of the file bind, with the module it comes from. */
 const importBindings = (file: ts.SourceFile): Map<string, Binding> =>
-  new Map(file.statements.filter(ts.isImportDeclaration).flatMap(clauseBindings));
+  new Map(
+    file.statements.filter(ts.isImportDeclaration).flatMap(clauseBindings),
+  );
 
 function clauseBindings(d: ts.ImportDeclaration): [string, Binding][] {
   const clause = d.importClause;
@@ -226,7 +258,8 @@ function namedBindings(
   whole: boolean,
 ): [string, Binding][] {
   if (!nb) return [];
-  if (ts.isNamespaceImport(nb)) return [[nb.name.text, { spec, imported: '*', typeOnly: whole }]];
+  if (ts.isNamespaceImport(nb))
+    return [[nb.name.text, { spec, imported: '*', typeOnly: whole }]];
   return nb.elements.map((el): [string, Binding] => [
     el.name.text,
     {
@@ -413,8 +446,7 @@ function targetClass(
     .filter(ts.isClassDeclaration)
     .filter((c) => isTarget(c, t));
   const label = `${t.kind} ${JSON.stringify(t.name)}`;
-  if (classes.length === 0)
-    return missing(`${fragment.path} has no ${label}`);
+  if (classes.length === 0) return missing(`${fragment.path} has no ${label}`);
   if (classes.length > 1)
     return unexpected(`${fragment.path} has more than one ${label}`);
   return classes[0]!;
@@ -455,7 +487,9 @@ function useCaseOptions(
 }
 
 /** The options object `@AgentUseCase({ ... })` is called with, or null for any other decorator. */
-function agentUseCaseOptions(d: ts.Decorator): ts.ObjectLiteralExpression | null {
+function agentUseCaseOptions(
+  d: ts.Decorator,
+): ts.ObjectLiteralExpression | null {
   const call = d.expression;
   if (
     !ts.isCallExpression(call) ||
@@ -512,7 +546,9 @@ const memberNames = (cls: ts.ClassDeclaration): Set<string> =>
 function memberName(m: ts.ClassElement): string[] {
   const n = m.name;
   return n &&
-    (ts.isIdentifier(n) || ts.isStringLiteralLike(n) || ts.isPrivateIdentifier(n))
+    (ts.isIdentifier(n) ||
+      ts.isStringLiteralLike(n) ||
+      ts.isPrivateIdentifier(n))
     ? [n.text]
     : [];
 }
@@ -601,4 +637,133 @@ function parseElement(text: string): ts.Expression {
   );
   const stmt = file.statements[0] as ts.ExpressionStatement;
   return (stmt.expression as ts.ArrayLiteralExpression).elements[0]!;
+}
+
+// --- Generated regions ---
+
+const FRAMEWORK_CLASS = new Set([
+  'AgentEntity',
+  'Invariant',
+  'AgentValueObject',
+  'AgentEvent',
+  'AgentPort',
+  'AgentUseCase',
+  'Operator',
+]);
+const FRAMEWORK_METHOD = new Set(['AgentMethod', 'Invariant']);
+
+/**
+ * Pure: where each generated region of the file is (decorator blocks, signatures, schema constants,
+ * `<Name>Props`, `extends`). Throws an `AgenticError` when a decorator that is not the framework's
+ * sits between two that are.
+ */
+export function regionsOf(source: string): ReadonlyMap<RegionKey, Region> {
+  const file = parse(source, 'the file');
+  const out = new Map<RegionKey, Region>();
+  const put = (key: RegionKey, start: number, end: number): void => {
+    out.set(key, { start, end, text: source.slice(start, end) });
+  };
+  for (const st of file.statements) {
+    if (ts.isClassDeclaration(st) && st.name)
+      classRegions(st, st.name.text, put);
+    else if (ts.isInterfaceDeclaration(st))
+      put(`interface:${st.name.text}`, st.getStart(file), st.end);
+    else if (ts.isVariableStatement(st)) {
+      const [only, ...rest] = st.declarationList.declarations;
+      if (only && rest.length === 0 && ts.isIdentifier(only.name))
+        put(`const:${only.name.text}`, st.getStart(file), st.end);
+    }
+  }
+  return out;
+}
+
+type Put = (key: RegionKey, start: number, end: number) => void;
+
+function classRegions(cls: ts.ClassDeclaration, name: string, put: Put): void {
+  decoratorBlock(cls, FRAMEWORK_CLASS, (s, e) =>
+    put(`class:${name}:decorators`, s, e),
+  );
+  const ext = cls.heritageClauses?.find(
+    (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
+  );
+  if (ext) put(`class:${name}:extends`, ext.getStart(), ext.end);
+  for (const m of cls.members) {
+    if (!ts.isMethodDeclaration(m) || !ts.isIdentifier(m.name)) continue;
+    const key = `${name}.${m.name.text}` as const;
+    decoratorBlock(m, FRAMEWORK_METHOD, (s, e) =>
+      put(`method:${key}:decorators`, s, e),
+    );
+    const start = (ts.getModifiers(m)?.[0] ?? m.name).getStart();
+    const end = (
+      m.type ??
+      m.getChildren().find((c) => c.kind === ts.SyntaxKind.CloseParenToken)!
+    ).end;
+    put(`method:${key}:signature`, start, end);
+  }
+}
+
+const decoratorName = (d: ts.Decorator): string | null => {
+  const e = ts.isCallExpression(d.expression)
+    ? d.expression.expression
+    : d.expression;
+  return ts.isIdentifier(e) ? e.text : null;
+};
+
+/** Reports the span from the first to the last framework decorator; refuses a foreign one inside it. */
+function decoratorBlock(
+  node: ts.HasDecorators,
+  names: ReadonlySet<string>,
+  report: (start: number, end: number) => void,
+): void {
+  const all = ts.getDecorators(node) ?? [];
+  const mine = all.map((d) => names.has(decoratorName(d) ?? ''));
+  const first = mine.indexOf(true);
+  if (first < 0) return;
+  const last = mine.lastIndexOf(true);
+  if (mine.slice(first, last).includes(false))
+    unexpected(
+      `a decorator that is not the framework's sits between framework decorators: ${all[mine.indexOf(false, first)]!.getText()}`,
+    );
+  report(all[first]!.getStart(), all[last]!.end);
+}
+
+function replaceEdits(
+  file: ts.SourceFile,
+  source: string,
+  fragment: Fragment,
+): Edit[] {
+  const wanted = fragment.replace ?? [];
+  if (wanted.length === 0) return [];
+  const keys = wanted.map((r) => r.key);
+  const dup = keys.find((k, i) => keys.indexOf(k) !== i);
+  if (dup) unexpected(`the region ${dup} is replaced more than once`);
+  const regions = regionsOf(source);
+  return wanted.map((r): Edit => {
+    const region = regions.get(r.key);
+    if (region) return { start: region.start, end: region.end, text: r.text };
+    if (r.before === undefined)
+      return missing(`${fragment.path} has no region ${r.key}`);
+    return insertBefore(file, fragment, r.before, r.text);
+  });
+}
+
+/** A new top-level statement above the class, its comments and its decorators. */
+function insertBefore(
+  file: ts.SourceFile,
+  fragment: Fragment,
+  className: string,
+  text: string,
+): Edit {
+  const cls = file.statements.find(
+    (st): st is ts.ClassDeclaration =>
+      ts.isClassDeclaration(st) && st.name?.text === className,
+  );
+  if (!cls)
+    return missing(
+      `${fragment.path} has no class ${JSON.stringify(className)}`,
+    );
+  const at =
+    ts.getLeadingCommentRanges(file.text, cls.pos)?.[0]?.pos ??
+    cls.getStart(file);
+  return { start: at, end: at, text: `${text}\n\n` };
 }
