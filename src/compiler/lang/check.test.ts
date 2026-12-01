@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLang } from './check';
+import { constraintProblem } from './constraints';
 import { INSTANCE_MEMBERS } from '../delta/names';
 import { positionOf } from './parse';
 import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
@@ -931,3 +932,12 @@ operator cart-operator "Opera carrinhos." {
   approval close_cart
 }
 `;
+
+describe('checkLang: a long values list', () => {
+  test('is checked for repeats without quadratic work', () => {
+    const values = Array.from({ length: 40_000 }, (_, i) => `v${i}`);
+    const t = performance.now();
+    constraintProblem('string', { values: [...values, 'v0'] });
+    expect(performance.now() - t).toBeLessThan(500);
+  });
+});

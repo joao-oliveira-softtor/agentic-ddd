@@ -489,3 +489,18 @@ usecase c_o "d" {
     expect(schema.properties.price.properties.amount.minimum).toBe(0);
   });
 });
+
+describe('langIR without extras', () => {
+  test('builds the IR with no field rules', () => {
+    const parsed = parseLang(SOURCE);
+    if (!parsed.ok) throw new Error('parse failed');
+    const checked = validateDelta(parsed.delta);
+    if (!checked.ok) throw new Error('invalid');
+    const ir = langIR({
+      delta: checked.delta,
+      positions: parsed.positions,
+      file: 'a/b/x.agentic',
+    });
+    expect(ir.valueObjects.map((v) => v.name)).toEqual(['Money']);
+  });
+});

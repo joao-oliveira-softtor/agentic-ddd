@@ -85,6 +85,19 @@ function typeSteps(t: TypeExpr, x: Expansion, open: readonly string[]): Step[] {
   }
 }
 
+const isText = (t: TypeExpr): boolean =>
+  t.kind === 'primitive' && t.name === 'string';
+
+// The steps the rules add after the type's own.
+const constraintSteps = (rule: FieldRules): Step[] =>
+  [
+    rule.integer ? ({ kind: 'int' } as const) : null,
+    rule.min === undefined ? null : ({ kind: 'min', n: rule.min } as const),
+    rule.description === undefined
+      ? null
+      : ({ kind: 'describe', text: rule.description } as const),
+  ].filter((s) => s !== null);
+
 // The Delta was validated, so every type parses.
 function stepsOf(
   fields: readonly Field[],
@@ -99,15 +112,16 @@ function stepsOf(
       const { id, optional } = splitOptional(f.name);
       const type = parseType(f.type)!;
       const rule = x.rules.get(`${owner}/${id}`);
-      let steps = typeSteps(type, x, open);
       // z.enum takes the place of z.string().
-      if (rule?.values && type.kind === 'primitive' && type.name === 'string')
-        steps = [{ kind: 'enum', values: rule.values }];
-      if (rule?.integer) steps.push({ kind: 'int' });
-      if (rule?.min !== undefined) steps.push({ kind: 'min', n: rule.min });
-      if (rule?.description !== undefined)
-        steps.push({ kind: 'describe', text: rule.description });
-      if (optional) steps.push({ kind: 'optional' });
+      const own: Step[] =
+        rule?.values && isText(type)
+          ? [{ kind: 'enum', values: rule.values }]
+          : typeSteps(type, x, open);
+      const steps: Step[] = [
+        ...own,
+        ...(rule ? constraintSteps(rule) : []),
+        ...(optional ? [{ kind: 'optional' } as const] : []),
+      ];
       return { name: id, steps };
     });
 }
