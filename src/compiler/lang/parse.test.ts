@@ -261,6 +261,23 @@ describe('parseLang: the Delta', () => {
     expect(parsed(ordersSource).delta).toEqual(ordersDelta);
   });
 
+  test('orders.agentic gives the expected extras: the operator and one entity without relations', () => {
+    expect(parsed(ordersSource).extras).toEqual({
+      relations: [{ contains: [], references: [] }],
+      operators: [
+        {
+          name: 'order-operator',
+          description:
+            'Opera o ciclo de vida de pedidos de compra: criar, confirmar e cancelar. Use quando a mensagem pedir uma ação sobre um pedido.',
+          instructions:
+            'Você opera pedidos de compra. Use apenas as tools disponíveis. Identifique o pedido pelo id antes de agir e responda em português.',
+          useCases: ['create_order', 'confirm_order', 'cancel_order'],
+          requiresApproval: ['cancel_order'],
+        },
+      ],
+    });
+  });
+
   test('English, Portuguese and mixed spellings give the same Delta', () => {
     const delta = parsed(english).delta;
     expect((delta as any).module).toBe('shop');

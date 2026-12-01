@@ -6,14 +6,6 @@ import { checkLang } from '../src/compiler/lang/index';
 import type { IR } from '../src/contracts/ir';
 
 const ROOT = join(import.meta.dir, '..');
-// Slice B adds useCases; the text has no operators yet. Later slices add keys here.
-const COMPARED = [
-  'irVersion',
-  'modules',
-  'entities',
-  'events',
-  'useCases',
-] as const;
 const SCHEMAS = new Set(['payloadSchema', 'inputSchema', 'outputSchema']);
 
 type Schema = {
@@ -45,10 +37,7 @@ function strip(value: unknown): unknown {
   );
 }
 
-const normalize = (ir: IR) => {
-  const stripped = strip(ir) as Record<string, unknown>;
-  return Object.fromEntries(COMPARED.map((key) => [key, stripped[key]]));
-};
+const normalize = (ir: IR) => strip(ir);
 
 describe('orders.agentic', () => {
   test('builds the same IR as the orders decorators, as far as the IR keeps', async () => {
@@ -65,6 +54,7 @@ describe('orders.agentic', () => {
     expect(result.ir.entities).not.toEqual([]);
     expect(result.ir.events).not.toEqual([]);
     expect(result.ir.useCases).not.toEqual([]);
+    expect(result.ir.operators).not.toEqual([]);
     expect(normalize(result.ir)).toEqual(normalize(ir));
   });
 });

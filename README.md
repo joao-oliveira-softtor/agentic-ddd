@@ -249,6 +249,25 @@ usecase confirm_order "Confirma um pedido pendente." {
 }
 ```
 
+Uma entidade contém outra (ou um objeto de valor) com `contains`, e cita outra com `references`; a entidade contida deixa de ser raiz:
+
+```
+entity Cart "Carrinho de compras." {
+  contains CartLine
+  references Customer
+}
+```
+
+O operator é o agente de IA do módulo: tem instruções, os casos de uso que pode executar (`can`) e os que pedem aprovação humana (`approval`):
+
+```
+operator order-operator "Opera o ciclo de vida de pedidos de compra: criar, confirmar e cancelar. Use quando a mensagem pedir uma ação sobre um pedido." {
+  instructions "Você opera pedidos de compra. Use apenas as tools disponíveis. Identifique o pedido pelo id antes de agir e responda em português."
+  can create_order, confirm_order, cancel_order
+  approval cancel_order
+}
+```
+
 Para ler o arquivo e ver a spec:
 
 ```bash
@@ -257,7 +276,7 @@ bun run agentic spec examples/orders/orders.agentic
 
 Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro de sintaxe ou de validação, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. Arquivo ausente ou ilegível sai como `<arquivo>: cannot read the file [lang.file-unreadable]`, sem linha nem coluna, também com 1. O comando `spec` não lê `agentic.config.ts`.
 
-Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem adapters, operators nem regras de caso de uso, que o texto ainda não declara):
+Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem adapters nem regras de caso de uso, que o texto ainda não declara). Relações (`contains`, `references`) e operators aparecem na IR (`--ir`), não na spec:
 
 ```bash
 bun run agentic spec examples/orders/orders.agentic --ir
@@ -265,28 +284,34 @@ bun run agentic spec examples/orders/orders.agentic --ir
 
 As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquivo. Elas só valem onde a gramática espera uma: não são palavras reservadas.
 
-| Palavra     | Inglês    | Português              |
-| ----------- | --------- | ---------------------- |
-| módulo      | `module`  | `módulo`, `modulo`     |
-| entidade    | `entity`  | `entidade`             |
-| valor       | `value`   | `valor`                |
-| evento      | `event`   | `evento`               |
-| "de"        | `of`      | `de`                   |
-| estados     | `states`  | `estados`              |
-| regra       | `rule`    | `regra`                |
-| exemplo     | `example` | `exemplo`              |
-| dado        | `given`   | `dado`                 |
-| quando      | `when`    | `quando`               |
-| então       | `then`    | `então`, `entao`       |
-| estático    | `static`  | `estático`, `estatico` |
-| emite       | `emits`   | `emite`                |
-| porta       | `port`    | `porta`                |
-| caso de uso | `usecase` | `caso-de-uso`          |
-| exceto      | `unless`  | `exceto`               |
-| entrada     | `input`   | `entrada`              |
-| saída       | `output`  | `saída`, `saida`       |
-| usa         | `uses`    | `usa`                  |
-| precisa     | `needs`   | `precisa`              |
+| Palavra     | Inglês         | Português                  |
+| ----------- | -------------- | -------------------------- |
+| módulo      | `module`       | `módulo`, `modulo`         |
+| entidade    | `entity`       | `entidade`                 |
+| valor       | `value`        | `valor`                    |
+| evento      | `event`        | `evento`                   |
+| "de"        | `of`           | `de`                       |
+| estados     | `states`       | `estados`                  |
+| regra       | `rule`         | `regra`                    |
+| exemplo     | `example`      | `exemplo`                  |
+| dado        | `given`        | `dado`                     |
+| quando      | `when`         | `quando`                   |
+| então       | `then`         | `então`, `entao`           |
+| estático    | `static`       | `estático`, `estatico`     |
+| emite       | `emits`        | `emite`                    |
+| porta       | `port`         | `porta`                    |
+| caso de uso | `usecase`      | `caso-de-uso`              |
+| exceto      | `unless`       | `exceto`                   |
+| entrada     | `input`        | `entrada`                  |
+| saída       | `output`       | `saída`, `saida`           |
+| usa         | `uses`         | `usa`                      |
+| precisa     | `needs`        | `precisa`                  |
+| contém      | `contains`     | `contém`, `contem`         |
+| referencia  | `references`   | `referencia`               |
+| operador    | `operator`     | `operador`                 |
+| instruções  | `instructions` | `instruções`, `instrucoes` |
+| pode        | `can`          | `pode`                     |
+| aprovação   | `approval`     | `aprovação`, `aprovacao`   |
 
 Limites conhecidos da etapa 1:
 

@@ -103,3 +103,9 @@ usecase cancel_order "Cancela um pedido pendente ou confirmado." {
   uses Order.cancel
   emits OrderCancelled
 }
+
+operator order-operator "Opera o ciclo de vida de pedidos de compra: criar, confirmar e cancelar. Use quando a mensagem pedir uma ação sobre um pedido." {
+  instructions "Você opera pedidos de compra. Use apenas as tools disponíveis. Identifique o pedido pelo id antes de agir e responda em português."
+  can create_order, confirm_order, cancel_order
+  approval cancel_order
+}

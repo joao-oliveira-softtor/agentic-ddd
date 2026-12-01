@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR (#224).
+
 - The business language declares `port` and `usecase` (`when`, `unless`, `input`, `output`, `uses`, `emits`, `needs`); the IR built from the text now carries `ports` and `useCases`, `orders.agentic` declares its three use cases, and the `orders` equivalence test compares `useCases` too (#223).
 
 - `agentic-ddd spec <file.agentic> --ir` prints the IR built from the text, the same structure `agentic-ddd ir` prints from the decorators, and `checkLang` now returns it as `ir`. The `orders` equivalence test compares IR against IR (#222).
