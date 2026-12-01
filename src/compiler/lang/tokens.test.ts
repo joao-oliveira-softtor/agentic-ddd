@@ -149,6 +149,10 @@ describe('tokenize', () => {
     expect(errorOf('a "\\😀"').message).toBe('unknown escape "\\😀"');
   });
 
+  test('unknown escape shows an invisible character as U+XXXX', () => {
+    expect(errorOf('a "\\\u00a0"').message).toBe('unknown escape "\\U+00A0"');
+  });
+
   test('unknown escape points at the backslash', () => {
     expect(errorOf('ab "x\\q"')).toMatchObject({
       code: 'lang.syntax',
@@ -211,6 +215,7 @@ describe('shown', () => {
     ['\u200b', '"U+200B"'],
     ['a b', '"a b"'],
     ['\u{1f600}\u2028', '"😀U+2028"'],
+    ['\u{e0001}', '"U+E0001"'],
   ])('%j becomes %s', (value, expected) => {
     expect(shown(value)).toBe(expected);
   });

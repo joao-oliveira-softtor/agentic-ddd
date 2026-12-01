@@ -19,11 +19,14 @@ export type TokenizeResult =
   { ok: true; tokens: Token[] } | { ok: false; error: LangError };
 
 // \p{M}: a mark continues a name (ẹ́ is e + two marks) but never starts one.
-const LETTER_OR_DIGIT = String.raw`[\p{L}\p{M}\p{Nd}_]`;
+// Set subtraction (v flag), not a lookahead: Bun's regex engine drops a match that ends before an excluded character
+// when the lookahead sits inside a repeated group. Hangul fillers are letters but invisible, so they never belong in a name.
+const LETTER_OR_DIGIT = String.raw`[[\p{L}\p{M}\p{Nd}_]--\p{Default_Ignorable_Code_Point}]`;
+const FIRST_LETTER = String.raw`[[\p{L}_]--\p{Default_Ignorable_Code_Point}]`;
 // A hyphen continues a name only when a letter, digit or _ follows it.
 const NAME = new RegExp(
-  String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
-  'uy',
+  String.raw`${FIRST_LETTER}${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
+  'vy',
 );
 // Invisible or confusable characters (a plain space stays) are shown as U+XXXX in messages.
 const INVISIBLE = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}]/gu;
@@ -76,7 +79,10 @@ function readText(src: string, start: number): Text {
     if (next === undefined || next === '\n' || next === '\r') break;
     const resolved = ESCAPES[next];
     if (resolved === undefined) {
-      return { message: `unknown escape "\\${charAt(src, i + 1)}"`, at: i };
+      return {
+        message: `unknown escape "\\${shown(charAt(src, i + 1)).slice(1, -1)}"`,
+        at: i,
+      };
     }
     value += resolved;
     i++;

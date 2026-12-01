@@ -158,7 +158,10 @@ describe('positionOf', () => {
   test('falls back across several segments', () => {
     expect(
       positionOf(positions, 'entities[0].methods[1].params[3].type'),
-    ).toEqual({ line: 4, column: 3 });
+    ).toEqual({
+      line: 4,
+      column: 3,
+    });
   });
 
   test('a path with no parent is 1:1', () => {
@@ -810,6 +813,37 @@ describe('checkLang list depth (#218 note 3)', () => {
     expect(
       deepErrors(depthText('module', `text${'[]'.repeat(97)}`)),
     ).toHaveLength(1);
+  });
+});
+
+describe('checkLang names that collide with Object.prototype (#218 notes 3 and 5)', () => {
+  const stateText = (name: string) =>
+    `module m\n\nentity A "a." {\n  states ${name} | y\n}\n`;
+
+  test('a field called constructor is an own key of the payload schema', () => {
+    const r = checkLang(
+      `module m\n\nentity A "a." {\n  states x | y\n}\n\nevent E of A "e." {\n  constructor: text\n}\n`,
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    const props = r.ir.events[0]!.payloadSchema.properties as object;
+    expect(Object.hasOwn(props, 'constructor')).toBe(true);
+  });
+
+  test.each([
+    ['pending\u{fe0f}', 'U+FE0F'],
+    ['\u3164x', 'U+3164'],
+  ])(
+    'a state with a default-ignorable code point is refused: %j',
+    (name, hex) => {
+      const r = checkLang(stateText(name));
+      expect(r.ok).toBe(false);
+      if (!r.ok)
+        expect(r.errors[0]!.message).toBe(`unknown character "${hex}"`);
+    },
+  );
+
+  test('an accented state is still accepted', () => {
+    expect(checkLang(stateText('concluído')).ok).toBe(true);
   });
 });
 

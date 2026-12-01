@@ -148,13 +148,14 @@ const ROWS: readonly Row[] = [
     'expected (.+?), found (.+)',
     null,
     ([wanted = '', got = '']) =>
-      `esperava ${EXPECTED[wanted] ?? wanted}, encontrou ${FOUND[got] ?? got}`,
+      `esperava ${Object.hasOwn(EXPECTED, wanted) ? EXPECTED[wanted] : wanted}, encontrou ${Object.hasOwn(FOUND, got) ? FOUND[got] : got}`,
   ),
   row(
     'lang.syntax',
     '(.+) is declared twice',
     null,
-    ([word = '']) => `"${TWICE[word] ?? word}" aparece duas vezes`,
+    ([word = '']) =>
+      `"${Object.hasOwn(TWICE, word) ? TWICE[word] : word}" aparece duas vezes`,
   ),
   row(
     BAD_NAME,

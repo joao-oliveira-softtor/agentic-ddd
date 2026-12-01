@@ -487,6 +487,30 @@ describe('localize: dictionaries of expected and found', () => {
     expect(localize({ code: 'lang.syntax', message }, 'en')).toBe(message);
   });
 
+  test.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    '%s is text, never a function from the prototype',
+    (word) => {
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `expected ${word}, found "x"` },
+          'pt',
+        ),
+      ).toBe(`esperava ${word}, encontrou "x"`);
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `expected a name, found ${word}` },
+          'pt',
+        ),
+      ).toBe(`esperava um nome, encontrou ${word}`);
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `${word} is declared twice` },
+          'pt',
+        ),
+      ).toBe(`"${word}" aparece duas vezes`);
+    },
+  );
+
   test('a label outside the dictionary stays as it is', () => {
     expect(
       localize(
