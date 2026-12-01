@@ -4,7 +4,8 @@ import { describe, expect, test } from 'bun:test';
 import { analyzeProject } from '../src/compiler/compile';
 import { checkLang } from '../src/compiler/lang/index';
 import { workItems } from '../src/compiler/graph';
-import { textWaves } from '../src/compiler/lang/index';
+import { textPacket, textWaves } from '../src/compiler/lang/index';
+import { packet } from '../src/compiler/packet';
 import { evaluateStatus, waves } from '../src/compiler/state';
 import type { IR } from '../src/contracts/ir';
 
@@ -40,6 +41,7 @@ function strip(value: unknown): unknown {
   );
 }
 
+const hashOf = (text: string) => /--spec-hash ([a-f0-9]{64})/.exec(text)![1];
 const VO = /^valueobject:/;
 type WorkItem = ReturnType<typeof workItems>[number];
 const withoutSource = (items: WorkItem[]) =>
@@ -92,5 +94,36 @@ describe('orders.agentic', () => {
       withoutSource(workItems(result.ir).filter((i) => !VO.test(i.id))),
     ).toEqual(withoutSource(workItems(ir)));
     expect(textOnly(textWaves(result.ir))).toEqual(emptyWaves(ir));
+  });
+
+  test('gives the decorators packet hash for the entity and methods, and still differs for the rest', async () => {
+    const result = checkLang(
+      readFileSync(join(ROOT, 'examples/orders/orders.agentic'), 'utf8'),
+      { file: 'examples/orders/orders.agentic' },
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.errors));
+    const configPath = join(ROOT, 'agentic.config.ts');
+    const hashes = async (id: string) => [
+      hashOf(textPacket(result.ir, id)),
+      hashOf(await packet({ configPath, item: id })),
+    ];
+    for (const id of [
+      'entity:Order',
+      'method:Order.cancel',
+      'method:Order.confirm',
+    ]) {
+      const [text, decorators] = await hashes(id);
+      expect(text).toBe(decorators!);
+    }
+    // Guard: these differ until #216 closes; when they coincide, replace this with toBe.
+    for (const id of [
+      'usecase:cancel_order',
+      'usecase:confirm_order',
+      'usecase:create_order',
+      'operator:order-operator',
+    ]) {
+      const [text, decorators] = await hashes(id);
+      expect(text).not.toBe(decorators!);
+    }
   });
 });

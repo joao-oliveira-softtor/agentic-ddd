@@ -1,32 +1,82 @@
 import { readFile } from 'node:fs/promises';
-import { relative } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { stableStringify } from '../../compiler/canonical';
 import { toPosix } from '../../compiler/ir';
 import { neutralModel } from '../../compiler/bundle/neutral';
 import { EMPTY_IR } from '../../compiler/diff';
 import { workItems } from '../../compiler/graph';
-import { checkLang, textWaves } from '../../compiler/lang/index';
-import { formatCoded } from '../../contracts/codes';
+import {
+  checkLang,
+  textBrief,
+  textPacket,
+  textWaves,
+} from '../../compiler/lang/index';
+import type { IR } from '../../contracts/ir';
+import { AgenticError, formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
 
+const BOOLEANS = ['--ir', '--graph', '--next'] as const;
+const VALUES = ['--packet', '--brief'] as const;
+
+function render(
+  option: string | undefined,
+  item: string,
+  ir: IR,
+  delta: Parameters<typeof neutralModel>[0],
+): string {
+  switch (option) {
+    case '--ir':
+      return stableStringify(ir);
+    case '--graph':
+      return stableStringify(workItems(ir));
+    case '--next':
+      return textWaves(ir)
+        .map((w, i) => `${i + 1}. ${w.join(', ')}\n`)
+        .join('');
+    case '--packet':
+      return textPacket(ir, item);
+    case '--brief':
+      return textBrief(ir, item);
+    default:
+      return `${JSON.stringify(neutralModel(delta, [], EMPTY_IR), null, 2)}\n`;
+  }
+}
+
+function isOutsideRoot(file: string): boolean {
+  const rel = toPosix(relative(process.cwd(), resolve(file)));
+  return rel === '..' || rel.startsWith('../') || isAbsolute(rel);
+}
+
 export async function specCommand(args: readonly string[]): Promise<number> {
   const parsed = parseArgs(args, {
-    booleans: ['--ir', '--graph', '--next'],
-    values: [],
+    booleans: BOOLEANS,
+    values: VALUES,
     positionals: 1,
   });
   if (typeof parsed === 'string') {
     console.error(`${parsed}\n${USAGE}`);
     return 2;
   }
-  if (
-    ['--ir', '--graph', '--next'].filter((o) => parsed.flags.has(o)).length > 1
-  ) {
-    console.error(`use only one of --ir, --graph, --next\n${USAGE}`);
+  const chosen = [...BOOLEANS, ...VALUES].filter(
+    (o) => parsed.flags.has(o) || parsed.values.has(o),
+  );
+  if (chosen.length > 1) {
+    console.error(
+      `use only one of ${[...BOOLEANS, ...VALUES].join(', ')}\n${USAGE}`,
+    );
     return 2;
   }
+  const option = chosen[0];
   const file = parsed.positionals[0]!;
+  if (parsed.values.has(option ?? '') && isOutsideRoot(file)) {
+    const outside = {
+      code: 'lang.file-outside-root',
+      message: 'the file is outside the current folder',
+    } as const;
+    console.error(`${file}: ${formatCoded(outside)}`);
+    return 1;
+  }
   const source = await readFile(file, 'utf8').catch(() => undefined);
   if (source === undefined) {
     const unreadable = {
@@ -44,15 +94,19 @@ export async function specCommand(args: readonly string[]): Promise<number> {
       console.error(`${file}:${e.line}:${e.column}: ${formatCoded(e)}`);
     return 1;
   }
-  const text = parsed.flags.has('--ir')
-    ? stableStringify(result.ir)
-    : parsed.flags.has('--graph')
-      ? stableStringify(workItems(result.ir))
-      : parsed.flags.has('--next')
-        ? textWaves(result.ir)
-            .map((w, i) => `${i + 1}. ${w.join(', ')}\n`)
-            .join('')
-        : `${JSON.stringify(neutralModel(result.delta, [], EMPTY_IR), null, 2)}\n`;
+  let text: string;
+  try {
+    text = render(
+      option,
+      parsed.values.get(option ?? '') ?? '',
+      result.ir,
+      result.delta,
+    );
+  } catch (error) {
+    if (!(error instanceof AgenticError)) throw error;
+    console.error(`${file}: ${formatCoded(error)}`);
+    return 1;
+  }
   // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
   await new Promise<void>((resolve) =>
     process.stdout.write(text, () => resolve()),
