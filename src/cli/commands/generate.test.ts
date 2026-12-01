@@ -278,6 +278,29 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(semanticDiff(ir, checked.ir)).toEqual([]);
   }, 60_000);
 
+  test('a parameter the body uses that the text drops is printed as a hint, and the file stays', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'shop/domain/cart.ts',
+      'static open(id: string): Cart {\n    return notImplemented();',
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    );
+    const before = await tsFiles(dir);
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace('open(id: string)', 'open(key: string)'),
+    );
+    const io = fresh(dir);
+    expect(io.code).toBe(0);
+    expect(io.out).toContain(
+      'hint: method:Cart.open parameters differ from the text; code (id: string) text (key: string); the body uses id, edit it by hand',
+    );
+    expect(io.out).not.toContain('wrote ');
+    expect(await tsFiles(dir)).toEqual(before);
+  }, 60_000);
+
   test('a changed payload field regenerates the event constant, and a second run changes nothing', async () => {
     const dir = await project({});
     expect(fresh(dir).code).toBe(0);

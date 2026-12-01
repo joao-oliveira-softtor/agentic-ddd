@@ -510,6 +510,78 @@ function addAll(ctx: Context, ids: readonly string[]): void {
   ids.filter(isMember).forEach((id) => addMember(ctx, id));
 }
 
+// --- Parameters ---
+
+/** The IR has no parameters: they are compared as written, in the files. */
+function methodOf(content: string, id: string): ts.MethodDeclaration {
+  const [cls, name] = id.split('.') as [string, string];
+  const file = ts.createSourceFile(
+    'm.ts',
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const owner = file.statements.find(
+    (st): st is ts.ClassDeclaration =>
+      ts.isClassDeclaration(st) && st.name?.text === cls,
+  )!;
+  return owner.members.find(
+    (m): m is ts.MethodDeclaration =>
+      ts.isMethodDeclaration(m) && m.name.getText() === name,
+  )!;
+}
+
+const identifiersOf = (node: ts.Node, out = new Set<string>()): Set<string> => {
+  if (ts.isIdentifier(node)) out.add(node.text);
+  node.forEachChild((c) => void identifiersOf(c, out)); // a truthy return would stop the walk
+  return out;
+};
+
+const paramNames = (m: ts.MethodDeclaration): string[] =>
+  m.parameters.map((p) => p.name.getText());
+
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * Makes the parameter list of each method follow the text. The list alone is replaced, unless the
+ * body uses a parameter the text drops: then the method is left alone and a hint says so.
+ */
+function followParams(ctx: Context, text: IR): string[] {
+  return text.entities
+    .flatMap((e) => e.methods)
+    .flatMap((m) => {
+      const file = (ctx.sources.get(m.id) ?? '').split(':')[0]!;
+      const content = ctx.out.get(file);
+      if (content === undefined) return [];
+      const name = nameOf(m.id);
+      const [cls, method] = name.split('.') as [string, string];
+      const key = `method:${cls}.${method}:params` as const;
+      const r = renderedOf(ctx, cls);
+      const want = r.regions.get(key);
+      const have = regionsOf(content, file).get(key);
+      // in parentheses, so a trailing comma is not part of the tokens
+      if (!want || !have || sameCode(`(${have.text})`, `(${want.text})`))
+        return [];
+      const mine = methodOf(content, name);
+      const kept = paramNames(methodOf(r.content, name));
+      const used = paramNames(mine).filter(
+        (n) => !kept.includes(n) && identifiersOf(mine.body ?? mine).has(n),
+      );
+      if (used.length === 0) {
+        const imports = importsFor(ctx, r, file, [want.text]);
+        apply(ctx, file, {
+          imports,
+          target: null,
+          replace: [{ key, text: want.text }],
+        });
+        return [];
+      }
+      return [
+        `hint: ${m.id} parameters differ from the text; code (${flat(have.text)}) text (${flat(want.text)}); the body uses ${used.join(', ')}, edit it by hand`,
+      ];
+    });
+}
+
 /**
  * The files to write so the code of a text module matches its text: new items added, the generated
  * regions of changed items replaced, hand-written bodies kept. Pure: the command does the writing.
@@ -531,23 +603,24 @@ export function generateModule(input: {
   const removed = diff.find((d) => d.kind === 'removed' && !isRule(d.id));
   if (removed) throw unsupported(`${removed.id} is removed`);
   const out: Files = new Map(files);
+  const rendered = renderText(text.delta, text.extras, { conventions }).map(
+    (f) => analyze(posix.join(module.path, f.path), f.content),
+  );
+  const sources = sourcesOf(codeIR);
+  const ctx: Context = {
+    module,
+    files,
+    out,
+    rendered,
+    sources,
+    where: placesOf(sources),
+  };
   if (diff.length > 0) {
-    const rendered = renderText(text.delta, text.extras, { conventions }).map(
-      (f) => analyze(posix.join(module.path, f.path), f.content),
-    );
-    const sources = sourcesOf(codeIR);
-    const ctx: Context = {
-      module,
-      files,
-      out,
-      rendered,
-      sources,
-      where: placesOf(sources),
-    };
     const { added, modified } = changesOf(diff, text.ir, codeIR);
     addAll(ctx, added);
     replaceAll(ctx, modified);
   }
+  const hints = followParams(ctx, text.ir);
   return {
     write: [...out]
       .filter(([path, content]) => files.get(path) !== content)
@@ -555,6 +628,6 @@ export function generateModule(input: {
       .sort((a, b) => (a.path < b.path ? -1 : 1)),
     remove: [],
     changed: diff.map((d) => d.id),
-    hints: [],
+    hints,
   };
 }

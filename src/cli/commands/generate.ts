@@ -99,6 +99,8 @@ async function writeAll(
       console.log(
         `next: bun run agentic compile --draft-change ${module.name}-from-text`,
       );
+  for (const { result } of results)
+    for (const hint of result.hints) console.log(hint);
 }
 
 /** The modules with `text` to generate (all, or the one named), or the exit code after printing why not. */

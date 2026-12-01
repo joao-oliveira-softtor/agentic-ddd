@@ -339,6 +339,57 @@ describe('generateModule over code, regions', () => {
     expect(out).toContain('open(id: string): Cart {');
   });
 
+  describe('parameters follow the text', () => {
+    const OPEN =
+      'static open(id: string): Cart {\n    return notImplemented();\n  }';
+    const hand =
+      'static async open(id: string): Promise<Cart> {\n    return Promise.resolve(new Cart(id));\n  }';
+    const handFiles = (code: ReturnType<typeof codeOfText>) =>
+      withFile(code, CART, (c) => c.replace(OPEN, hand));
+    const code = codeOfText(SHOP_MONEY);
+
+    test('a parameter added in the text replaces the list only; a second run writes nothing', () => {
+      const text = SHOP_MONEY.replace(
+        'open(id: string)',
+        'open(id: string, owner: string)',
+      );
+      const files = handFiles(code);
+      const r = over(code, text, files);
+      const out = contentOf(r, CART);
+      expect(out).toContain(
+        'static async open(id: string, owner: string): Promise<Cart> {\n    return Promise.resolve(new Cart(id));\n  }',
+      );
+      expect(r.hints).toEqual([]);
+      const next = { ...code, ir: codeOfText(text).ir };
+      expect(over(next, text, new Map(files).set(CART, out)).write).toEqual([]);
+    });
+
+    test('a parameter the body uses that the text drops leaves the file alone and says so', () => {
+      const text = SHOP_MONEY.replace('open(id: string)', 'open(key: string)');
+      const r = over(code, text, handFiles(code));
+      expect(r.write).toEqual([]);
+      expect(r.hints).toEqual([
+        'hint: method:Cart.open parameters differ from the text; code (id: string) text (key: string); the body uses id, edit it by hand',
+      ]);
+    });
+
+    test('the same parameters formatted differently write nothing', () => {
+      const files = withFile(code, CART, (c) =>
+        c.replace('open(id: string)', 'open(\n    id: string,\n  )'),
+      );
+      const r = over(code, SHOP_MONEY, files);
+      expect(r.write).toEqual([]);
+      expect(r.hints).toEqual([]);
+    });
+
+    test('a parameter the body does not use may be renamed', () => {
+      const text = SHOP_MONEY.replace('open(id: string)', 'open(key: string)');
+      expect(contentOf(over(code, text), CART)).toContain(
+        'open(key: string): Cart',
+      );
+    });
+  });
+
   test('an unparsable file of the module is named in the error', () => {
     const code = codeOfText(SHOP_MONEY);
     const files = withFile(code, CART, () => 'class {{{');
