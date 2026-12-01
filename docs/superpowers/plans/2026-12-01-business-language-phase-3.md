@@ -13,7 +13,7 @@ A etapa 3 faz o grafo de trabalho, as ondas, os pacotes e os briefs saírem do t
 **Para que serve o que sai do texto enquanto os decorators são a fonte da verdade** (até a etapa 4, [ADR-0009](../../adr/ADR-0009.md) D1):
 
 1. **Planejar.** Quem escreve o domínio em texto vê o trabalho que o texto cria: quais itens, em que ordem (ondas) e o que cada um precisa provar em teste. Vale também para um módulo que ainda não tem código. Num módulo sem código, o pacote e o brief são uma prévia: o comando `verify` impresso neles só passa depois que o código existir (etapa 4 ou à mão).
-2. **Conferir texto e código pelo mesmo número.** O `specHash` de um item não depende de arquivo nem de linha. Quando o texto e o código dizem a mesma coisa sobre um item, **e nenhuma proposta aberta nem o lock acrescentam obrigação a esse item**, o pacote do texto tem o mesmo `specHash` do pacote dos decorators, e o `verify` impresso no pacote do texto aceita o código já escrito. A condição existe porque o `verify` monta a especificação com as propostas e o lock (`verify/item.ts:173` chama `stateContext`; critérios `criterion:` e obrigações `addition:`, `item-spec.ts:218-234`), e o caminho do texto não tem nenhum dos dois. Com uma proposta aberta que toca o item, o `verify` recusa o pacote do texto mesmo com o código igual. No `orders` isso já vale para 3 dos 7 itens (medido, ver "Levantamento"). As decisões A e E abaixo são escolhidas para não quebrar essa igualdade.
+2. **Conferir texto e código pelo mesmo número.** Promessa: o pacote do texto e o dos decorators têm o mesmo `specHash` quando dizem o mesmo, sob uma condição. O `specHash` de um item não depende de arquivo nem de linha. Quando o texto e o código dizem a mesma coisa sobre um item, **e nenhuma proposta aberta nem o lock acrescentam obrigação a esse item**, o pacote do texto tem o mesmo `specHash` do pacote dos decorators, e o `verify` impresso no pacote do texto aceita o código já escrito. A condição existe porque o `verify` monta a especificação com as propostas e o lock (`verify/item.ts:173` chama `stateContext`; critérios `criterion:` e obrigações `addition:`, `item-spec.ts:218-234`), e o caminho do texto não tem nenhum dos dois. Com uma proposta aberta que toca o item, o `verify` recusa o pacote do texto mesmo com o código igual. No `orders` isso já vale para 3 dos 7 itens (medido, ver "Levantamento"). As decisões A e E abaixo são escolhidas para não quebrar essa igualdade.
 3. **Preparar a etapa 4**, que gera os decorators e os esqueletos a partir do texto e vai entregar estes pacotes a um modelo menor.
 
 O que sai do texto não certifica nada: o estado de todo item é `declared`, porque o texto não diz o que já foi implementado nem testado.
@@ -33,6 +33,7 @@ O que sai do texto não certifica nada: o estado de todo item é `declared`, por
 - **Objeto de valor**: um tipo de dado sem identidade (`value OrderItemInput "…" { sku: string … }` no texto).
 - **Fatia**: uma PR pequena com a própria sub-issue (uma issue do GitHub ligada à #215 como filha).
 - **"Sem TypeScript" (R5)**: os comandos novos não carregam o `agentic.config.ts` nem importam o código do domínio. O framework continua sendo TypeScript e o `spec` já carrega a biblioteca `typescript` (ADR-0010, "Consequences"). **Teste de aceite de R5**: numa pasta temporária que só contém uma cópia de `orders.agentic` (sem `agentic.config.ts` e sem nenhum `.ts`), `spec orders.agentic --next` sai 0 (Task 3).
+- **Gate**: as conferências do CI (`.github/workflows/ci.yml`), listadas em "Conferência final de cada fatia". **Regra do gestor**: as regras de trabalho que o Fable deu ao gestor desta etapa (fora do repositório); as que o plano usa estão citadas onde aparecem.
 - **ub-mode**: a regra de trabalho do usuário: fazer funcionar com teste primeiro, depois medir com `crapper` (risco por função abaixo de 10), `dryer` (duplicação de 0,8 ou mais sai) e `mutator` (teste de mutação), e registrar o resultado numa seção "ub-mode" da descrição da PR. **Ponytail**: a menor mudança que resolve tudo. **SDD**: `superpowers:subagent-driven-development`, uma tarefa por subagente, com revisão depois de cada uma. **EGM**: os cinco revisores do plano (seção "Revisão do plano").
 
 ## Requisitos (com a origem)
@@ -86,6 +87,8 @@ Medido em memória em `cc7fecd`, sem alterar arquivo, com a IR do texto (`checkL
 - O brief do texto, sem mudança, diria `May change: \`examples/orders/orders.agentic\` (only the inside of the body of …)`: mandaria o executor editar o texto de negócio.
 
 ## Decisões abertas (o Fable fecha antes da execução)
+
+Resposta esperada do Fable: uma letra por decisão (por exemplo, "A1 B1 C1 D1 E1 F2 G1 H1"), ou "aceito as recomendações".
 
 Para cada uma: as opções, o que muda para (a) quem escreve o domínio em texto e (b) um modelo menor que implementa a partir do pacote, e a minha recomendação. As tarefas seguem as recomendações; cada decisão diz o que muda nelas se a escolha for outra. O texto do ADR para as recomendações está no Apêndice A.
 
@@ -189,7 +192,7 @@ F2 supõe que o `.agentic` fica na pasta do módulo, junto do código (como `exa
 | **G1. Imprimir como hoje**, com `--config agentic.config.ts` | — | quando o código diz o mesmo que o texto, o `verify` passa; quando não diz, o `verify` recusa pelo `specHash`, o que avisa a diferença; num item que o código não tem, não passa (decisão E) |
 | G2. Tirar a linha e mudar `parsePacket` | — | não tem como provar o item |
 
-**Recomendo G1.** Vale a condição do Contexto, ponto 2 (sem proposta aberta nem obrigação do lock no item). Hoje, no `orders` (propostas arquivadas, lock sem adições), o `verify` de um pacote do texto passa para a entidade e os dois métodos e recusa os casos de uso e o operator; com A1, eles podem passar a coincidir quando a #216 trouxer as restrições de campo para o texto.
+**Recomendo G1.** Vale a condição do Contexto, ponto 2 (sem proposta aberta nem obrigação do lock no item). Hoje, no `orders` (propostas arquivadas, lock sem adições), o `verify` de um pacote do texto passa para a entidade e os dois métodos e recusa os casos de uso e o operator; eles só podem coincidir quando as duas coisas valerem: A1 (forma por extenso) e a #216 (restrições de campo no texto).
 
 ### H. Exemplos das regras (`given`/`when`/`then`)
 
@@ -210,8 +213,9 @@ Os exemplos do texto não entram na IR (plano da etapa 2, Task 2: "Os exemplos n
 3. `spec --next` imprime as ondas no formato do `next` sem `--json` (`1. a, b`); `spec --graph` imprime `stableStringify(workItems(ir))`; nenhuma das duas ganha `--json`.
 4. Item pedido em `--packet` ou `--brief` que não existe: o código `state.item-not-found`, que o `packet` já usa, saída 1.
 5. Códigos de erro novos `lang.file-outside-root` (decisão C) e `lang.brief-invalid` (item 2).
-6. `docs/agents/domain.md` não muda: o ponteiro "próximo ADR" diz `ADR-0011.md`; os números seguintes são de outras etapas, e o Fable atualiza o ponteiro.
+6. `docs/agents/domain.md` não muda: o ponteiro "próximo ADR" diz `ADR-0011.md`; os números seguintes são de outras etapas, e o Fable atualiza o ponteiro em `docs/agents/domain.md` quando a última delas criar o seu ADR.
 7. Os tetos da expansão: 5 objetos de valor abertos e 100 campos expandidos por esquema (decisão A).
+8. As mensagens novas (`use only one of …`, `lang.file-outside-root`, `lang.brief-invalid`, e `state.item-not-found` no `spec`) saem em inglês, sem passar pela tabela de mensagens da etapa 2: falam de opções do comando e de arquivo, não do texto de negócio, como a mensagem de arquivo ilegível (`lang.file-unreadable`), que já fica em inglês (ADR-0007 D13; a exceção do ADR-0010 D4 vale só para erros do texto).
 
 ## Fatias (uma PR e uma sub-issue cada)
 
@@ -267,7 +271,7 @@ export function textBrief(ir: IR, id: string): string;      // fatia B
 
 `BriefInput` ganha `readonly textModulePath?: string`. Sem ela, o brief é byte a byte o de hoje. Com ela:
 
-- a linha "May change" passa de `` - May change: `<sourcePath>` (only … of `<id>`, same line count) and `*.test.ts` files. `` para `` - May change: a `*.ts` file under `<textModulePath>` that declares `<id>` (only … of `<id>`, same line count) and `*.test.ts` files. `` (o trecho entre parênteses não muda);
+- a linha "May change" (hoje em `briefs.ts:248`: `` `- May change: \`${facts.sourcePath}\` (only ${classItem ? 'the class' : 'the inside of the body'} of \`${facts.id}\`, same line count) and \`*.test.ts\` files.` ``) troca só o trecho `` \`${facts.sourcePath}\` `` por `` a \`*.ts\` file under \`${input.textModulePath}\` that declares \`${facts.id}\` ``; o resto da linha não muda;
 - a linha "May not change" ganha, no fim da lista `FORBIDDEN`, o item `` business language files (`*.agentic`) ``.
 
 ### Comando `spec` (decisões C e D)
@@ -353,6 +357,7 @@ A IR dos decorators é lida com `analyzeProject` só no teste, como hoje.
 | O executor edita o `.agentic` | F2: "May change" aponta `*.ts` e "May not change" cita `*.agentic`. |
 | Os núcleos de papel falam de "body" e de "`source` coordinates" | Limite conhecido até a etapa 4. |
 | O `verify` de um item que só o texto tem nunca passa | Dito no Contexto (prévia) e nas decisões E e G; o pacote diz `declared (static: tests not run; never certifies done)`. |
+| A prova da fatia B compara com o `packet()` real e quebra se uma proposta aberta passar a tocar `Order` no `orders` | Esperado: é o mesmo caso em que o `verify` recusaria o pacote do texto. Quem abrir essa proposta troca a lista de ids da prova. |
 | Três PRs empilhadas | Cada fatia passa o gate sozinha; merge de baixo para cima, só com pedido do usuário. |
 
 ## Implementação
@@ -437,7 +442,7 @@ Lote: a Task 1 pode rodar junto com a Task 2 (só documento). A Task 3 vai depoi
 - Origem: R6, decisão A.
 - Seções: "Decisões abertas" (A, com o exemplo), "Forma dos objetos de valor".
 - Arquivos: `src/compiler/lang/build-ir.ts`, `src/compiler/lang/build-ir.test.ts` (alterar).
-- Textos: o `shop` do Apêndice C mais `value Money "Um valor." {` / `amount: number` / `note?: string` / `}` e, em `close_cart`, `input {` / `items: Money[]` / `}` e `output {` / `items: Money[]` / `}`; para eventos, `event CartClosed of Cart "Fechado." {` / `items: Money[]` / `}` (a mesma sintaxe de `examples/orders/orders.agentic:41-45`).
+- Texto: o `shop-money` do Apêndice C (conferido no `checkLang`); os outros casos trocam ou acrescentam objetos de valor nele.
 - Valores exatos (medidos com o zod 4.6 em `cc7fecd`): `inputSchema` igual (`toEqual`) a `{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"amount":{"type":"number"},"note":{"type":"string"}},"required":["amount"]}}},"required":["items"]}`; `outputSchema` igual a `{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"amount":{"type":"number"},"note":{"type":"string"}},"required":["amount"],"additionalProperties":false}}},"required":["items"],"additionalProperties":false}`; o `payloadSchema` do evento igual ao `outputSchema`.
 - Outros casos: `value Node "…" { next?: Node }` usado num evento termina, e `next` dentro do primeiro `Node` é `{}`; seis objetos de valor encadeados (`A` com campo `B`, … , `F` com campo `string`) expandem até o quinto e o sexto vira `{}`; um caso de uso com dois campos do tipo `Big` (objeto de valor com 60 campos `string`) expande o primeiro e deixa o segundo `{}` (60 + 60 passa de 100); campo tipado por entidade continua `{}`; o teste `schemas: input is lenient, output is strict, optional leaves required` continua passando sem mudança; `valueObjects[0]` não tem chave nova.
 - Critério: `bun test src/compiler/lang src/compiler/ir.test.ts` passa; `bun run agentic compile --check` passa.
@@ -464,7 +469,8 @@ Lote: a Task 1 pode rodar junto com a Task 2 (só documento). A Task 3 vai depoi
 ## Execução
 
 1. **Decisões.** O Fable fecha A a H. Escolha diferente da recomendada muda as tarefas como cada decisão diz.
-2. **Sub-issues.** Uma por fatia, ligada à #215 pela API de sub-issues (`POST repos/<repo>/issues/215/sub_issues` com o `id` interno da issue criada, não o número). Os números entram na tabela "Fatias".
+2. **Sub-issues.** Já criadas e ligadas à #215 (#232, #233, #234, tabela "Fatias"). Se o Fable fechar A ou E diferente da recomendação, editar a #234 (e a #233, para F ou G).
+2a. **Base.** As citações e medições são de `cc7fecd` (`origin/main` em 2026-12-01). Antes da Task 1, atualizar `origin/main` e, se ela andou, conferir de novo as citações das tarefas da fatia (`git diff cc7fecd origin/main --stat -- src test examples`).
 3. **Local de trabalho.** Worktree por fatia em `.claude/worktrees/`, a da fatia A criada de `origin/main` atualizada pelo fetch HTTPS; cada fatia seguinte, da branch da anterior.
 4. **SDD** com este plano (tarefas com título `### Task N:`), uma tarefa por subagente, modelo explícito no despacho, revisão depois de cada uma.
 5. **Ao fechar cada fatia:** conferência final; `crapper`, `dryer` e `mutator` nos arquivos do diff, um por vez e sob `flock /tmp/agentic-ddd-medicao.lock` (apagar `coverage/`, `.metrics/` e `target/` antes do commit); `security-audit` focada no diff (a fatia B muda a regra de caminho e o que o brief manda o executor mudar); `code-review` local no diff. PR com base na branch da fatia anterior (a fatia A contra a `main`), com "empilhada sobre #N", requisitos atendidos, o que vai além deles e a seção "ub-mode".
@@ -498,7 +504,7 @@ Rodada 2 (reexecutados o implementation-readiness, que bloqueou, e, porque o des
   - brief do operator medido com o `items` expandido: 13253 caracteres, cerca de 3314 tokens;
   - teste de aceite de R5 também para `--packet` e `--brief`; F2 supõe o texto na pasta do módulo; H2 sugerida para a etapa 4.
 
-O comprehension não bloqueou na rodada 1 e não foi reexecutado; os achados maiores dele foram todos corrigidos acima.
+Comprehension, reexecutado depois das correções da rodada 2: GO, sem bloqueio. Corrigidos: a linha "May change" escrita por inteiro; frase de abertura no Contexto, ponto 2; sub-issues já criadas (Execução, passo 2); passo de conferir a base antes da Task 1; "gate" e "regra do gestor" definidos; G1 diz que a igualdade pede A1 e a #216; formato da resposta do Fable. Rejeitado: tirar esta seção do meio do plano (o molde da etapa 2 a mantém aqui); o "`main` atual `34af0f9`" que ele citou é o `main` local atrasado; a base é `origin/main` `cc7fecd`.
 
 O que não conferi: a expansão recursiva e o teto de tamanho rodando no `langIR` (a Task 6 tem os testes); o tamanho de um brief de módulo grande; os números de linha depois de `cc7fecd`.
 
@@ -538,7 +544,7 @@ bun run agentic spec examples/orders/orders.agentic --packet method:Order.cancel
 bun run agentic spec examples/orders/orders.agentic --brief method:Order.cancel
 ```
 
-Todo item sai como `declared`: o texto não diz o que já foi implementado. Quando o código já existe e diz o mesmo que o texto, e nenhuma proposta aberta toca o item, o pacote tem o mesmo `specHash` do pacote dos decorators, e o `verify` impresso nele aceita o código. Num módulo sem código, pacote e brief são uma prévia. `--packet` e `--brief` recusam arquivo fora da pasta atual. Ver [ADR-0011](docs/adr/ADR-0011.md).
+Todo item sai como `declared`: o texto não diz o que já foi implementado. Quando o código já existe e diz o mesmo que o texto, e nem uma proposta aberta nem uma mudança já aplicada (registrada no lock) acrescenta obrigação ao item, o pacote tem o mesmo `specHash` do pacote dos decorators, e o `verify` impresso nele aceita o código. Num módulo sem código, pacote e brief são uma prévia. `--packet` e `--brief` recusam arquivo fora da pasta atual. Ver [ADR-0011](docs/adr/ADR-0011.md).
 ````
 
 `CHANGELOG.md`, em `## [Não lançado]`, no topo, três itens (`#A`, `#B`, `#C` são #232, #233 e #234):
@@ -572,6 +578,45 @@ entity Cart "Um carrinho." {
 
 usecase close_cart "Fecha um carrinho." {
   when "Quando o cliente termina."
+  uses Cart.close
+}
+
+operator cart-operator "Opera carrinhos." {
+  instructions "Feche carrinhos."
+  can close_cart
+}
+```
+
+Variante `shop-money` (Task 6), também conferida em `cc7fecd`:
+
+```
+module shop
+
+entity Cart "Um carrinho." {
+  states open | closed
+  static open(id: string): Cart "Abre um carrinho."
+  close() "Fecha o carrinho." {
+    open -> closed
+  }
+}
+
+value Money "Um valor." {
+  amount: number
+  note?: string
+}
+
+event CartClosed of Cart "Fechado." {
+  items: Money[]
+}
+
+usecase close_cart "Fecha um carrinho." {
+  when "Quando o cliente termina."
+  input {
+    items: Money[]
+  }
+  output {
+    items: Money[]
+  }
   uses Cart.close
 }
 
