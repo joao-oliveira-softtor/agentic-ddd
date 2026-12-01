@@ -140,6 +140,24 @@ const ROWS: readonly Row[] = [
   ),
   row(
     'lang.constraint-invalid',
+    '"values" lists more than (\\d+) values',
+    null,
+    '"valores" lista mais de $1 valores',
+  ),
+  row(
+    'lang.constraint-invalid',
+    'a value of "values" is blank or longer than (\\d+) characters',
+    null,
+    'um valor de "valores" está em branco ou passa de $1 caracteres',
+  ),
+  row(
+    'lang.constraint-invalid',
+    'a description is blank or longer than (\\d+) characters',
+    null,
+    'a descrição está em branco ou passa de $1 caracteres',
+  ),
+  row(
+    'lang.constraint-invalid',
     '"min" is above 9007199254740991',
     null,
     '"mín" passa de 9007199254740991',

@@ -1,4 +1,4 @@
-import type { Delta } from '../delta/schema';
+import { LIMITS, NAME_MAX, TEXT_MAX, type Delta } from '../delta/schema';
 import type { FieldRules, FieldRulesMap } from './fields';
 
 type Kind = 'string' | 'number' | 'flag' | 'list' | 'named';
@@ -33,6 +33,20 @@ const MISFITS: readonly (readonly [
   [
     (kind, r) => !!r.values && kind !== 'string',
     '"values" applies only to text fields',
+  ],
+  [
+    (_, r) => (r.values?.length ?? 0) > LIMITS.states,
+    `"values" lists more than ${LIMITS.states} values`,
+  ],
+  [
+    (_, r) => !!r.values?.some((v) => v.trim() === '' || v.length > NAME_MAX),
+    `a value of "values" is blank or longer than ${NAME_MAX} characters`,
+  ],
+  [
+    (_, r) =>
+      r.description !== undefined &&
+      (r.description.trim() === '' || r.description.length > TEXT_MAX),
+    `a description is blank or longer than ${TEXT_MAX} characters`,
   ],
   [
     (_, r) => !!r.values && r.min !== undefined,

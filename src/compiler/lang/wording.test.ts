@@ -48,7 +48,12 @@ const PASCAL_PT =
 type Row = readonly [ErrorCode, string, string | null, string];
 
 const ROWS: readonly Row[] = [
-  ['lang.constraint-invalid', '"min" is above 9007199254740991', null, '"mín" passa de 9007199254740991'],
+  [
+    'lang.constraint-invalid',
+    '"min" is above 9007199254740991',
+    null,
+    '"mín" passa de 9007199254740991',
+  ],
   [
     'lang.syntax',
     'expected a number, found "x"',
@@ -90,6 +95,24 @@ const ROWS: readonly Row[] = [
     'a field of a declared type cannot have constraints or a description',
     'a field of a declared type cannot have constraints or a description',
     'um campo de tipo declarado não pode ter restrições nem descrição',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"values" lists more than 50 values',
+    null,
+    '"valores" lista mais de 50 valores',
+  ],
+  [
+    'lang.constraint-invalid',
+    'a value of "values" is blank or longer than 200 characters',
+    null,
+    'um valor de "valores" está em branco ou passa de 200 caracteres',
+  ],
+  [
+    'lang.constraint-invalid',
+    'a description is blank or longer than 10000 characters',
+    null,
+    'a descrição está em branco ou passa de 10000 caracteres',
   ],
   ['lang.syntax', 'unknown character "@"', null, 'caractere desconhecido "@"'],
   [

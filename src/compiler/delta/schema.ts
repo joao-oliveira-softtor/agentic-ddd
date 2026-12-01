@@ -40,8 +40,10 @@ export const LIMITS = {
 // Business text must carry something, as validate.ts `required` demands (non-empty after trim).
 const notBlank = (s: string): boolean => s.trim() !== '';
 const blankMessage = 'must not be empty or whitespace only';
-const text = z.string().max(10_000).refine(notBlank, blankMessage);
-const name = z.string().min(1).max(200);
+export const TEXT_MAX = 10_000;
+export const NAME_MAX = 200;
+const text = z.string().max(TEXT_MAX).refine(notBlank, blankMessage);
+const name = z.string().min(1).max(NAME_MAX);
 // validate.ts refuses a blank state (transition-empty-state).
 const state = name.refine(notBlank, blankMessage);
 const list = <T extends z.ZodType>(item: T, max: number) =>
@@ -793,7 +795,9 @@ class SemanticChecks {
     this.uses(`${p}.uses`, uc.uses);
     this.emits(`${p}.emits`, uc.emits);
     this.emitsMatchUses(uc, p);
-    uc.ports?.forEach((port, pi) => this.useCasePort(port, `${p}.ports[${pi}]`));
+    uc.ports?.forEach((port, pi) =>
+      this.useCasePort(port, `${p}.ports[${pi}]`),
+    );
   }
 
   /** As validate.ts checks it: emits is exactly the events of the methods in uses. */
@@ -912,12 +916,7 @@ class SemanticChecks {
       [...existingEmits, ...ua.emits],
       ua.emits,
     );
-    this.alreadyListed(
-      `${p}.emits`,
-      ua.emits,
-      existingEmits,
-      'emitted',
-    );
+    this.alreadyListed(`${p}.emits`, ua.emits, existingEmits, 'emitted');
   }
 
   /** An addition names an item the base already has; each item takes one entry. */
