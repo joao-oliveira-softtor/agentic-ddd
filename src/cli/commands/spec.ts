@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { relative, resolve } from 'node:path';
+import { relative } from 'node:path';
 import { stableStringify } from '../../compiler/canonical';
 import { toPosix } from '../../compiler/ir';
 import { neutralModel } from '../../compiler/bundle/neutral';
@@ -30,7 +30,7 @@ export async function specCommand(args: readonly string[]): Promise<number> {
     return 1;
   }
   const result = checkLang(source, {
-    file: toPosix(relative(process.cwd(), resolve(file))),
+    file: toPosix(relative(process.cwd(), file)),
   });
   if (!result.ok) {
     for (const e of result.errors)
