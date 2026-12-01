@@ -1093,6 +1093,11 @@ describe('parseLang: friendly types', () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
+  test('100,000 nested list of do not overflow the stack', () => {
+    const type = fieldType('list of '.repeat(100_000) + 'text');
+    expect(type).toBe('string' + '[]'.repeat(100_000));
+  });
+
   test('list of without a name', () => {
     expect(errorOf('module m\nvalue V "d" {\n  f: list of }')).toMatchObject({
       message: 'expected a name, found "}"',

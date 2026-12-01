@@ -366,10 +366,11 @@ class Parser {
   }
 
   private typeBody(): string {
-    if (this.word('list') && this.word('of', 1)) {
+    let lists = 0;
+    while (this.word('list') && this.word('of', 1)) {
       this.next();
       this.next();
-      return this.typeBody() + '[]';
+      lists++;
     }
     const first = this.takeName();
     let text = typeOfWord(first.value);
@@ -378,7 +379,7 @@ class Parser {
       this.takeSign(']');
       text += '[]';
     }
-    return text;
+    return text + '[]'.repeat(lists);
   }
 
   private clause(path: string, m: MethodOut): void {
