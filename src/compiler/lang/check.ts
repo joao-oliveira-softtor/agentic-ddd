@@ -278,7 +278,7 @@ function checkCanonical(
   const checked = validateDelta(parsed.delta);
   const errors = [
     ...(checked.ok ? [] : positionedErrors(checked.errors, positions)),
-    // Only a valid Delta: the extras then hold at most 200 names per list and the Delta's own limits hold.
+    // Only a valid Delta (its own limits hold); checkExtras caps the extras' lists at MAX_EXTRAS itself.
     ...(checked.ok ? checkExtras(checked.delta, extras, positions) : []),
   ];
   if (!checked.ok || errors.length > 0)
