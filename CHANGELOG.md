@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- The business language declares `port` and `usecase` (`when`, `unless`, `input`, `output`, `uses`, `emits`, `needs`); the IR built from the text now carries `ports` and `useCases`, `orders.agentic` declares its three use cases, and the `orders` equivalence test compares `useCases` too (#223).
+
 - `agentic-ddd spec <file.agentic> --ir` prints the IR built from the text, the same structure `agentic-ddd ir` prints from the decorators, and `checkLang` now returns it as `ir`. The `orders` equivalence test compares IR against IR (#222).
 
 - New command `agentic-ddd spec <file.agentic>` reads a module written in the business language (Portuguese or English fixed words, see [ADR-0009](docs/adr/ADR-0009.md)) and prints the neutral model as JSON. Syntax and validation errors print `<file>:<line>:<column>: <message> [<code>]` and exit 1. The decorators stay the source of truth: `compile` does not read the text yet (#213).

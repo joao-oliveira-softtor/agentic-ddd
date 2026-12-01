@@ -22,8 +22,17 @@ interface DeltaOut {
   entities: EntityOut[];
   valueObjects: Obj[];
   events: Obj[];
-  ports: never[];
-  useCases: never[];
+  ports: Obj[];
+  useCases: Obj[];
+}
+interface UseCaseOut {
+  whenToUse?: string;
+  whenNotToUse?: string;
+  input?: Obj[];
+  output?: Obj[];
+  uses?: string[];
+  emits?: string[];
+  ports?: string[];
 }
 
 const LAST_SEGMENT = /(\[\d+\]|\.[^.[\]]+)$/;
@@ -148,7 +157,10 @@ class Parser {
     else if (this.word('value')) {
       d.valueObjects.push(this.valueObject(d.valueObjects.length));
     } else if (this.word('event')) d.events.push(this.event(d.events.length));
-    else this.expected('entity, value or event');
+    else if (this.word('port')) d.ports.push(this.port(d.ports.length));
+    else if (this.word('usecase')) {
+      d.useCases.push(this.useCase(d.useCases.length));
+    } else this.expected('entity, value, event, port or usecase');
   }
 
   private entity(index: number): EntityOut {
@@ -190,18 +202,23 @@ class Parser {
     keyword: string,
     path: string,
     separator: string,
+    item: (path: string) => string = (p) => this.nameAt(p),
   ): string[] {
     if (taken) this.fail(`${keyword} is declared twice`);
     this.mark(path, this.next());
-    return this.nameList(path, separator);
+    return this.nameList(path, separator, item);
   }
 
   // One name, then any number of `separator name`; each name is mapped at `path[n]`.
-  private nameList(path: string, separator: string): string[] {
-    const names = [this.nameAt(`${path}[0]`)];
+  private nameList(
+    path: string,
+    separator: string,
+    item: (path: string) => string = (p) => this.nameAt(p),
+  ): string[] {
+    const names = [item(`${path}[0]`)];
     while (this.sign(separator)) {
       this.next();
-      names.push(this.nameAt(`${path}[${names.length}]`));
+      names.push(item(`${path}[${names.length}]`));
     }
     return names;
   }
@@ -244,6 +261,18 @@ class Parser {
   private method(path: string): MethodOut {
     const isStatic = this.word('static') && !this.sign('(', 1);
     if (isStatic) this.mark(`${path}.static`, this.next());
+    const m = this.signature(path);
+    if (isStatic) m.static = true;
+    if (this.sign('{')) {
+      this.next();
+      while (!this.sign('}')) this.clause(path, m);
+      this.next();
+    }
+    return m;
+  }
+
+  // `name(params) [: type] "text"`: a method without its static and its body.
+  private signature(path: string): MethodOut {
     const nameTok = this.takeName();
     this.mark(path, nameTok);
     this.mark(`${path}.name`, nameTok);
@@ -256,14 +285,7 @@ class Parser {
       this.expected(`":" or ${TEXT}`);
     }
     const description = this.textAt(`${path}.description`);
-    const m: MethodOut = { name: nameTok.value, description, params, returns };
-    if (isStatic) m.static = true;
-    if (this.sign('{')) {
-      this.next();
-      while (!this.sign('}')) this.clause(path, m);
-      this.next();
-    }
-    return m;
+    return { name: nameTok.value, description, params, returns };
   }
 
   private params(path: string): Obj[] {
@@ -353,6 +375,95 @@ class Parser {
       description,
       payload: this.fields(`${path}.payload`),
     };
+  }
+
+  private port(index: number): Obj {
+    const path = `ports[${index}]`;
+    const name = this.declared(path);
+    this.takeWord('of');
+    const root = this.nameAt(`${path}.root`);
+    const description = this.textAt(`${path}.description`);
+    this.takeSign('{');
+    const methods: Obj[] = [];
+    while (!this.sign('}')) {
+      if (!(this.at().kind === 'name' && this.sign('(', 1))) {
+        this.expected('a method or "}"');
+      }
+      methods.push(this.signature(`${path}.methods[${methods.length}]`));
+    }
+    this.next();
+    return { name, root, description, methods };
+  }
+
+  private useCase(index: number): Obj {
+    const path = `useCases[${index}]`;
+    const name = this.declared(path);
+    const description = this.textAt(`${path}.description`);
+    this.takeSign('{');
+    const u: UseCaseOut = {};
+    while (!this.sign('}')) this.useCasePart(path, u);
+    if (u.whenToUse === undefined) this.expected('when');
+    this.next();
+    const out: Obj = { name, description, whenToUse: u.whenToUse };
+    if (u.whenNotToUse !== undefined) out.whenNotToUse = u.whenNotToUse;
+    out.input = u.input ?? [];
+    out.output = u.output ?? [];
+    out.uses = u.uses ?? [];
+    out.emits = u.emits ?? [];
+    if (u.ports) out.ports = u.ports;
+    return out;
+  }
+
+  private useCasePart(path: string, u: UseCaseOut): void {
+    if (this.word('when')) {
+      u.whenToUse = this.once(u.whenToUse, 'when', `${path}.whenToUse`);
+    } else if (this.word('unless')) {
+      u.whenNotToUse = this.once(
+        u.whenNotToUse,
+        'unless',
+        `${path}.whenNotToUse`,
+      );
+    } else if (this.word('input')) {
+      u.input = this.block(u.input, 'input', `${path}.input`);
+    } else if (this.word('output')) {
+      u.output = this.block(u.output, 'output', `${path}.output`);
+    } else if (this.word('uses')) {
+      u.uses = this.keywordList(u.uses, 'uses', `${path}.uses`, ',', (p) =>
+        this.methodRef(p),
+      );
+    } else if (this.word('emits')) {
+      u.emits = this.keywordList(u.emits, 'emits', `${path}.emits`, ',');
+    } else if (this.word('needs')) {
+      u.ports = this.keywordList(u.ports, 'needs', `${path}.ports`, ',');
+    } else {
+      this.expected('when, unless, input, output, uses, emits or needs');
+    }
+  }
+
+  private once(
+    taken: string | undefined,
+    keyword: Keyword,
+    path: string,
+  ): string {
+    if (taken !== undefined) this.fail(`${keyword} is declared twice`);
+    return this.phrase(keyword, path);
+  }
+
+  private block(
+    taken: Obj[] | undefined,
+    keyword: string,
+    path: string,
+  ): Obj[] {
+    if (taken) this.fail(`${keyword} is declared twice`);
+    this.next();
+    return this.fields(path);
+  }
+
+  // `Entity.method`, kept as `method:Entity.method`; the position is the entity name's.
+  private methodRef(path: string): string {
+    const entity = this.nameAt(path);
+    this.takeSign('.');
+    return `method:${entity}.${this.takeName().value}`;
   }
 
   private fields(path: string): Obj[] {

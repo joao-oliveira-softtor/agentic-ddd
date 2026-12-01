@@ -233,6 +233,20 @@ entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente
     emits OrderConfirmed
   }
 }
+
+usecase confirm_order "Confirma um pedido pendente." {
+  when "Quando o cliente ou o atendente confirmar um pedido pendente."
+  unless "Para pedidos já confirmados ou cancelados."
+  input {
+    order_id: string
+  }
+  output {
+    order_id: string
+    status: string
+  }
+  uses Order.confirm
+  emits OrderConfirmed
+}
 ```
 
 Para ler o arquivo e ver a spec:
@@ -243,7 +257,7 @@ bun run agentic spec examples/orders/orders.agentic
 
 Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro de sintaxe ou de validação, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. Arquivo ausente ou ilegível sai como `<arquivo>: cannot read the file [lang.file-unreadable]`, sem linha nem coluna, também com 1. O comando `spec` não lê `agentic.config.ts`.
 
-Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem casos de uso nem operators, que o texto ainda não declara):
+Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem adapters, operators nem regras de caso de uso, que o texto ainda não declara):
 
 ```bash
 bun run agentic spec examples/orders/orders.agentic --ir
@@ -251,25 +265,32 @@ bun run agentic spec examples/orders/orders.agentic --ir
 
 As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquivo. Elas só valem onde a gramática espera uma: não são palavras reservadas.
 
-| Palavra  | Inglês    | Português              |
-| -------- | --------- | ---------------------- |
-| módulo   | `module`  | `módulo`, `modulo`     |
-| entidade | `entity`  | `entidade`             |
-| valor    | `value`   | `valor`                |
-| evento   | `event`   | `evento`               |
-| "de"     | `of`      | `de`                   |
-| estados  | `states`  | `estados`              |
-| regra    | `rule`    | `regra`                |
-| exemplo  | `example` | `exemplo`              |
-| dado     | `given`   | `dado`                 |
-| quando   | `when`    | `quando`               |
-| então    | `then`    | `então`, `entao`       |
-| estático | `static`  | `estático`, `estatico` |
-| emite    | `emits`   | `emite`                |
+| Palavra     | Inglês    | Português              |
+| ----------- | --------- | ---------------------- |
+| módulo      | `module`  | `módulo`, `modulo`     |
+| entidade    | `entity`  | `entidade`             |
+| valor       | `value`   | `valor`                |
+| evento      | `event`   | `evento`               |
+| "de"        | `of`      | `de`                   |
+| estados     | `states`  | `estados`              |
+| regra       | `rule`    | `regra`                |
+| exemplo     | `example` | `exemplo`              |
+| dado        | `given`   | `dado`                 |
+| quando      | `when`    | `quando`               |
+| então       | `then`    | `então`, `entao`       |
+| estático    | `static`  | `estático`, `estatico` |
+| emite       | `emits`   | `emite`                |
+| porta       | `port`    | `porta`                |
+| caso de uso | `usecase` | `caso-de-uso`          |
+| exceto      | `unless`  | `exceto`               |
+| entrada     | `input`   | `entrada`              |
+| saída       | `output`  | `saída`, `saida`       |
+| usa         | `uses`    | `usa`                  |
+| precisa     | `needs`   | `precisa`              |
 
 Limites conhecidos da etapa 1:
 
-- Os tipos são os do Delta (a descrição estruturada do que uma proposta acrescenta ou muda): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor e evento em `PascalCase`; método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
+- Os tipos são os do Delta (a descrição estruturada do que uma proposta acrescenta ou muda): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor, evento e porta em `PascalCase`; caso de uso em `snake_case` (por exemplo `cancel_order`); método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
 - As mensagens de erro saem em inglês, e as de validação são as do Delta, com termos como "Delta" e "base".
 - O Delta só acrescenta: não remove nem renomeia. Isso não pesa na etapa 1, porque o arquivo descreve um módulo do zero, e pesa da etapa 4 em diante.
 

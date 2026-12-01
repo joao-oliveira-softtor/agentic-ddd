@@ -6,8 +6,14 @@ import { checkLang } from '../src/compiler/lang/index';
 import type { IR } from '../src/contracts/ir';
 
 const ROOT = join(import.meta.dir, '..');
-// Slice A: the text has no use cases or operators yet. Later slices add keys here.
-const COMPARED = ['irVersion', 'modules', 'entities', 'events'] as const;
+// Slice B adds useCases; the text has no operators yet. Later slices add keys here.
+const COMPARED = [
+  'irVersion',
+  'modules',
+  'entities',
+  'events',
+  'useCases',
+] as const;
 const SCHEMAS = new Set(['payloadSchema', 'inputSchema', 'outputSchema']);
 
 type Schema = {
@@ -58,6 +64,7 @@ describe('orders.agentic', () => {
     // Guards against a vacuous pass: both sides must carry the compared content.
     expect(result.ir.entities).not.toEqual([]);
     expect(result.ir.events).not.toEqual([]);
+    expect(result.ir.useCases).not.toEqual([]);
     expect(normalize(result.ir)).toEqual(normalize(ir));
   });
 });

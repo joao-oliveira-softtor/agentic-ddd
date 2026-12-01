@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import { z, type ZodType } from 'zod';
-import { byId } from '../canonical';
+import { byId, compareStrings } from '../canonical';
 import {
   parseType,
   splitOptional,
@@ -13,6 +13,8 @@ import type {
   IREvent,
   IRInvariant,
   IRMethod,
+  IRPort,
+  IRUseCase,
   IRValueObject,
   JsonSchema,
 } from '../../contracts/ir';
@@ -154,13 +156,47 @@ export function langIR({ delta, positions, file }: LangIRInput): IR {
     }))
     .sort(byId);
 
+  const ports: IRPort[] = delta.ports
+    .map((p, i) => ({
+      id: `port:${p.name}`,
+      name: p.name,
+      module,
+      description: p.description,
+      root: `entity:${p.root}`,
+      methods: p.methods
+        .map((m) => ({ name: m.name, description: m.description }))
+        .sort((a, b) => compareStrings(a.name, b.name)),
+      source: at(`ports[${i}]`),
+    }))
+    .sort(byId);
+
+  const useCases: IRUseCase[] = delta.useCases
+    .map((u, i) => ({
+      id: `usecase:${u.name}`,
+      name: u.name,
+      module,
+      description: u.description,
+      whenToUse: u.whenToUse,
+      whenNotToUse: u.whenNotToUse ?? null,
+      inputSchema: fieldsSchema(u.input, 'input'),
+      outputSchema: fieldsSchema(u.output, 'output'),
+      uses: [...u.uses].sort(),
+      emits: u.emits.map((e) => `event:${e}`).sort(),
+      ...(u.ports?.length && {
+        ports: u.ports.map((p) => `port:${p}`).sort(),
+      }),
+      source: at(`useCases[${i}]`),
+    }))
+    .sort(byId);
+
   return {
     irVersion: 1,
     modules: [{ name: module, path: posix.dirname(file) }],
     entities: delta.entities.map(entityOf).sort(byId),
     ...(valueObjects.length > 0 && { valueObjects }),
+    ...(ports.length > 0 && { ports }),
     events,
-    useCases: [],
+    useCases,
     operators: [],
   };
 }

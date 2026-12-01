@@ -42,6 +42,7 @@ describe('specCommand', () => {
     const ir = JSON.parse(io.out());
     expect(ir.irVersion).toBe(1);
     expect(ir.modules[0].name).toBe('orders');
+    expect(ir.useCases).toHaveLength(3);
   });
 
   test('--ir with an invalid file reports the error, exit 1', async () => {

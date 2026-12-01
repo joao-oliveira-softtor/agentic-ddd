@@ -91,6 +91,35 @@ entity order "d" { states a  go(p: Nope) "d" { a -> a } }`;
     ]);
   });
 
+  test('a use case without emits that uses two emitting methods gets one error per event, on the usecase word', () => {
+    const src = `module m
+entity Order "d" {
+  a() "d" {
+    emits EvA
+  }
+  b() "d" {
+    emits EvB
+  }
+}
+event EvA of Order "d" {
+  x: string
+}
+event EvB of Order "d" {
+  x: string
+}
+usecase do_both "d" {
+  when "w"
+  uses Order.a, Order.b
+}`;
+    const errors = errorsOf(src);
+    expect(errors.map((e) => [e.line, e.column])).toEqual([
+      [16, 1],
+      [16, 1],
+    ]);
+    expect(errors[0]!.message).toContain('"method:Order.a"');
+    expect(errors[1]!.message).toContain('"method:Order.b"');
+  });
+
   test('a syntax error passes through', () => {
     expect(errorsOf('module')[0]?.code).toBe('lang.syntax');
   });

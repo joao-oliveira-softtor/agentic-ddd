@@ -41,7 +41,48 @@ const event = (name: string, description: string, payload: object[]) => ({
 const ordersDelta = {
   module: 'orders',
   ports: [],
-  useCases: [],
+  useCases: [
+    {
+      name: 'create_order',
+      description:
+        'Cria um pedido pendente para um cliente com os itens informados.',
+      whenToUse: 'Quando o cliente quer abrir um novo pedido.',
+      whenNotToUse: 'Para alterar itens de um pedido que já existe.',
+      input: [
+        field('order_id', 'string'),
+        field('customer_id', 'string'),
+        field('items', 'OrderItemInput[]'),
+      ],
+      output: [
+        field('order_id', 'string'),
+        field('status', 'string'),
+        field('total', 'number'),
+      ],
+      uses: ['method:Order.create'],
+      emits: ['OrderCreated'],
+    },
+    {
+      name: 'confirm_order',
+      description: 'Confirma um pedido pendente.',
+      whenToUse: 'Quando o cliente ou o atendente confirmar um pedido pendente.',
+      whenNotToUse: 'Para pedidos já confirmados ou cancelados.',
+      input: [field('order_id', 'string')],
+      output: [field('order_id', 'string'), field('status', 'string')],
+      uses: ['method:Order.confirm'],
+      emits: ['OrderConfirmed'],
+    },
+    {
+      name: 'cancel_order',
+      description: 'Cancela um pedido pendente ou confirmado.',
+      whenToUse:
+        'Quando o cliente desistir de um pedido que ainda não foi cancelado.',
+      whenNotToUse: 'Para pedidos já cancelados.',
+      input: [field('order_id', 'string'), field('reason', 'string')],
+      output: [field('order_id', 'string'), field('status', 'string')],
+      uses: ['method:Order.cancel'],
+      emits: ['OrderCancelled'],
+    },
+  ],
   valueObjects: [
     {
       name: 'OrderItem',
@@ -59,6 +100,15 @@ const ordersDelta = {
         field('id', 'string'),
         field('customerId', 'string'),
         field('items', 'OrderItem[]'),
+      ],
+    },
+    {
+      name: 'OrderItemInput',
+      description: 'Item informado ao criar um pedido.',
+      fields: [
+        field('sku', 'string'),
+        field('quantity', 'number'),
+        field('unit_price', 'number'),
       ],
     },
   ],
@@ -296,7 +346,12 @@ describe('parseLang: errors', () => {
   test.each([
     ['', 'expected module, found the end of the file', 1, 1],
     ['entity E', 'expected module, found "entity"', 1, 1],
-    ['module m x', 'expected entity, value or event, found "x"', 1, 10],
+    [
+      'module m x',
+      'expected entity, value, event, port or usecase, found "x"',
+      1,
+      10,
+    ],
     ['module m entity', 'expected a name, found the end of the file', 1, 16],
     [
       'module m entity E x',
@@ -332,7 +387,7 @@ describe('parseLang: errors', () => {
     ],
     [
       'module m value V "d" {\n}\nx',
-      'expected entity, value or event, found "x"',
+      'expected entity, value, event, port or usecase, found "x"',
       3,
       1,
     ],
@@ -602,5 +657,269 @@ event ProductCreated of Product "e" {
     expect([...parsed(source).positions.keys()].sort()).toEqual(
       expected.sort(),
     );
+  });
+});
+
+const SHOP = `module shop
+
+entity Product "A product." {
+  states draft | published
+
+  static create(id: string): Product "Creates a draft product." {
+    emits ProductCreated
+  }
+
+  publish() "Publishes a draft." {
+    draft -> published
+  }
+}
+
+event ProductCreated of Product "A product was created." {
+  productId: string
+}
+
+port ProductRepository of Product "Stores products." {
+  save(product: Product) "Saves a product."
+  findById(id: string): Product "Finds a product by id."
+}
+
+usecase create_product "Creates a product." {
+  when "When a new product arrives."
+  unless "For a product that already exists."
+  input {
+    product_id: string
+    note?: string
+  }
+  output {
+    product_id: string
+  }
+  uses Product.create
+  emits ProductCreated
+  needs ProductRepository
+}
+`;
+const PT_WORDS: [string, string][] = [
+  ['module', 'módulo'],
+  ['entity', 'entidade'],
+  ['states', 'estados'],
+  ['static', 'estático'],
+  ['emits', 'emite'],
+  ['event', 'evento'],
+  [' of ', ' de '],
+  ['port ', 'porta '],
+  ['usecase', 'caso-de-uso'],
+  ['when', 'quando'],
+  ['unless', 'exceto'],
+  ['input', 'entrada'],
+  ['output', 'saída'],
+  ['uses', 'usa'],
+  ['needs', 'precisa'],
+];
+// Only the fixed words change, never the quoted texts: every use sits at a line start or around ` of `.
+const SHOP_PT = PT_WORDS.reduce(
+  (text, [en, pt]) => text.replaceAll(en, pt),
+  SHOP,
+);
+const SHOP_PORT = {
+  name: 'ProductRepository',
+  root: 'Product',
+  description: 'Stores products.',
+  methods: [
+    {
+      name: 'save',
+      description: 'Saves a product.',
+      params: [field('product', 'Product')],
+      returns: 'void',
+    },
+    {
+      name: 'findById',
+      description: 'Finds a product by id.',
+      params: [field('id', 'string')],
+      returns: 'Product',
+    },
+  ],
+};
+const SHOP_USECASE = {
+  name: 'create_product',
+  description: 'Creates a product.',
+  whenToUse: 'When a new product arrives.',
+  whenNotToUse: 'For a product that already exists.',
+  input: [field('product_id', 'string'), field('note?', 'string')],
+  output: [field('product_id', 'string')],
+  uses: ['method:Product.create'],
+  emits: ['ProductCreated'],
+  ports: ['ProductRepository'],
+};
+// A use case at line 2; `body` starts on line 3, column 1.
+const uc = (body: string) => `module m\nusecase U "d" {\n${body}\n}`;
+const WHEN = 'when "w"';
+
+describe('parseLang: port and usecase', () => {
+  test('the Delta of the first Appendix text, in English and in Portuguese', () => {
+    for (const source of [SHOP, SHOP_PT]) {
+      const d = deltaOf(source);
+      expect(d.ports).toEqual([SHOP_PORT]);
+      expect(d.useCases).toEqual([SHOP_USECASE]);
+    }
+  });
+
+  test('SHOP_PT keeps no English fixed word outside the quoted texts', () => {
+    const outsideQuotes = SHOP_PT.replace(/"[^"]*"/g, '""');
+    for (const [en] of PT_WORDS) {
+      expect(outsideQuotes).not.toMatch(new RegExp(`\\b${en.trim()}\\b`));
+    }
+  });
+
+  test('a use case with only when has empty lists and no optional keys', () => {
+    const u = deltaOf(uc(WHEN)).useCases[0];
+    expect(u).toEqual({
+      name: 'U',
+      description: 'd',
+      whenToUse: 'w',
+      input: [],
+      output: [],
+      uses: [],
+      emits: [],
+    });
+    expect('whenNotToUse' in u).toBe(false);
+    expect('ports' in u).toBe(false);
+  });
+
+  test('the parts come in any order', () => {
+    const body = [
+      'when "w"',
+      'unless "x"',
+      'input { a: T }',
+      'output { b: T }',
+      'uses A.b',
+      'emits X',
+      'needs P',
+    ];
+    const expected = deltaOf(uc(body.join('\n'))).useCases;
+    expect(deltaOf(uc([...body].reverse().join('\n'))).useCases).toEqual(
+      expected,
+    );
+  });
+
+  test('a signature without a type returns void; a port without signatures has no methods', () => {
+    const p = deltaOf(
+      'module m\nport P of E "d" {\nf() "x"\n}\nport Q of E "d" {\n}',
+    ).ports;
+    expect(p[0].methods[0].returns).toBe('void');
+    expect(p[1].methods).toEqual([]);
+  });
+
+  test('several references in uses, emits and needs', () => {
+    const u = deltaOf(uc('when "w"\nuses A.b, C.d\nemits X, Y\nneeds P, Q'))
+      .useCases[0];
+    expect(u.uses).toEqual(['method:A.b', 'method:C.d']);
+    expect(u.emits).toEqual(['X', 'Y']);
+    expect(u.ports).toEqual(['P', 'Q']);
+  });
+
+  test('words that are keywords stay valid as names', () => {
+    const d = deltaOf(
+      'module m\nentity E "d" {\nuses() "x"\nneeds() "y"\n}\nvalue V "d" {\ninput: string\n}\nusecase when "d" {\nwhen "w"\n}',
+    );
+    expect(d.entities[0].methods.map((m: any) => m.name)).toEqual([
+      'uses',
+      'needs',
+    ]);
+    expect(d.valueObjects[0].fields).toEqual([field('input', 'string')]);
+    expect(d.useCases[0].name).toBe('when');
+  });
+
+  test.each([
+    ['when', uc('when "a"\nwhen "b"'), 4],
+    ['unless', uc('when "a"\nunless "a"\nunless "b"'), 5],
+    ['input', uc('input {}\ninput {}'), 4],
+    ['output', uc('output {}\noutput {}'), 4],
+    ['uses', uc('uses A.b\nuses C.d'), 4],
+    ['emits', uc('emits A\nemits B'), 4],
+    ['needs', uc('needs A\nneeds B'), 4],
+  ])('%s twice is reported at the second one', (word, source, line) => {
+    expect(errorOf(source)).toEqual({
+      code: 'lang.syntax',
+      message: `${word} is declared twice`,
+      line,
+      column: 1,
+    });
+  });
+
+  const P = (body: string) => `module m\nport P of E "d" {\n${body}\n}`;
+  test.each([
+    ['module m port', 'expected a name, found the end of the file', 1, 14],
+    ['module m port P x', 'expected of, found "x"', 1, 17],
+    ['module m port P of "d"', 'expected a name, found a text', 1, 20],
+    [
+      'module m port P of E x',
+      'expected a text in double quotes, found "x"',
+      1,
+      22,
+    ],
+    ['module m port P of E "d" x', 'expected "{", found "x"', 1, 26],
+    [P('foo'), 'expected a method or "}", found "foo"', 3, 1],
+    [P('static f() "x"'), 'expected a method or "}", found "static"', 3, 1],
+    [P('f() "x" {'), 'expected a method or "}", found "{"', 3, 9],
+    [P('f() x'), 'expected ":" or a text in double quotes, found "x"', 3, 5],
+    [P('f(): T x'), 'expected a text in double quotes, found "x"', 3, 8],
+    ['module m usecase', 'expected a name, found the end of the file', 1, 17],
+    [
+      'module m usecase U x',
+      'expected a text in double quotes, found "x"',
+      1,
+      20,
+    ],
+    ['module m usecase U "d" x', 'expected "{", found "x"', 1, 24],
+    [
+      uc('foo'),
+      'expected when, unless, input, output, uses, emits or needs, found "foo"',
+      3,
+      1,
+    ],
+    [uc('when x'), 'expected a text in double quotes, found "x"', 3, 6],
+    [
+      uc('when "w"\nunless x'),
+      'expected a text in double quotes, found "x"',
+      4,
+      8,
+    ],
+    [uc('when "w"\ninput x'), 'expected "{", found "x"', 4, 7],
+    [uc('when "w"\noutput x'), 'expected "{", found "x"', 4, 8],
+    [uc('uses'), 'expected a name, found "}"', 4, 1],
+    [uc('uses A'), 'expected ".", found "}"', 4, 1],
+    [uc('uses A.'), 'expected a name, found "}"', 4, 1],
+    [uc('uses A.b,'), 'expected a name, found "}"', 4, 1],
+    [uc('emits'), 'expected a name, found "}"', 4, 1],
+    [uc('needs'), 'expected a name, found "}"', 4, 1],
+    [uc('needs A,'), 'expected a name, found "}"', 4, 1],
+    [uc('unless "x"'), 'expected when, found "}"', 4, 1],
+    [
+      'module m usecase U "d" {',
+      'expected when, unless, input, output, uses, emits or needs, found the end of the file',
+      1,
+      25,
+    ],
+  ])('%j reports %s at %i:%i', (source, message, line, column) => {
+    expect(errorOf(source)).toEqual({
+      code: 'lang.syntax',
+      message,
+      line,
+      column,
+    });
+  });
+
+  test('positions of the port and the use case', () => {
+    const { positions } = parsed(SHOP);
+    const at = (path: string) => positions.get(path);
+    expect(at('ports[0]')).toEqual({ line: 19, column: 1 });
+    expect(at('ports[0].root')).toEqual({ line: 19, column: 27 });
+    expect(at('ports[0].methods[0].name')).toEqual({ line: 20, column: 3 });
+    expect(at('useCases[0]')).toEqual({ line: 24, column: 1 });
+    expect(at('useCases[0].whenToUse')).toEqual({ line: 25, column: 8 });
+    expect(at('useCases[0].input[0].type')).toEqual({ line: 28, column: 17 });
+    expect(at('useCases[0].uses[0]')).toEqual({ line: 34, column: 8 });
+    expect(at('useCases[0].emits[0]')).toEqual({ line: 35, column: 9 });
+    expect(at('useCases[0].ports[0]')).toEqual({ line: 36, column: 9 });
   });
 });
