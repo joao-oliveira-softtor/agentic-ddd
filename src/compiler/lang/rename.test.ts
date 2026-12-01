@@ -41,6 +41,33 @@ describe('the in-memory rename service', () => {
   });
 });
 
+describe('the in-memory rename service, scope', () => {
+  const two = new Map([
+    [
+      'm/a.ts',
+      "export default class {}\nexport class A {\n  go() {}\n}\nexport class B {\n  go() {}\n}\nconst label = 'A';\n// A and go\n",
+    ],
+  ]);
+
+  test('a method is renamed in its own class only, past a nameless class; strings and comments stay', () => {
+    const out = renameIn(two, 'm/a.ts', 'go', 'run', 'B');
+    expect(out.get('m/a.ts')).toBe(
+      two.get('m/a.ts')!.replace('class B {\n  go()', 'class B {\n  run()'),
+    );
+  });
+
+  test('a class and a string with its name: only the class is renamed', () => {
+    const out = renameIn(two, 'm/a.ts', 'A', 'Z');
+    expect(out.get('m/a.ts')).toBe(
+      two.get('m/a.ts')!.replace('class A', 'class Z'),
+    );
+  });
+
+  test('a class that is not in the file leaves the files as they were', () => {
+    expect(renameIn(two, 'm/a.ts', 'go', 'run', 'Nope')).toEqual(two);
+  });
+});
+
 const sources = (ids: string[]) => new Map(ids.map((id) => [id, 'm/a.ts:1']));
 
 describe('checkPair', () => {
@@ -82,6 +109,11 @@ describe('checkPair', () => {
 
   test.each([
     ['usecase:a', '<old-id>=<new-id>'],
+    ['usecase:a=usecase:b=x', '<old-id>=<new-id>'],
+    ['usecase:a=b', '<old-id>=<new-id>'],
+    ['a=usecase:b', '<old-id>=<new-id>'],
+    ['=usecase:b', '<old-id>=<new-id>'],
+    ['usecase:a=', '<old-id>=<new-id>'],
     ['usecase:zz=usecase:b', 'is not in the code'],
     ['usecase:a=usecase:zz', 'is not in the text'],
     ['usecase:a=entity:B', 'different kinds'],
@@ -161,9 +193,7 @@ describe('renameModule', () => {
   });
 
   test('a declaration the service cannot find is refused, not skipped', () => {
-    const odd = new Map([
-      ['m/domain/cart.ts', 'export function Cart() {}\n'],
-    ]);
+    const odd = new Map([['m/domain/cart.ts', 'export function Cart() {}\n']]);
     try {
       renameModule(
         odd,
@@ -176,5 +206,67 @@ describe('renameModule', () => {
       expect((error as AgenticError).code).toBe('lang.rename-invalid');
       expect((error as AgenticError).message).toContain('entity:Cart');
     }
+  });
+
+  test('a method: the name and the `uses` entries follow, and the text is rewritten exactly', () => {
+    const m = new Map([
+      [
+        'm/domain/cart.ts',
+        'export class Cart {\n  close() {}\n  open() {}\n}\n',
+      ],
+      [
+        'm/application/x.ts',
+        "@AgentUseCase({ description: 'method:Cart.close', uses: ['method:Cart.close', 'method:Cart.open'] })\nexport class X {}\n",
+      ],
+    ]);
+    const out = renameModule(
+      m,
+      [{ from: 'method:Cart.close', to: 'method:Cart.seal' }],
+      new Map([['method:Cart.close', 'm/domain/cart.ts:2']]),
+    );
+    expect(out.get('m/domain/cart.ts')).toBe(
+      'export class Cart {\n  seal() {}\n  open() {}\n}\n',
+    );
+    expect(out.get('m/application/x.ts')).toBe(
+      "@AgentUseCase({ description: 'method:Cart.close', uses: ['method:Cart.seal', 'method:Cart.open'] })\nexport class X {}\n",
+    );
+  });
+
+  test('two `uses` entries of one entity rename, past a nameless class, and only the `name` key is read', () => {
+    const m = new Map([
+      [
+        'm/domain/cart.ts',
+        "@AgentEntity({ name: 'Cart' })\nexport class Cart {\n  close() {}\n  open() {}\n}\n",
+      ],
+      [
+        'm/application/x.ts',
+        "@AgentUseCase({ name: 'u', description: 'Cart', uses: ['method:Cart.close', 'method:Cart.open'] })\nexport class X {}\nexport default class {}\n",
+      ],
+    ]);
+    const out = renameModule(
+      m,
+      [{ from: 'entity:Cart', to: 'entity:Basket' }],
+      new Map([['entity:Cart', 'm/domain/cart.ts:2']]),
+    );
+    expect(out.get('m/application/x.ts')).toBe(
+      "@AgentUseCase({ name: 'u', description: 'Cart', uses: ['method:Basket.close', 'method:Basket.open'] })\nexport class X {}\nexport default class {}\n",
+    );
+  });
+
+  test('a use case name: only the `name` literal of the renamed class changes, past a nameless class', () => {
+    const m = new Map([
+      [
+        'm/application/a.ts',
+        "export default class {}\n@AgentUseCase({ description: 'close_cart', name: 'close_cart' })\nexport class CloseCart {}\n",
+      ],
+    ]);
+    const out = renameModule(
+      m,
+      [{ from: 'usecase:close_cart', to: 'usecase:seal_cart' }],
+      new Map([['usecase:close_cart', 'm/application/a.ts:3']]),
+    );
+    expect(out.get('m/application/a.ts')).toBe(
+      "export default class {}\n@AgentUseCase({ description: 'close_cart', name: 'seal_cart' })\nexport class SealCart {}\n",
+    );
   });
 });

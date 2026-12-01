@@ -10,6 +10,7 @@ import { regionsOf } from '../delta/splice';
 import { renderText } from '../delta/render';
 import { pascalOfSnake } from '../delta/schema';
 import { generateModule, loadModuleText } from './generate';
+import { isSkeleton } from './remove';
 import type { IR } from '../../contracts/ir';
 
 const module = { name: 'shop', path: 'shop', text: 'shop.agentic' };
@@ -673,6 +674,48 @@ describe('generateModule, removal', () => {
     },
   );
 
+  test.each([
+    [
+      'a property in place of a method',
+      'ping(): void {\n    return notImplemented();\n  }',
+      'ping = () => 1;',
+    ],
+    [
+      'an overload signature',
+      '  @AgentMethod({',
+      '  ping(): void;\n  @AgentMethod({',
+    ],
+    [
+      'a call to another function',
+      'return notImplemented();',
+      'return other();',
+    ],
+  ])('an entity with %s is refused', (_, from, to) => {
+    const hand = body(EXTRA, from, to);
+    expect(refused(dropping(SHOP_MONEY, EXTRA_ENTITY, hand))).toContain(
+      'entity:Extra',
+    );
+  });
+
+  test('a comment after the class is not part of it; an anonymous class before it does not stop the lookup', () => {
+    const tail = (f: Map<string, string>) =>
+      f.set(
+        EXTRA,
+        `export default class {}\n${f.get(EXTRA)!}// something else, below\n`,
+      );
+    expect(dropping(SHOP_MONEY, EXTRA_ENTITY, tail)().write).toHaveLength(1);
+  });
+
+  test('isSkeleton: a class that is not in the file is not a skeleton, and an unknown kind throws', () => {
+    const ir = codeOfText(SHOP_MONEY).ir;
+    expect(
+      isSkeleton('export class Other {}', 'entity:Extra', 'Extra', ir),
+    ).toBe(false);
+    expect(() => isSkeleton('export class A {}', 'adapter:A', 'A', ir)).toThrow(
+      'Unhandled kind: adapter',
+    );
+  });
+
   test('the rule of a removed entity goes with it', () => {
     const extra =
       '\nentity Extra "Extra." {\n  states on\n  rule extra-rule "Extra." example given "a" when "b" then "c"\n}\n';
@@ -734,6 +777,35 @@ describe('generateModule, removal', () => {
       'valueobject:Tag',
     );
   });
+
+  test.each([
+    ['a statement that is not a call', 'super(props);', 'return;'],
+    ['another function', 'super(props);', 'other(props);'],
+    [
+      'a literal that reads like the parameter',
+      'super(props);',
+      "super('props');",
+    ],
+    [
+      'a method that calls super',
+      'constructor(props: TagProps) {\n    super(props);\n  }',
+      'label(props: TagProps) {\n    super(props);\n  }',
+    ],
+    [
+      'a signature without a body',
+      'constructor(props: TagProps) {\n    super(props);\n  }',
+      'constructor(props: TagProps);',
+    ],
+  ])(
+    'a value object with %s in place of the generated constructor is refused',
+    (_, from, to) => {
+      const extra = '\nvalue Tag "Tag." {\n  name: string\n}\n';
+      const hand = body('shop/domain/tag.ts', from, to);
+      expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+        'valueobject:Tag',
+      );
+    },
+  );
 
   test('an import of the same name from another path survives the removal', () => {
     const other = (f: Map<string, string>) =>
@@ -798,6 +870,40 @@ describe('generateModule, removal', () => {
     expect(refused(hand('{ this.x = 1; }', '{}'))).toContain(
       'usecase:list_products',
     );
+  });
+
+  test.each([
+    [
+      'a constructor parameter that is public',
+      'private readonly ',
+      'public readonly ',
+    ],
+    ['a constructor parameter with no modifier', 'private readonly ', ''],
+    [
+      'a constructor signature without a body',
+      '  constructor(',
+      '  constructor(r: ProductRepository);\n  constructor(',
+    ],
+    ['no execute method', /\n\n  async execute[\s\S]*?\n  \}\n/, '\n'],
+  ])('a use case with %s is refused', (_, from, to) => {
+    const code = codeOfText(WITH_UC + LISTING);
+    const files = new Map(code.files);
+    const c = files.get(LIST)!;
+    files.set(LIST, c.replace(from, to));
+    expect(files.get(LIST)).not.toBe(c);
+    expect(refused(() => run(SHOP_OPERATOR, files, code.ir))).toContain(
+      'usecase:list_products',
+    );
+  });
+
+  test('a use case with a port goes with its port, and one without a port goes too', () => {
+    const extra =
+      '\nport ThingRepo of Cart "Stores." {\n  save(cart: Cart) "Saves."\n}\n\nusecase list_things "Lists." {\n  when "When."\n  input {\n    q: string\n  }\n  output {\n    n: number\n  }\n  needs ThingRepo\n}\n\nusecase ping_it "Pings." {\n  when "When."\n  input {\n    q: string\n  }\n  output {\n    n: number\n  }\n}\n';
+    expect(dropping(SHOP_MONEY, extra)().remove).toEqual([
+      'shop/application/list-things.ts',
+      'shop/application/ping-it.ts',
+      'shop/domain/thing-repo.ts',
+    ]);
   });
 
   test('a port of abstract signatures goes; one with a body is refused', () => {
