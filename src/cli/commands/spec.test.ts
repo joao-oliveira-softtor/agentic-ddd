@@ -43,6 +43,9 @@ describe('specCommand', () => {
     expect(ir.irVersion).toBe(1);
     expect(ir.modules[0].name).toBe('orders');
     expect(ir.useCases).toHaveLength(3);
+    expect(ir.operators.map((o: { id: string }) => o.id)).toEqual([
+      'operator:order-operator',
+    ]);
   });
 
   test('--ir with an invalid file reports the error, exit 1', async () => {

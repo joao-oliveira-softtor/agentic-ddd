@@ -4,6 +4,8 @@ export { KEYWORDS, isKeyword, type Keyword } from './keywords';
 export {
   parseLang,
   positionOf,
+  type LangExtras,
+  type LangOperator,
   type ParseResult,
   type Positions,
 } from './parse';

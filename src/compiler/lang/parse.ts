@@ -2,8 +2,19 @@ import { KEYWORDS, isKeyword, type Keyword } from './keywords';
 import { tokenize, type LangError, type Position, type Token } from './tokens';
 
 export type Positions = ReadonlyMap<string, Position>;
+export interface LangOperator {
+  name: string;
+  description: string;
+  instructions: string;
+  useCases: string[];
+  requiresApproval: string[];
+}
+export interface LangExtras {
+  relations: { contains: string[]; references: string[] }[];
+  operators: LangOperator[];
+}
 export type ParseResult =
-  | { ok: true; delta: unknown; positions: Positions }
+  | { ok: true; delta: unknown; positions: Positions; extras: LangExtras }
   | { ok: false; errors: LangError[] };
 
 type Obj = Record<string, unknown>;
@@ -33,6 +44,16 @@ interface UseCaseOut {
   uses?: string[];
   emits?: string[];
   ports?: string[];
+}
+
+interface RelationsOut {
+  contains?: string[];
+  references?: string[];
+}
+interface OperatorOut {
+  instructions?: string;
+  useCases?: string[];
+  requiresApproval?: string[];
 }
 
 const LAST_SEGMENT = /(\[\d+\]|\.[^.[\]]+)$/;
@@ -74,6 +95,7 @@ const TEXT = 'a text in double quotes';
 class Parser {
   private i = 0;
   readonly positions = new Map<string, Position>();
+  readonly extras: LangExtras = { relations: [], operators: [] };
 
   constructor(private readonly tokens: readonly Token[]) {}
 
@@ -160,7 +182,9 @@ class Parser {
     else if (this.word('port')) d.ports.push(this.port(d.ports.length));
     else if (this.word('usecase')) {
       d.useCases.push(this.useCase(d.useCases.length));
-    } else this.expected('entity, value, event, port or usecase');
+    } else if (this.word('operator')) {
+      this.extras.operators.push(this.operator(this.extras.operators.length));
+    } else this.expected('entity, value, event, port, usecase or operator');
   }
 
   private entity(index: number): EntityOut {
@@ -169,8 +193,13 @@ class Parser {
     const description = this.textAt(`${path}.description`);
     this.takeSign('{');
     const e: EntityOut = { name, description, invariants: [], methods: [] };
-    while (!this.sign('}')) this.member(path, e);
+    const rel: RelationsOut = {};
+    while (!this.sign('}')) this.member(path, e, rel);
     this.next();
+    this.extras.relations.push({
+      contains: rel.contains ?? [],
+      references: rel.references ?? [],
+    });
     return e;
   }
 
@@ -181,7 +210,7 @@ class Parser {
     );
   }
 
-  private member(path: string, e: EntityOut): void {
+  private member(path: string, e: EntityOut, rel: RelationsOut): void {
     if (this.methodAhead()) {
       e.methods.push(this.method(`${path}.methods[${e.methods.length}]`));
     } else if (this.word('states')) this.states(path, e);
@@ -189,7 +218,21 @@ class Parser {
       e.invariants.push(
         this.rule(`${path}.invariants[${e.invariants.length}]`),
       );
-    } else this.expected('states, rule or a method');
+    } else if (this.word('contains')) {
+      rel.contains = this.keywordList(
+        rel.contains,
+        'contains',
+        `${path}.contains`,
+        ',',
+      );
+    } else if (this.word('references')) {
+      rel.references = this.keywordList(
+        rel.references,
+        'references',
+        `${path}.references`,
+        ',',
+      );
+    } else this.expected('states, rule, contains, references or a method');
   }
 
   private states(path: string, e: EntityOut): void {
@@ -440,6 +483,44 @@ class Parser {
     }
   }
 
+  private operator(index: number): LangOperator {
+    const path = `operators[${index}]`;
+    const name = this.declared(path);
+    const description = this.textAt(`${path}.description`);
+    this.takeSign('{');
+    const o: OperatorOut = {};
+    while (!this.sign('}')) this.operatorPart(path, o);
+    if (o.instructions === undefined) this.expected('instructions');
+    if (!o.useCases) this.expected('can');
+    this.next();
+    return {
+      name,
+      description,
+      instructions: o.instructions,
+      useCases: o.useCases,
+      requiresApproval: o.requiresApproval ?? [],
+    };
+  }
+
+  private operatorPart(path: string, o: OperatorOut): void {
+    if (this.word('instructions')) {
+      o.instructions = this.once(
+        o.instructions,
+        'instructions',
+        `${path}.instructions`,
+      );
+    } else if (this.word('can')) {
+      o.useCases = this.keywordList(o.useCases, 'can', `${path}.useCases`, ',');
+    } else if (this.word('approval')) {
+      o.requiresApproval = this.keywordList(
+        o.requiresApproval,
+        'approval',
+        `${path}.requiresApproval`,
+        ',',
+      );
+    } else this.expected('instructions, can or approval');
+  }
+
   private once(
     taken: string | undefined,
     keyword: Keyword,
@@ -483,7 +564,12 @@ export function parseLang(source: string): ParseResult {
   const parser = new Parser(lexed.tokens);
   try {
     const delta = parser.file();
-    return { ok: true, delta, positions: parser.positions };
+    return {
+      ok: true,
+      delta,
+      positions: parser.positions,
+      extras: parser.extras,
+    };
   } catch (error) {
     if (error instanceof SyntaxFail)
       return { ok: false, errors: [error.error] };

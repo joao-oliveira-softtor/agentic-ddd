@@ -1,14 +1,21 @@
 import { describe, expect, test } from 'bun:test';
+import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
 import { validateDelta } from '../delta/schema';
 import { langIR } from './build-ir';
 import { parseLang } from './parse';
+import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
 const irOf = (source: string, file = 'a/b/x.agentic') => {
   const parsed = parseLang(source);
   if (!parsed.ok) throw new Error('parse failed');
   const checked = validateDelta(parsed.delta);
   if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
-  return langIR({ delta: checked.delta, positions: parsed.positions, file });
+  return langIR({
+    delta: checked.delta,
+    extras: parsed.extras,
+    positions: parsed.positions,
+    file,
+  });
 };
 
 const SOURCE = `module m
@@ -147,44 +154,6 @@ describe('langIR', () => {
   });
 });
 
-const SHOP = `module shop
-
-entity Product "A product." {
-  states draft | published
-
-  static create(id: string): Product "Creates a draft product." {
-    emits ProductCreated
-  }
-
-  publish() "Publishes a draft." {
-    draft -> published
-  }
-}
-
-event ProductCreated of Product "A product was created." {
-  productId: string
-}
-
-port ProductRepository of Product "Stores products." {
-  save(product: Product) "Saves a product."
-  findById(id: string): Product "Finds a product by id."
-}
-
-usecase create_product "Creates a product." {
-  when "When a new product arrives."
-  unless "For a product that already exists."
-  input {
-    product_id: string
-    note?: string
-  }
-  output {
-    product_id: string
-  }
-  uses Product.create
-  emits ProductCreated
-  needs ProductRepository
-}`;
-
 describe('langIR ports and use cases', () => {
   const ir = irOf(SHOP);
 
@@ -251,5 +220,62 @@ usecase do_it "Does it." {
     expect(small.useCases[0]?.whenNotToUse).toBeNull();
     expect(small.useCases[0]).not.toHaveProperty('ports');
     expect(small).not.toHaveProperty('ports');
+  });
+});
+
+describe('langIR relations and operators', () => {
+  const ir = irOf(SHOP_OPERATOR);
+
+  test('contains and references become sorted ids; no relation, no keys', () => {
+    const product = ir.entities.find((e) => e.id === 'entity:Product');
+    expect(product?.contains).toEqual(['entity:Variant', 'valueobject:Price']);
+    expect(product?.references).toEqual(['entity:Supplier']);
+    const variant = ir.entities.find((e) => e.id === 'entity:Variant');
+    expect(variant).not.toHaveProperty('contains');
+    expect(variant).not.toHaveProperty('references');
+  });
+
+  test('an operator carries default limits and ordered use case ids', () => {
+    expect(ir.operators).toEqual([
+      {
+        id: 'operator:shop-operator',
+        name: 'shop-operator',
+        module: 'shop',
+        description: 'Operates the shop.',
+        instructions: 'Create products when asked.',
+        useCases: ['usecase:create_product'],
+        requiresApproval: ['usecase:create_product'],
+        limits: { ...DEFAULT_LIMITS },
+        model: 'default',
+        source: 'a/b/x.agentic:51',
+      },
+    ]);
+  });
+
+  test('without extras the operators list is empty', () => {
+    expect(irOf(SHOP).operators).toEqual([]);
+  });
+
+  test('operator use case ids are sorted', () => {
+    const src = `module m
+entity A "a." {
+  go() "g."
+}
+usecase b_case "b." {
+  when "w"
+  uses A.go
+}
+usecase a_case "a." {
+  when "w"
+  uses A.go
+}
+operator op "o." {
+  instructions "i"
+  can b_case, a_case
+}`;
+    expect(irOf(src).operators[0]?.useCases).toEqual([
+      'usecase:a_case',
+      'usecase:b_case',
+    ]);
   });
 });

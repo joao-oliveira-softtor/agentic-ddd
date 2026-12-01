@@ -10,6 +10,7 @@ import {
 import type {
   IR,
   IREntity,
+  IROperator,
   IREvent,
   IRInvariant,
   IRMethod,
@@ -18,10 +19,12 @@ import type {
   IRValueObject,
   JsonSchema,
 } from '../../contracts/ir';
-import { positionOf, type Positions } from './parse';
+import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
+import { positionOf, type LangExtras, type Positions } from './parse';
 
 export interface LangIRInput {
   readonly delta: Delta;
+  readonly extras?: LangExtras;
   readonly positions: Positions;
   /** Path of the `.agentic` file with `/` separators; it becomes `source` and the module path. */
   readonly file: string;
@@ -101,102 +104,183 @@ function methodOf(entity: string, m: Method, source: string): IRMethod {
   };
 }
 
-export function langIR({ delta, positions, file }: LangIRInput): IR {
-  const at = (path: string) => `${file}:${positionOf(positions, path).line}`;
-  const module = delta.module;
+type At = (path: string) => string;
+type Extras = NonNullable<LangIRInput['extras']>;
 
-  const entityOf = (e: Entity, i: number): IREntity => {
-    const path = `entities[${i}]`;
-    const own = e.invariants.map((r, j) =>
-      invariant(e.name, r, null, at(`${path}.invariants[${j}]`)),
-    );
-    const ofMethods = e.methods.flatMap((m, k) =>
-      (m.invariants ?? []).map((r, j) =>
-        invariant(
-          e.name,
-          r,
-          `method:${e.name}.${m.name}`,
-          at(`${path}.methods[${k}].invariants[${j}]`),
-        ),
+function relationIds(
+  names: readonly string[] | undefined,
+  entityNames: ReadonlySet<string>,
+): string[] {
+  return (names ?? [])
+    .map((n) => `${entityNames.has(n) ? 'entity' : 'valueobject'}:${n}`)
+    .sort();
+}
+
+function invariantsOf(e: Entity, path: string, at: At): IRInvariant[] {
+  const own = e.invariants.map((r, j) =>
+    invariant(e.name, r, null, at(`${path}.invariants[${j}]`)),
+  );
+  const ofMethods = e.methods.flatMap((m, k) =>
+    (m.invariants ?? []).map((r, j) =>
+      invariant(
+        e.name,
+        r,
+        `method:${e.name}.${m.name}`,
+        at(`${path}.methods[${k}].invariants[${j}]`),
       ),
-    );
-    return {
-      id: `entity:${e.name}`,
-      name: e.name,
-      module,
-      description: e.description,
-      states: [...(e.states ?? [])],
-      invariants: [...own, ...ofMethods].sort(byId),
-      methods: e.methods
-        .map((m, k) => methodOf(e.name, m, at(`${path}.methods[${k}]`)))
-        .sort(byId),
-      source: at(path),
-    };
+    ),
+  );
+  return [...own, ...ofMethods].sort(byId);
+}
+
+function entityOf(
+  e: Entity,
+  i: number,
+  module: string,
+  at: At,
+  relations: Extras['relations'][number] | undefined,
+  entityNames: ReadonlySet<string>,
+): IREntity {
+  const contains = relationIds(relations?.contains, entityNames);
+  const references = relationIds(relations?.references, entityNames);
+  const path = `entities[${i}]`;
+  return {
+    id: `entity:${e.name}`,
+    name: e.name,
+    module,
+    description: e.description,
+    states: [...(e.states ?? [])],
+    invariants: invariantsOf(e, path, at),
+    methods: e.methods
+      .map((m, k) => methodOf(e.name, m, at(`${path}.methods[${k}]`)))
+      .sort(byId),
+    source: at(path),
+    ...(contains.length > 0 && { contains }),
+    ...(references.length > 0 && { references }),
   };
+}
 
-  const valueObjects: IRValueObject[] = delta.valueObjects
-    .map((v, i) => ({
-      id: `valueobject:${v.name}`,
-      name: v.name,
-      module,
-      description: v.description,
-      invariants: [],
-      source: at(`valueObjects[${i}]`),
-    }))
-    .sort(byId);
+function valueObjectOf(
+  v: Delta['valueObjects'][number],
+  i: number,
+  module: string,
+  at: At,
+): IRValueObject {
+  return {
+    id: `valueobject:${v.name}`,
+    name: v.name,
+    module,
+    description: v.description,
+    invariants: [],
+    source: at(`valueObjects[${i}]`),
+  };
+}
 
-  const events: IREvent[] = delta.events
-    .map((e, i) => ({
-      id: `event:${e.name}`,
-      name: e.name,
-      module,
-      description: e.description,
-      payloadSchema: fieldsSchema(e.payload, 'output'),
-      source: at(`events[${i}]`),
-    }))
-    .sort(byId);
+function eventOf(
+  e: Delta['events'][number],
+  i: number,
+  module: string,
+  at: At,
+): IREvent {
+  return {
+    id: `event:${e.name}`,
+    name: e.name,
+    module,
+    description: e.description,
+    payloadSchema: fieldsSchema(e.payload, 'output'),
+    source: at(`events[${i}]`),
+  };
+}
 
-  const ports: IRPort[] = delta.ports
-    .map((p, i) => ({
-      id: `port:${p.name}`,
-      name: p.name,
-      module,
-      description: p.description,
-      root: `entity:${p.root}`,
-      methods: p.methods
-        .map((m) => ({ name: m.name, description: m.description }))
-        .sort((a, b) => compareStrings(a.name, b.name)),
-      source: at(`ports[${i}]`),
-    }))
-    .sort(byId);
+function portOf(
+  p: Delta['ports'][number],
+  i: number,
+  module: string,
+  at: At,
+): IRPort {
+  return {
+    id: `port:${p.name}`,
+    name: p.name,
+    module,
+    description: p.description,
+    root: `entity:${p.root}`,
+    methods: p.methods
+      .map((m) => ({ name: m.name, description: m.description }))
+      .sort((a, b) => compareStrings(a.name, b.name)),
+    source: at(`ports[${i}]`),
+  };
+}
 
-  const useCases: IRUseCase[] = delta.useCases
-    .map((u, i) => ({
-      id: `usecase:${u.name}`,
-      name: u.name,
-      module,
-      description: u.description,
-      whenToUse: u.whenToUse,
-      whenNotToUse: u.whenNotToUse ?? null,
-      inputSchema: fieldsSchema(u.input, 'input'),
-      outputSchema: fieldsSchema(u.output, 'output'),
-      uses: [...u.uses].sort(),
-      emits: u.emits.map((e) => `event:${e}`).sort(),
-      ...(u.ports?.length && {
-        ports: u.ports.map((p) => `port:${p}`).sort(),
-      }),
-      source: at(`useCases[${i}]`),
-    }))
+function useCaseOf(
+  u: Delta['useCases'][number],
+  i: number,
+  module: string,
+  at: At,
+): IRUseCase {
+  return {
+    id: `usecase:${u.name}`,
+    name: u.name,
+    module,
+    description: u.description,
+    whenToUse: u.whenToUse,
+    whenNotToUse: u.whenNotToUse ?? null,
+    inputSchema: fieldsSchema(u.input, 'input'),
+    outputSchema: fieldsSchema(u.output, 'output'),
+    uses: [...u.uses].sort(),
+    emits: u.emits.map((e) => `event:${e}`).sort(),
+    ...(u.ports?.length && {
+      ports: u.ports.map((p) => `port:${p}`).sort(),
+    }),
+    source: at(`useCases[${i}]`),
+  };
+}
+
+function operatorOf(
+  o: NonNullable<Extras['operators']>[number],
+  j: number,
+  module: string,
+  at: At,
+): IROperator {
+  return {
+    id: `operator:${o.name}`,
+    name: o.name,
+    module,
+    description: o.description,
+    instructions: o.instructions,
+    useCases: o.useCases.map((u) => `usecase:${u}`).sort(),
+    requiresApproval: o.requiresApproval.map((u) => `usecase:${u}`).sort(),
+    limits: { ...DEFAULT_LIMITS },
+    model: 'default',
+    source: at(`operators[${j}]`),
+  };
+}
+
+export function langIR({ delta, extras, positions, file }: LangIRInput): IR {
+  const at: At = (path) => `${file}:${positionOf(positions, path).line}`;
+  const module = delta.module;
+  const entityNames = new Set(delta.entities.map((e) => e.name));
+
+  const valueObjects = delta.valueObjects
+    .map((v, i) => valueObjectOf(v, i, module, at))
     .sort(byId);
+  const ports = delta.ports.map((p, i) => portOf(p, i, module, at)).sort(byId);
 
   return {
     irVersion: 1,
     modules: [{ name: module, path: posix.dirname(file) }],
-    entities: delta.entities.map(entityOf).sort(byId),
+    entities: delta.entities
+      .map((e, i) =>
+        entityOf(e, i, module, at, extras?.relations[i], entityNames),
+      )
+      .sort(byId),
     ...(valueObjects.length > 0 && { valueObjects }),
     ...(ports.length > 0 && { ports }),
-    events,
-    useCases,
-    operators: [],
+    events: delta.events.map((e, i) => eventOf(e, i, module, at)).sort(byId),
+    useCases: delta.useCases
+      .map((u, i) => useCaseOf(u, i, module, at))
+      .sort(byId),
+    operators: (extras?.operators ?? [])
+      .map((o, j) => operatorOf(o, j, module, at))
+      .sort(byId),
   };
 }
