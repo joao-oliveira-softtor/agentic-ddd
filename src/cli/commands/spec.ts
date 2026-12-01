@@ -40,9 +40,6 @@ export async function specCommand(args: readonly string[]): Promise<number> {
   const text = parsed.flags.has('--ir')
     ? stableStringify(result.ir)
     : `${JSON.stringify(neutralModel(result.delta, [], EMPTY_IR), null, 2)}\n`;
-  // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
-  await new Promise<void>((resolve) =>
-    process.stdout.write(text, () => resolve()),
-  );
+  process.stdout.write(text);
   return 0;
 }
