@@ -240,6 +240,12 @@ const ROWS: readonly Row[] = [
     '"$1" não é um tipo: use texto, número, booleano, data-hora, o nome de uma entidade ou de um valor declarado neste arquivo, ou "lista de" um deles',
   ),
   row(
+    'delta.type-invalid',
+    String.raw`(".*") nests lists more than (\d+) levels deep`,
+    '$1 nests lists more than $2 levels deep',
+    '$1 tem listas dentro de listas em mais de $2 níveis',
+  ),
+  row(
     NOT_DECLARED,
     String.raw`type (".*") is not declared`,
     'type $1 is not declared in this file: declare it as an entity or a value',

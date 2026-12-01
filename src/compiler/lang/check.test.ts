@@ -775,3 +775,35 @@ describe('checkLang messages in the business wording (Appendix C)', () => {
       expect(messagesOf(source('módulo')), id).not.toContain(CANONICAL[id]!);
   });
 });
+
+describe('checkLang list depth (#218 note 3)', () => {
+  const depthText = (kw: string, type: string) =>
+    `${kw} m\n\nentity A "a." {\n  states x | y\n}\n\nevent E of A "e." {\n  b: ${type}\n}\n`;
+  const deepErrors = (source: string) =>
+    errorsOf(source).filter((e) => e.code === 'delta.type-invalid');
+
+  test('6 levels of [] fail on the field line; 5 pass', () => {
+    expect(checkLang(depthText('module', 'text[][][][][]')).ok).toBe(true);
+    expect(deepErrors(depthText('module', 'text[][][][][][]'))).toEqual([
+      expect.objectContaining({
+        line: 8,
+        message: '"string[][][][][][]" nests lists more than 5 levels deep',
+      }),
+    ]);
+  });
+
+  test('the same message in Portuguese', () => {
+    const [e] = deepErrors(depthText('módulo', 'texto[][][][][][]'));
+    expect(e!.message).toBe(
+      '"string[][][][][][]" tem listas dentro de listas em mais de 5 níveis',
+    );
+  });
+
+  test('list of x6 and 97 [] give the same code', () => {
+    const lo = deepErrors(
+      depthText('module', `${'list of '.repeat(6)}text`),
+    );
+    expect(lo.map((e) => e.code)).toEqual(['delta.type-invalid']);
+    expect(deepErrors(depthText('module', `text${'[]'.repeat(97)}`))).toHaveLength(1);
+  });
+});

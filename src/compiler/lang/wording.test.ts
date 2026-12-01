@@ -183,6 +183,12 @@ const ROWS: readonly Row[] = [
     '"money" não é um tipo: use texto, número, booleano, data-hora, o nome de uma entidade ou de um valor declarado neste arquivo, ou "lista de" um deles',
   ],
   [
+    'delta.type-invalid',
+    '"text[][]" nests lists more than 5 levels deep',
+    '"text[][]" nests lists more than 5 levels deep',
+    '"text[][]" tem listas dentro de listas em mais de 5 níveis',
+  ],
+  [
     'delta.reference-unknown',
     'type "Money" is not declared',
     'type "Money" is not declared in this file: declare it as an entity or a value',

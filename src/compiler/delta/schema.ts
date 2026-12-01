@@ -35,6 +35,9 @@ export const LIMITS = {
   examples: 20,
   /** Characters of one given, when or then. */
   exampleText: 1_000,
+  /** Levels of `[]` in one type. */
+  // #218 note 3: "the array depth (5 to 10)"
+  listDepth: 5,
 } as const;
 
 // Business text must carry something, as validate.ts `required` demands (non-empty after trim).
@@ -527,7 +530,19 @@ class SemanticChecks {
       return;
     }
     let leaf = t;
-    while (leaf.kind === 'array') leaf = leaf.of;
+    let depth = 0;
+    while (leaf.kind === 'array') {
+      leaf = leaf.of;
+      depth++;
+    }
+    if (depth > LIMITS.listDepth) {
+      this.add(
+        'delta.type-invalid',
+        path,
+        `${show(source)} nests lists more than ${LIMITS.listDepth} levels deep`,
+      );
+      return;
+    }
     if (leaf.kind === 'ref' && !this.#typeNames.has(leaf.name))
       this.add(
         'delta.reference-unknown',
