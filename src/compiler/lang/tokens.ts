@@ -1,4 +1,5 @@
 import type { Coded } from '../../contracts/codes';
+import { show } from '../delta/schema';
 
 export interface Position {
   readonly line: number;
@@ -24,6 +25,18 @@ const NAME = new RegExp(
   String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
   'uy',
 );
+// Invisible or confusable characters (a plain space stays) are shown as U+XXXX in messages.
+const INVISIBLE = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}]/gu;
+/** A name for a message: invisibles as U+XXXX, then quoted and cut at 80 characters. */
+export function shown(value: string): string {
+  return show(
+    value.replace(
+      INVISIBLE,
+      (c) =>
+        `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`,
+    ),
+  );
+}
 const SIGN = /->|[{}():,|?.[\]]/y;
 const SKIPPED = /(?:[ \t\r]+|\/\/[^\n]*)+/y;
 const ESCAPES: Readonly<Record<string, string>> = {
@@ -105,7 +118,7 @@ export function tokenize(source: string): TokenizeResult {
     } else {
       const word = readWord(src, i);
       if (word === undefined) {
-        return fail(`unknown character "${charAt(src, i)}"`, here);
+        return fail(`unknown character ${shown(charAt(src, i))}`, here);
       }
       tokens.push({ ...word, ...here });
       i += word.value.length;

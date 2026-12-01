@@ -9,7 +9,7 @@ import {
   type LangExtras,
   type Positions,
 } from './parse';
-import type { LangError } from './tokens';
+import { shown, type LangError } from './tokens';
 import { languageOf, localize } from './wording';
 
 export type CheckResult =
@@ -101,7 +101,7 @@ function checkExtras(
         repeated.add(name);
         add(
           'delta.name-collision',
-          `"${name}" is listed twice`,
+          `${shown(name)} is listed twice`,
           `${path}[${n}]`,
         );
       }
@@ -109,7 +109,7 @@ function checkExtras(
     });
   };
   const unknownName = (x: string) =>
-    `"${x}" is not an entity or value declared in this file`;
+    `${shown(x)} is not an entity or value declared in this file`;
   extras.relations.forEach((r, i) => {
     list(r.contains, `entities[${i}].contains`, known, unknownName);
     list(r.references, `entities[${i}].references`, known, unknownName);
@@ -126,7 +126,7 @@ function checkExtras(
         o.useCases,
         `operators[${j}].useCases`,
         useCases,
-        (x) => `use case "${x}" is not declared in this file`,
+        (x) => `use case ${shown(x)} is not declared in this file`,
       );
       list(
         o.requiresApproval,

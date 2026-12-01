@@ -941,3 +941,38 @@ usecase close_cart "Fecha um carrinho." {
     ]);
   });
 });
+
+describe('checkLang: long and invisible names in messages', () => {
+  const LONG = 'x'.repeat(100000);
+  const cut = `"${'x'.repeat(80)}..."`;
+  test.each([
+    ['module', 'entity', 'contains'],
+    ['módulo', 'entidade', 'contém'],
+  ])('a name of 100000 characters in contains (%s)', (m, e, c) => {
+    const msgs = errorsOf(`${m} m\n${e} A "a." {\n  ${c} ${LONG}\n}`).map(
+      (x) => x.message,
+    );
+    expect(msgs.length).toBe(1);
+    expect(msgs[0]).toContain(cut);
+    expect(msgs[0].length).toBeLessThan(300);
+  });
+
+  test.each([
+    ['module', 'operator', 'can'],
+    ['módulo', 'operador', 'pode'],
+  ])('a name of 100000 characters in can (%s)', (m, o, c) => {
+    const msgs = errorsOf(
+      `${m} m\n${o} op "x" {\n  instructions "i"\n  ${c} ${LONG}\n}`,
+    ).map((x) => x.message);
+    expect(msgs.length).toBe(1);
+    expect(msgs[0]).toContain(cut);
+    expect(msgs[0].length).toBeLessThan(300);
+  });
+
+  test('a repeated long name is cut too', () => {
+    const src = `module m\nentity B "b." {\n}\nentity A "a." {\n  contains ${LONG}, ${LONG}, B\n}`;
+    expect(errorsOf(src).map((x) => x.message)).toContain(
+      `${cut} is listed twice`,
+    );
+  });
+});

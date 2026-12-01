@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ERROR_CODES } from '../../contracts/codes';
 import { KEYWORDS, isKeyword, type Keyword } from './keywords';
-import { tokenize } from './tokens';
+import { shown, tokenize } from './tokens';
 
 const read = (source: string) => {
   const r = tokenize(source);
@@ -193,11 +193,40 @@ describe('keywords', () => {
     const name = 'e\u0323\u0301';
     expect(tokenize(`a${name}b`)).toMatchObject({
       ok: true,
-      tokens: [{ kind: 'name', value: `a${name}b`.normalize('NFC') }, { kind: 'end' }],
+      tokens: [
+        { kind: 'name', value: `a${name}b`.normalize('NFC') },
+        { kind: 'end' },
+      ],
     });
     expect(tokenize('\u0301x')).toMatchObject({
       ok: false,
       error: { message: 'unknown character "\u0301"' },
     });
+  });
+});
+
+describe('shown', () => {
+  test.each([
+    ['\u00a0', '"U+00A0"'],
+    ['\u200b', '"U+200B"'],
+    ['a b', '"a b"'],
+    ['\u{1f600}\u2028', '"😀U+2028"'],
+  ])('%j becomes %s', (value, expected) => {
+    expect(shown(value)).toBe(expected);
+  });
+
+  test('a long token is cut at 80 characters inside the quotes', () => {
+    expect(shown('x'.repeat(100))).toBe(`"${'x'.repeat(80)}..."`);
+  });
+
+  test('an invisible character is named in the unknown character error', () => {
+    for (const [src, code] of [
+      ['m\u00a0', 'U+00A0'],
+      ['m\u200b', 'U+200B'],
+    ])
+      expect(tokenize(src)).toMatchObject({
+        ok: false,
+        error: { message: `unknown character "${code}"` },
+      });
   });
 });
