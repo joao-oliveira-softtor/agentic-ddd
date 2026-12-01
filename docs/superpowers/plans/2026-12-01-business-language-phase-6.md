@@ -81,7 +81,7 @@ Lido em `cc7fecd` (`origin/main` de 2026-12-01) por dois scouts (sonnet) e confe
 
 Caminho do Delta: `proposeChange` confere o escopo do módulo do Delta (`index.ts:137`, `coversModule(access, args.delta.module)`), o tamanho (`:142`), recusa lock publicado (`:143`) e chama `compileBundle` dentro de `withProposeSlot` (`:150`). `compileBundle` (`compiler/bundle/index.ts:646`) carrega a base no commit `HEAD` (`loadBase`, `:275`; o módulo tem de estar no `agentic.config.ts` da base, `cli/commands/bundleBase.ts:14-18`, `bundle.module-unknown`) e chama `renderOnBase` (`:337`), que roda `validateDelta(delta, { base })` (`:338`), `renderDelta`, escreve e compila.
 
-**Por onde o texto entra**: em `proposeChange`, antes de `compileBundle`: uma leitura do texto (com a F2, `checkProposal`, que é `checkLang` sem a IR do texto e com a base) devolve o Delta, que segue pelo mesmo caminho. O bundle não usa a IR do texto, só o Delta; o `file` que o `checkLang` recebe só entra na IR do texto (`build-ir.ts:259`, `:270`), que o bundle descarta.
+**Por onde o texto entra** (desenho final, depois da F2): em `proposeChange`, `parseProposal` lê o texto e dá o módulo, sem a base, para conferir o escopo; dentro de `compileBundle`, em `renderOnBase`, `checkProposal` valida o texto contra o lock do `HEAD` e devolve o Delta, que segue pelo mesmo caminho. O bundle não usa a IR do texto, só o Delta; o `file` que o `checkLang` recebe só entra na IR do texto (`build-ir.ts:259`, `:270`), que o bundle descarta.
 
 ### Limites que já valem e o que falta no caminho do texto
 
@@ -401,7 +401,7 @@ Lote: Tasks 1, 2 e 3 em paralelo; o gestor junta `wording.ts`.
   - `export function parseProposal(source: string): { ok: true; module: string } | { ok: false; errors: LangError[] }`: `parseLang(source)` (erro de sintaxe sai como em `checkCanonical`); se `extras.operators.length > 0` ou alguma relação de `extras.relations` tem `contains` ou `references` não vazio, um só erro `lang.not-proposable` com a mensagem inglesa do Apêndice D, na posição do primeiro operator (`operators[0]`) ou da primeira relação (`entities[i].contains[0]` ou `entities[i].references[0]`), o que vier antes no texto; senão `{ ok: true, module: parsed.delta.module }`. Não olha a base: o MCP confere o escopo do módulo antes de validar contra ela.
   - `export function checkProposal(source: string, base: IR | null): { ok: true; delta: Delta } | { ok: false; errors: LangError[] }`: os passos de `parseProposal`; depois `validateDelta(parsed.delta, { base })`, com os erros posicionados como em `checkCanonical` (`check.ts:116-121`, já com a troca de "qual lista" da Task 3); sem erro, `{ ok: true, delta: checked.delta }`. Não monta a IR do texto nem chama `checkExtras` (os extras estão vazios).
   - `export function proposalMessage(errors: readonly LangError[]): string` = `errors.slice(0, 10).map((e) => \`${e.line}:${e.column}: ${formatCoded(e)}\`).join('; ')` (o MCP e o bundle usam a mesma).
-  - As mensagens das duas funções saem traduzidas como em `checkLang` (`check.ts:91-106`, `languageOf` e `localize`); tirar esse trecho para uma função interna usada pelas três, sem mudar `checkLang`.
+  - As mensagens das duas funções saem traduzidas como em `checkLang` (`check.ts:91-106`, `languageOf` e `localize`); tirar esse trecho para uma função interna usada pelas três, sem mudar `checkLang`. Depois de traduzir, só nas duas funções novas, trocar `in this file` por `in this text or in the project` e `neste arquivo` por `neste texto nem no projeto` (as linhas de `wording.ts:242-289` dizem "neste arquivo", o que, com a base, mandaria declarar no texto um item que já existe no projeto).
 - `wording.ts`: a linha PT de `lang.not-proposable` (Apêndice D) e duas linhas para as colisões com a base, que passam a ser alcançáveis pelo texto (`schema.ts:488` e `:504`, código `delta.name-collision`): `(".*") already exists in the base; removing or redeclaring existing items is not supported` → `$1 já existe no projeto; esta proposta só acrescenta itens novos`; `class (".*") \((".*")\) already exists in the base; removing or renaming existing items is not supported` → `$1 ($2) já existe no projeto; esta proposta só acrescenta itens novos`.
 - `codes.ts`: `'lang.not-proposable'` e `'mcp.propose-input-invalid'` com as descrições do Apêndice D, em ordem alfabética nos blocos `// lang` e `// mcp` (o segundo é usado na Task 7). `tokens.test.ts`: ao lado da conferência de `lang.file-unreadable` em `ERROR_CODES` (hoje `:186-187`), conferir `lang.not-proposable`.
 - `render-valid.test.ts`: na tabela de casos (hoje `:346`, `['hostile client strings in spliced additions', additionDelta(HOSTILE)]`), acrescentar `['hostile client strings from the business language', <o delta de checkProposal(texto "hostil", baseIR())>]` (R2).
@@ -410,8 +410,9 @@ Lote: Tasks 1, 2 e 3 em paralelo; o gestor junta `wording.ts`.
   - `checkProposal` do "settle" passa e o Delta tem `uses: ['method:Order.pay']` e `emits: ['OrderPaid']`; com `base` `null`, falha com `delta.reference-unknown`;
   - "settle" com `uses Order.refund` (método que a base não tem) falha com `delta.reference-unknown` na linha do `uses`;
   - o "refund" do Apêndice C passa;
-  - "colisão em português" dá `"Order" (…) já existe no projeto…` com `[delta.name-collision]`;
-  - "erro em português" dá `a entidade "Fantasma" não está declarada…`;
+  - "colisão em português" dá `"Order" ("entity:Order") já existe no projeto; esta proposta só acrescenta itens novos` com `[delta.name-collision]`;
+  - "settle" com `uses Order.refund` dá `não é um método declarado neste texto nem no projeto` (PT, com `módulo`) e `is not a method declared in this text or in the project` (EN);
+  - "erro em português" dá `a entidade "Fantasma" não está declarada neste texto nem no projeto`;
   - `proposalMessage` de 15 erros tem 10 trechos;
   - `checkLang` dos mesmos textos continua dando o que dá hoje.
 - Critério: `bun test src/compiler/lang src/compiler/delta/render-valid.test.ts` passa.
@@ -432,7 +433,7 @@ Lote: Tasks 1, 2 e 3 em paralelo; o gestor junta `wording.ts`.
   - passos 4 e 5, dentro de `withProposeSlot`: `parseProposal(args.text)`; erro → `new AgenticError(errors[0].code, proposalMessage(errors))`; depois `coversModule(access, parsed.module)`, com a mesma mensagem do JSON;
   - passo 6: `compileBundle({ text: args.text, … })`; a validação contra a base acontece lá, no `HEAD`;
   - descrição da ferramenta: acrescentar o texto do Apêndice B ("Descrição de `propose_change`") logo depois da frase que termina em `returns the compiled bundle: manifest, hash and files (BUNDLE.md first).` (hoje `index.ts:554`).
-- `src/mcp/propose-text.test.ts`: em processo, como `src/mcp/skills-wiring.test.ts:36-60` (copiar o `rpc` local; `createMcpHandler(() => createDomainServer({ root: repo.root }, false))`, com `const repo = await shopRepo()` e `rm(repo.root, …)` no fim); para o caso 8, `createDomainServer({ published }, false)` como lá. A resposta é `result.content[0].text` com `result.isError`. Nenhum caso chega a compilar. Casos:
+- `src/mcp/propose-text.test.ts`: em processo, como `src/mcp/skills-wiring.test.ts:36-60` (copiar o `rpc` local; `createMcpHandler(() => createDomainServer({ root: repo.root }, false))`, com `const repo = await shopRepo()` e `rm(repo.root, …)` no fim); para o caso 7, `createDomainServer({ published }, false)` como lá. A resposta é `result.content[0].text` com `result.isError`. Nenhum caso chega a compilar. Casos:
   1. `text` de 300 KiB de ASCII puro (`'x'.repeat(300 * 1024)`) → `[mcp.input-too-large]`;
   2. `delta` e `text` juntos, e nenhum dos dois → `[mcp.propose-input-invalid]`;
   3. chave `file` junto do `text` → `isError`;
@@ -483,7 +484,7 @@ Em cada fatia, depois da conferência: `security-audit` perfil `quick`, limitada
 
 | Ataque (nota) | Teste | Fatia |
 |---|---|---|
-| 200.000 entidades, 200.001 linhas (N1a) | MCP: 300 KiB → `mcp.input-too-large` antes do parser (Task 7, caso 1); texto: 2.000 entidades dão 1 erro, "enxurrada" dá no máximo 2, "enxurrada distinta" medida (Task 3); 10 erros pelo MCP (Task 7, caso 5) | C, A |
+| 200.000 entidades, 200.001 linhas (N1a) | MCP: 300 KiB → `mcp.input-too-large` antes do parser (Task 7, caso 1); texto: 2.000 entidades dão 1 erro, "enxurrada" dá no máximo 2, "enxurrada distinta" medida (Task 3); 10 erros pelo MCP (Task 8) | C, A |
 | nome inteiro em `found "…"` (N1b, N5b) | nome de 100.000 caracteres → mensagem cortada (Task 4) | B |
 | espaço sem quebra cru na mensagem (N1c) | `U+00A0` (Tasks 4 e 7) | B, C |
 | lista estourada sem nome (N2) | palavra da lista em EN e PT (Task 3) | A |
@@ -492,7 +493,7 @@ Em cada fatia, depois da conferência: `security-audit` perfil `quick`, limitada
 | campo `constructor` (N3.3) | vira chave própria e passa (Task 5) | B |
 | nome de 100.000 caracteres em `can`/`contains` (achado da revisão de design) | nome cortado (Task 4) | B |
 | texto de fora que lê a CPU em paralelo (achado da revisão de design) | a revisão do gestor confere que `checkProposal` roda dentro de `withProposeSlot`; a vaga já tem teste (`test/mcp.test.ts:245`, "propose_change concurrency") | C |
-| lock publicado | `mcp.propose-unavailable` antes de ler o texto (Task 7, caso 8) | C |
+| lock publicado | `mcp.propose-unavailable` antes de ler o texto (Task 7, caso 7) | C |
 | listas sem teto dos extras (N4a) | 201 em cada lista e lista de 100.000 → 1 erro (Task 3) | A |
 | DFS e `find` (N4b) | cadeia de 200 `contains` termina (Task 3) | A |
 | chave de protótipo nos dicionários (N5a) | `constructor`/`toString` em `localize` (Task 5) | B |
@@ -557,11 +558,16 @@ Rodada 3 (reexecutado o implementation-readiness, que bloqueou na 2): GO, sem bl
 
 Veredito: **GO** (nenhum bloqueio aberto em nenhum dos cinco revisores; zoom-out e design deram GO na rodada 1, codebase-details não teve bloqueio).
 
+Rodada da F2 (2026-12-01, depois de o Fable fechar as decisões; reexecutados design e implementation-readiness sobre a mudança):
+
+- implementation-readiness: GO, com correções de texto feitas (como a Task 8 lê o lock do repo, `assertInputSize` primeiro, imports, números de tarefa velhos, a Task 10 para em vez de improvisar a frase do `docs/ROADMAP.md`).
+- design: NO-GO com um bloqueio, corrigido: validar o texto contra o snapshot antes do escopo do módulo deixava um cliente sem escopo descobrir o que existe num módulo. Agora `parseProposal` (sem a base) vem antes do `coversModule`, e `checkProposal` roda dentro do `compileBundle`, contra o `HEAD` (uma base só, erros com linha). Também: linhas em português para a colisão com a base; "neste arquivo" vira "neste texto nem no projeto" nas mensagens da proposta. Reconferido só pelo design: os três achados fechados, sem bloqueio novo, GO.
+
 O que não conferi: o `compileBundle` de ponta a ponta com o texto (o ambiente desta worktree não achou o `zod` na worktree temporária; a Task 8 prova); os números de linha depois de `cc7fecd`; o plano da etapa 4, que não existe ainda (a tabela "Colisões" é pela issue #216).
 
 ## Apêndice A: texto do ADR-0013 (para as recomendações)
 
-Context (um parágrafo): phase 6 (#218) lets the Domain MCP take a proposal as business language text instead of the JSON Delta. The text is read into a Delta by `checkLang` and then follows the Delta's path: validation against the base, server-side rendering and compilation (ADR-0007 D8, D9). For a proposal the text is a fragment: it adds new items and may cite items of the base, which `checkProposal` resolves against the lock of the served copy. It has no syntax to change an existing item, and it can declare operators and relations, which the Delta cannot carry (ADR-0010 D1).
+Context (um parágrafo): phase 6 (#218) lets the Domain MCP take a proposal as business language text instead of the JSON Delta. The server reads the text with `parseProposal` (syntax, refusal of operators and relations, the module for the scope check) and, inside `compileBundle`, turns it into a Delta with `checkProposal` against the `HEAD` lock; from there it follows the Delta's path: server-side rendering and compilation (ADR-0007 D8, D9). For a proposal the text is a fragment: it adds new items and may cite items of the base, which `checkProposal` resolves against the `HEAD` lock the bundle compiles on. It has no syntax to change an existing item, and it can declare operators and relations, which the Delta cannot carry (ADR-0010 D1).
 
 | ID | Decision | Rejected alternatives |
 |---|---|---|
@@ -682,7 +688,7 @@ caso-de-uso concluir_reembolso "Conclui um reembolso." {
 }
 ```
 
-"erro em português" (Task 6; Task 7, caso 7), conferido: 1 erro, `a entidade "Fantasma" não está declarada neste arquivo` `[delta.reference-unknown]`, linha 7:
+"erro em português" (Tasks 6 e 8), conferido: 1 erro, `a entidade "Fantasma" não está declarada neste arquivo` `[delta.reference-unknown]`, linha 7:
 
 ```
 módulo shop
@@ -738,7 +744,7 @@ entity Line "l." {
 }
 ```
 
-"settle" (Tasks 6, 7 caso 9, 8 e 9), conferido em `cc7fecd` com `parseLang` e `validateDelta(delta, { base: baseIR() })`: passa, com `uses: ["method:Order.pay"]` e `emits: ["OrderPaid"]`, e o `renderDelta` gera `application/settle-order.ts`; sem a base, `delta.reference-unknown` (`event "OrderPaid" is not declared in module "shop"`); com `uses Order.refund`, `delta.reference-unknown` em `useCases[0].uses[0]`:
+"settle" (Tasks 6, 8 e 9), conferido em `cc7fecd` com `parseLang` e `validateDelta(delta, { base: baseIR() })`: passa, com `uses: ["method:Order.pay"]` e `emits: ["OrderPaid"]`, e o `renderDelta` gera `application/settle-order.ts`; sem a base, `delta.reference-unknown` (`event "OrderPaid" is not declared in module "shop"`); com `uses Order.refund`, `delta.reference-unknown` em `useCases[0].uses[0]`:
 
 ```
 module shop
