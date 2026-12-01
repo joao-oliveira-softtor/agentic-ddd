@@ -145,14 +145,18 @@ describe('agentic-ddd compile (CLI)', () => {
     expect(line).toContain('only trusted');
   });
 
-  test('--report prints tokens per file', () => {
-    const result = run('compile', '--report', '--out-root', out);
-    expect(result.code).toBe(0);
-    expect(result.stdout).toContain(
-      '| `.agentic/runtime/order-operator/SKILL.md` |',
-    );
-    expect(result.stdout).toContain('≈tokens');
-  }, CLI_TEST_TIMEOUT_MS);
+  test(
+    '--report prints tokens per file',
+    () => {
+      const result = run('compile', '--report', '--out-root', out);
+      expect(result.code).toBe(0);
+      expect(result.stdout).toContain(
+        '| `.agentic/runtime/order-operator/SKILL.md` |',
+      );
+      expect(result.stdout).toContain('≈tokens');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
   test('lint error in write mode exits 1 but still writes', async () => {
     const result = run(
@@ -291,25 +295,35 @@ export class Big extends AggregateRoot<string> {}`,
         join(out, 'agentic.config.ts'),
       ];
       const file = join(out, 'ir.json');
+      const started = Date.now();
       const toFile = Bun.spawn(['bun', ...args], {
         cwd: ROOT,
         stdout: Bun.file(file),
       });
       expect(await toFile.exited).toBe(0);
+      const took = Date.now() - started;
       const expected = (await readFile(file)).length;
       expect(expected).toBeGreaterThan(300_000);
 
       // A slow reader: the CLI must wait for the pipe to drain instead of exiting under it.
+      // Without the fix it exits about `took` ms after starting, cut at the pipe buffer; with it, it waits for us.
       const piped = spawn('bun', args, {
         cwd: ROOT,
-        stdio: ['ignore', 'pipe', 'inherit'],
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-      const exited = new Promise((done) => piped.on('exit', done));
-      await Promise.race([exited, Bun.sleep(2000)]);
-      let received = 0;
-      for await (const chunk of piped.stdout) received += chunk.length;
-      expect(received).toBe(expected);
-      expect(await exited).toBe(0);
+      try {
+        let stderr = '';
+        piped.stderr.on('data', (chunk) => (stderr += chunk));
+        const exited = new Promise((done) => piped.on('exit', done));
+        await Promise.race([exited, Bun.sleep(Math.max(2000, 3 * took))]);
+        let received = 0;
+        for await (const chunk of piped.stdout) received += chunk.length;
+        expect(received).toBe(expected);
+        expect(await exited).toBe(0);
+        expect(stderr).toBe('');
+      } finally {
+        piped.kill();
+      }
     },
     CLI_TEST_TIMEOUT_MS,
   );
