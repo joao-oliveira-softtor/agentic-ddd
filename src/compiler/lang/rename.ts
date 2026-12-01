@@ -191,12 +191,37 @@ function stepsOf({ from, to }: RenamePair): Step[] {
   return namesOf(from).map((name, i) => ({ from: name, to: target[i]! }));
 }
 
-/** The decorator's `name: '<from>'` literal of the class, now written with the new name. */
-function renameLiteral(
+/** The string literals of `key: ...` in the decorators of the classes (`only`: just those of that class). */
+function decoratorLiterals(
+  source: ts.SourceFile,
+  key: string,
+  only?: string,
+): ts.StringLiteralLike[] {
+  return source.statements
+    .filter(ts.isClassDeclaration)
+    .filter((c) => only === undefined || c.name?.text === only)
+    .flatMap((c) => ts.getDecorators(c) ?? [])
+    .flatMap((d) =>
+      ts.isCallExpression(d.expression) ? d.expression.arguments : [],
+    )
+    .flatMap((a) => (ts.isObjectLiteralExpression(a) ? a.properties : []))
+    .filter(
+      (p): p is ts.PropertyAssignment =>
+        ts.isPropertyAssignment(p) && p.name.getText() === key,
+    )
+    .flatMap((p) =>
+      ts.isArrayLiteralExpression(p.initializer)
+        ? p.initializer.elements
+        : [p.initializer],
+    )
+    .filter(ts.isStringLiteralLike);
+}
+
+/** The text with each of those literals rewritten by `map` (a literal it leaves alone is untouched). */
+function mapLiterals(
   text: string,
-  cls: string,
-  from: string,
-  to: string,
+  find: (source: ts.SourceFile) => ts.StringLiteralLike[],
+  map: (value: string) => string,
 ): string {
   const source = ts.createSourceFile(
     'r.ts',
@@ -204,30 +229,40 @@ function renameLiteral(
     ts.ScriptTarget.Latest,
     true,
   );
-  const owner = source.statements.find(
-    (st): st is ts.ClassDeclaration =>
-      ts.isClassDeclaration(st) && st.name?.text === cls,
-  );
-  const prop = (owner ? (ts.getDecorators(owner) ?? []) : [])
-    .flatMap((d) =>
-      ts.isCallExpression(d.expression) ? d.expression.arguments : [],
-    )
-    .flatMap((a) => (ts.isObjectLiteralExpression(a) ? a.properties : []))
-    .find(
-      (p): p is ts.PropertyAssignment =>
-        ts.isPropertyAssignment(p) &&
-        p.name.getText() === 'name' &&
-        ts.isStringLiteralLike(p.initializer) &&
-        p.initializer.text === from,
+  return find(source)
+    .filter((l) => map(l.text) !== l.text)
+    .sort((a, b) => b.getStart() - a.getStart())
+    .reduce(
+      (out, l) =>
+        out.slice(0, l.getStart()) + literal(map(l.text)) + out.slice(l.end),
+      text,
     );
-  if (!prop) return text;
-  const { initializer } = prop;
-  return (
-    text.slice(0, initializer.getStart()) +
-    literal(to) +
-    text.slice(initializer.end)
-  );
 }
+
+/** What a `uses: ['method:Cart.close']` entry becomes when the pair renames the method, or the entity it belongs to. */
+function usesMap({ from, to }: RenamePair): (id: string) => string {
+  switch (kindOf(from)) {
+    case 'method':
+      return (id) => (id === from ? to : id);
+    case 'entity': {
+      const old = `method:${nameOf(from)}.`;
+      return (id) =>
+        id.startsWith(old)
+          ? `method:${nameOf(to)}.${id.slice(old.length)}`
+          : id;
+    }
+    default:
+      return (id) => id;
+  }
+}
+
+/** The decorator's `name: '<old>'` of the renamed class, now the new name. */
+const renameName = (text: string, { from, to }: RenamePair): string =>
+  mapLiterals(
+    text,
+    (src) => decoratorLiterals(src, 'name', namesOf(to)[0]),
+    (v) => (v === nameOf(from) ? nameOf(to) : v),
+  );
 
 const named = (kind: string): boolean =>
   kind === 'usecase' || kind === 'operator';
@@ -242,15 +277,12 @@ function renameOne(
   let out = new Map(files);
   for (const step of stepsOf(pair))
     out = renameIn(out, file, step.from, step.to, step.cls, options);
-  if (named(kindOf(pair.from)))
+  if (named(kindOf(pair.from))) out.set(file, renameName(out.get(file)!, pair));
+  const uses = usesMap(pair);
+  for (const [path, text] of out)
     out.set(
-      file,
-      renameLiteral(
-        out.get(file)!,
-        namesOf(pair.to)[0]!,
-        nameOf(pair.from),
-        nameOf(pair.to),
-      ),
+      path,
+      mapLiterals(text, (src) => decoratorLiterals(src, 'uses'), uses),
     );
   return out;
 }
@@ -271,7 +303,7 @@ export function renameModule(
 /** The `compilerOptions` of the root `tsconfig.json`, or the fallback when there is none. */
 export function compilerOptionsOf(root: string): ts.CompilerOptions {
   const path = join(root, 'tsconfig.json');
-  const read = ts.readConfigFile(path, ts.sys.readFile);
+  const read = ts.readConfigFile(path, (f) => ts.sys.readFile(f));
   return read.error
     ? FALLBACK_OPTIONS
     : ts.parseJsonConfigFileContent(read.config, ts.sys, root).options;

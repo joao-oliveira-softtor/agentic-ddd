@@ -7,11 +7,20 @@ import { inside, realInside, replaceFile } from '../../compiler/bundle/index';
 import {
   generateModule,
   loadModuleText,
+  sourcesOf,
+  type CheckOk,
   type GenerateResult,
 } from '../../compiler/lang/generate';
+import {
+  checkPair,
+  compilerOptionsOf,
+  renameModule,
+  type RenamePair,
+} from '../../compiler/lang/rename';
 import { formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
+import type { LangError } from '../../compiler/lang/tokens';
 
 const fail = (message: string): number => {
   console.error(`agentic-ddd: ${message}`);
@@ -34,6 +43,18 @@ async function moduleFiles(
   return files;
 }
 
+/** Prints the errors of the text of a module; the exit code. */
+function reportText(
+  module: ModuleConfig,
+  errors: readonly LangError[],
+): number {
+  for (const e of errors)
+    console.error(
+      `${module.path}/${module.text}:${e.line}:${e.column}: ${formatCoded(e)}`,
+    );
+  return 1;
+}
+
 type Config = Awaited<ReturnType<typeof analyzeProject>>['config'];
 type Planned = { module: ModuleConfig; result: GenerateResult };
 
@@ -47,13 +68,7 @@ async function planModules(
   const results: Planned[] = [];
   for (const module of modules) {
     const text = await loadModuleText(config.root, module);
-    if (!text.ok) {
-      for (const e of text.errors)
-        console.error(
-          `${module.path}/${module.text}:${e.line}:${e.column}: ${formatCoded(e)}`,
-        );
-      return 1;
-    }
+    if (!text.ok) return reportText(module, text.errors);
     const result = generateModule({
       module,
       text,
@@ -94,16 +109,16 @@ export async function resolveTargets(
   return targets;
 }
 
+const THEN =
+  'then: bun run typecheck and bun run agentic verify <NNNN>; old ids fail there';
+
 function printNext(module: ModuleConfig, result: GenerateResult): void {
   if (result.write.length + result.remove.length + result.removed.length === 0)
     return console.log(`${module.name}: nothing to generate`);
   console.log(
     `next: bun run agentic compile --draft-change ${module.name}-from-text`,
   );
-  if (result.removed.length > 0)
-    console.log(
-      'then: bun run typecheck and bun run agentic verify <NNNN>; old ids fail there',
-    );
+  if (result.removed.length > 0) console.log(THEN);
 }
 
 /** Resolves every target first, then writes and deletes. */
@@ -140,12 +155,149 @@ function selectModules(
   return modules.length === 0 ? fail('no module declares `text`') : modules;
 }
 
+// --- --rename ---
+
+/** Every value of every `--rename` (the flag repeats; `parseArgs` keeps one value per flag). */
+const renamesOf = (args: readonly string[]): string[] =>
+  args.filter((_, i) => args[i - 1] === '--rename');
+
+const withoutRenames = (args: readonly string[]): string[] =>
+  args.filter((a, i) => a !== '--rename' && args[i - 1] !== '--rename');
+
+const invalid = (message: string): number =>
+  fail(formatCoded({ code: 'lang.rename-invalid', message }));
+
+type TextOk = Map<string, CheckOk>;
+
+/** The pairs of `renames`, each with the module that holds the old id, or the exit code after printing why not. */
+function pairsByModule(
+  modules: readonly ModuleConfig[],
+  ir: IR,
+  texts: TextOk,
+  renames: readonly string[],
+): Map<ModuleConfig, RenamePair[]> | number {
+  const code = sourcesOf(ir);
+  const byModule = new Map<ModuleConfig, RenamePair[]>();
+  for (const arg of renames) {
+    const source = code.get(arg.split('=')[0]!);
+    const owner = modules.find((m) => source?.startsWith(`${m.path}/`));
+    if (owner === undefined)
+      return invalid(
+        `${arg}: the old id is not in the code of a module with a text`,
+      );
+    const pair = checkPair(arg, code, sourcesOf(texts.get(owner.name)!.ir));
+    if (typeof pair === 'string') return invalid(pair);
+    byModule.set(owner, [...(byModule.get(owner) ?? []), pair]);
+  }
+  return byModule;
+}
+
+/** The text of every module, or the exit code after printing the first error. */
+async function loadTexts(
+  root: string,
+  modules: readonly ModuleConfig[],
+): Promise<TextOk | number> {
+  const texts: TextOk = new Map();
+  for (const module of modules) {
+    const text = await loadModuleText(root, module);
+    if (!text.ok) return reportText(module, text.errors);
+    texts.set(module.name, text);
+  }
+  return texts;
+}
+
+interface Renamed {
+  /** The files the rename changes, ready for `resolveTargets`. */
+  readonly plan: Planned[];
+  /** Their contents before. */
+  readonly before: ReadonlyMap<string, string>;
+}
+
+/** The module files after the renames, or the exit code: nothing is written yet. */
+async function renameAll(
+  config: Config,
+  ir: IR,
+  modules: readonly ModuleConfig[],
+  renames: readonly string[],
+): Promise<Renamed | number> {
+  const texts = await loadTexts(config.root, modules);
+  if (typeof texts === 'number') return texts;
+  const pairs = pairsByModule(modules, ir, texts, renames);
+  if (typeof pairs === 'number') return pairs;
+  const options = compilerOptionsOf(config.root);
+  const before = new Map<string, string>();
+  const plan: Renamed['plan'] = [];
+  for (const [module, list] of pairs) {
+    const files = await moduleFiles(config.root, module.path);
+    const after = renameModule(files, list, sourcesOf(ir), options);
+    const write = [...after]
+      .filter(([path, content]) => files.get(path) !== content)
+      .map(([path, content]) => ({ path, content }));
+    write.forEach((w) => before.set(w.path, files.get(w.path)!));
+    plan.push({
+      module,
+      result: { write, remove: [], changed: [], removed: [], hints: [] },
+    });
+  }
+  return { plan, before };
+}
+
+/** Runs `generate` in a new process: this one has imported the module files once and would plan over the old names. */
+async function generateAgain(args: readonly string[]) {
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      Bun.resolveSync('../main', import.meta.dir),
+      'generate',
+      ...args,
+    ],
+    { stdout: 'pipe', stderr: 'pipe' },
+  );
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out, err, code };
+}
+
+/** Writes the renamed files, then plans and writes the rest in a new process; if that refuses, every renamed file goes back. */
+async function renameThenGenerate(
+  root: string,
+  renamed: Renamed,
+  args: readonly string[],
+): Promise<number> {
+  const targets = await resolveTargets(root, renamed.plan);
+  const restore = () =>
+    Promise.all(
+      targets.map((t) => replaceFile(t.target, renamed.before.get(t.path)!)),
+    );
+  try {
+    for (const t of targets) {
+      await replaceFile(t.target, t.content!);
+      console.log(`wrote ${t.path}`);
+    }
+    const next = await generateAgain(withoutRenames(args));
+    if (next.code !== 0) {
+      await restore();
+      console.error(next.err.trimEnd());
+      return next.code;
+    }
+    process.stdout.write(next.out);
+    if (!next.out.includes(THEN)) console.log(THEN);
+    return 0;
+  } catch (error) {
+    await restore();
+    throw error;
+  }
+}
+
 export async function generateCommand(
   args: readonly string[],
 ): Promise<number> {
   const parsed = parseArgs(args, {
     booleans: ['--allow-remove'],
-    values: ['--module', '--config'],
+    values: ['--module', '--rename', '--config'],
     positionals: 0,
   });
   if (typeof parsed === 'string') {
@@ -160,6 +312,13 @@ export async function generateCommand(
   for (const e of errors)
     console.error(`${e.source ?? '-'}: ${formatCoded(e)}`);
   if (errors.length > 0) return 1;
+  const renames = renamesOf(args);
+  if (renames.length > 0) {
+    const renamed = await renameAll(config, ir, modules, renames);
+    return typeof renamed === 'number'
+      ? renamed
+      : renameThenGenerate(config.root, renamed, args);
+  }
   const results = await planModules(
     config,
     ir,

@@ -300,7 +300,7 @@ interface Context {
   readonly where: Map<string, string>;
 }
 
-const sourcesOf = (code: IR): Map<string, string> =>
+export const sourcesOf = (code: IR): Map<string, string> =>
   new Map(
     [
       ...code.entities.flatMap((e) => [e, ...e.methods]),
