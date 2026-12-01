@@ -27,10 +27,7 @@ export interface Fragment {
   /** Decorators added after the target class's last decorator. */
   readonly classDecorators?: readonly string[];
   /** Members added before the target class's closing brace. */
-  readonly members?: readonly {
-    readonly name: string;
-    readonly text: string;
-  }[];
+  readonly members?: readonly { readonly name: string; readonly text: string }[];
   /** Elements appended to array properties of the `@AgentUseCase` options. */
   readonly arrays?: readonly {
     readonly property: string;
@@ -237,9 +234,7 @@ const specOf = (d: ts.ImportDeclaration): string =>
 
 /** Every name the imports of the file bind, with the module it comes from. */
 const importBindings = (file: ts.SourceFile): Map<string, Binding> =>
-  new Map(
-    file.statements.filter(ts.isImportDeclaration).flatMap(clauseBindings),
-  );
+  new Map(file.statements.filter(ts.isImportDeclaration).flatMap(clauseBindings));
 
 function clauseBindings(d: ts.ImportDeclaration): [string, Binding][] {
   const clause = d.importClause;
@@ -258,8 +253,7 @@ function namedBindings(
   whole: boolean,
 ): [string, Binding][] {
   if (!nb) return [];
-  if (ts.isNamespaceImport(nb))
-    return [[nb.name.text, { spec, imported: '*', typeOnly: whole }]];
+  if (ts.isNamespaceImport(nb)) return [[nb.name.text, { spec, imported: '*', typeOnly: whole }]];
   return nb.elements.map((el): [string, Binding] => [
     el.name.text,
     {
@@ -446,7 +440,8 @@ function targetClass(
     .filter(ts.isClassDeclaration)
     .filter((c) => isTarget(c, t));
   const label = `${t.kind} ${JSON.stringify(t.name)}`;
-  if (classes.length === 0) return missing(`${fragment.path} has no ${label}`);
+  if (classes.length === 0)
+    return missing(`${fragment.path} has no ${label}`);
   if (classes.length > 1)
     return unexpected(`${fragment.path} has more than one ${label}`);
   return classes[0]!;
@@ -487,9 +482,7 @@ function useCaseOptions(
 }
 
 /** The options object `@AgentUseCase({ ... })` is called with, or null for any other decorator. */
-function agentUseCaseOptions(
-  d: ts.Decorator,
-): ts.ObjectLiteralExpression | null {
+function agentUseCaseOptions(d: ts.Decorator): ts.ObjectLiteralExpression | null {
   const call = d.expression;
   if (
     !ts.isCallExpression(call) ||
@@ -546,9 +539,7 @@ const memberNames = (cls: ts.ClassDeclaration): Set<string> =>
 function memberName(m: ts.ClassElement): string[] {
   const n = m.name;
   return n &&
-    (ts.isIdentifier(n) ||
-      ts.isStringLiteralLike(n) ||
-      ts.isPrivateIdentifier(n))
+    (ts.isIdentifier(n) || ts.isStringLiteralLike(n) || ts.isPrivateIdentifier(n))
     ? [n.text]
     : [];
 }

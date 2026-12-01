@@ -44,7 +44,7 @@ const member: Fragment = {
   members: [
     {
       name: 'refund',
-      text: "  @AgentMethod({ description: 'd' })\n  refund(): void {\n    return notImplemented();\n  }",
+      text: '  @AgentMethod({ description: \'d\' })\n  refund(): void {\n    return notImplemented();\n  }',
     },
   ],
 };
@@ -84,16 +84,12 @@ describe('splice', () => {
   });
 
   test('fills an empty class and creates the first import', () => {
-    const out = ok('@AgentEntity({})\nexport class Order {}\n', {
+    const out = ok("@AgentEntity({})\nexport class Order {}\n", {
       ...member,
       imports: [imp('@agentic-ddd/core', 'notImplemented')],
       classDecorators: [],
     });
-    expect(
-      out.startsWith(
-        "import { notImplemented } from '@agentic-ddd/core';\n\n@AgentEntity",
-      ),
-    ).toBe(true);
+    expect(out.startsWith("import { notImplemented } from '@agentic-ddd/core';\n\n@AgentEntity")).toBe(true);
     expect(out).toContain('export class Order {\n  @AgentMethod');
   });
 
@@ -114,7 +110,7 @@ describe('splice', () => {
   });
 
   test('appends top-level statements at the end of the file', () => {
-    const out = ok('export const a = 1;', {
+    const out = ok("export const a = 1;", {
       path: 'domain/order.events.ts',
       imports: [],
       target: null,
@@ -124,46 +120,21 @@ describe('splice', () => {
   });
 
   test.each<[string, string, Fragment, string]>([
-    [
-      'the class is missing',
-      'export class Other {}\n',
-      member,
-      'delta.splice-anchor-missing',
-    ],
-    [
-      'the class has no decorator to anchor on',
-      'export class Order {}\n',
-      member,
-      'delta.splice-anchor-missing',
-    ],
+    ['the class is missing', 'export class Other {}\n', member, 'delta.splice-anchor-missing'],
+    ['the class has no decorator to anchor on', 'export class Order {}\n', member, 'delta.splice-anchor-missing'],
     [
       'the use-case is not found by name',
       USE_CASE,
-      {
-        path: 'p',
-        imports: [],
-        target: { kind: 'use-case', name: 'other' },
-        arrays: [{ property: 'uses', elements: ["'a'"] }],
-      },
+      { path: 'p', imports: [], target: { kind: 'use-case', name: 'other' }, arrays: [{ property: 'uses', elements: ["'a'"] }] },
       'delta.splice-anchor-missing',
     ],
     [
       'the array property is not an array literal',
       USE_CASE.replace('emits: []', 'emits: shared'),
-      {
-        path: 'p',
-        imports: [],
-        target: { kind: 'use-case', name: 'pay_order' },
-        arrays: [{ property: 'emits', elements: ['X'] }],
-      },
+      { path: 'p', imports: [], target: { kind: 'use-case', name: 'pay_order' }, arrays: [{ property: 'emits', elements: ['X'] }] },
       'delta.splice-anchor-missing',
     ],
-    [
-      'the source does not parse',
-      'export class {{{',
-      member,
-      'delta.splice-unexpected-shape',
-    ],
+    ['the source does not parse', 'export class {{{', member, 'delta.splice-unexpected-shape'],
     [
       'the member already exists',
       ENTITY,
@@ -172,10 +143,7 @@ describe('splice', () => {
     ],
     [
       'two classes match',
-      `${ENTITY}\n@AgentEntity({})\nexport class Order {}\n`.replace(
-        'export class Order {}',
-        'class Order {}',
-      ),
+      `${ENTITY}\n@AgentEntity({})\nexport class Order {}\n`.replace('export class Order {}', 'class Order {}'),
       member,
       'delta.splice-unexpected-shape',
     ],
@@ -197,12 +165,7 @@ describe('splice', () => {
       member,
       'delta.splice-unexpected-shape',
     ],
-    [
-      'edits without a target',
-      ENTITY,
-      { ...member, target: null },
-      'delta.splice-unexpected-shape',
-    ],
+    ['edits without a target', ENTITY, { ...member, target: null }, 'delta.splice-unexpected-shape'],
   ])('refuses when %s', (_title, source, fragment, code) => {
     expect(refused(source, fragment).code as string).toBe(code);
   });
@@ -237,12 +200,12 @@ describe('splice', () => {
       appended: [code],
     });
     const payload = 'const orderPaidPayload = 1;\nexport class OrderPaid {}';
-    expect(
-      refused('const orderPaidPayload = 0;\n', f(payload)).code as string,
-    ).toBe('delta.splice-unexpected-shape');
-    expect(
-      refused('export class OrderPaid {}\n', f(payload)).code as string,
-    ).toBe('delta.splice-unexpected-shape');
+    expect(refused('const orderPaidPayload = 0;\n', f(payload)).code as string).toBe(
+      'delta.splice-unexpected-shape',
+    );
+    expect(refused('export class OrderPaid {}\n', f(payload)).code as string).toBe(
+      'delta.splice-unexpected-shape',
+    );
     expect(
       refused("import { OrderPaid } from './x';\n", f(payload)).code as string,
     ).toBe('delta.splice-unexpected-shape');
@@ -266,10 +229,7 @@ describe('splice', () => {
 
   test('keeps comments and multiline layout of a host import', () => {
     const src = `import {\n  // keep me\n  AggregateRoot, // trailing\n} from '@agentic-ddd/core';\n${ENTITY.split('\n').slice(1).join('\n')}`;
-    const out = ok(src, {
-      ...member,
-      imports: [imp('@agentic-ddd/core', 'notImplemented')],
-    });
+    const out = ok(src, { ...member, imports: [imp('@agentic-ddd/core', 'notImplemented')] });
     expect(out).toContain(
       "import {\n  // keep me\n  AggregateRoot, notImplemented, // trailing\n} from '@agentic-ddd/core';",
     );
@@ -277,55 +237,41 @@ describe('splice', () => {
 
   test('inserts at the sorted position when the list is sorted, appends otherwise', () => {
     const f = (names: string): string =>
-      ok(
-        `import { ${names} } from '@agentic-ddd/core';\n@AgentEntity({})\nexport class Order {}\n`,
-        {
-          path: 'p',
-          imports: [imp('@agentic-ddd/core', 'Bravo')],
-          target: null,
-        },
-      );
+      ok(`import { ${names} } from '@agentic-ddd/core';\n@AgentEntity({})\nexport class Order {}\n`, {
+        path: 'p',
+        imports: [imp('@agentic-ddd/core', 'Bravo')],
+        target: null,
+      });
     expect(f('Alpha, Charlie')).toContain('{ Alpha, Bravo, Charlie }');
     expect(f('Charlie, Alpha')).toContain('{ Charlie, Alpha, Bravo }');
   });
 
   test('puts new imports after a shebang and header comment when there are none', () => {
-    const out = ok(
-      `#!/usr/bin/env bun\n// header\n@AgentEntity({})\nexport class Order {}\n`,
-      {
-        ...member,
-        imports: [imp('@agentic-ddd/core', 'notImplemented')],
-        classDecorators: [],
-        members: [],
-      },
-    );
-    expect(out.startsWith('#!/usr/bin/env bun\n// header\nimport {')).toBe(
-      true,
-    );
+    const out = ok(`#!/usr/bin/env bun\n// header\n@AgentEntity({})\nexport class Order {}\n`, {
+      ...member,
+      imports: [imp('@agentic-ddd/core', 'notImplemented')],
+      classDecorators: [],
+      members: [],
+    });
+    expect(out.startsWith('#!/usr/bin/env bun\n// header\nimport {')).toBe(true);
   });
 
   test('refuses a syntactically broken file', () => {
-    expect(
-      refused('export class Order { foo( }\n', member).code as string,
-    ).toBe('delta.splice-unexpected-shape');
+    expect(refused('export class Order { foo( }\n', member).code as string).toBe(
+      'delta.splice-unexpected-shape',
+    );
   });
 
   test('keeps a trailing comment before the closing brace, byte for byte', () => {
-    const src =
-      '@AgentEntity({})\nexport class Order {\n  a = 1;\n  // trailing\n}\n';
+    const src = "@AgentEntity({})\nexport class Order {\n  a = 1;\n  // trailing\n}\n";
     const out = ok(src, { ...member, imports: [], classDecorators: [] });
     expect(out).toContain('  a = 1;\n  // trailing\n\n  @AgentMethod');
   });
 
   test('handles `export default class` and preserves decorators with arguments', () => {
-    const src =
-      "@AgentEntity({ description: 'A, b' })\n@Other(1, 'x')\nexport default class Order {}\n";
+    const src = "@AgentEntity({ description: 'A, b' })\n@Other(1, 'x')\nexport default class Order {}\n";
     const out = ok(src, { ...member, imports: [], classDecorators: [] });
-    expect(
-      out.startsWith(
-        "@AgentEntity({ description: 'A, b' })\n@Other(1, 'x')\nexport default class Order {",
-      ),
-    ).toBe(true);
+    expect(out.startsWith("@AgentEntity({ description: 'A, b' })\n@Other(1, 'x')\nexport default class Order {")).toBe(true);
     expect(out).toContain('refund(): void');
   });
 
@@ -364,9 +310,7 @@ describe('splice review findings', () => {
 
   test('recognizes an import whose specifier differs only by a runtime extension', () => {
     const src = `import { OrderCreated } from './order.events.js';\n${ENTITY}`;
-    expect(ok(src, importOnly(imp('./order.events', 'OrderCreated')))).toBe(
-      src,
-    );
+    expect(ok(src, importOnly(imp('./order.events', 'OrderCreated')))).toBe(src);
   });
 
   test('refuses a name declared by a destructuring, a namespace or an import-equals', () => {
@@ -408,8 +352,7 @@ describe('splice review findings', () => {
       "import * as Bar from './x';",
     ])
       expect(
-        refused(`${have}\n${ENTITY}`, importOnly(imp('./x', 'Bar')))
-          .code as string,
+        refused(`${have}\n${ENTITY}`, importOnly(imp('./x', 'Bar'))).code as string,
       ).toBe('delta.splice-unexpected-shape');
   });
 
@@ -419,9 +362,7 @@ describe('splice review findings', () => {
       importOnly(imp('./x', 'X')),
     );
     expect(
-      out.startsWith(
-        "import { X } from './x';\n\n/** The order. */\nexport class Order",
-      ),
+      out.startsWith("import { X } from './x';\n\n/** The order. */\nexport class Order"),
     ).toBe(true);
   });
 });
