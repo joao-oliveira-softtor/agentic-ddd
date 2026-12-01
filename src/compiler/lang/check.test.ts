@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLang } from './check';
+import {
+  checkLang,
+  checkProposal,
+  parseProposal,
+  proposalMessage,
+} from './check';
+import { baseIR } from '../delta/additions-fixture';
 import { INSTANCE_MEMBERS } from '../delta/names';
 import { positionOf } from './parse';
 import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
@@ -1043,5 +1049,193 @@ describe('checkLang: long and invisible names in messages', () => {
     expect(errorsOf(src).map((x) => x.message)).toContain(
       `${cut} is listed twice`,
     );
+  });
+});
+
+const SETTLE = `module shop
+
+usecase settle_order "Settles a paid order." {
+  when "When the payment clears."
+  uses Order.pay
+  emits OrderPaid
+}
+`;
+const SETTLE_PT = `módulo shop
+
+caso-de-uso settle_order "Settles a paid order." {
+  quando "When the payment clears."
+  usa Order.refund
+  emite OrderPaid
+}
+`;
+const REFUND = `module shop
+
+entity Refund "A refund." {
+  states requested | done
+  static request(orderId: string): Refund "Requests a refund."
+  complete() "Completes the refund." {
+    requested -> done
+    emits RefundCompleted
+  }
+}
+
+event RefundCompleted of Refund "Refund completed." {
+  refundId: string
+}
+
+usecase complete_refund "Completes a refund." {
+  when "When the payment provider confirms."
+  uses Refund.complete
+  emits RefundCompleted
+}
+`;
+const OPERATOR = `module shop
+
+entity Refund "r." {
+  states a | b
+  close() "c." {
+    a -> b
+  }
+}
+
+usecase close_refund "c." {
+  when "w."
+  uses Refund.close
+}
+
+operator refund-operator "o." {
+  instructions "i."
+  can close_refund
+}
+`;
+const CONTAINS = `module shop
+
+entity Refund "r." {
+  states a | b
+  contains Line
+}
+
+entity Line "l." {
+  states x | y
+}
+`;
+const GHOST_PT = `módulo shop
+
+entidade Reembolso "x." {
+  estados a | b
+}
+
+evento Feito de Fantasma "f." {
+  id: texto
+}
+`;
+const COLLISION_PT = `módulo shop
+
+entidade Order "x." {
+  estados a | b
+}
+`;
+interface Failed {
+  code: string;
+  message: string;
+  line: number;
+  column: number;
+}
+const fails = (r: { ok: boolean; errors?: Failed[] }): Failed[] => {
+  if (r.ok || !r.errors) throw new Error('expected errors');
+  return r.errors;
+};
+
+describe('parseProposal', () => {
+  test('gives the module without looking at the base', () => {
+    expect(parseProposal(SETTLE)).toEqual({ ok: true, module: 'shop' });
+  });
+
+  test.each([
+    ['operator', OPERATOR, 15],
+    ['contains', CONTAINS, 5],
+  ])('refuses %s with one lang.not-proposable', (_, text, line) => {
+    const errors = fails(parseProposal(text));
+    expect(errors.map((e) => [e.code, e.line])).toEqual([
+      ['lang.not-proposable', line],
+    ]);
+    expect(errors[0].message).toStartWith('operators and relations');
+  });
+
+  test('says it in Portuguese when the text is', () => {
+    const errors = fails(parseProposal(OPERATOR.replace('module', 'módulo')));
+    expect(errors[0].message).toStartWith('operators e relações');
+  });
+});
+
+describe('checkProposal', () => {
+  test('settle passes against the base', () => {
+    const r = checkProposal(SETTLE, baseIR());
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(r.delta.useCases[0]?.uses).toEqual(['method:Order.pay']);
+    expect(r.delta.useCases[0]?.emits).toEqual(['OrderPaid']);
+  });
+
+  test('settle without a base is an unknown reference', () => {
+    expect(fails(checkProposal(SETTLE, null)).map((e) => e.code)).toContain(
+      'delta.reference-unknown',
+    );
+  });
+
+  test('a method the base lacks fails on the uses line, worded for the base', () => {
+    const text = SETTLE.replace('Order.pay', 'Order.refund');
+    const en = fails(checkProposal(text, baseIR()));
+    expect(en[0].code).toBe('delta.reference-unknown');
+    expect(en[0].line).toBe(5);
+    expect(en[0].message).toBe(
+      '"Order.refund" is not a method declared in this text or in the project',
+    );
+    const pt = fails(checkProposal(SETTLE_PT, baseIR()));
+    expect(pt.map((e) => e.message)).toContain(
+      '"Order.refund" não é um método declarado neste texto nem no projeto',
+    );
+  });
+
+  test('refund passes', () => {
+    expect(checkProposal(REFUND, baseIR()).ok).toBe(true);
+  });
+
+  test('a collision with the base is worded for a proposal', () => {
+    const errors = fails(checkProposal(COLLISION_PT, baseIR()));
+    expect(errors[0].message).toBe(
+      '"Order" ("Order") já existe no projeto; esta proposta só acrescenta itens novos',
+    );
+  });
+
+  test('a ghost entity in Portuguese', () => {
+    expect(fails(checkProposal(GHOST_PT, baseIR()))[0].message).toBe(
+      'a entidade "Fantasma" não está declarada neste texto nem no projeto',
+    );
+  });
+
+  test('checkLang of the same texts keeps saying "arquivo"', () => {
+    expect(fails(checkLang(GHOST_PT))[0].message).toBe(
+      'a entidade "Fantasma" não está declarada neste arquivo',
+    );
+    expect(
+      fails(checkLang(SETTLE.replace('Order.pay', 'Order.refund')))[0].message,
+    ).toContain('declared in this file');
+    expect(checkLang(OPERATOR).ok).toBe(true);
+  });
+});
+
+describe('proposalMessage', () => {
+  test('keeps the first 10 of 15 errors', () => {
+    const text =
+      'module shop\n\n' +
+      Array.from(
+        { length: 15 },
+        (_, i) => `event Gone${i} of Ghost "g." {\n  id: text\n}\n`,
+      ).join('\n');
+    const errors = fails(checkProposal(text, baseIR()));
+    expect(errors.length).toBe(15);
+    const message = proposalMessage(errors as never);
+    expect(message.split('; ').length).toBe(10);
+    expect(message).toMatch(/^3:\d+: .*\[delta\.reference-unknown\]/);
   });
 });

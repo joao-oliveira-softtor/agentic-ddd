@@ -127,6 +127,12 @@ const pascal = (kind: string, en: string, pt: string): Row =>
 
 const ROWS: readonly Row[] = [
   row(
+    'lang.not-proposable',
+    'operators and relations .*',
+    null,
+    'operators e relações (contém, referencia) ainda não podem ser propostos em texto: proponha só entidades, valores, eventos, portas e casos de uso novos',
+  ),
+  row(
     'lang.syntax',
     String.raw`unknown character (".*")`,
     null,
@@ -240,6 +246,18 @@ const ROWS: readonly Row[] = [
     String.raw`class (".*") \(".*"\) is already declared in this Delta`,
     'the name $1 is used by more than one declaration in this file: entities, values, ports, events and use cases share one set of names, and a value or a use case also reserves names made from its own (for example: OrderItemProps, CancelOrderInput)',
     'o nome $1 é usado por mais de uma declaração neste arquivo: entidades, valores, portas, eventos e casos de uso dividem os mesmos nomes, e um valor ou um caso de uso também reserva nomes feitos a partir do seu (por exemplo: OrderItemProps, CancelOrderInput)',
+  ),
+  row(
+    COLLISION,
+    String.raw`(".*") already exists in the base; removing or redeclaring existing items is not supported`,
+    null,
+    '$1 já existe no projeto; esta proposta só acrescenta itens novos',
+  ),
+  row(
+    COLLISION,
+    String.raw`class (".*") \((".*")\) already exists in the base; removing or renaming existing items is not supported`,
+    null,
+    '$1 ($2) já existe no projeto; esta proposta só acrescenta itens novos',
   ),
   row(
     COLLISION,

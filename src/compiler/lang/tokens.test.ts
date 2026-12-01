@@ -189,6 +189,7 @@ describe('keywords', () => {
   test('declares the lang error codes', () => {
     expect(ERROR_CODES).toHaveProperty(['lang.syntax']);
     expect(ERROR_CODES).toHaveProperty(['lang.file-unreadable']);
+    expect(ERROR_CODES).toHaveProperty(['lang.not-proposable']);
     expect(ERROR_CODES).toHaveProperty(['lang.brief-invalid']);
     expect(ERROR_CODES).toHaveProperty(['lang.file-outside-root']);
   });

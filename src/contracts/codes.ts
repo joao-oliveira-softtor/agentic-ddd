@@ -170,6 +170,8 @@ export const ERROR_CODES = {
     'A business language file given to --packet or --brief is outside the current folder.',
   'lang.file-unreadable':
     'The business language file is missing or cannot be read.',
+  'lang.not-proposable':
+    'A business language text sent to propose_change declares an operator or a relation, which a proposal cannot carry yet.',
   'lang.syntax':
     'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
 
@@ -202,6 +204,8 @@ export const ERROR_CODES = {
   'mcp.skills-unavailable':
     'The authoring skill directory is not available on this server.',
   'mcp.origin-denied': 'The request Origin header is not allowed.',
+  'mcp.propose-input-invalid':
+    'propose_change needs exactly one of delta or text.',
   'mcp.propose-busy':
     'Another propose_change is running on this server; retry shortly.',
   'mcp.propose-unavailable':

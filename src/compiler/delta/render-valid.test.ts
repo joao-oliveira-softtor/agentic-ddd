@@ -11,6 +11,7 @@ import {
   HOSTILE,
   spliceScenario,
 } from './additions-fixture';
+import { checkProposal } from '../lang/check';
 import { renderDelta, type RenderedFile } from './render';
 import { sampleDelta } from './sample';
 import type { Delta } from './schema';
@@ -236,21 +237,24 @@ const rejects: Reject[] = [
     path: 'ports[0].root',
   },
   {
-    title: 'a file that already exists in the module, spelled with a double slash',
+    title:
+      'a file that already exists in the module, spelled with a double slash',
     mutate: () => {},
     existing: ['domain//product.ts'],
     code: 'delta.path-collision',
     path: 'entities[0]',
   },
   {
-    title: 'a file that already exists in the module, spelled with dot segments',
+    title:
+      'a file that already exists in the module, spelled with dot segments',
     mutate: () => {},
     existing: ['domain/./product.ts', 'x/../domain/money.ts'],
     code: 'delta.path-collision',
     path: 'entities[0]',
   },
   {
-    title: 'an event named like the props interface the renderer adds to a value object',
+    title:
+      'an event named like the props interface the renderer adds to a value object',
     mutate: (d) => (d.events[0]!.name = 'MoneyProps'),
     code: 'delta.name-collision',
     path: 'events[0].name',
@@ -341,9 +345,38 @@ const valid: [string, (d: Delta) => void][] = [
   ],
 ];
 
+// The "refund" text of the business language with the entity description swapped for HOSTILE.
+function hostileTextDelta(): Delta {
+  const text = `module shop
+
+entity Refund "${HOSTILE}" {
+  states requested | done
+  static request(orderId: string): Refund "Requests a refund."
+  complete() "Completes the refund." {
+    requested -> done
+    emits RefundCompleted
+  }
+}
+
+event RefundCompleted of Refund "Refund completed." {
+  refundId: string
+}
+
+usecase complete_refund "Completes a refund." {
+  when "When the payment provider confirms."
+  uses Refund.complete
+  emits RefundCompleted
+}
+`;
+  const checked = checkProposal(text, baseIR());
+  if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+  return checked.delta;
+}
+
 const spliced: [string, Delta][] = [
   ['additions spliced into an existing module', additionDelta()],
   ['hostile client strings in spliced additions', additionDelta(HOSTILE)],
+  ['hostile client strings from the business language', hostileTextDelta()],
 ];
 
 const SAME_FILE = 'an emitted event declared in the entity file';
@@ -497,7 +530,13 @@ describe('renderDelta output type-checks and passes the validator', () => {
     }
   }, 120_000);
 
-  test.each([...valid.map(([title]) => title), ...spliced.map(([t]) => t), SAME_FILE].map((t) => [t] as const))('%s', (title) => {
+  test.each(
+    [
+      ...valid.map(([title]) => title),
+      ...spliced.map(([t]) => t),
+      SAME_FILE,
+    ].map((t) => [t] as const),
+  )('%s', (title) => {
     expect(results.get(title)).toEqual({ diagnostics: [], errors: [] });
   });
 });

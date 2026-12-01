@@ -1,3 +1,4 @@
+import { formatCoded } from '../../contracts/codes';
 import { Registry } from '@agentic-ddd/decorators';
 import { validateDelta, type Delta } from '../delta/schema';
 import type { IR } from '../../contracts/ir';
@@ -9,7 +10,7 @@ import {
   type LangExtras,
   type Positions,
 } from './parse';
-import { shown, type LangError } from './tokens';
+import { shown, type LangError, type Position } from './tokens';
 import { languageOf, localize } from './wording';
 
 export type CheckResult =
@@ -163,14 +164,108 @@ export function checkLang(
 ): CheckResult {
   const result = checkCanonical(source, options);
   if (result.ok) return result;
+  return { ok: false, errors: translate(source, result.errors) };
+}
+
+function translate(source: string, errors: readonly LangError[]): LangError[] {
   const language = languageOf(source);
+  return errors.map((e) => ({ ...e, message: localize(e, language) }));
+}
+
+// A proposal is read against the project too: the item may live in the text or in the base.
+const forProposal = (source: string, errors: readonly LangError[]) =>
+  translate(source, errors).map((e) => ({
+    ...e,
+    message: e.message
+      .replaceAll('in this file', 'in this text or in the project')
+      .replaceAll('neste arquivo', 'neste texto nem no projeto'),
+  }));
+
+type ProposalRead =
+  | { ok: true; delta: unknown; positions: Positions; module: string }
+  | { ok: false; errors: LangError[] };
+
+// F2: the text may cite items of the base but cannot carry operators or relations yet.
+function readProposal(source: string): ProposalRead {
+  const parsed = parseLang(source);
+  if (!parsed.ok) return { ok: false, errors: parsed.errors };
+  const { positions, extras } = parsed;
+  const paths = [
+    ...extras.operators.map((_, i) => `operators[${i}]`).slice(0, 1),
+    ...extras.relations.flatMap((r, i) => [
+      ...(r.contains.length > 0 ? [`entities[${i}].contains[0]`] : []),
+      ...(r.references.length > 0 ? [`entities[${i}].references[0]`] : []),
+    ]),
+  ].map((path) => positionOf(positions, path));
+  if (paths.length > 0) {
+    const first = paths.sort(compareErrors)[0] as Position;
+    return {
+      ok: false,
+      errors: [
+        {
+          code: 'lang.not-proposable',
+          message: NOT_PROPOSABLE,
+          line: first.line,
+          column: first.column,
+        },
+      ],
+    };
+  }
+  return {
+    ok: true,
+    delta: parsed.delta,
+    positions,
+    module: (parsed.delta as { module: string }).module,
+  };
+}
+
+const NOT_PROPOSABLE =
+  'operators and relations (contains, references) cannot be proposed as text yet: propose only new entities, values, events, ports and use cases';
+
+export function parseProposal(
+  source: string,
+): { ok: true; module: string } | { ok: false; errors: LangError[] } {
+  const read = readProposal(source);
+  return read.ok
+    ? { ok: true, module: read.module }
+    : { ok: false, errors: forProposal(source, read.errors) };
+}
+
+export function checkProposal(
+  source: string,
+  base: IR | null,
+): { ok: true; delta: Delta } | { ok: false; errors: LangError[] } {
+  const read = readProposal(source);
+  if (!read.ok) return { ok: false, errors: forProposal(source, read.errors) };
+  const checked = validateDelta(read.delta, { base });
+  if (checked.ok) return { ok: true, delta: checked.delta };
   return {
     ok: false,
-    errors: result.errors.map((e) => ({
-      ...e,
-      message: localize(e, language),
-    })),
+    errors: forProposal(
+      source,
+      positionedErrors(checked.errors, read.positions).sort(compareErrors),
+    ),
   };
+}
+
+export const proposalMessage = (errors: readonly LangError[]): string =>
+  errors
+    .slice(0, 10)
+    .map((e) => `${e.line}:${e.column}: ${formatCoded(e)}`)
+    .join('; ');
+
+function positionedErrors(
+  errors: readonly { code: LangError['code']; message: string; path: string }[],
+  positions: Positions,
+): LangError[] {
+  return errors.map(({ code, message, path }) => ({
+    code,
+    message: message.replace(
+      /^Too big: expected array to have <=(\d+) items$/,
+      (_, n) => tooMany(listWord(path), Number(n)),
+    ),
+    ...positionOf(positions, path),
+  }));
 }
 
 function checkCanonical(
@@ -182,14 +277,7 @@ function checkCanonical(
   const { positions, extras } = parsed;
   const checked = validateDelta(parsed.delta);
   const errors = [
-    ...(checked.ok ? [] : checked.errors).map(({ code, message, path }) => ({
-      code,
-      message: message.replace(
-        /^Too big: expected array to have <=(\d+) items$/,
-        (_, n) => tooMany(listWord(path), Number(n)),
-      ),
-      ...positionOf(positions, path),
-    })),
+    ...(checked.ok ? [] : positionedErrors(checked.errors, positions)),
     // Only a valid Delta: the extras then hold at most 200 names per list and the Delta's own limits hold.
     ...(checked.ok ? checkExtras(checked.delta, extras, positions) : []),
   ];
