@@ -69,15 +69,22 @@ function checkExtras(
   return errors;
 }
 
+// The leftmost mapped column of each line, built once (no spread: a huge line overflows the stack).
+function leftmostColumns(positions: Positions) {
+  const columns = new Map<number, number>();
+  for (const { line, column } of positions.values())
+    if (column < (columns.get(line) ?? Infinity)) columns.set(line, column);
+  return columns;
+}
+
 // The line is the one after the last ":" of `source`; the column is the leftmost mapped on that line.
-function irErrorPosition(source: string | null, positions: Positions) {
+function irErrorPosition(
+  source: string | null,
+  columns: ReadonlyMap<number, number>,
+) {
   const line = Number(source?.slice(source.lastIndexOf(':') + 1));
-  const columns = [...positions.values()]
-    .filter((p) => p.line === line)
-    .map((p) => p.column);
-  return columns.length > 0
-    ? { line, column: Math.min(...columns) }
-    : { line: 1, column: 1 };
+  const column = columns.get(line);
+  return column === undefined ? { line: 1, column: 1 } : { line, column };
 }
 
 export function checkLang(
@@ -105,10 +112,11 @@ export function checkLang(
     positions,
     file: options.file ?? 'module.agentic',
   });
+  const columns = leftmostColumns(positions);
   const irErrors = validate(ir, new Registry(), '').map((e) => ({
     code: e.code,
     message: e.message,
-    ...irErrorPosition(e.source, positions),
+    ...irErrorPosition(e.source, columns),
   }));
   if (irErrors.length > 0)
     return { ok: false, errors: irErrors.sort(compareErrors) };

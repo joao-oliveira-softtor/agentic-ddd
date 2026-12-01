@@ -271,6 +271,19 @@ describe('checkLang IR rules', () => {
     ]);
   });
 
+  test('a one-line file with 800k positions reports instead of throwing', () => {
+    // 700k still passes with Math.min(...columns); 800k overflows the call stack.
+    const names = Array.from({ length: 800_000 }, (_, i) => `x${i}`).join(', ');
+    const r = checkLang(
+      `module m usecase u "x" { when "w" } operator op "x" { instructions "i" can u approval ${names} }`,
+    );
+    expect(r.ok).toBe(false);
+    expect(
+      !r.ok &&
+        r.errors.some((e) => e.code === 'validate.operator-approval-unknown'),
+    ).toBe(true);
+  });
+
   test('operator name format', () => {
     expect(at(op('Order_Operator "x"'))).toEqual([
       'validate.operator-name-format',
