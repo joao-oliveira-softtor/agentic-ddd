@@ -103,7 +103,9 @@ function ordered<T>(
 }
 const cmp = compareText;
 const sortedImports = (imports: Imports): FragmentImport[] =>
-  imports.entries().sort((a, b) => cmp(a.spec, b.spec) || cmp(a.name, b.name));
+  imports
+    .entries()
+    .sort((a, b) => cmp(a.spec, b.spec) || cmp(a.name, b.name));
 const sorted = (list: readonly string[] | undefined): string[] =>
   [...(list ?? [])].sort(cmp);
 const camelOfSnake = (s: string): string => lcFirst(pascalOfSnake(s));
@@ -127,11 +129,7 @@ class Imports {
 
   entries(): FragmentImport[] {
     return [...this.#specs.entries()].flatMap(([spec, names]) =>
-      [...names.entries()].map(([name, typeOnly]) => ({
-        spec,
-        name,
-        typeOnly,
-      })),
+      [...names.entries()].map(([name, typeOnly]) => ({ spec, name, typeOnly })),
     );
   }
 
@@ -209,10 +207,12 @@ function declaredLocations(
   eventsFileOf: (entity: string) => string,
 ): Map<string, string> {
   const where = new Map<string, string>();
-  const domain = (name: string): string => `${layers.domain}/${kebab(name)}.ts`;
+  const domain = (name: string): string =>
+    `${layers.domain}/${kebab(name)}.ts`;
   for (const e of delta.entities) where.set(e.name, domain(e.name));
   for (const v of delta.valueObjects) where.set(v.name, domain(v.name));
-  for (const ev of delta.events) where.set(ev.name, eventsFileOf(ev.entity));
+  for (const ev of delta.events)
+    where.set(ev.name, eventsFileOf(ev.entity));
   for (const p of delta.ports) where.set(p.name, domain(p.name));
   return where;
 }
@@ -390,13 +390,10 @@ class Renderer {
     this.#modulePath = modulePath;
     this.#conventions = options.conventions;
     const { layers, suffixes } = options.conventions;
-    this.#where = declaredLocations(
-      delta,
-      options.conventions,
-      (entity) =>
-        (!delta.entities.some((e) => e.name === entity)
-          ? baseEventsFile(base, delta.module, modulePath, entity)
-          : null) ?? eventsFile(layers, suffixes.events, entity),
+    this.#where = declaredLocations(delta, options.conventions, (entity) =>
+      (!delta.entities.some((e) => e.name === entity)
+        ? baseEventsFile(base, delta.module, modulePath, entity)
+        : null) ?? eventsFile(layers, suffixes.events, entity),
     );
     if (base) addBaseLocations(this.#where, base, delta.module, modulePath);
     this.#taken = takenPaths(options.existingFiles, base, modulePath);
@@ -408,7 +405,9 @@ class Renderer {
     ordered(orEmpty(d.entityAdditions), 'entity').forEach(({ item, i }) =>
       this.entityAddition(item, i),
     );
-    ordered(d.valueObjects).forEach(({ item, i }) => this.valueObject(item, i));
+    ordered(d.valueObjects).forEach(({ item, i }) =>
+      this.valueObject(item, i),
+    );
     ordered(d.ports).forEach(({ item, i }) => this.port(item, i));
     const byOwner = groupByOwner(d.events);
     for (const owner of [...byOwner.keys()].sort(cmp))
@@ -551,7 +550,9 @@ class Renderer {
     const emits = sorted(m.emits);
     if (emits.length > 0) {
       opts.push(`    emits: ${list(emits)},`);
-      emits.forEach((ev) => this.importName(imports, file, ev, `${mAt}.emits`));
+      emits.forEach((ev) =>
+        this.importName(imports, file, ev, `${mAt}.emits`),
+      );
     }
     m.params.forEach((p, i) =>
       this.importType(
@@ -579,13 +580,7 @@ class Renderer {
     imports.add('@agentic-ddd/decorators', 'AgentValueObject');
     const fields = [...vo.fields].sort((a, b) => cmp(a.name, b.name));
     fields.forEach((f, i) =>
-      this.importType(
-        imports,
-        file,
-        f.type,
-        `${at}.fields[${i}].type`,
-        vo.name,
-      ),
+      this.importType(imports, file, f.type, `${at}.fields[${i}].type`, vo.name),
     );
     const props = fields.map((f) => `  readonly ${tsField(f)};`).join('\n');
     this.put(
@@ -695,12 +690,7 @@ class Renderer {
   useCaseAddition(add: UseCaseAdditionDecl, ai: number): void {
     const at = `useCaseAdditions[${ai}]`;
     const { module } = this.#delta;
-    const file = baseUseCaseFile(
-      this.#base,
-      module,
-      this.#modulePath,
-      add.useCase,
-    );
+    const file = baseUseCaseFile(this.#base, module, this.#modulePath, add.useCase);
     if (file === null) {
       this.#errors.push({
         code: 'delta.reference-unknown',
