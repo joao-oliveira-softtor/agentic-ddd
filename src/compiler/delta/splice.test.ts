@@ -827,6 +827,40 @@ export class Order {
     expect(result.ok && result.source).toBe('export class A {}\r\n');
   });
 
+  test('three neighbouring methods go together, apart from one that stays', () => {
+    const source =
+      'export class K {\n  a() {}\n\n  b() {}\n\n  c() {}\n\n  d() {}\n}\n\nexport class L {}\n';
+    const result = run(
+      ['a', 'c', 'd'].map((name) => ({ cls: 'K', name })),
+      source,
+    );
+    expect(result.ok && result.source).toBe(
+      // the blank line before `c` stays: cosmetic, the code is cut whole
+      'export class K {\n  b() {}\n\n}\n\nexport class L {}\n',
+    );
+  });
+
+  test('a method is found past a nameless class', () => {
+    const source =
+      'export default class {}\nexport class A {\n  m() {}\n  n() {}\n}\n';
+    const result = run([{ cls: 'A', name: 'm' }], source);
+    expect(result.ok && result.source).toBe(
+      'export default class {}\nexport class A {\n  n() {}\n}\n',
+    );
+  });
+
+  test('the only statement of a file with no imports leaves an empty file, with or without a final newline', () => {
+    for (const source of ['export class A {}\n', 'export class A {}']) {
+      const result = run([{ name: 'A' }], source);
+      expect(result.ok && result.source).toBe('');
+    }
+  });
+
+  test('the last statement without a final newline takes the one before it', () => {
+    const result = run([{ name: 'B' }], 'export class A {}\nexport class B {}');
+    expect(result.ok && result.source).toBe('export class A {}\n');
+  });
+
   test('removing every statement leaves the imports only', () => {
     const result = run([
       { name: 'Order' },

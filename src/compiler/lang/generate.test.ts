@@ -629,9 +629,9 @@ describe('generateModule, removal', () => {
 
   test('an entity whose method has a written body is refused', () => {
     const hand = body(EXTRA, 'return notImplemented();', 'return undefined;');
-    expect(refused(dropping(SHOP_MONEY, EXTRA_ENTITY, hand))).toContain(
-      'entity:Extra',
-    );
+    const message = refused(dropping(SHOP_MONEY, EXTRA_ENTITY, hand));
+    expect(message).toContain('entity:Extra');
+    expect(message).not.toContain('method:Extra.ping');
   });
 
   test.each([
