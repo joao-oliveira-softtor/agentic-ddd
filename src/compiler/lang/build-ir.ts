@@ -10,6 +10,7 @@ import {
 import type {
   IR,
   IREntity,
+  IROperator,
   IREvent,
   IRInvariant,
   IRMethod,
@@ -18,10 +19,12 @@ import type {
   IRValueObject,
   JsonSchema,
 } from '../../contracts/ir';
-import { positionOf, type Positions } from './parse';
+import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
+import { positionOf, type LangExtras, type Positions } from './parse';
 
 export interface LangIRInput {
   readonly delta: Delta;
+  readonly extras?: LangExtras;
   readonly positions: Positions;
   /** Path of the `.agentic` file with `/` separators; it becomes `source` and the module path. */
   readonly file: string;
@@ -101,11 +104,18 @@ function methodOf(entity: string, m: Method, source: string): IRMethod {
   };
 }
 
-export function langIR({ delta, positions, file }: LangIRInput): IR {
+export function langIR({ delta, extras, positions, file }: LangIRInput): IR {
   const at = (path: string) => `${file}:${positionOf(positions, path).line}`;
   const module = delta.module;
 
+  const entityNames = new Set(delta.entities.map((e) => e.name));
+  const relationId = (name: string) =>
+    `${entityNames.has(name) ? 'entity' : 'valueobject'}:${name}`;
+
   const entityOf = (e: Entity, i: number): IREntity => {
+    const relations = extras?.relations[i];
+    const contains = (relations?.contains ?? []).map(relationId).sort();
+    const references = (relations?.references ?? []).map(relationId).sort();
     const path = `entities[${i}]`;
     const own = e.invariants.map((r, j) =>
       invariant(e.name, r, null, at(`${path}.invariants[${j}]`)),
@@ -131,6 +141,8 @@ export function langIR({ delta, positions, file }: LangIRInput): IR {
         .map((m, k) => methodOf(e.name, m, at(`${path}.methods[${k}]`)))
         .sort(byId),
       source: at(path),
+      ...(contains.length > 0 && { contains }),
+      ...(references.length > 0 && { references }),
     };
   };
 
@@ -189,6 +201,21 @@ export function langIR({ delta, positions, file }: LangIRInput): IR {
     }))
     .sort(byId);
 
+  const operators: IROperator[] = (extras?.operators ?? [])
+    .map((o, j) => ({
+      id: `operator:${o.name}`,
+      name: o.name,
+      module,
+      description: o.description,
+      instructions: o.instructions,
+      useCases: o.useCases.map((u) => `usecase:${u}`).sort(),
+      requiresApproval: o.requiresApproval.map((u) => `usecase:${u}`).sort(),
+      limits: { ...DEFAULT_LIMITS },
+      model: 'default',
+      source: at(`operators[${j}]`),
+    }))
+    .sort(byId);
+
   return {
     irVersion: 1,
     modules: [{ name: module, path: posix.dirname(file) }],
@@ -197,6 +224,6 @@ export function langIR({ delta, positions, file }: LangIRInput): IR {
     ...(ports.length > 0 && { ports }),
     events,
     useCases,
-    operators: [],
+    operators,
   };
 }
