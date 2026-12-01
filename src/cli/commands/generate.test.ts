@@ -675,6 +675,40 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
       expect(fresh(dir).out).toContain('nothing to generate');
     }, 60_000);
 
+    test('an event: its payload constant follows, and the project typechecks', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replaceAll('CartClosed', 'CartSealed'),
+      );
+      const run = fresh(dir, '--rename', 'event:CartClosed=event:CartSealed');
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      const events = await read(dir, 'shop/domain/cart.events.ts');
+      expect(events).toContain('class CartSealed');
+      expect(events).toContain('cartSealedPayload');
+      expect(events).not.toMatch(/CartClosed|cartClosed/);
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('a value object: its Props interface follows, and the project typechecks', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bMoney\b/g, 'Cash'),
+      );
+      const run = fresh(dir, '--rename', 'valueobject:Money=valueobject:Cash');
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      const vo = await read(dir, 'shop/domain/money.ts');
+      expect(vo).toContain('interface CashProps');
+      expect(vo).toContain('class Cash');
+      expect(vo).not.toContain('Money');
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
     test('the flag repeats: two renames in one run', async () => {
       const dir = await generated();
       await writeFile(

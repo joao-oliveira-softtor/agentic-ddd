@@ -824,6 +824,23 @@ describe('generateModule, removal', () => {
     ]);
   });
 
+  test('an operator with one more member is refused', () => {
+    const extra =
+      '\noperator extra-operator "Extra." {\n  instructions "Do."\n  can close_cart\n}\n';
+    const file = 'shop/operators/extra.operator.ts';
+    const hand = (f: Map<string, string>) => {
+      const c = f.get(file)!;
+      f.set(
+        file,
+        c.replace(/(export class ExtraOperator \{)/, '$1\n  extra = 1;'),
+      );
+      expect(f.get(file)).not.toBe(c);
+    };
+    expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+      'operator:extra-operator',
+    );
+  });
+
   test('a removed item and a new one of the same kind give the rename hint', () => {
     const code = codeOfText(SHOP_MONEY);
     const text = NO_OPEN.replace(
