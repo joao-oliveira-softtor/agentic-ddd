@@ -73,6 +73,7 @@ export const ROLE_CORES: Readonly<Record<BriefRole, string>> = {
     '- Cover each packet obligation with `covers([...ids], title)` from `@agentic-ddd/testing` in `bun:test` tests.',
     '- Keep identifiers, rule IDs and business text exactly as written; never translate them.',
     '- Do not run `compile` or change the hash. Pending dependency, hash mismatch or a need for infrastructure outside the contract: return the item.',
+    '- In a text module, change only bodies, hand-written members and tests; framework decorators, schema constants, declared signatures, props interfaces and the operator class are generated from the `.agentic` file, which you never edit.',
     '- A team rule never beats a gate (verify, specHash, boundary gates, `covers` obligations): on conflict, follow the gate and return the item describing the conflict.',
     '- After two corrections without progress on the findings, stop and return the diagnosis.',
     '',
