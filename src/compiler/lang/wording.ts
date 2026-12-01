@@ -65,18 +65,19 @@ const TWICE: Readonly<Record<string, string>> = {
   approval: 'aprovação',
 };
 
-type Text = string | ((groups: readonly string[]) => string);
+type Fill = (groups: readonly string[]) => string;
+type Text = string | Fill;
 
 interface Row {
   readonly code: ErrorCode;
   readonly pattern: RegExp;
-  readonly en: Text | null; // null: keep the canonical message
-  readonly pt: Text;
+  readonly en: Fill | null; // null: keep the canonical message
+  readonly pt: Fill;
   readonly strip: boolean; // drop the type prefixes from the groups (delta.* and validate.*)
 }
 
 const fill =
-  (template: string): Text =>
+  (template: string): Fill =>
   (groups) =>
     template.replace(/\$(\d)/g, (_, n: string) => groups[Number(n) - 1] ?? '');
 
@@ -400,7 +401,7 @@ export function localize(
     const groups = match
       .slice(1)
       .map((g) => (strip ? g.replace(TYPE_PREFIX, '') : g));
-    return typeof text === 'string' ? text : text(groups);
+    return text(groups);
   }
   return error.message;
 }
