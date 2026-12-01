@@ -1044,4 +1044,15 @@ describe('checkLang: long and invisible names in messages', () => {
       `${cut} is listed twice`,
     );
   });
+
+  test('a long found name is cut in Portuguese too', () => {
+    const r = checkLang(`módulo m\n\n${LONG}\n`);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    const e = r.errors[0];
+    expect(e?.code).toBe('lang.syntax');
+    expect(e?.message.length).toBeLessThan(200);
+    expect(e?.message.startsWith('esperava')).toBe(true);
+    expect(e?.message.endsWith('..."')).toBe(true);
+  });
 });
