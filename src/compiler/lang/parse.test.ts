@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { validateDelta } from '../delta/schema';
 import { parseLang } from './parse';
 
 const ordersSource = readFileSync(
@@ -64,7 +65,8 @@ const ordersDelta = {
     {
       name: 'confirm_order',
       description: 'Confirma um pedido pendente.',
-      whenToUse: 'Quando o cliente ou o atendente confirmar um pedido pendente.',
+      whenToUse:
+        'Quando o cliente ou o atendente confirmar um pedido pendente.',
       whenNotToUse: 'Para pedidos já confirmados ou cancelados.',
       input: [field('order_id', 'string')],
       output: [field('order_id', 'string'), field('status', 'string')],
@@ -348,7 +350,7 @@ describe('parseLang: errors', () => {
     ['entity E', 'expected module, found "entity"', 1, 1],
     [
       'module m x',
-      'expected entity, value, event, port or usecase, found "x"',
+      'expected entity, value, event, port, usecase or operator, found "x"',
       1,
       10,
     ],
@@ -366,7 +368,7 @@ describe('parseLang: errors', () => {
     ['module m value V "d" { , }', 'expected a name or "}", found ","', 1, 24],
     [
       'module m entity E "d" {',
-      'expected states, rule or a method, found the end of the file',
+      'expected states, rule, contains, references or a method, found the end of the file',
       1,
       24,
     ],
@@ -387,7 +389,7 @@ describe('parseLang: errors', () => {
     ],
     [
       'module m value V "d" {\n}\nx',
-      'expected entity, value, event, port or usecase, found "x"',
+      'expected entity, value, event, port, usecase or operator, found "x"',
       3,
       1,
     ],
@@ -412,10 +414,15 @@ describe('parseLang: errors', () => {
       44,
     ],
     [ent('m() "d" { a | }'), 'expected a name, found "}"', 3, 15],
-    [ent('foo'), 'expected states, rule or a method, found "foo"', 3, 1],
+    [
+      ent('foo'),
+      'expected states, rule, contains, references or a method, found "foo"',
+      3,
+      1,
+    ],
     [
       ent('static foo "x"'),
-      'expected states, rule or a method, found "static"',
+      'expected states, rule, contains, references or a method, found "static"',
       3,
       1,
     ],
@@ -921,5 +928,170 @@ describe('parseLang: port and usecase', () => {
     expect(at('useCases[0].uses[0]')).toEqual({ line: 34, column: 8 });
     expect(at('useCases[0].emits[0]')).toEqual({ line: 35, column: 9 });
     expect(at('useCases[0].ports[0]')).toEqual({ line: 36, column: 9 });
+  });
+});
+
+const SHOP2 =
+  SHOP.replace(
+    '  states draft | published\n',
+    '  states draft | published\n  contains Price, Variant\n  references Supplier\n',
+  ) +
+  `
+value Price "A price." {
+  amount: number
+}
+
+entity Variant "A variant of a product." {
+}
+
+entity Supplier "A supplier." {
+}
+
+operator shop-operator "Operates the shop." {
+  instructions "Create products when asked."
+  can create_product
+  approval create_product
+}
+`;
+const NEW_PT_WORDS: [string, string][] = [
+  ['contains', 'contém'],
+  ['references', 'referencia'],
+  ['value', 'valor'],
+  ['operator', 'operador'],
+  ['instructions', 'instruções'],
+  ['can', 'pode'],
+  ['approval', 'aprovação'],
+];
+// Fixed words change only outside the quoted texts.
+const SHOP2_PT = SHOP2.split(/("[^"]*")/)
+  .map((part, i) =>
+    i % 2
+      ? part
+      : [...PT_WORDS, ...NEW_PT_WORDS].reduce(
+          (text, [en, pt]) =>
+            NEW_PT_WORDS.some(([w]) => w === en)
+              ? text.replace(new RegExp(`^(\\s*)${en}\\b`, 'gm'), `$1${pt}`)
+              : text.replaceAll(en, pt),
+          part,
+        ),
+  )
+  .join('');
+const SHOP_EXTRAS = {
+  relations: [
+    { contains: ['Price', 'Variant'], references: ['Supplier'] },
+    { contains: [], references: [] },
+    { contains: [], references: [] },
+  ],
+  operators: [
+    {
+      name: 'shop-operator',
+      description: 'Operates the shop.',
+      instructions: 'Create products when asked.',
+      useCases: ['create_product'],
+      requiresApproval: ['create_product'],
+    },
+  ],
+};
+// An operator at line 2; `body` starts on line 3, column 1.
+const op = (body: string) => `module m\noperator O "d" {\n${body}\n}`;
+const INS = 'instructions "i"\ncan a';
+
+describe('parseLang: relations and operator', () => {
+  test('the extras of the second Appendix text, in English and Portuguese', () => {
+    for (const source of [SHOP2, SHOP2_PT]) {
+      const r = parsed(source);
+      expect(r.extras).toEqual(SHOP_EXTRAS);
+      expect(validateDelta(r.delta).ok).toBe(true);
+    }
+    expect(SHOP2_PT).toContain('operador shop-operator');
+    expect(SHOP2_PT).toContain('contém Price');
+  });
+
+  test('without relations or operators the extras are empty per entity', () => {
+    expect(parsed(ent('')).extras).toEqual({
+      relations: [{ contains: [], references: [] }],
+      operators: [],
+    });
+  });
+
+  test('an operator without approval requires none', () => {
+    expect(parsed(op(INS)).extras.operators[0].requiresApproval).toEqual([]);
+  });
+
+  test('methods named contains and references stay methods', () => {
+    const d = deltaOf(ent('contains() "x"\nreferences() "y"'));
+    expect(d.entities[0].methods.map((m: any) => m.name)).toEqual([
+      'contains',
+      'references',
+    ]);
+  });
+
+  test.each([
+    ['contains', ent('contains A\ncontains B'), 4],
+    ['references', ent('references A\nreferences B'), 4],
+    ['instructions', op('instructions "a"\ninstructions "b"'), 4],
+    ['can', op('can a\ncan b'), 4],
+    ['approval', op('approval a\napproval b'), 4],
+  ])('%s twice is reported at the second one', (word, source, line) => {
+    expect(errorOf(source)).toEqual({
+      code: 'lang.syntax',
+      message: `${word} is declared twice`,
+      line,
+      column: 1,
+    });
+  });
+
+  test.each([
+    [ent('contains'), 'expected a name, found "}"', 4, 1],
+    [ent('contains A,'), 'expected a name, found "}"', 4, 1],
+    [ent('references'), 'expected a name, found "}"', 4, 1],
+    [ent('references A,'), 'expected a name, found "}"', 4, 1],
+    ['module m operator', 'expected a name, found the end of the file', 1, 18],
+    [
+      'module m operator O',
+      'expected a text in double quotes, found the end of the file',
+      1,
+      20,
+    ],
+    [op('instructions'), 'expected a text in double quotes, found "}"', 4, 1],
+    [
+      'module m operator O "d"',
+      'expected "{", found the end of the file',
+      1,
+      24,
+    ],
+    [op('can'), 'expected a name, found "}"', 4, 1],
+    [op('can a,'), 'expected a name, found "}"', 4, 1],
+    [op('approval'), 'expected a name, found "}"', 4, 1],
+    [op('approval a,'), 'expected a name, found "}"', 4, 1],
+    [op('x'), 'expected instructions, can or approval, found "x"', 3, 1],
+    [op('can a'), 'expected instructions, found "}"', 4, 1],
+    [op('instructions "i"'), 'expected can, found "}"', 4, 1],
+    [op('approval a'), 'expected instructions, found "}"', 4, 1],
+  ])('%j reports %s at %i:%i', (source, message, line, column) => {
+    expect(errorOf(source)).toEqual({
+      code: 'lang.syntax',
+      message,
+      line,
+      column,
+    });
+  });
+
+  test('positions of the relations and the operator', () => {
+    const { positions } = parsed(SHOP2);
+    const at = (path: string) => positions.get(path);
+    expect(at('entities[0].contains')).toEqual({ line: 5, column: 3 });
+    expect(at('entities[0].contains[1]')).toEqual({ line: 5, column: 19 });
+    expect(at('entities[0].references[0]')).toEqual({ line: 6, column: 14 });
+    expect(at('operators[0]')).toEqual({ line: 51, column: 1 });
+    expect(at('operators[0].name')).toEqual({ line: 51, column: 10 });
+    expect(at('operators[0].description')).toEqual({ line: 51, column: 24 });
+    expect(at('operators[0].instructions')).toEqual({ line: 52, column: 16 });
+    expect(at('operators[0].useCases')).toEqual({ line: 53, column: 3 });
+    expect(at('operators[0].useCases[0]')).toEqual({ line: 53, column: 7 });
+    expect(at('operators[0].requiresApproval[0]')).toEqual({
+      line: 54,
+      column: 12,
+    });
   });
 });
