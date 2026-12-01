@@ -1,11 +1,22 @@
 import { readFile } from 'node:fs/promises';
 import { posix, resolve } from 'node:path';
+import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
+import ts from 'typescript';
 import { AgenticError } from '../../contracts/codes';
 import type { IR } from '../../contracts/ir';
 import type { ModuleConfig } from '../config';
 import type { ResolvedConventions } from '../conventions';
 import { renderText } from '../delta/render';
-import { EMPTY_IR, semanticDiff } from '../diff';
+import { semanticDiff, type DiffItem } from '../diff';
+import { pascalOfSnake, lcFirst } from '../delta/schema';
+import {
+  regionsOf,
+  splice,
+  type Fragment,
+  type FragmentImport,
+  type Region,
+  type RegionKey,
+} from '../delta/splice';
 import { checkLang, type CheckResult } from './check';
 import type { LangError } from './tokens';
 
@@ -57,9 +68,405 @@ const unsupported = (what: string): AgenticError =>
     `${what}: generate over existing code arrives in a later slice`,
   );
 
+const notExpressible = (what: string): AgenticError =>
+  new AgenticError('lang.not-expressible', what);
+
+/** What the text cannot say but the code of the module has: generate would lose it. */
+function checkExpressible(code: IR, name: string): void {
+  const mine = <T extends { module: string }>(items: readonly T[] = []): T[] =>
+    items.filter((i) => i.module === name);
+  const ids = [
+    ...mine(code.useCases).flatMap((u) =>
+      (u.invariants ?? []).map((i) => i.id),
+    ),
+    ...mine(code.valueObjects).flatMap((v) => v.invariants.map((i) => i.id)),
+    ...mine(code.operators)
+      .filter(
+        (o) =>
+          o.model !== 'default' ||
+          o.limits.maxSteps !== DEFAULT_LIMITS.maxSteps ||
+          o.limits.timeoutMs !== DEFAULT_LIMITS.timeoutMs,
+      )
+      .map((o) => o.id),
+  ];
+  if (ids.length > 0)
+    throw notExpressible(
+      `${ids.join(', ')}: the text cannot say a use-case or value-object rule, or an operator with limits or model other than the defaults`,
+    );
+}
+
+// --- The rendered files, read once ---
+
+interface Rendered {
+  readonly path: string;
+  readonly content: string;
+  readonly regions: ReadonlyMap<RegionKey, Region>;
+  /** Class name -> its top-level statements: the ones since the previous class, up to and including it. */
+  readonly classes: ReadonlyMap<string, string>;
+  /** `Class.method` -> the member text, from the start of its line. */
+  readonly members: ReadonlyMap<string, string>;
+  readonly imports: readonly FragmentImport[];
+}
+
+function importsOf(st: ts.ImportDeclaration): FragmentImport[] {
+  const spec = (st.moduleSpecifier as ts.StringLiteral).text;
+  const named = st.importClause?.namedBindings;
+  if (!named || !ts.isNamedImports(named)) return [];
+  return named.elements.map((e) => ({
+    spec,
+    name: e.name.text,
+    typeOnly: st.importClause!.isTypeOnly || e.isTypeOnly,
+  }));
+}
+
+function membersOf(
+  content: string,
+  cls: ts.ClassDeclaration,
+): [string, string][] {
+  return cls.members.flatMap((m) =>
+    ts.isMethodDeclaration(m) && ts.isIdentifier(m.name)
+      ? [
+          [
+            `${cls.name!.text}.${m.name.text}`,
+            content.slice(content.lastIndexOf('\n', m.getStart()) + 1, m.end),
+          ] as [string, string],
+        ]
+      : [],
+  );
+}
+
+function analyze(path: string, content: string): Rendered {
+  const file = ts.createSourceFile(
+    'r.ts',
+    content,
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  const classes = new Map<string, string>();
+  const members = new Map<string, string>();
+  const imports: FragmentImport[] = [];
+  let from: number | undefined;
+  for (const st of file.statements) {
+    if (ts.isImportDeclaration(st)) {
+      imports.push(...importsOf(st));
+      continue;
+    }
+    from ??= st.getStart(file);
+    if (!ts.isClassDeclaration(st) || !st.name) continue;
+    classes.set(st.name.text, content.slice(from, st.end));
+    for (const [k, v] of membersOf(content, st)) members.set(k, v);
+    from = undefined;
+  }
+  return {
+    path,
+    content,
+    regions: regionsOf(content),
+    classes,
+    members,
+    imports,
+  };
+}
+
+// --- Comparing regions ---
+
+/** The tokens of a region: layout, quotes and trailing commas (what prettier changes) are not part of them. */
+function tokens(text: string): string[] {
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    true,
+    ts.LanguageVariant.Standard,
+    text,
+  );
+  const out: string[] = [];
+  for (
+    let k = scanner.scan();
+    k !== ts.SyntaxKind.EndOfFileToken;
+    k = scanner.scan()
+  )
+    out.push(
+      k === ts.SyntaxKind.StringLiteral
+        ? JSON.stringify(scanner.getTokenValue())
+        : scanner.getTokenText(),
+    );
+  return out.filter((t, i) => t !== ',' || !CLOSERS.has(out[i + 1] ?? ''));
+}
+const CLOSERS = new Set([')', '}', ']']);
+
+const sameCode = (a: string, b: string): boolean =>
+  tokens(a).join(' ') === tokens(b).join(' ');
+
+// --- What an element owns ---
+
+const isRule = (id: string): boolean => id.startsWith('invariant:');
+const hasKind = (id: string, kind: string): boolean =>
+  id.startsWith(`${kind}:`);
+const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
+
+const operatorClass = (name: string): string =>
+  `${pascalOfSnake(name.replace(/-operator$/, '').replace(/-/g, '_'))}Operator`;
+
+/** The class that declares the element, and the generated regions it owns (decorators first). */
+function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
+  const name = nameOf(id);
+  const own = (cls: string, ...more: RegionKey[]) => ({
+    cls,
+    keys: [`class:${cls}:decorators` as const, ...more],
+  });
+  switch (id.slice(0, id.indexOf(':'))) {
+    case 'entity':
+      return own(name, `class:${name}:extends`);
+    case 'valueobject':
+      return own(name, `class:${name}:extends`, `interface:${name}Props`);
+    case 'event':
+      return own(
+        name,
+        `class:${name}:extends`,
+        `const:${lcFirst(name)}Payload`,
+      );
+    case 'usecase': {
+      const cls = pascalOfSnake(name);
+      return own(
+        cls,
+        `const:${lcFirst(cls)}Input`,
+        `const:${lcFirst(cls)}Output`,
+      );
+    }
+    case 'port':
+      return own(name);
+    case 'operator':
+      return own(operatorClass(name));
+    case 'method': {
+      const [cls, method] = name.split('.') as [string, string];
+      return {
+        cls,
+        keys: [
+          `method:${cls}.${method}:decorators`,
+          `method:${cls}.${method}:signature`,
+        ],
+      };
+    }
+    default:
+      throw new Error(`Unhandled element: ${id}`);
+  }
+}
+
+/** Added and modified ids, rules folded into their owner (`full` false: only its decorator block is regenerated). */
+function changesOf(
+  diff: readonly DiffItem[],
+  text: IR,
+  code: IR,
+): { added: string[]; modified: Map<string, boolean> } {
+  const plain = diff.filter((d) => !isRule(d.id));
+  const added = plain.filter((d) => d.kind === 'added').map((d) => d.id);
+  const modified = new Map(
+    plain.filter((d) => d.kind === 'modified').map((d) => [d.id, true]),
+  );
+  for (const d of diff.filter((d) => isRule(d.id))) {
+    const owner = ruleOwner(d, d.kind === 'removed' ? code : text);
+    if (!added.includes(owner) && !modified.has(owner))
+      modified.set(owner, false);
+  }
+  return { added, modified };
+}
+
+const ruleOwner = (rule: DiffItem, ir: IR): string =>
+  ir.entities.flatMap((e) => e.invariants).find((i) => i.id === rule.id)?.on ??
+  `entity:${nameOf(rule.id).split('/')[0]}`;
+
+// --- The edits ---
+
+type Files = Map<string, string>;
+
+interface Context {
+  readonly module: ModuleConfig;
+  readonly files: ReadonlyMap<string, string>;
+  readonly out: Files;
+  readonly rendered: readonly Rendered[];
+  readonly sources: ReadonlyMap<string, string>;
+}
+
+const sourcesOf = (code: IR): Map<string, string> =>
+  new Map(
+    [
+      ...code.entities.flatMap((e) => [e, ...e.methods]),
+      ...code.events,
+      ...(code.ports ?? []),
+      ...(code.valueObjects ?? []),
+      ...code.useCases,
+      ...code.operators,
+    ].map((x) => [x.id, x.source]),
+  );
+
+/** The file of the code that declares the element: its source, before the `:`. */
+function fileOf(ctx: Context, id: string): string {
+  const file = (ctx.sources.get(id) ?? '').split(':')[0]!;
+  if (file === '') throw notExpressible(`${id} has no source file in the code`);
+  if (!ctx.files.has(file))
+    throw notExpressible(
+      `${id} lives in ${file}, which is not in the module folder`,
+    );
+  return file;
+}
+
+const renderedOf = (ctx: Context, cls: string): Rendered =>
+  ctx.rendered.find((r) => r.classes.has(cls))!;
+
+function apply(
+  ctx: Context,
+  path: string,
+  fragment: Omit<Fragment, 'path'>,
+): void {
+  const result = splice(ctx.out.get(path)!, { path, ...fragment });
+  if (!result.ok)
+    throw new AgenticError(result.error.code, result.error.message);
+  ctx.out.set(path, result.source);
+}
+
+/** Relative import specs are rewritten for the file they land in; a name already in scope there is skipped. */
+function importsFor(
+  r: Rendered,
+  target: string,
+  texts: readonly string[],
+): FragmentImport[] {
+  const used = (name: string): boolean =>
+    texts.some((t) => new RegExp(`\\b${name}\\b`).test(t));
+  const here = target.replace(/\.ts$/, '');
+  return r.imports.flatMap((i) => {
+    if (!used(i.name)) return [];
+    if (!i.spec.startsWith('.')) return [i];
+    const there = posix.join(posix.dirname(r.path), i.spec);
+    if (there === here) return [];
+    const rel = posix.relative(posix.dirname(target), there);
+    return [{ ...i, spec: rel.startsWith('.') ? rel : `./${rel}` }];
+  });
+}
+
+const dedupe = (imports: readonly FragmentImport[]): FragmentImport[] => [
+  ...new Map(imports.map((i) => [`${i.spec} ${i.name}`, i])).values(),
+];
+
+/** The regions of the element whose text differs from the render, as replacements keyed by file. */
+function replacements(
+  ctx: Context,
+  modified: ReadonlyMap<string, boolean>,
+): Map<string, { cls: string; replace: NonNullable<Fragment['replace']> }[]> {
+  const byFile = new Map<
+    string,
+    { cls: string; replace: NonNullable<Fragment['replace']> }[]
+  >();
+  for (const [id, full] of modified) {
+    const { cls, keys } = ownedRegions(id);
+    const file = fileOf(ctx, id);
+    const current = regionsOf(ctx.files.get(file)!);
+    const r = renderedOf(ctx, cls);
+    const replace = (full ? keys : keys.slice(0, 1)).flatMap((key) => {
+      const want = r.regions.get(key);
+      const have = current.get(key);
+      if (!want || (have && sameCode(have.text, want.text))) return [];
+      return [
+        {
+          key,
+          text: want.text,
+          ...(key.startsWith('const:') ? { before: cls } : {}),
+        },
+      ];
+    });
+    byFile.set(file, [...(byFile.get(file) ?? []), { cls, replace }]);
+  }
+  return byFile;
+}
+
+function replaceAll(
+  ctx: Context,
+  modified: ReadonlyMap<string, boolean>,
+): void {
+  for (const [file, items] of replacements(ctx, modified)) {
+    const replace = [
+      ...new Map(
+        items.flatMap((i) => i.replace).map((x) => [x.key, x]),
+      ).values(),
+    ];
+    if (replace.length === 0) continue;
+    const texts = replace.map((x) => x.text);
+    const imports = dedupe(
+      items.flatMap((i) => importsFor(renderedOf(ctx, i.cls), file, texts)),
+    );
+    apply(ctx, file, { imports, target: null, replace });
+  }
+}
+
+/** A method added to an entity that exists goes in as a member of its class. */
+function addMember(ctx: Context, id: string): void {
+  const [cls, method] = nameOf(id).split('.') as [string, string];
+  const file = fileOf(ctx, `entity:${cls}`);
+  const r = renderedOf(ctx, cls);
+  const text = r.members.get(nameOf(id))!;
+  apply(ctx, file, {
+    imports: importsFor(r, file, [text]),
+    target: { kind: 'class', name: cls },
+    members: [{ name: method, text }],
+  });
+}
+
+const findKey = (
+  files: ReadonlyMap<string, string>,
+  path: string,
+): string | undefined =>
+  [...files.keys()].find((k) => k.toLowerCase() === path.toLowerCase());
+
+/** The file of a class of the rendered file that is already in the code. */
+function siblingFile(
+  ctx: Context,
+  r: Rendered,
+  added: ReadonlySet<string>,
+): string {
+  for (const cls of r.classes.keys())
+    for (const [path, content] of ctx.files)
+      if (!added.has(cls) && regionsOf(content).has(`class:${cls}:decorators`))
+        return path;
+  throw notExpressible(
+    `${r.path}: none of its classes is in the code, and the file is not`,
+  );
+}
+
+/** The classes of a rendered file that are new: the whole file when it holds nothing else, else appended blocks. */
+function addClasses(
+  ctx: Context,
+  r: Rendered,
+  added: ReadonlySet<string>,
+): void {
+  const mine = [...r.classes].filter(([cls]) => added.has(cls));
+  const present = findKey(ctx.files, r.path);
+  if (present === undefined && mine.length === r.classes.size) {
+    ctx.out.set(r.path, r.content);
+    return;
+  }
+  const target = present ?? siblingFile(ctx, r, added);
+  const blocks = mine.map(([, text]) => text);
+  apply(ctx, target, {
+    imports: importsFor(r, target, blocks),
+    target: null,
+    appended: blocks,
+  });
+}
+
+function addAll(ctx: Context, ids: readonly string[]): void {
+  const entities = new Set(ids.filter((i) => hasKind(i, 'entity')));
+  const isMember = (id: string): boolean =>
+    hasKind(id, 'method') &&
+    !entities.has(`entity:${nameOf(id).split('.')[0]}`);
+  ids.filter(isMember).forEach((id) => addMember(ctx, id));
+  const classes = new Set(
+    ids.filter((i) => !hasKind(i, 'method')).map((i) => ownedRegions(i).cls),
+  );
+  for (const r of ctx.rendered)
+    if ([...r.classes.keys()].some((c) => classes.has(c)))
+      addClasses(ctx, r, classes);
+}
+
 /**
- * The files to write so the code of a text module that has none matches its text.
- * Pure: the command does the writing.
+ * The files to write so the code of a text module matches its text: new items added, the generated
+ * regions of changed items replaced, hand-written bodies kept. Pure: the command does the writing.
  */
 export function generateModule(input: {
   readonly module: ModuleConfig;
@@ -72,27 +479,32 @@ export function generateModule(input: {
 }): GenerateResult {
   const { module, text, codeIR, files, conventions } = input;
   const diff = semanticDiff(codeIR, text.ir).filter(
-    (d) => d.module === module.name,
+    (d) => d.module === module.name && !hasKind(d.id, 'adapter'),
   );
-  for (const d of diff)
-    if (d.kind !== 'added') throw unsupported(`${d.id} is ${d.kind}`);
-  // An unchanged item is already in the code, maybe in a file named otherwise: rendering the text again would duplicate it.
-  if (
-    diff.length > 0 &&
-    diff.length !==
-      semanticDiff(EMPTY_IR, text.ir).filter((d) => d.module === module.name)
-        .length
-  )
-    throw unsupported('an item of the text is already in the code');
-  const write = renderText(text.delta, text.extras, { conventions }).map(
-    (f) => ({ path: posix.join(module.path, f.path), content: f.content }),
-  );
-  // A subset is never written: with a change pending, any file that exists is generate over existing code.
-  const existing = new Set([...files.keys()].map((f) => f.toLowerCase()));
-  if (diff.length > 0 && write.some((f) => existing.has(f.path.toLowerCase())))
-    throw unsupported('a file of the module already exists');
+  checkExpressible(codeIR, module.name);
+  const removed = diff.find((d) => d.kind === 'removed' && !isRule(d.id));
+  if (removed) throw unsupported(`${removed.id} is removed`);
+  const out: Files = new Map(files);
+  if (diff.length > 0) {
+    const rendered = renderText(text.delta, text.extras, { conventions }).map(
+      (f) => analyze(posix.join(module.path, f.path), f.content),
+    );
+    const ctx: Context = {
+      module,
+      files,
+      out,
+      rendered,
+      sources: sourcesOf(codeIR),
+    };
+    const { added, modified } = changesOf(diff, text.ir, codeIR);
+    replaceAll(ctx, modified);
+    addAll(ctx, added);
+  }
   return {
-    write: diff.length === 0 ? [] : write,
+    write: [...out]
+      .filter(([path, content]) => files.get(path) !== content)
+      .map(([path, content]) => ({ path, content }))
+      .sort((a, b) => (a.path < b.path ? -1 : 1)),
     remove: [],
     changed: diff.map((d) => d.id),
     hints: [],
