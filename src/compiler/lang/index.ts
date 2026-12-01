@@ -1,6 +1,7 @@
 export { checkLang, type CheckResult } from './check';
 export { langIR } from './build-ir';
-export { KEYWORDS, isKeyword, type Keyword } from './keywords';
+export { KEYWORDS, TYPE_WORDS, isKeyword, type Keyword } from './keywords';
+export { languageOf, localize, type Language } from './wording';
 export {
   parseLang,
   positionOf,

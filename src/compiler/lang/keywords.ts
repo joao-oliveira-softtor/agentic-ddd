@@ -1,3 +1,4 @@
+import { PRIMITIVE_NAMES } from '../bundle/neutral';
 export type Keyword =
   | 'module'
   | 'entity'
@@ -24,7 +25,8 @@ export type Keyword =
   | 'operator'
   | 'instructions'
   | 'can'
-  | 'approval';
+  | 'approval'
+  | 'list';
 
 // The first spelling of each row is the English one. Keywords are not reserved words: the parser
 // only asks for one where the grammar expects it.
@@ -56,6 +58,18 @@ export const KEYWORDS: Readonly<Record<Keyword, readonly string[]>> = {
   instructions: ['instructions', 'instruções', 'instrucoes'],
   can: ['can', 'pode'],
   approval: ['approval', 'aprovação', 'aprovacao'],
+  list: ['list', 'lista'],
+};
+
+// Not grammar words: names the type position reads as the Delta's primitive types. The first
+// spelling is the one the spec prints (PRIMITIVE_NAMES).
+export const TYPE_WORDS: Readonly<
+  Record<'string' | 'number' | 'boolean' | 'Date', readonly string[]>
+> = {
+  string: [PRIMITIVE_NAMES.string, 'texto'],
+  number: [PRIMITIVE_NAMES.number, 'número', 'numero'],
+  boolean: [PRIMITIVE_NAMES.boolean, 'booleano'],
+  Date: [PRIMITIVE_NAMES.Date, 'data-hora'],
 };
 
 // Both sides are NFC (the lexer normalizes), so a plain comparison is letter by letter.

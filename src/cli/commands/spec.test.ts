@@ -81,6 +81,24 @@ describe('specCommand', () => {
     }
   });
 
+  test('a file starting with módulo reports the error in Portuguese, exit 1', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'spec-'));
+    try {
+      const file = join(dir, 'pt.agentic');
+      await writeFile(
+        file,
+        'módulo m\nentity Order "d" {\n  states pending | done\n  go() "d" {\n    pending -> shipped\n  }\n}\n',
+      );
+      const io = capture();
+      expect(await specCommand([file])).toBe(1);
+      expect(io.err()).toBe(
+        `${file}:5:16: o estado "shipped" não está nos estados desta entidade [delta.reference-unknown]`,
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
   test('a missing file reports lang.file-unreadable, exit 1', async () => {
     const io = capture();
     expect(await specCommand(['/nonexistent/x.agentic'])).toBe(1);

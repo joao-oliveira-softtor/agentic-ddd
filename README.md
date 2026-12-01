@@ -211,7 +211,7 @@ Todos os comandos, exceto `spec`, `apply` e `publish-lock`, aceitam `--config`. 
 
 ## Linguagem de negócio
 
-É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. A etapa 1, já entregue, só lê esse texto e o transforma em spec (o modelo neutro em JSON que o framework já usa). Um trecho de `examples/orders/orders.agentic`:
+É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. As etapas 1 e 2, já entregues, leem esse texto, validam, transformam em spec e montam a IR, a mesma estrutura que os decorators produzem. Um trecho de `examples/orders/orders.agentic`:
 
 ```
 module orders
@@ -312,12 +312,35 @@ As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquiv
 | instruções  | `instructions` | `instruções`, `instrucoes` |
 | pode        | `can`          | `pode`                     |
 | aprovação   | `approval`     | `aprovação`, `aprovacao`   |
+| lista       | `list`         | `lista`                    |
 
-Limites conhecidos da etapa 1:
+Os tipos de campo e de parâmetro aceitam as grafias abaixo (as duas línguas, misturadas se quiser), ou o nome de uma entidade ou de um objeto de valor declarado no arquivo, ou `list of` / `lista de` seguido de um deles ou de um tipo da tabela:
 
-- Os tipos são os do Delta (a descrição estruturada do que uma proposta acrescenta ou muda): `string`, `number`, `boolean`, `Date`, um nome declarado, ou qualquer um deles seguido de `[]`. Nomes seguem as regras do Delta e são só ASCII: módulo em `kebab-case` (por exemplo `orders`); entidade, objeto de valor, evento e porta em `PascalCase`; caso de uso em `snake_case` (por exemplo `cancel_order`); método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`. Acento vale nas palavras fixas, nos estados e dentro dos textos entre aspas.
-- As mensagens de erro saem em inglês, e as de validação são as do Delta, com termos como "Delta" e "base"; a etapa 3 também imprime as mensagens das regras da IR, com o id da regra (por exemplo `operator:op: requiresApproval cites usecase:v, which is not in useCases`).
-- O Delta só acrescenta: não remove nem renomeia. Isso não pesa na etapa 1, porque o arquivo descreve um módulo do zero, e pesa da etapa 4 em diante.
+| Tipo      | Inglês      | Português          |
+| --------- | ----------- | ------------------ |
+| texto     | `text`      | `texto`            |
+| número    | `number`    | `número`, `numero` |
+| booleano  | `boolean`   | `booleano`         |
+| data-hora | `timestamp` | `data-hora`        |
+
+`string`, `number`, `boolean` e `Date` também são aceitos.
+
+As mensagens de erro saem na língua da primeira palavra do arquivo: se for uma grafia portuguesa (`módulo`, `entidade`...), em português; qualquer outro caso, inclusive arquivo vazio, em inglês. O código entre colchetes e o formato `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` não mudam. Só `cannot read the file` (arquivo ilegível) fica sempre em inglês, porque sem conteúdo não há língua para escolher. O mesmo erro (estado `shipped` que a entidade não tem):
+
+```
+orders.agentic:5:16: state "shipped" is not in the states of this entity [delta.reference-unknown]
+orders.agentic:5:16: o estado "shipped" não está nos estados desta entidade [delta.reference-unknown]
+```
+
+Limites conhecidos:
+
+- **Regras de entrada não cabem no texto.** Um campo tem só nome, tipo e se é opcional. `min(1)`, valor fixo e descrição de campo, que o `orders` tem hoje, ficam de fora (anotado na [#216](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/216)).
+- **A IR do texto tem objetos de valor que a dos decorators não tem.** `OrderItem`, `CreateOrderProps` e `OrderItemInput` são `interface` sem decorator no código; o texto precisa declará-los como `value`. A prova tira essa chave antes de comparar (ADR-0010).
+- **Tipo que é nome de entidade ou de objeto de valor vira "qualquer valor" no esquema da IR** (`{}`), como o gerador de código já faz. `Date` vira texto no formato de data e hora.
+- O Delta só acrescenta e os nomes são ASCII. Um estado pode ter marca combinante; nome de entidade, método e campo continua ASCII. Nomes seguem as regras do Delta: módulo em `kebab-case`; entidade, objeto de valor, evento e porta em `PascalCase`; caso de uso em `snake_case`; método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`.
+- Erros das regras da IR apontam para a linha da declaração (a palavra `operator`, `entity` ou `port`); com duas declarações na mesma linha, para a primeira palavra da linha.
+- `source` e `modules[].path` da IR do texto são relativos à pasta em que o comando roda. A etapa 3 decide a raiz.
+- O tipo de retorno `void` é impresso como `nothing` na spec, e o texto não tem como escrevê-lo: basta omitir o tipo.
 
 Os decorators continuam sendo a fonte da verdade até que sejam gerados a partir do texto. Hoje o `.agentic` não gera código nem muda o `compile`. As etapas seguintes estão no [roadmap](docs/ROADMAP.md). A decisão está no [ADR-0009](docs/adr/ADR-0009.md).
 
@@ -419,7 +442,7 @@ bun run ci:docker --build                  # rebuild the image
 - **v0.6.0**: primeira publicação no npm, como `agentic-ddd`. Mensagens e texto gerado em inglês com códigos de erro estáveis, Domain MCP por HTTP com OAuth e acesso por módulo, `propose_change` e `agentic apply` com bundle compilado, adaptador Elysia e suporte nativo a Windows.
 - **v0.7.0**: robustez. O runtime passa a expor o erro de um run que falha, valida o payload dos eventos, não perde `publish` sem `await`, dá `ctx.signal` ao use-case e aceita um prazo para use-case fora de operator (504 nas rotas Elysia). O compilador aguenta checkout com CRLF ou BOM, falha antes de sobrescrever um `AGENTS.md` ilegível e não apaga as skills antes de regravá-las. O `agentic apply` roda o código do bundle que aplica: só aplique bundle de origem confiável ([ADR-0007](docs/adr/ADR-0007.md), D15).
 - **Foco atual**: medir se o modelo tático e o framework melhoram o aceite dos agentes, com o ciclo 22 (C0 contra F, pré-registrado e ainda sem execução real; [ADR-0006](docs/adr/ADR-0006.md), D10). O épico #26 está encerrado ([ADR-0003](docs/adr/ADR-0003.md)). O adapter real de LlmPort (#7) e a demonstração CLI com aprovação (#8) estão **em pausa** ([ADR-0004](docs/adr/ADR-0004.md)).
-- **Linguagem de negócio** (etapa 1 entregue; as etapas seguintes são proposta): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md) e o épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212).
+- **Linguagem de negócio** (etapas 1 e 2 entregues; as seguintes são proposta): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md), o [ADR-0010](docs/adr/ADR-0010.md) e o épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212).
 - **Backlog**: `reactsTo`, contratos gerados e propostas paralelas. Veja [issues, dependências e critérios de aceite](docs/ROADMAP.md).
 
 Design: [`docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md`](docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md) · Decisões: [`docs/adr/ADR-0001.md`](docs/adr/ADR-0001.md)

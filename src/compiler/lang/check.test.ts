@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLang } from './check';
+import { INSTANCE_MEMBERS } from '../delta/names';
 import { positionOf } from './parse';
 import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
@@ -117,8 +118,10 @@ usecase do_both "d" {
       [16, 1],
       [16, 1],
     ]);
-    expect(errors[0]!.message).toContain('"method:Order.a"');
-    expect(errors[1]!.message).toContain('"method:Order.b"');
+    expect(errors[0]!.message).toBe(
+      '"Order.a" emits "EvA", so this use case must list "EvA" in emits',
+    );
+    expect(errors[1]!.message).toContain('"Order.b" emits');
   });
 
   test('a syntax error passes through', () => {
@@ -265,7 +268,7 @@ describe('checkLang IR rules', () => {
     const src = `${BASE}usecase v "x" {\n  when "w"\n  uses A.go\n}\noperator op "x" {\n  instructions "i"\n  can u\n  approval v\n}`;
     expect(at(src)).toEqual([
       'validate.operator-approval-unknown',
-      'operator:op: requiresApproval cites usecase:v, which is not in useCases',
+      'approval lists "v", which is not in the can list of this operator',
       13,
       1,
     ]);
@@ -287,7 +290,7 @@ describe('checkLang IR rules', () => {
   test('operator name format', () => {
     expect(at(op('Order_Operator "x"'))).toEqual([
       'validate.operator-name-format',
-      'operator:Order_Operator: name must be kebab-case with up to 64 characters',
+      '"Order_Operator" cannot name this operator: use unaccented lowercase letters and digits, with a single hyphen between words, at most 64 characters (for example: order-operator)',
       9,
       1,
     ]);
@@ -297,7 +300,7 @@ describe('checkLang IR rules', () => {
     const src = `${BASE}operator op "x" {\n  instructions ""\n  can u\n}`;
     expect(at(src)).toEqual([
       'validate.required-empty',
-      'operator:op: instructions is required and cannot be empty',
+      'the instructions of operator "op" cannot be empty',
       9,
       1,
     ]);
@@ -307,7 +310,7 @@ describe('checkLang IR rules', () => {
     const src = `${op('op "x"')}\n${op('op "x"').slice(BASE.length)}`;
     expect(at(src)).toEqual([
       'validate.duplicate-id',
-      'duplicate ID operator:op (also declared in module.agentic:9)',
+      'operator "op" is declared twice in this file',
       13,
       1,
     ]);
@@ -317,7 +320,7 @@ describe('checkLang IR rules', () => {
     const src = `module m\nvalue Money "x" {\n  a: number\n}\nentity O "o." {\n  references Money\n}`;
     expect(at(src)).toEqual([
       'validate.references-value-object',
-      'entity:O: references can only point to an entity, not to valueobject:Money',
+      '"O" references "Money", which is a value: references accepts only entities (for a value, use contains)',
       5,
       1,
     ]);
@@ -327,7 +330,7 @@ describe('checkLang IR rules', () => {
     const src = `module m\nentity B "b." {\n  contains C\n}\nentity A "a." {\n  contains C\n}\nentity C "c." {\n}`;
     expect(at(src)).toEqual([
       'validate.contains-multiple-owners',
-      'entity:C is in the contains of more than one owner (entity:A, entity:B)',
+      '"C" is contained by more than one entity (A, B): only one entity can contain it',
       5,
       1,
     ]);
@@ -337,7 +340,7 @@ describe('checkLang IR rules', () => {
     const src = `module m\nentity A "a." {\n  contains B\n}\nentity B "b." {\n  contains A\n}`;
     expect(at(src)).toEqual([
       'validate.contains-cycle',
-      'entity:B: contains cycle between entities',
+      '"B" is part of a contains loop: an entity cannot contain itself, directly or through other entities',
       5,
       1,
     ]);
@@ -347,7 +350,7 @@ describe('checkLang IR rules', () => {
     const src = `module m\nentity A "a." {\n  contains B\n}\nentity B "b." {\n}\nport Repo of B "x" {\n}`;
     expect(at(src)).toEqual([
       'validate.port-root-not-aggregate',
-      'port:Repo: root cites entity:B, which is not an aggregate root',
+      'port "Repo" is of "B", which another entity contains: a port can only be of an entity that no other entity contains',
       7,
       1,
     ]);
@@ -375,5 +378,400 @@ describe('checkLang IR rules', () => {
     ['Appendix B, relations and operator', SHOP_OPERATOR],
   ])('%s passes without error', (_name, source) => {
     expect(checkLang(source)).toMatchObject({ ok: true });
+  });
+});
+
+// Appendix C of the plan: each row, from the text that triggers it, in both languages.
+const EVENT = 'event Made of Order "Made." { id: string }';
+const entity = (inside = '', create = 'create() "Creates." { emits Made }') =>
+  `entity Order "An order." {\n  states pending | done\n  ${create}\n  ${inside}\n}\n${EVENT}`;
+const UC_U = 'usecase u "x" { when "w" }';
+const UC_V = 'usecase v "x" { when "w" }';
+const PASCAL_EN = (word: string, what: string) =>
+  `${word} cannot name this ${what}: start with a capital letter, use only unaccented letters and digits, and avoid words the programming language already uses, such as Date or Map (for example: Order, OrderItem)`;
+const PASCAL_PT = (word: string, what: string) =>
+  `${word} não pode ser o nome ${what}: comece com letra maiúscula, use só letras sem acento e dígitos, e evite palavras que a linguagem de programação já usa, como Date ou Map (por exemplo: Order, OrderItem)`;
+const MEMBER = [...INSTANCE_MEMBERS][0]!;
+
+type Row = {
+  id: string;
+  // The file, given the module word (`module` or `módulo`).
+  source: (kw: string) => string;
+  en: string;
+  pt: string;
+};
+const withModule =
+  (body: string) =>
+  (kw: string): string =>
+    `${kw} m\n${body}`;
+const row = (id: string, body: string, en: string, pt: string): Row => ({
+  id,
+  source: withModule(body),
+  en,
+  pt,
+});
+
+const ROWS: Row[] = [
+  {
+    id: 'C1',
+    source: (kw) => `${kw} m @`,
+    en: 'unknown character "@"',
+    pt: 'caractere desconhecido "@"',
+  },
+  row(
+    'C2',
+    'entity A "x',
+    'text is not closed on the same line',
+    'o texto não foi fechado na mesma linha',
+  ),
+  row(
+    'C3',
+    'entity A "a\\q" { }',
+    'unknown escape "\\q"',
+    'escape desconhecido "\\q"',
+  ),
+  {
+    id: 'C4',
+    source: (kw) => `${kw} m x`,
+    en: 'expected entity, value, event, port, usecase or operator, found "x"',
+    pt: 'esperava entidade, valor, evento, porta, caso-de-uso ou operador, encontrou "x"',
+  },
+  row(
+    'C5',
+    'entity A "x" {\n  states a\n  states a\n}',
+    'states is declared twice',
+    '"estados" aparece duas vezes',
+  ),
+  {
+    id: 'C6',
+    source: (kw) => `${kw} Orders`,
+    en: '"Orders" cannot name the module: use unaccented lowercase letters and digits, with a single hyphen between words (for example: orders, customer-care)',
+    pt: '"Orders" não pode ser o nome do módulo: use letras minúsculas sem acento e dígitos, com um hífen entre as palavras (por exemplo: orders, customer-care)',
+  },
+  row(
+    'C7',
+    'entity order "x" { }',
+    PASCAL_EN('"order"', 'entity'),
+    PASCAL_PT('"order"', 'desta entidade'),
+  ),
+  row(
+    'C8',
+    'value item "x" { }',
+    PASCAL_EN('"item"', 'value'),
+    PASCAL_PT('"item"', 'deste valor'),
+  ),
+  row(
+    'C9',
+    `${entity()}\nport repo of Order "x" { }`,
+    PASCAL_EN('"repo"', 'port'),
+    PASCAL_PT('"repo"', 'desta porta'),
+  ),
+  row(
+    'C10',
+    `${entity()}\nevent made of Order "x" { }`,
+    PASCAL_EN('"made"', 'event'),
+    PASCAL_PT('"made"', 'deste evento'),
+  ),
+  row(
+    'C11',
+    'usecase Cancel "x" { when "w" }',
+    '"Cancel" cannot name this use case: use unaccented lowercase letters and digits, with a single underscore between words, at most 64 characters (for example: cancel_order)',
+    '"Cancel" não pode ser o nome deste caso de uso: use letras minúsculas sem acento e dígitos, com um sublinhado entre as palavras, até 64 caracteres (por exemplo: cancel_order)',
+  ),
+  row(
+    'C12',
+    entity('Cancel() "x"'),
+    '"Cancel" cannot name this method: start with a lowercase letter and use only unaccented letters and digits (for example: cancel, addItem)',
+    '"Cancel" não pode ser o nome deste método: comece com letra minúscula e use só letras sem acento e dígitos (por exemplo: cancel, addItem)',
+  ),
+  row(
+    'C13',
+    entity('cancel(Reason: string) "x"'),
+    '"Reason" cannot name this parameter: start with a lowercase letter, use only unaccented letters and digits, and avoid words the programming language already uses, such as class or new (for example: reason, orderId)',
+    '"Reason" não pode ser o nome deste parâmetro: comece com letra minúscula, use só letras sem acento e dígitos, e evite palavras que a linguagem de programação já usa, como class ou new (por exemplo: reason, orderId)',
+  ),
+  row(
+    'C14',
+    'value Money "x" { Total: number }',
+    '"Total" cannot name this field: start with a lowercase letter and use only unaccented letters, digits and underscores (for example: total, unit_price)',
+    '"Total" não pode ser o nome deste campo: comece com letra minúscula e use só letras sem acento, dígitos e sublinhados (por exemplo: total, unit_price)',
+  ),
+  row(
+    'C15',
+    entity('rule Bad_Id "t" example given "a" when "b" then "c"'),
+    '"Bad_Id" cannot identify this rule: use unaccented lowercase letters and digits, with a single hyphen between words (for example: total-not-negative)',
+    '"Bad_Id" não pode ser o identificador desta regra: use letras minúsculas sem acento e dígitos, com um hífen entre as palavras (por exemplo: total-nao-negativo)',
+  ),
+  row(
+    'C16',
+    entity(`${MEMBER}() "x"`),
+    `"${MEMBER}" cannot name this method: the framework already uses that name`,
+    `"${MEMBER}" não pode ser o nome deste método: o framework já usa esse nome`,
+  ),
+  row(
+    'C17',
+    'entity Con "x" { }',
+    '"con" cannot be used as a name: Windows reserves it',
+    '"con" não pode ser usado como nome: o Windows reserva essa palavra',
+  ),
+  row(
+    'C18',
+    'usecase date "x" { when "w" }',
+    'this use case cannot have this name: written without underscores ("Date") it is a word the programming language already uses',
+    'este caso de uso não pode ter este nome: sem os sublinhados ("Date") ele vira uma palavra que a linguagem de programação já usa',
+  ),
+  row(
+    'C19',
+    `${entity()}\nport Class of Order "x" { }\nusecase u "x" { when "w" needs Class }`,
+    'port "Class" cannot be needed under this name: with a lowercase first letter it is a word the programming language already uses',
+    'a porta "Class" não pode ser usada com este nome: com a primeira letra minúscula ele vira uma palavra que a linguagem de programação já usa',
+  ),
+  row(
+    'C48',
+    `${entity()}\nusecase u "x" { when "w" uses order.create }`,
+    '"order.create" does not name a method: write the entity, a dot and the method, with the entity starting with a capital letter and the method with a lowercase letter, both with unaccented letters and digits only (for example: Order.cancel)',
+    '"order.create" não indica um método: escreva a entidade, um ponto e o método, a entidade começando com maiúscula e o método com minúscula, os dois só com letras sem acento e dígitos (por exemplo: Order.cancel)',
+  ),
+  row(
+    'C20',
+    entity(
+      'rule r "t" example given "a" when "b" then "c"\n  rule r "t" example given "a" when "b" then "c"',
+    ),
+    '"Order/r" is declared twice in this file',
+    '"Order/r" foi declarado duas vezes neste arquivo',
+  ),
+  row(
+    'C21',
+    'entity Order "x" { }\nentity Order "y" { }',
+    'the name "Order" is used by more than one declaration in this file: entities, values, ports, events and use cases share one set of names, and a value or a use case also reserves names made from its own (for example: OrderItemProps, CancelOrderInput)',
+    'o nome "Order" é usado por mais de uma declaração neste arquivo: entidades, valores, portas, eventos e casos de uso dividem os mesmos nomes, e um valor ou um caso de uso também reserva nomes feitos a partir do seu (por exemplo: OrderItemProps, CancelOrderInput)',
+  ),
+  row(
+    'C22',
+    entity('', 'create() "Creates." { emits Made, Made }'),
+    '"Made" is listed twice',
+    '"Made" aparece duas vezes na lista',
+  ),
+  row(
+    'C23',
+    'value V "x" { a: money[] }',
+    '"money" is not a type: use text, number, boolean, timestamp, the name of an entity or value declared in this file, or "list of" one of them',
+    '"money" não é um tipo: use texto, número, booleano, data-hora, o nome de uma entidade ou de um valor declarado neste arquivo, ou "lista de" um deles',
+  ),
+  row(
+    'C24',
+    'value V "x" { a: Money }',
+    'type "Money" is not declared in this file: declare it as an entity or a value',
+    'o tipo "Money" não está declarado neste arquivo: declare-o como entidade ou valor',
+  ),
+  row(
+    'C25',
+    entity('go() "x" { emits Ghost }'),
+    'event "Ghost" is not declared in this file',
+    'o evento "Ghost" não está declarado neste arquivo',
+  ),
+  row(
+    'C26',
+    entity('go() "x" { pending -> shipped }'),
+    'state "shipped" is not in the states of this entity',
+    'o estado "shipped" não está nos estados desta entidade',
+  ),
+  row(
+    'C29',
+    'event E of Ghost "x" { }',
+    'entity "Ghost" is not declared in this file',
+    'a entidade "Ghost" não está declarada neste arquivo',
+  ),
+  row(
+    'C30',
+    `${entity()}\nusecase u "x" { when "w" uses Order.ghost }`,
+    '"Order.ghost" is not a method declared in this file',
+    '"Order.ghost" não é um método declarado neste arquivo',
+  ),
+  row(
+    'C31',
+    `${entity()}\nusecase u "x" { when "w" uses Order.create }`,
+    '"Order.create" emits "Made", so this use case must list "Made" in emits',
+    '"Order.create" emite "Made", então este caso de uso precisa listar "Made" em emite',
+  ),
+  row(
+    'C32',
+    `${entity()}\nusecase u "x" { when "w" emits Made }`,
+    'event "Made" is not emitted by any method this use case uses',
+    'o evento "Made" não é emitido por nenhum método que este caso de uso usa',
+  ),
+  row(
+    'C33',
+    'usecase u "x" { when "w" needs Ghost }',
+    'port "Ghost" is not declared in this file',
+    'a porta "Ghost" não está declarada neste arquivo',
+  ),
+  row(
+    'C46',
+    entity('contains Ghost'),
+    '"Ghost" is not an entity or value declared in this file',
+    '"Ghost" não é uma entidade nem um valor declarado neste arquivo',
+  ),
+  row(
+    'C47',
+    'operator op "x" { instructions "i" can ghost_case }',
+    'use case "ghost_case" is not declared in this file',
+    'o caso de uso "ghost_case" não está declarado neste arquivo',
+  ),
+  row(
+    'C34',
+    'entity A "" { }',
+    'this text cannot be empty',
+    'este texto não pode ficar vazio',
+  ),
+  row(
+    'C35',
+    entity('go(a?: string, b: string) "x"'),
+    'a required parameter cannot follow an optional one',
+    'um parâmetro obrigatório não pode vir depois de um opcional',
+  ),
+  row(
+    'C36',
+    entity(`rule r "t" example given "${'a'.repeat(1001)}" when "b" then "c"`),
+    'this text is too long: the limit is 1000 characters',
+    'este texto é longo demais: o limite é de 1000 caracteres',
+  ),
+  row(
+    'C27',
+    `entity A${'a'.repeat(200)} "x" { }`,
+    'this name or text is too long: the limit is 200 characters',
+    'este nome ou texto é longo demais: o limite é de 200 caracteres',
+  ),
+  row(
+    'C28',
+    entity(
+      `go(${Array.from({ length: 21 }, (_, i) => `p${i}: string`).join(', ')}) "x"`,
+    ),
+    'too many items in this list: the limit is 20',
+    'há itens demais nesta lista: o limite é 20',
+  ),
+  row(
+    'C37',
+    `${UC_U}\noperator Order_Op "x" { instructions "i" can u }`,
+    '"Order_Op" cannot name this operator: use unaccented lowercase letters and digits, with a single hyphen between words, at most 64 characters (for example: order-operator)',
+    '"Order_Op" não pode ser o nome deste operador: use letras minúsculas sem acento e dígitos, com um hífen entre as palavras, até 64 caracteres (por exemplo: order-operator)',
+  ),
+  row(
+    'C38',
+    `${UC_U}\n${UC_V}\noperator op "x" { instructions "i" can u approval v }`,
+    'approval lists "v", which is not in the can list of this operator',
+    'aprovação lista "v", que não está na lista pode deste operador',
+  ),
+  row(
+    'C39',
+    `${UC_U}\noperator op "" { instructions "i" can u }`,
+    'the description of operator "op" cannot be empty',
+    'a descrição do operador "op" não pode ficar vazia',
+  ),
+  row(
+    'C40',
+    `${UC_U}\noperator op "x" { instructions "" can u }`,
+    'the instructions of operator "op" cannot be empty',
+    'as instruções do operador "op" não podem ficar vazias',
+  ),
+  row(
+    'C41',
+    `${UC_U}\noperator op "x" { instructions "i" can u }\noperator op "x" { instructions "i" can u }`,
+    'operator "op" is declared twice in this file',
+    'o operador "op" foi declarado duas vezes neste arquivo',
+  ),
+  row(
+    'C42',
+    'value Money "x" { a: number }\nentity Order "x" { references Money }',
+    '"Order" references "Money", which is a value: references accepts only entities (for a value, use contains)',
+    '"Order" referencia "Money", que é um valor: referencia só aceita entidade (para um valor, use contém)',
+  ),
+  row(
+    'C43',
+    'entity A "x" { contains C }\nentity B "x" { contains C }\nentity C "x" { }',
+    '"C" is contained by more than one entity (A, B): only one entity can contain it',
+    '"C" está contido em mais de uma entidade (A, B): só uma entidade pode contê-lo',
+  ),
+  row(
+    'C44',
+    'entity A "x" { contains B }\nentity B "x" { contains A }',
+    '"B" is part of a contains loop: an entity cannot contain itself, directly or through other entities',
+    '"B" faz parte de um ciclo de contém: uma entidade não pode conter a si mesma, nem direto nem por outras entidades',
+  ),
+  row(
+    'C45',
+    'entity A "x" { contains B }\nentity B "x" { }\nport Repo of B "x" { }',
+    'port "Repo" is of "B", which another entity contains: a port can only be of an entity that no other entity contains',
+    'a porta "Repo" é de "B", que outra entidade contém: uma porta só pode ser de uma entidade que nenhuma outra contém',
+  ),
+];
+
+// What the lexer, parser, validateDelta and validate say before localize (one error per row).
+const CANONICAL: Record<string, string> = {
+  C1: 'unknown character "@"',
+  C2: 'text is not closed on the same line',
+  C3: 'unknown escape "\\q"',
+  C4: 'expected entity, value, event, port, usecase or operator, found "x"',
+  C5: 'states is declared twice',
+  C6: '"Orders" is not a valid kebab-case module name',
+  C7: '"order" is not a valid PascalCase entity name',
+  C8: '"item" is not a valid PascalCase value object name',
+  C9: '"repo" is not a valid PascalCase port name',
+  C10: '"made" is not a valid PascalCase event name',
+  C11: '"Cancel" is not a valid snake_case use-case name',
+  C12: '"Cancel" is not a valid camelCase method name',
+  C13: '"Reason" is not a valid camelCase parameter name',
+  C14: '"Total" is not a valid field name',
+  C15: '"Bad_Id" is not a valid kebab-case invariant id',
+  C16: '"constructor" clashes with a built-in or inherited member',
+  C17: '"con" is a reserved Windows device name and cannot be a file name',
+  C18: 'class "Date" would shadow a name the generated file uses',
+  C19: 'port "Class" would give a constructor parameter named after a reserved word',
+  C48: '"method:order.create" must look like method:Entity.method',
+  C20: '"invariant:Order/r" is declared twice in the Delta',
+  C21: 'class "Order" ("entity:Order") is already declared in this Delta',
+  C22: '"Made" is listed twice',
+  C23: '"money[]" is not an allowed type',
+  C24: 'type "Money" is not declared',
+  C25: 'event "Ghost" is not declared in module "m"',
+  C26: 'state "shipped" is not declared',
+  C29: 'entity "Ghost" is not declared in this Delta or in module "m" of the base',
+  C30: '"method:Order.ghost" is not declared in module "m"',
+  C31: '"method:Order.create" emits "Made", which is missing from emits',
+  C32: 'event "Made" is not emitted by any method in uses',
+  C33: 'port "Ghost" is not declared in module "m"',
+  C46: '"Ghost" is not an entity or value declared in this file',
+  C47: 'use case "ghost_case" is not declared in this file',
+  C34: 'must not be empty or whitespace only',
+  C35: 'a required parameter cannot follow an optional one',
+  C36: 'must have at most 1000 characters',
+  C27: 'Too big: expected string to have <=200 characters',
+  C28: 'Too big: expected array to have <=20 items',
+  C37: 'operator:Order_Op: name must be kebab-case with up to 64 characters',
+  C38: 'operator:op: requiresApproval cites usecase:v, which is not in useCases',
+  C39: 'operator:op: description is required and cannot be empty',
+  C40: 'operator:op: instructions is required and cannot be empty',
+  C41: 'duplicate ID operator:op (also declared in module.agentic:3)',
+  C42: 'entity:Order: references can only point to an entity, not to valueobject:Money',
+  C43: 'entity:C is in the contains of more than one owner (entity:A, entity:B)',
+  C44: 'entity:B: contains cycle between entities',
+  C45: 'port:Repo: root cites entity:B, which is not an aggregate root',
+};
+
+const messagesOf = (source: string) => errorsOf(source).map((e) => e.message);
+
+describe('checkLang messages in the business wording (Appendix C)', () => {
+  test.each(ROWS)('$id, in English', ({ source, en }) => {
+    expect(messagesOf(source('module'))).toContain(en);
+  });
+
+  test.each(ROWS)('$id, in Portuguese', ({ source, pt }) => {
+    expect(messagesOf(source('módulo'))).toContain(pt);
+  });
+
+  // A row whose pattern stopped matching would print the canonical message in a Portuguese file.
+  test('no Portuguese message is the canonical one', () => {
+    for (const { id, source } of ROWS)
+      expect(messagesOf(source('módulo')), id).not.toContain(CANONICAL[id]!);
   });
 });

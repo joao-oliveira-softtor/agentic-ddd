@@ -10,6 +10,7 @@ import {
   type Positions,
 } from './parse';
 import type { LangError } from './tokens';
+import { languageOf, localize } from './wording';
 
 export type CheckResult =
   { ok: true; delta: Delta; ir: IR } | { ok: false; errors: LangError[] };
@@ -87,7 +88,24 @@ function irErrorPosition(
   return column === undefined ? { line: 1, column: 1 } : { line, column };
 }
 
+// Only here do messages leave their canonical English: one place, every failure path.
 export function checkLang(
+  source: string,
+  options: { readonly file?: string } = {},
+): CheckResult {
+  const result = checkCanonical(source, options);
+  if (result.ok) return result;
+  const language = languageOf(source);
+  return {
+    ok: false,
+    errors: result.errors.map((e) => ({
+      ...e,
+      message: localize(e, language),
+    })),
+  };
+}
+
+function checkCanonical(
   source: string,
   options: { readonly file?: string } = {},
 ): CheckResult {
