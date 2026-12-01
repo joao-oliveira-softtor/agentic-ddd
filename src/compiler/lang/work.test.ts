@@ -103,7 +103,7 @@ describe('textPacket and textBrief', () => {
   });
 
   test('texts at the Delta limit overflow the budget as lang.brief-invalid', () => {
-    const big = "\"" + 'x'.repeat(9000) + "\"";
+    const big = `"${'x'.repeat(9000)}"`;
     const text = SHOP.replace('"Opera carrinhos."', big)
       .replace('"Feche carrinhos."', big)
       .replace('"Fecha um carrinho." {\n  when', `${big} {\n  when`);
