@@ -140,6 +140,12 @@ const ROWS: readonly Row[] = [
   ),
   row(
     'lang.constraint-invalid',
+    '"min" is above 9007199254740991',
+    null,
+    '"mín" passa de 9007199254740991',
+  ),
+  row(
+    'lang.constraint-invalid',
     'values lists (".*") twice',
     null,
     '"valores" lista $1 duas vezes',

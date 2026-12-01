@@ -48,6 +48,7 @@ const PASCAL_PT =
 type Row = readonly [ErrorCode, string, string | null, string];
 
 const ROWS: readonly Row[] = [
+  ['lang.constraint-invalid', '"min" is above 9007199254740991', null, '"mín" passa de 9007199254740991'],
   [
     'lang.syntax',
     'expected a number, found "x"',

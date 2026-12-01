@@ -18,6 +18,8 @@ export function constraintProblem(
   if (kind === 'named') {
     return 'a field of a declared type cannot have constraints or a description';
   }
+  if (rules.min !== undefined && rules.min > Number.MAX_SAFE_INTEGER)
+    return '"min" is above 9007199254740991';
   if (rules.integer && kind !== 'number')
     return '"integer" applies only to number fields';
   if (rules.min !== undefined && kind === 'flag')

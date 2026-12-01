@@ -803,6 +803,10 @@ describe('checkLang: field constraints', () => {
     ['f: string[] integer', false],
     ['f: string min 1 values "a"', false],
     ['f: string values "a" | "a"', false],
+    ['f: number min 9007199254740992', false],
+    ['f: number min 99999999999999999999', false],
+    [`f: number min ${'9'.repeat(400)}`, false],
+    ['f: number min 9007199254740991', true],
   ])('%s', (field, ok) => {
     const r = checkLang(withField(field));
     expect(r.ok).toBe(ok);

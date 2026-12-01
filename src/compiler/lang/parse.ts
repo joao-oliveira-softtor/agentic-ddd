@@ -102,7 +102,11 @@ const TEXT = 'a text in double quotes';
 class Parser {
   private i = 0;
   readonly positions = new Map<string, Position>();
-  readonly extras: LangExtras = { relations: [], operators: [], fieldRules: new Map() };
+  readonly extras: LangExtras = {
+    relations: [],
+    operators: [],
+    fieldRules: new Map(),
+  };
 
   constructor(private readonly tokens: readonly Token[]) {}
 
@@ -353,12 +357,14 @@ class Parser {
     return list;
   }
 
-  // A constraint word is a word only when it does not start a field (`min: number`).
+  // A constraint word is a word only when it does not start a field
+  // (`min: number`).
   private modifier(keyword: Keyword): boolean {
     return this.word(keyword) && !this.sign(':', 1) && !this.sign('?', 1);
   }
 
-  // After the type, fixed order: integer, min N, values "a" | "b", description; each optional.
+  // After the type, fixed order: integer, min N, values "a" | "b",
+  // description; each optional.
   private constraints(path: string): FieldRules {
     const rules: { -readonly [K in keyof FieldRules]: FieldRules[K] } = {};
     if (this.modifier('integer')) {
@@ -372,7 +378,9 @@ class Parser {
     }
     if (this.modifier('values')) {
       this.next();
-      rules.values = this.nameList(`${path}.values`, '|', (p) => this.textAt(p));
+      rules.values = this.nameList(`${path}.values`, '|', (p) =>
+        this.textAt(p),
+      );
     }
     if (this.at().kind === 'text') rules.description = this.next().value;
     return rules;
@@ -519,9 +527,19 @@ class Parser {
         `${path}.whenNotToUse`,
       );
     } else if (this.word('input')) {
-      u.input = this.block(u.input, 'input', `${path}.input`, `usecase:${name}/input`);
+      u.input = this.block(
+        u.input,
+        'input',
+        `${path}.input`,
+        `usecase:${name}/input`,
+      );
     } else if (this.word('output')) {
-      u.output = this.block(u.output, 'output', `${path}.output`, `usecase:${name}/output`);
+      u.output = this.block(
+        u.output,
+        'output',
+        `${path}.output`,
+        `usecase:${name}/output`,
+      );
     } else if (this.word('uses')) {
       u.uses = this.keywordList(u.uses, 'uses', `${path}.uses`, ',', (p) =>
         this.methodRef(p),

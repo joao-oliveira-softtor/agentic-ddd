@@ -1217,6 +1217,10 @@ usecase c_o "d" {
     expect(r.ok).toBe(false);
   });
 
+  test('min 1.5 is an error', () => {
+    expect(parseLang(ucWith('f: number min 1.5')).ok).toBe(false);
+  });
+
   test('min needs a number', () => {
     const e = errorOf(ucWith('f: number min "x"'));
     expect(e.message).toBe('expected a number, found a text');
