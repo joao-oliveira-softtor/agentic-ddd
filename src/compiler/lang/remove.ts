@@ -15,6 +15,30 @@ const classIn = (file: ts.SourceFile, name: string) =>
       ts.isClassDeclaration(st) && st.name?.text === name,
   );
 
+/** The renderer writes no comment, so any comment in the node or attached before it is hand-written. */
+function hasComment(source: ts.SourceFile, node: ts.Node): boolean {
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    false,
+    ts.LanguageVariant.Standard,
+    source.text,
+    undefined,
+    node.getFullStart(),
+    node.end - node.getFullStart(),
+  );
+  for (
+    let k = scanner.scan();
+    k !== ts.SyntaxKind.EndOfFileToken;
+    k = scanner.scan()
+  )
+    if (
+      k === ts.SyntaxKind.SingleLineCommentTrivia ||
+      k === ts.SyntaxKind.MultiLineCommentTrivia
+    )
+      return true;
+  return false;
+}
+
 const nameOfMember = (m: ts.ClassElement): string | undefined =>
   m.name && ts.isIdentifier(m.name) ? m.name.text : undefined;
 
@@ -141,14 +165,22 @@ export function isSkeleton(
   cls: string,
   ir: IR,
 ): boolean {
-  const owner = classIn(sourceOf(content), cls);
+  const source = sourceOf(content);
+  const owner = classIn(source, cls);
   if (!owner) return false;
   if (!id.startsWith('method:'))
-    return shapeOf(id.slice(0, id.indexOf(':')), id, ir)(owner);
+    return (
+      !hasComment(source, owner) &&
+      shapeOf(id.slice(0, id.indexOf(':')), id, ir)(owner)
+    );
   const method = owner.members.find(
     (m) => nameOfMember(m) === id.slice(id.indexOf('.') + 1),
   );
-  return method !== undefined && notImplementedBody(method);
+  return (
+    method !== undefined &&
+    !hasComment(source, method) &&
+    notImplementedBody(method)
+  );
 }
 
 /** The top-level declarations the renderer derives from an item, besides its class. */

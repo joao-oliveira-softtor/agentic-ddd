@@ -633,6 +633,46 @@ describe('generateModule, removal', () => {
     );
   });
 
+  test.each([
+    [
+      'inside the class',
+      (c: string) =>
+        c.replace(/(export class Extra [^{]*\{)/, '$1\n  // TODO: migrar\n'),
+    ],
+    [
+      'above a statement of a method',
+      (c: string) =>
+        c.replace(
+          'return notImplemented();',
+          '// note\n    return notImplemented();',
+        ),
+    ],
+    [
+      'as a JSDoc on the class',
+      (c: string) =>
+        c.replace('@AgentEntity', '/** Regra legada. */\n@AgentEntity'),
+    ],
+    [
+      'as a comment on a method',
+      (c: string) => c.replace('ping()', '/** Pings. */\n  ping()'),
+    ],
+  ])(
+    'a comment %s is hand-written: refused; --allow-remove removes it',
+    (_, change) => {
+      const hand = (f: Map<string, string>) => {
+        const c = f.get(EXTRA)!;
+        expect(change(c)).not.toBe(c);
+        f.set(EXTRA, change(c));
+      };
+      expect(refused(dropping(SHOP_MONEY, EXTRA_ENTITY, hand))).toContain(
+        'entity:Extra',
+      );
+      expect(dropping(SHOP_MONEY, EXTRA_ENTITY, hand, true)().remove).toEqual([
+        EXTRA,
+      ]);
+    },
+  );
+
   test('the rule of a removed entity goes with it', () => {
     const extra =
       '\nentity Extra "Extra." {\n  states on\n  rule extra-rule "Extra." example given "a" when "b" then "c"\n}\n';
