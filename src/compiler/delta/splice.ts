@@ -49,6 +49,8 @@ export interface Fragment {
    * const, interface or type by `name`, or, with `cls`, a method of that class. A missing one is refused.
    */
   readonly remove?: readonly { readonly name: string; readonly cls?: string }[];
+  /** Named imports dropped by local name (the declaration goes when none is left); names the file does not import are ignored. */
+  readonly unimport?: readonly string[];
 }
 
 export type RegionKey =
@@ -106,6 +108,7 @@ export function splice(source: string, fragment: Fragment): SpliceResult {
       ...targetEdits(file, source, fragment),
       ...replaceEdits(file, source, fragment),
       ...removeEdits(file, source, fragment),
+      ...unimportEdits(file, source, fragment),
       ...appendEdits(file, source, fragment, bound),
     ].map((e) => ({ ...e, text: e.text.replace(/\r?\n/g, eol) }));
     // Applied from the end so earlier offsets stay valid; at one start the longer edit goes first (an
@@ -843,4 +846,31 @@ function wholeLines(source: string, node: ts.Node, file: ts.SourceFile): Edit {
     start = head.length === 0 ? 0 : source.indexOf('\n', head.length) + 1;
   }
   return { start, end, text: '' };
+}
+
+function unimportEdits(
+  file: ts.SourceFile,
+  source: string,
+  fragment: Fragment,
+): Edit[] {
+  const gone = new Set(fragment.unimport ?? []);
+  return file.statements.filter(ts.isImportDeclaration).flatMap((decl) => {
+    const named = decl.importClause?.namedBindings;
+    if (!named || !ts.isNamedImports(named)) return [];
+    const keep = named.elements.filter((e) => !gone.has(e.name.text));
+    if (keep.length === named.elements.length) return [];
+    if (keep.length > 0)
+      return [
+        {
+          start: named.getStart(file),
+          end: named.end,
+          text: `{ ${keep.map((e) => e.getText(file)).join(', ')} }`,
+        },
+      ];
+    const kept = decl.importClause!.name;
+    if (kept) return [{ start: kept.end, end: named.end, text: '' }];
+    const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
+    const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
+    return [{ start, end: decl.end + line.length, text: '' }];
+  });
 }
