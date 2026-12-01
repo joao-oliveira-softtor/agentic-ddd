@@ -174,12 +174,16 @@ function translate(source: string, errors: readonly LangError[]): LangError[] {
 
 // A proposal is read against the project too: the item may live in the text or in the base.
 const forProposal = (source: string, errors: readonly LangError[]) =>
-  translate(source, errors).map((e) => ({
-    ...e,
-    message: e.message
-      .replaceAll('in this file', 'in this text or in the project')
-      .replaceAll('neste arquivo', 'neste texto nem no projeto'),
-  }));
+  translate(source, errors).map((e) =>
+    e.code === 'delta.reference-unknown'
+      ? {
+          ...e,
+          message: e.message
+            .replaceAll('in this file', 'in this text or in the project')
+            .replaceAll('neste arquivo', 'neste texto nem no projeto'),
+        }
+      : e,
+  );
 
 type ProposalRead =
   | { ok: true; delta: unknown; positions: Positions; module: string }

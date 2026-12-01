@@ -1251,6 +1251,29 @@ describe('checkProposal', () => {
     );
   });
 
+  test.each([
+    [
+      'en',
+      'module shop\n\nentity Dup "d." {\n  states a | b\n}\n\nentity Dup "d." {\n  states a | b\n}\n',
+      'in this file',
+    ],
+    [
+      'pt',
+      'módulo shop\n\nentidade Dup "d." {\n  estados a | b\n}\n\nentidade Dup "d." {\n  estados a | b\n}\n',
+      'neste arquivo',
+    ],
+  ])(
+    'a duplicate inside the text keeps "%s" file wording',
+    (_, text, wording) => {
+      const messages = fails(checkProposal(text, baseIR())).map(
+        (e) => e.message,
+      );
+      expect(messages.some((m) => m.includes(wording))).toBe(true);
+      expect(messages.join('\n')).not.toContain('projeto');
+      expect(messages.join('\n')).not.toContain('the project');
+    },
+  );
+
   test('a ghost entity in Portuguese', () => {
     expect(fails(checkProposal(GHOST_PT, baseIR()))[0].message).toBe(
       'a entidade "Fantasma" não está declarada neste texto nem no projeto',
