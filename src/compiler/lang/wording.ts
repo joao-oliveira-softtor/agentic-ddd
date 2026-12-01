@@ -41,6 +41,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   'instructions, can or approval': 'instruções, pode ou aprovação',
   instructions: 'instruções',
   can: 'pode',
+  'a number': 'um número',
 };
 
 const FOUND: Readonly<Record<string, string>> = {
@@ -113,6 +114,42 @@ const pascal = (kind: string, en: string, pt: string): Row =>
   );
 
 const ROWS: readonly Row[] = [
+  row(
+    'lang.constraint-invalid',
+    '"integer" applies only to number fields',
+    null,
+    '"inteiro" só vale para campos numéricos',
+  ),
+  row(
+    'lang.constraint-invalid',
+    '"min" applies only to text, number and list fields',
+    null,
+    '"mín" só vale para campos de texto, numéricos e listas',
+  ),
+  row(
+    'lang.constraint-invalid',
+    '"values" applies only to text fields',
+    null,
+    '"valores" só vale para campos de texto',
+  ),
+  row(
+    'lang.constraint-invalid',
+    '"min" and "values" cannot be combined on a text field',
+    null,
+    '"mín" e "valores" não podem ser usados juntos num campo de texto',
+  ),
+  row(
+    'lang.constraint-invalid',
+    'values lists (".*") twice',
+    null,
+    '"valores" lista $1 duas vezes',
+  ),
+  row(
+    'lang.constraint-invalid',
+    'a field of a declared type cannot have constraints or a description',
+    null,
+    'um campo de tipo declarado não pode ter restrições nem descrição',
+  ),
   row(
     'lang.syntax',
     String.raw`unknown character (".*")`,

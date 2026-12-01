@@ -1,3 +1,4 @@
+import type { FieldRules } from './fields';
 import { KEYWORDS, TYPE_WORDS, isKeyword, type Keyword } from './keywords';
 import { tokenize, type LangError, type Position, type Token } from './tokens';
 
@@ -16,6 +17,7 @@ export interface LangOperator {
 export interface LangExtras {
   relations: { contains: string[]; references: string[] }[];
   operators: LangOperator[];
+  fieldRules: Map<string, FieldRules>;
 }
 export type ParseResult =
   | { ok: true; delta: unknown; positions: Positions; extras: LangExtras }
@@ -87,6 +89,7 @@ function found(t: Token): string {
     case 'end':
       return 'the end of the file';
     case 'name':
+    case 'number':
     case 'sign':
       return `"${t.value}"`;
     default:
@@ -99,7 +102,7 @@ const TEXT = 'a text in double quotes';
 class Parser {
   private i = 0;
   readonly positions = new Map<string, Position>();
-  readonly extras: LangExtras = { relations: [], operators: [] };
+  readonly extras: LangExtras = { relations: [], operators: [], fieldRules: new Map() };
 
   constructor(private readonly tokens: readonly Token[]) {}
 
@@ -350,11 +353,42 @@ class Parser {
     return list;
   }
 
-  private field(path: string, what = 'a name'): Obj {
+  // A constraint word is a word only when it does not start a field (`min: number`).
+  private modifier(keyword: Keyword): boolean {
+    return this.word(keyword) && !this.sign(':', 1) && !this.sign('?', 1);
+  }
+
+  // After the type, fixed order: integer, min N, values "a" | "b", description; each optional.
+  private constraints(path: string): FieldRules {
+    const rules: { -readonly [K in keyof FieldRules]: FieldRules[K] } = {};
+    if (this.modifier('integer')) {
+      this.next();
+      rules.integer = true;
+    }
+    if (this.modifier('min')) {
+      this.next();
+      if (this.at().kind !== 'number') this.expected('a number');
+      rules.min = Number(this.next().value);
+    }
+    if (this.modifier('values')) {
+      this.next();
+      rules.values = this.nameList(`${path}.values`, '|', (p) => this.textAt(p));
+    }
+    if (this.at().kind === 'text') rules.description = this.next().value;
+    return rules;
+  }
+
+  private field(path: string, what = 'a name', owner?: string): Obj {
     const nameTok = this.takeName(what);
     const optional = this.sign('?') ? this.next().value : '';
     this.takeSign(':');
     const type = this.type(`${path}.type`);
+    if (owner !== undefined) {
+      const rules = this.constraints(path);
+      if (Object.keys(rules).length > 0) {
+        this.extras.fieldRules.set(`${owner}/${nameTok.value}`, rules);
+      }
+    }
     this.mark(path, nameTok);
     this.mark(`${path}.name`, nameTok);
     return { name: nameTok.value + optional, type };
@@ -417,7 +451,11 @@ class Parser {
     const path = `valueObjects[${index}]`;
     const name = this.declared(path);
     const description = this.textAt(`${path}.description`);
-    return { name, description, fields: this.fields(`${path}.fields`) };
+    return {
+      name,
+      description,
+      fields: this.fields(`${path}.fields`, `valueobject:${name}/fields`),
+    };
   }
 
   private event(index: number): Obj {
@@ -430,7 +468,7 @@ class Parser {
       name,
       entity,
       description,
-      payload: this.fields(`${path}.payload`),
+      payload: this.fields(`${path}.payload`, `event:${name}/payload`),
     };
   }
 
@@ -458,7 +496,7 @@ class Parser {
     const description = this.textAt(`${path}.description`);
     this.takeSign('{');
     const u: UseCaseOut = {};
-    while (!this.sign('}')) this.useCasePart(path, u);
+    while (!this.sign('}')) this.useCasePart(path, u, name);
     if (u.whenToUse === undefined) this.expected('when');
     this.next();
     const out: Obj = { name, description, whenToUse: u.whenToUse };
@@ -471,7 +509,7 @@ class Parser {
     return out;
   }
 
-  private useCasePart(path: string, u: UseCaseOut): void {
+  private useCasePart(path: string, u: UseCaseOut, name: string): void {
     if (this.word('when')) {
       u.whenToUse = this.once(u.whenToUse, 'when', `${path}.whenToUse`);
     } else if (this.word('unless')) {
@@ -481,9 +519,9 @@ class Parser {
         `${path}.whenNotToUse`,
       );
     } else if (this.word('input')) {
-      u.input = this.block(u.input, 'input', `${path}.input`);
+      u.input = this.block(u.input, 'input', `${path}.input`, `usecase:${name}/input`);
     } else if (this.word('output')) {
-      u.output = this.block(u.output, 'output', `${path}.output`);
+      u.output = this.block(u.output, 'output', `${path}.output`, `usecase:${name}/output`);
     } else if (this.word('uses')) {
       u.uses = this.keywordList(u.uses, 'uses', `${path}.uses`, ',', (p) =>
         this.methodRef(p),
@@ -548,10 +586,11 @@ class Parser {
     taken: Obj[] | undefined,
     keyword: string,
     path: string,
+    owner: string,
   ): Obj[] {
     if (taken) this.fail(`${keyword} is declared twice`);
     this.next();
-    return this.fields(path);
+    return this.fields(path, owner);
   }
 
   // `Entity.method`, kept as `method:Entity.method`; the position is the entity name's.
@@ -561,11 +600,13 @@ class Parser {
     return `method:${entity}.${this.takeName().value}`;
   }
 
-  private fields(path: string): Obj[] {
+  private fields(path: string, owner?: string): Obj[] {
     this.mark(path, this.takeSign('{'));
     const list: Obj[] = [];
     while (!this.sign('}')) {
-      list.push(this.field(`${path}[${list.length}]`, 'a name or "}"'));
+      list.push(
+        this.field(`${path}[${list.length}]`, 'a name or "}"', owner),
+      );
     }
     this.next();
     return list;

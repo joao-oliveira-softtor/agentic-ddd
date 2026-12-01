@@ -454,3 +454,38 @@ event Seen of Cart "Seen." {
     expect(schema?.properties).toEqual({ c: {} });
   });
 });
+
+describe('langIR: field constraints', () => {
+  const src = `module m
+usecase c_o "d" {
+  when "w"
+  input {
+    q: number integer min 1 "Quantidade"
+    s: string values "a" | "b"
+  }
+}`;
+
+  test('the rules reach the JSON Schema of the use case', () => {
+    const schema = irOf(src).useCases[0]!.inputSchema as any;
+    expect(schema.properties.q).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      description: 'Quantidade',
+    });
+    expect(schema.properties.s).toMatchObject({ enum: ['a', 'b'] });
+  });
+
+  test('a value object field takes the rules of its value object', () => {
+    const schema = irOf(`module m
+value Money "v" {
+  amount: number min 0
+}
+usecase c_o "d" {
+  when "w"
+  input {
+    price: Money
+  }
+}`).useCases[0]!.inputSchema as any;
+    expect(schema.properties.price.properties.amount.minimum).toBe(0);
+  });
+});

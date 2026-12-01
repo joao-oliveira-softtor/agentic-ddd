@@ -775,3 +775,155 @@ describe('checkLang messages in the business wording (Appendix C)', () => {
       expect(messagesOf(source('módulo')), id).not.toContain(CANONICAL[id]!);
   });
 });
+
+const withField = (field: string) =>
+  `module m
+usecase c_o "d" {
+  when "w"
+  input {
+    ${field}
+  }
+}`;
+
+describe('checkLang: field constraints', () => {
+  test.each([
+    ['f: number integer min 1 "q"', true],
+    ['f: string min 1', true],
+    ['f: string values "a" | "b"', true],
+    ['f: boolean "d"', true],
+    ['f: Date "d"', true],
+    ['f: string[] min 1', true],
+    ['f: number integer', true],
+    ['f: string integer', false],
+    ['f: boolean integer', false],
+    ['f: boolean min 1', false],
+    ['f: Date min 1', false],
+    ['f: number values "a"', false],
+    ['f: string[] values "a"', false],
+    ['f: string[] integer', false],
+    ['f: string min 1 values "a"', false],
+    ['f: string values "a" | "a"', false],
+  ])('%s', (field, ok) => {
+    const r = checkLang(withField(field));
+    expect(r.ok).toBe(ok);
+    if (!r.ok) {
+      expect(r.errors).toEqual([
+        expect.objectContaining({
+          code: 'lang.constraint-invalid',
+          line: 5,
+          column: 5,
+        }),
+      ]);
+    }
+  });
+
+  test('a named type without a list takes no constraint, not even a description', () => {
+    const src = `module m
+value Money "v" {
+  a: number
+}
+usecase c_o "d" {
+  when "w"
+  input {
+    f: Money "d"
+  }
+}`;
+    const r = checkLang(src);
+    if (r.ok) throw new Error('expected errors');
+    expect(r.errors[0]).toMatchObject({
+      code: 'lang.constraint-invalid',
+      line: 8,
+    });
+    expect(checkLang(src.replace('Money "d"', 'Money[] min 1 "d"')).ok).toBe(
+      true,
+    );
+  });
+
+  test('value object and event payload fields are checked too', () => {
+    const src = `module m
+value Money "v" {
+  a: boolean min 1
+}
+entity E "d" {
+  states s
+}
+event Ev of E "d" {
+  q: string integer
+}`;
+    const r = checkLang(src);
+    if (r.ok) throw new Error('expected errors');
+    expect(r.errors.map((e) => [e.code, e.line])).toEqual([
+      ['lang.constraint-invalid', 3],
+      ['lang.constraint-invalid', 9],
+    ]);
+  });
+
+  test('the message is localized', () => {
+    const r = checkLang(
+      withField('f: string integer').replace('module', 'módulo'),
+    );
+    if (r.ok) throw new Error('expected errors');
+    expect(r.errors[0]!.message).toBe(
+      '"inteiro" só vale para campos numéricos',
+    );
+  });
+
+  test('the ok result carries the extras with the rules', () => {
+    const r = checkLang(withField('f: number min 1'));
+    if (!r.ok) throw new Error('expected ok');
+    expect(r.extras.fieldRules.get('usecase:c_o/input/f')).toEqual({ min: 1 });
+  });
+
+  test('the shop text with constraints passes', () => {
+    expect(checkLang(SHOP_MONEY).ok).toBe(true);
+  });
+});
+
+const SHOP_MONEY = `module shop
+
+entity Cart "Um carrinho." {
+  states open | closed
+  contains Line
+
+  rule fechado-tem-itens "Um carrinho só fecha com ao menos uma linha."
+    example given "um carrinho vazio" when "ele é fechado" then "o fechamento é rejeitado"
+
+  static open(id: string): Cart "Abre um carrinho."
+  close() "Fecha o carrinho." {
+    open -> closed
+    emits CartClosed
+  }
+}
+
+entity Line "Uma linha do carrinho." {
+  states active
+}
+
+value Money "Um valor." {
+  amount: number min 0 "Valor em reais"
+  note?: string
+}
+
+event CartClosed of Cart "Fechado." {
+  items: Money[]
+}
+
+usecase close_cart "Fecha um carrinho." {
+  when "Quando o cliente termina."
+  input {
+    cart_id: string min 1 "Id do carrinho"
+    items: Money[] min 1
+  }
+  output {
+    status: string values "closed"
+  }
+  uses Cart.close
+  emits CartClosed
+}
+
+operator cart-operator "Opera carrinhos." {
+  instructions "Feche carrinhos."
+  can close_cart
+  approval close_cart
+}
+`;

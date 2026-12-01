@@ -48,6 +48,48 @@ const PASCAL_PT =
 type Row = readonly [ErrorCode, string, string | null, string];
 
 const ROWS: readonly Row[] = [
+  [
+    'lang.syntax',
+    'expected a number, found "x"',
+    null,
+    'esperava um número, encontrou "x"',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"integer" applies only to number fields',
+    '"integer" applies only to number fields',
+    '"inteiro" só vale para campos numéricos',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"min" applies only to text, number and list fields',
+    '"min" applies only to text, number and list fields',
+    '"mín" só vale para campos de texto, numéricos e listas',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"values" applies only to text fields',
+    '"values" applies only to text fields',
+    '"valores" só vale para campos de texto',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"min" and "values" cannot be combined on a text field',
+    '"min" and "values" cannot be combined on a text field',
+    '"mín" e "valores" não podem ser usados juntos num campo de texto',
+  ],
+  [
+    'lang.constraint-invalid',
+    'values lists "a" twice',
+    'values lists "a" twice',
+    '"valores" lista "a" duas vezes',
+  ],
+  [
+    'lang.constraint-invalid',
+    'a field of a declared type cannot have constraints or a description',
+    'a field of a declared type cannot have constraints or a description',
+    'um campo de tipo declarado não pode ter restrições nem descrição',
+  ],
   ['lang.syntax', 'unknown character "@"', null, 'caractere desconhecido "@"'],
   [
     'lang.syntax',

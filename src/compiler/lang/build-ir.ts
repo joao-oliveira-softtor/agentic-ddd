@@ -32,7 +32,6 @@ type Rule = Entity['invariants'][number];
 type Field = { readonly name: string; readonly type: string };
 
 type ValueFields = ReadonlyMap<string, readonly Field[]>;
-// No rules exist in the language yet (the parser adds them).
 const NO_RULES: FieldRulesMap = new Map();
 
 function fieldsSchema(
@@ -40,9 +39,10 @@ function fieldsSchema(
   io: 'input' | 'output',
   values: ValueFields,
   owner: string,
+  rules: FieldRulesMap,
 ): JsonSchema {
   const steps: Step[] = [
-    { kind: 'object', fields: fieldSteps(fields, owner, NO_RULES, values) },
+    { kind: 'object', fields: fieldSteps(fields, owner, rules, values) },
   ];
   const json: JsonSchema = {
     ...(z.toJSONSchema(toZod(steps), { io }) as JsonSchema),
@@ -152,6 +152,7 @@ function eventOf(
   module: string,
   at: At,
   values: ValueFields,
+  rules: FieldRulesMap,
 ): IREvent {
   return {
     id: `event:${e.name}`,
@@ -163,6 +164,7 @@ function eventOf(
       'output',
       values,
       `event:${e.name}/payload`,
+      rules,
     ),
     source: at(`events[${i}]`),
   };
@@ -193,6 +195,7 @@ function useCaseOf(
   module: string,
   at: At,
   values: ValueFields,
+  rules: FieldRulesMap,
 ): IRUseCase {
   return {
     id: `usecase:${u.name}`,
@@ -206,12 +209,14 @@ function useCaseOf(
       'input',
       values,
       `usecase:${u.name}/input`,
+      rules,
     ),
     outputSchema: fieldsSchema(
       u.output,
       'output',
       values,
       `usecase:${u.name}/output`,
+      rules,
     ),
     uses: [...u.uses].sort(),
     emits: u.emits.map((e) => `event:${e}`).sort(),
@@ -250,6 +255,7 @@ export function langIR({ delta, extras, positions, file }: LangIRInput): IR {
     delta.valueObjects.map((v) => [v.name, v.fields]),
   );
 
+  const rules = extras?.fieldRules ?? NO_RULES;
   const valueObjects = delta.valueObjects
     .map((v, i) => valueObjectOf(v, i, module, at))
     .sort(byId);
@@ -266,10 +272,10 @@ export function langIR({ delta, extras, positions, file }: LangIRInput): IR {
     ...(valueObjects.length > 0 && { valueObjects }),
     ...(ports.length > 0 && { ports }),
     events: delta.events
-      .map((e, i) => eventOf(e, i, module, at, values))
+      .map((e, i) => eventOf(e, i, module, at, values, rules))
       .sort(byId),
     useCases: delta.useCases
-      .map((u, i) => useCaseOf(u, i, module, at, values))
+      .map((u, i) => useCaseOf(u, i, module, at, values, rules))
       .sort(byId),
     operators: (extras?.operators ?? [])
       .map((o, j) => operatorOf(o, j, module, at))

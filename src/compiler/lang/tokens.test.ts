@@ -179,7 +179,7 @@ describe('keywords', () => {
         seen.set(s, keyword);
       }
     }
-    expect(Object.keys(KEYWORDS)).toHaveLength(27);
+    expect(Object.keys(KEYWORDS)).toHaveLength(30);
   });
 
   test('declares the lang error codes', () => {
@@ -187,13 +187,28 @@ describe('keywords', () => {
     expect(ERROR_CODES).toHaveProperty(['lang.file-unreadable']);
     expect(ERROR_CODES).toHaveProperty(['lang.brief-invalid']);
     expect(ERROR_CODES).toHaveProperty(['lang.file-outside-root']);
+    expect(ERROR_CODES).toHaveProperty(['lang.constraint-invalid']);
+  });
+
+  test('digits make a number token', () => {
+    expect(tokenize('min 12')).toMatchObject({
+      ok: true,
+      tokens: [
+        { kind: 'name', value: 'min' },
+        { kind: 'number', value: '12', line: 1, column: 5 },
+        { kind: 'end' },
+      ],
+    });
   });
 
   test('a combining mark continues a name and never starts one', () => {
     const name = 'e\u0323\u0301';
     expect(tokenize(`a${name}b`)).toMatchObject({
       ok: true,
-      tokens: [{ kind: 'name', value: `a${name}b`.normalize('NFC') }, { kind: 'end' }],
+      tokens: [
+        { kind: 'name', value: `a${name}b`.normalize('NFC') },
+        { kind: 'end' },
+      ],
     });
     expect(tokenize('\u0301x')).toMatchObject({
       ok: false,

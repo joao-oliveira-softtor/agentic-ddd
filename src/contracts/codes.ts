@@ -166,6 +166,8 @@ export const ERROR_CODES = {
   // lang
   'lang.brief-invalid':
     'A brief built from the business language cannot be rendered (for example, it is over the token budget).',
+  'lang.constraint-invalid':
+    'A field constraint (integer, min, values or a description) does not fit the type of its field.',
   'lang.file-outside-root':
     'A business language file given to --packet or --brief is outside the current folder.',
   'lang.file-unreadable':
