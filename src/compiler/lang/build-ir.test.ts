@@ -3,6 +3,7 @@ import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
 import { validateDelta } from '../delta/schema';
 import { langIR } from './build-ir';
 import { parseLang } from './parse';
+import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
 const irOf = (source: string, file = 'a/b/x.agentic') => {
   const parsed = parseLang(source);
@@ -153,44 +154,6 @@ describe('langIR', () => {
   });
 });
 
-const SHOP = `module shop
-
-entity Product "A product." {
-  states draft | published
-
-  static create(id: string): Product "Creates a draft product." {
-    emits ProductCreated
-  }
-
-  publish() "Publishes a draft." {
-    draft -> published
-  }
-}
-
-event ProductCreated of Product "A product was created." {
-  productId: string
-}
-
-port ProductRepository of Product "Stores products." {
-  save(product: Product) "Saves a product."
-  findById(id: string): Product "Finds a product by id."
-}
-
-usecase create_product "Creates a product." {
-  when "When a new product arrives."
-  unless "For a product that already exists."
-  input {
-    product_id: string
-    note?: string
-  }
-  output {
-    product_id: string
-  }
-  uses Product.create
-  emits ProductCreated
-  needs ProductRepository
-}`;
-
 describe('langIR ports and use cases', () => {
   const ir = irOf(SHOP);
 
@@ -259,29 +222,6 @@ usecase do_it "Does it." {
     expect(small).not.toHaveProperty('ports');
   });
 });
-
-const SHOP_OPERATOR =
-  SHOP.replace(
-    '  states draft | published\n',
-    '  states draft | published\n  contains Price, Variant\n  references Supplier\n',
-  ) +
-  `
-
-value Price "A price." {
-  amount: number
-}
-
-entity Variant "A variant of a product." {
-}
-
-entity Supplier "A supplier." {
-}
-
-operator shop-operator "Operates the shop." {
-  instructions "Create products when asked."
-  can create_product
-  approval create_product
-}`;
 
 describe('langIR relations and operators', () => {
   const ir = irOf(SHOP_OPERATOR);

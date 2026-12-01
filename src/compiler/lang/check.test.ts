@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLang } from './check';
 import { positionOf } from './parse';
+import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
 const ordersSource = readFileSync(
   join(import.meta.dir, '../../../examples/orders/orders.agentic'),
@@ -355,7 +356,11 @@ describe('checkLang IR rules', () => {
     expect(codes(src)).toEqual(['delta.reference-unknown']);
   });
 
-  test('the Appendix B texts pass', () => {
-    expect(checkLang(ordersSource).ok).toBe(true);
+  test.each([
+    ['orders.agentic', ordersSource],
+    ['Appendix B, port and use case', SHOP],
+    ['Appendix B, relations and operator', SHOP_OPERATOR],
+  ])('%s passes without error', (_name, source) => {
+    expect(checkLang(source)).toMatchObject({ ok: true });
   });
 });
