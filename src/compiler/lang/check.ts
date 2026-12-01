@@ -17,7 +17,7 @@ export type CheckResult =
   { ok: true; delta: Delta; ir: IR } | { ok: false; errors: LangError[] };
 
 // Same position keeps the production order: the sort is stable.
-const compareErrors = (a: LangError, b: LangError): number =>
+const compareErrors = (a: Position, b: Position): number =>
   a.line - b.line || a.column - b.column;
 
 // #218 note 4: "The Delta caps its arrays at 200"
