@@ -795,9 +795,7 @@ class SemanticChecks {
     this.uses(`${p}.uses`, uc.uses);
     this.emits(`${p}.emits`, uc.emits);
     this.emitsMatchUses(uc, p);
-    uc.ports?.forEach((port, pi) =>
-      this.useCasePort(port, `${p}.ports[${pi}]`),
-    );
+    uc.ports?.forEach((port, pi) => this.useCasePort(port, `${p}.ports[${pi}]`));
   }
 
   /** As validate.ts checks it: emits is exactly the events of the methods in uses. */
@@ -916,7 +914,12 @@ class SemanticChecks {
       [...existingEmits, ...ua.emits],
       ua.emits,
     );
-    this.alreadyListed(`${p}.emits`, ua.emits, existingEmits, 'emitted');
+    this.alreadyListed(
+      `${p}.emits`,
+      ua.emits,
+      existingEmits,
+      'emitted',
+    );
   }
 
   /** An addition names an item the base already has; each item takes one entry. */
