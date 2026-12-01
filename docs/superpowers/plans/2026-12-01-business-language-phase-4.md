@@ -22,7 +22,7 @@ Três coisas impedem isso hoje (detalhe em "Levantamento"):
 - **IR**: a representação intermediária do domínio (`src/contracts/ir.ts`). Nasce dos decorators (`buildIR`) e do texto (`langIR`, `src/compiler/lang/build-ir.ts`). **`irHash`**: sha256 da IR inteira, `source` incluído.
 - **Item de trabalho**: uma unidade que um executor implementa (entidade, método, objeto de valor, caso de uso, operator); sai de `workItems(ir)` (`src/compiler/graph.ts:31`). **Onda**: um grupo de itens que podem ser feitos juntos, na ordem das dependências.
 - **Pacote** (`packet`): o texto que o executor recebe para um item, com o comando `verify` e o **`specHash`** (sha256 da especificação do item, sem `source`; `src/compiler/item-spec.ts`). **Brief**: o pacote embrulhado nas instruções do papel do executor (`renderBrief`, `src/compiler/briefs.ts`). **Núcleos de papel** (`ROLE_CORES`): essas instruções.
-- **Delta**: o JSON de uma adição ao domínio (`src/compiler/delta/schema.ts`). É também o contrato da ferramenta `propose_change` do servidor MCP. O texto passa por ele para ser validado (`checkLang` devolve `{ delta, ir }`). **`extras`**: o que o texto declara e o Delta não tem (operators e relações, `src/compiler/lang/parse.ts:16-18`); vai só para a IR.
+- **Delta**: o JSON de uma adição ao domínio (`src/compiler/delta/schema.ts`). É também o contrato da ferramenta `propose_change` do servidor MCP. O texto passa por ele para ser validado (`checkLang` devolve `{ ok: true, delta, ir }`; a Task 4 acrescenta `extras` a esse resultado, e esse resultado ok é o que "Tipos novos" chama de `CheckOk`). **`extras`**: o que o texto declara e o Delta não tem (operators e relações, `src/compiler/lang/parse.ts:16-18`, e, desde a Task 4, `fieldRules`); vai só para a IR e para o render do texto.
 - **`Fragment`**: uma adição a um arquivo existente que o `splice` aplica (`src/compiler/delta/splice.ts:17`). **`RenderedFile`**: um arquivo novo do render (`render.ts:21`), com caminho relativo à pasta do módulo.
 - **Proposta**: uma mudança de regra em `changes/NNNN-<slug>/proposal.md`; tem o próprio bloco `delta` (`added`, `modified`, `removed`), que não é o Delta acima. **Lock**: `.agentic/domain.lock.json`, a IR da última compilação aplicada. **`covers([...ids])`**: como um teste declara os itens que prova.
 - **`semanticDiff(antes, depois)`** (`src/compiler/diff.ts:332`): a diferença entre duas IRs por elemento (entidade, regra, método, evento, porta, adapter, caso de uso, operator, objeto de valor), com `added`, `modified` ou `removed` e o módulo; ignora `source`. O `compile` já a usa (`reconcile.ts:205`).
@@ -125,7 +125,9 @@ Consequência: **todo uso do gerador que muda a IR do código pede uma proposta*
 
 Quem mais lê o código do `orders`: `test/helpers/order-skeleton.ts` (usado por `src/cli/declaration-first.test.ts`) troca corpos de `domain/order.ts` e dos três casos de uso; os testes de `evals` usam `evals/skills/orders.yaml`.
 
-Textos que dizem que os decorators são a fonte e precisam mudar: `skills/agentic-ddd/SKILL.md:6`, `:19`, `:21`; `references/executor.md:7-10`; `references/executor-domain.md:7-8`; `references/authoring.md:5`, `:11-16`, `:41`; `references/manager.md:9`, `:14`; `references/reviewer.md:10`; o núcleo `generated` do bloco do `AGENTS.md` em `src/compiler/rules.ts:71-74` ("Change the decorated code and run …", preenchido por `fillMarkers`, `rules.ts:77`, chamado em `compile.ts:277` e `src/compiler/render/agents-md.ts:54`), presente nos snapshots `src/compiler/rules.test.ts:65`, `src/compiler/__snapshots__/render-all.test.ts.snap:28`, `:56`, `output-unchanged.test.ts.snap:30`, `:1131`; `ROLE_CORES` em `src/compiler/briefs.ts:58` (o núcleo `domain` lê `executor-domain.md`, `:42`; `reviewer.md`, `:50`; o `application` é texto no próprio arquivo, `:62`), presos pelo snapshot de `test/agent-briefs.test.ts:78`.
+Textos que dizem que os decorators são a fonte e precisam mudar: `skills/agentic-ddd/SKILL.md:6`, `:19`, `:21`; `references/executor.md:7-10`; `references/executor-domain.md:7-8`; `references/authoring.md:5`, `:11-16`, `:41`; `references/manager.md:9`, `:14`; `references/reviewer.md:10`; o núcleo `generated` do bloco do `AGENTS.md` em `src/compiler/rules.ts:71-74` ("Change the decorated code and run …", preenchido por `fillMarkers`, `rules.ts:77`, chamado em `compile.ts:277` e `src/compiler/render/agents-md.ts:54`); `ROLE_CORES` em `src/compiler/briefs.ts:58` (o núcleo `domain` lê `executor-domain.md`, `:42`; `reviewer.md`, `:50`; o `application` é texto no próprio arquivo, `:62`).
+
+Snapshots: **mudam** na fatia F o de `test/agent-briefs.test.ts:78` (núcleos de papel) e os que copiam o texto das referências da skill; **não mudam** os que têm o bloco do `AGENTS.md` de um projeto sem módulo em texto (`src/compiler/rules.test.ts:65`, `src/compiler/__snapshots__/render-all.test.ts.snap:28`, `:56`, `output-unchanged.test.ts.snap:30`, `:1131`), porque a frase nova só sai com módulo em texto (Task 12). O bloco do `AGENTS.md` deste repositório muda na fatia G, quando o `orders` declara `text`.
 
 ## Decisões abertas (o Fable fecha antes da execução)
 
@@ -205,7 +207,16 @@ Onde mora:
 
 Corpos e testes:
 
-- **Pode apagar sem pergunta** só a declaração que ainda é **esqueleto**: o texto dela, normalizado pelo impressor do TypeScript (`ts.createPrinter().printNode`, que tira diferença de espaço e de quebra de linha), é igual ao que o render escreveria para o mesmo item. Vale para todo tipo de item: classe de entidade (com membros), método, classe de evento, de objeto de valor (com a interface `<Nome>Props`), de porta, de caso de uso (com as constantes de esquema) e o operator.
+- **Pode apagar sem pergunta** só a declaração que ainda é **esqueleto**, decidido pela forma da AST, ignorando decorators, assinaturas e regiões geradas (a IR do código não guarda parâmetros nem campos de `<Nome>Props`, então não dá para reconstruir o texto exato):
+
+| Item | É esqueleto quando |
+|---|---|
+| Método | o corpo é exatamente uma instrução, `return notImplemented();` |
+| Entidade | a classe só tem métodos declarados no texto e todos são esqueleto; nenhum construtor, getter, setter, propriedade ou membro `#privado` |
+| Caso de uso | a classe só tem `execute`, esqueleto; nenhum construtor nem outro membro |
+| Objeto de valor | a classe só tem o construtor `constructor(props) { super(props); }` que o render escreve |
+| Evento, porta, operator | a classe não tem membro além do que o render escreve (evento e operator: corpo vazio; porta: só as assinaturas abstratas) |
+
 - Declaração que não é esqueleto (corpo escrito, membro a mais, getter): o gerador **recusa** (código novo `lang.remove-implemented`, saída 1, com os ids) e não escreve nada, a menos que o comando receba `--allow-remove`. Com a opção, a declaração sai inteira.
 - Regra (`@Invariant`) removida do texto não é "remover item": é uma mudança da entidade ou do método, e o bloco de decorators é regenerado inteiro (decisão D).
 - Arquivo que ficou só com imports depois de remover é apagado.
@@ -227,13 +238,14 @@ Tabela de regiões (D1). Âncora é como o gerador acha a região no arquivo; o 
 
 | Região | Âncora |
 |---|---|
-| Bloco de decorators do framework de uma classe (`@AgentEntity`, `@Invariant`, `@AgentValueObject`, `@AgentEvent`, `@AgentPort`, `@AgentUseCase`, `@Operator`), do primeiro ao último, regenerado inteiro; decorators que não são do framework ficam onde estão | a classe pelo nome |
+| Bloco de decorators do framework de uma classe (`@AgentEntity`, `@Invariant`, `@AgentValueObject`, `@AgentEvent`, `@AgentPort`, `@AgentUseCase`, `@Operator`), do primeiro ao último, regenerado inteiro; decorators que não são do framework antes ou depois do bloco ficam; um que esteja entre dois do framework faz o `splice` recusar (`delta.splice-unexpected-shape`) | a classe pelo nome |
 | Bloco de decorators do framework de um método (`@AgentMethod`, `@Invariant`) | a classe e o método pelo nome |
 | Assinatura de um método declarado no texto (`static`, nome, parâmetros, tipo de retorno), sem o corpo | a classe e o método pelo nome |
 | Constantes de esquema `export const <nome>Input` e `<nome>Output` | o nome da constante |
 | `export interface <Nome>Props` de objeto de valor e a interface do payload de evento | o nome da interface |
 | Cláusula `extends` da classe gerada (`AggregateRoot<string>`, `ValueObject<…>`, `DomainEvent<…>`) | a classe pelo nome |
 | Imports de nomes citados por regiões geradas | o `splice` acrescenta os que faltam (`:316`); nunca apaga import |
+| Classe do operator: além do bloco `@Operator`, a classe é vazia; um membro escrito à mão nela é mantido, mas o arquivo não tem corpo a preservar | a classe pelo nome |
 
 Na D1, a trava (`compile` e `compile --check`) roda só em módulo em texto (decisão E): monta a IR do texto com `checkLang(texto, { file: '<module.path>/<text>' })`; confere que o `module X` do texto é o `name` do config (senão `lang.module-mismatch`); faz `semanticDiff(IR do código, IR do texto)`, filtra os itens com `module === name` e tira os de `kind` `adapter` (o texto não declara adapters). Resultado não vazio: código novo `lang.drift`, saída 1, com os ids e o tipo de diferença (`added`, `modified`, `removed`) e a frase "run `bun run agentic generate`". O `compile` normal também falha (não escreve skills de um domínio divergente). `semanticDiff` cobre todo campo da IR de cada elemento (entidade com estados e relações, regra, método com transição e eventos, evento com payload, porta, caso de uso com esquemas, `uses`, `emits` e portas, operator com instruções, casos de uso, aprovação, `limits` e `model`, objeto de valor); a Task 7 prova isso com um teste por campo.
 
@@ -466,7 +478,7 @@ Todo despacho leva: a tarefa; as seções citadas nela; "Termos"; "Tipos novos";
 - Modelo: sonnet. Depende de: Task 3.
 - Origem: R6, decisão A; "Decisões que tomei", itens 1, 4 e 6.
 - Arquivos: `src/compiler/lang/keywords.ts`, `parse.ts`, `parse.test.ts`, `check.ts` (`checkExtras`), `check.test.ts`, `wording.ts`, `wording.test.ts`, `tokens.test.ts`, `src/contracts/codes.ts`.
-- Gramática da decisão A, ordem fixa, palavras em inglês e português. O parser guarda as regras em `extras.fieldRules` com a chave de `FieldRulesMap`; `checkExtras` recusa as combinações fora da tabela com `lang.constraint-invalid` (código novo, com frase de negócio nas duas línguas em `wording.ts`); `langIR` passa o mapa a `fieldSteps`.
+- Gramática da decisão A, ordem fixa, palavras em inglês e português. O parser guarda as regras em `extras.fieldRules` com a chave de `FieldRulesMap`; o resultado ok de `checkLang` passa a ter `extras` (o objeto que o parser já monta, com `fieldRules`); `checkExtras` recusa as combinações fora da tabela com `lang.constraint-invalid` (código novo, com frase de negócio nas duas línguas em `wording.ts`); `langIR` passa o mapa a `fieldSteps`.
 - Casos: os seis exemplos da decisão A em `parse.test.ts` dão as regras esperadas; em português (`inteiro`, `mín`, `valores`) dá o mesmo; ordem trocada (`min 1 integer`) é erro de sintaxe; `values` em `number`, `integer` em `string` e `min` em tipo nomeado sem lista dão a mensagem traduzida; `items: Money[] min 1` é aceito; o `shop-money` do Apêndice C passa no `checkLang`.
 - Critério: `bun test src/compiler/lang` passa; `bun run agentic spec examples/orders/orders.agentic` sai 0.
 
@@ -490,7 +502,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Origem: R1, R2, decisões E e G; "Decisões que tomei", itens 1, 2, 5 e 8.
 - Arquivos: `src/compiler/config.ts` e `config.test.ts` (`ModuleConfig.text?`; `resolveConfig` leva `text` adiante em `:410-413`; recusa `lang.text-outside-module` com o mesmo padrão de `config.module-outside`, `:365`), `src/compiler/lang/generate.ts` (criar) e teste, `src/cli/commands/generate.ts` (criar) e teste, `src/cli/main.ts` (registrar ao lado de `compile` e `spec`, `:21-23`), `src/cli/usage.ts`, `src/contracts/codes.ts`.
 - Uso: `  agentic-ddd generate [--module <name>] [--config <file>]` (as Tasks 10 e 11 acrescentam `--allow-remove` e `--rename`).
-- `generateModule` já monta o plano por `semanticDiff` e trata `added` (arquivos de `renderText` para itens cujo arquivo não existe); `modified` e `removed` lançam `AgenticError('lang.not-expressible', 'supported from slice D')` nesta fatia — a Task 9 e a Task 10 trocam esses dois ramos. O comando escreve pelo caminho de `writeRendered` do bundle.
+- `generateModule` já monta o plano por `semanticDiff` e trata `added` (arquivos de `renderText` para itens cujo arquivo não existe). Nesta fatia, `added` com arquivo já existente, `modified` e `removed` lançam o código temporário `lang.generate-unsupported` ("generate over existing code arrives in a later slice"); a Task 9 e a Task 10 trocam esses ramos e a Task 10 tira o código de `ERROR_CODES`. O comando escreve pelo caminho de `writeRendered` do bundle.
 - Saídas: 0 com a lista dos arquivos escritos e `next: bun run agentic compile --draft-change <slug>`; 1 com erro de texto (`lang.*` de `checkLang`, como o `spec`), `lang.module-mismatch` ou `lang.text-outside-module`; 2 para argumentos (`--module ghost`, nenhum módulo com `text`).
 - Casos: projeto temporário com `shop-money` → `generate` sai 0, escreve os arquivos, volta completa vazia; `module loja` no texto com `name: 'shop'` sai 1 com `lang.module-mismatch`; `--module ghost` sai 2; `text: '../x.agentic'` sai 1 com `lang.text-outside-module`.
 - Critério: `bun test src/compiler/lang src/cli src/compiler/config.test.ts` passa.
@@ -514,7 +526,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Origem: R1, decisão D (tabela de regiões).
 - Arquivos: `src/compiler/delta/splice.ts`, `splice.test.ts`.
 - `regionsOf` acha cada região da tabela pela AST e devolve posição e texto; `Fragment` ganha `replace: { key: RegionKey; text: string }[]`, aplicado por posição como as edições de hoje. Recusa `delta.splice-anchor-missing` quando a chave não existe no arquivo.
-- Casos, um por linha da tabela de regiões: classe com dois `@Invariant` vira classe com um (o bloco inteiro é trocado); `@AgentMethod` e o `@Invariant` de um método trocados guardando o corpo; assinatura trocada guardando o corpo; `export const <nome>Input` trocada; `<Nome>Props` trocada; `extends` trocado; decorator que não é do framework entre os do framework fica; comentário acima da classe fica; chave ausente é recusada.
+- Casos, um por linha da tabela de regiões: classe com dois `@Invariant` vira classe com um (o bloco inteiro é trocado); `@AgentMethod` e o `@Invariant` de um método trocados guardando o corpo; assinatura trocada guardando o corpo; `export const <nome>Input` trocada; `<Nome>Props` trocada; `extends` trocado; decorator que não é do framework antes do bloco fica, e um entre dois do framework é recusado com `delta.splice-unexpected-shape`; comentário acima da classe fica; chave ausente é recusada.
 - Critério: `bun test src/compiler/delta` passa.
 
 ### Task 9: `generate` sobre módulo com código
@@ -522,7 +534,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Modelo: sonnet. Depende de: Task 8.
 - Origem: R1, R2; Não objetivos (`lang.not-expressible`).
 - Arquivos: `src/compiler/lang/generate.ts`, teste, `src/cli/commands/generate.ts`, teste.
-- Antes do plano: se a IR do código do módulo tem regra de caso de uso, regra de objeto de valor, ou operator com `limits`/`model` diferentes dos padrões, lança `lang.not-expressible` com os ids. Ramo `added` de item cujo arquivo já existe: `Fragment` de adição (o caminho de `entityAddition`/`useCaseAddition`). Ramo `modified`: para cada arquivo tocado, `regionsOf(arquivo atual)` e `regionsOf(arquivo de renderText)`; toda chave do segundo cujo texto difere vira `replace`; chave do segundo que falta no primeiro vira adição. O ramo `removed` continua lançando até a Task 10.
+- Antes do plano: se a IR do código do módulo tem regra de caso de uso, regra de objeto de valor, ou operator com `limits`/`model` diferentes dos padrões, lança `lang.not-expressible` com os ids. Ramo `added`: só para item cuja classe ainda não existe; se o arquivo que `renderText` daria já existe, a classe entra como bloco no fim dele (`Fragment`, `splice.ts:119`). Um método novo numa entidade que existe é `modified` da entidade, não `added`. Ramo `modified`: o arquivo do item é o do `source` dele na IR do código (o trecho antes de `:`; sem `source`, lança `lang.not-expressible` com o id); compara `regionsOf(arquivo atual)` com `regionsOf(arquivo que renderText escreveria no mesmo caminho)`, só nas chaves da classe do item; o texto de cada região é comparado depois de normalizado por `ts.createPrinter().printNode` (a formatação do usuário, por exemplo do `prettier`, não conta como diferença); chave cujo texto normalizado difere vira `replace` com o texto cru do render; chave do render que falta no arquivo (método novo, decorator novo) vira adição de membro ou de decorator, pelo caminho de hoje (`splice.ts:478`, `:521`). O ramo `removed` continua lançando até a Task 10.
 - Casos (projeto temporário): gerar, escrever à mão o corpo de `Cart.close` e de `execute` e um getter em `Cart`, mudar no texto a descrição de `close_cart`, tirar uma regra e acrescentar um método `reopen()` → `generate` sai 0; corpos e getter ficam, a descrição mudou, a regra saiu, `reopen` é esqueleto; `compile` sem `lang.drift`; um segundo `generate` não muda nenhum arquivo; módulo com operator de `limits` mudado à mão sai 1 com `lang.not-expressible`.
 - Critério: `bun test src/compiler/lang src/cli` passa.
 
@@ -533,8 +545,8 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Modelo: sonnet. Depende de: fatia D.
 - Origem: R5, decisão C.
 - Arquivos: `src/compiler/delta/splice.ts`, `splice.test.ts`, `src/compiler/lang/generate.ts`, teste, `src/cli/commands/generate.ts`, teste, `src/cli/usage.ts`, `src/contracts/codes.ts`.
-- Ramo `removed`: para cada item, a declaração atual e a que `renderText` escreveria para ele (o render do texto antigo não existe; o esqueleto é o que `renderText` escreveria para um texto que só tivesse esse item, montado a partir da IR do código) são normalizadas por `ts.createPrinter().printNode` e comparadas. Iguais: `remove` (edição nova do `splice`, apaga a declaração inteira com os decorators). Diferentes: junta em `lang.remove-implemented` e não escreve nada (saída 1), a menos que `--allow-remove`. Arquivo que ficou só com imports é apagado. Se um item do mesmo tipo foi criado no mesmo `generate`, acrescenta a dica de `--rename`.
-- Casos: método esqueleto removido do texto sai; método com corpo escrito é recusado com o id; com `--allow-remove` sai; entidade com getter a mais é recusada; caso de uso esqueleto removido apaga o arquivo e some do operator (região regenerada); operator esqueleto removido apaga o arquivo; evento removido sai do arquivo de eventos; método removido e outro criado mostram a dica.
+- Ramo `removed`: para cada item, acha a declaração pelo arquivo do `source` do item na IR do código (o trecho antes de `:`; sem `source`, lança `lang.remove-implemented` com o id) e aplica a tabela "É esqueleto quando" da decisão C, pela AST. Esqueleto: `remove` (edição nova do `splice`, apaga a declaração inteira com os decorators; um método sai da classe). Não esqueleto: junta em `lang.remove-implemented` e não escreve nada (saída 1), a menos que `--allow-remove`. Arquivo que ficou só com imports é apagado. Se um item do mesmo tipo foi criado no mesmo `generate`, acrescenta a dica de `--rename`.
+- Casos: uma linha da tabela "É esqueleto quando" por teste, nos dois sentidos (esqueleto sai; com um membro a mais, é recusado); método esqueleto com parâmetros removido do texto sai; método com corpo escrito é recusado com o id; com `--allow-remove` sai; entidade com getter a mais é recusada; caso de uso esqueleto removido apaga o arquivo e some do operator (região regenerada); operator esqueleto removido apaga o arquivo; evento removido sai do arquivo de eventos; método removido e outro criado mostram a dica.
 - Critério: `bun test src/compiler/delta src/compiler/lang src/cli` passa.
 
 ### Task 11: renomear
@@ -542,7 +554,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Modelo: sonnet. Depende de: Task 10.
 - Origem: R5, decisão C.
 - Arquivos: os da Task 10.
-- `--rename <velho>=<novo>` (repetível): ids completos do mesmo tipo (`method:Order.cancel=method:Order.void`, `usecase:a=usecase:b`, `entity:A=entity:B`, `event:A=event:B`, `valueobject:A=valueobject:B`, `operator:a=operator:b`). Recusa `lang.rename-invalid` (saída 2) se o velho não está na IR do código, o novo não está na IR do texto, ou os tipos diferem. Para classe e método: `ts.LanguageService.findRenameLocations` sobre os `.ts` da pasta do módulo (um `LanguageServiceHost` mínimo em memória, sobre o mapa `files`), aplicado antes do plano da Task 9; para caso de uso e operator, o nome de negócio (`name`) muda pela regeneração do decorator e a classe é renomeada pelo serviço com o nome que `renderText` dá. Depois disso o item não aparece como `removed` nem como `added`.
+- `--rename <velho>=<novo>` (repetível): ids completos do mesmo tipo (`method:Order.cancel=method:Order.void`, `usecase:a=usecase:b`, `entity:A=entity:B`, `event:A=event:B`, `valueobject:A=valueobject:B`, `operator:a=operator:b`). Recusa `lang.rename-invalid` (saída 2) se o velho não está na IR do código, o novo não está na IR do texto, ou os tipos diferem. Para classe e método: `ts.LanguageService.findRenameLocations` sobre os `.ts` da pasta do módulo (um `LanguageServiceHost` mínimo em memória, sobre o mapa `files`, com as `compilerOptions` do `tsconfig.json` da raiz lidas por `ts.readConfigFile` e `ts.parseJsonConfigFileContent`), aplicado antes do plano da Task 9; para caso de uso e operator, o nome de negócio (`name`) muda pela regeneração do decorator e a classe é renomeada pelo serviço com o nome que `renderText` dá. Depois disso o item não aparece como `removed` nem como `added`.
 - Casos: renomear método com corpo guarda o corpo e atualiza a chamada num teste dentro da pasta do módulo; renomear entidade atualiza os imports dos outros arquivos, e o projeto temporário passa no `typecheck` (`tsc --noEmit` com o `tsconfig` do teste) e num segundo `generate` sem mudança; renomear caso de uso atualiza o operator e o `uses`; id velho inexistente sai 2.
 - Critério: `bun test src/compiler/delta src/compiler/lang src/cli` passa.
 
@@ -562,7 +574,7 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Modelo: sonnet. Depende de: Task 12.
 - Origem: R8, decisão F-exemplos.
 - Arquivos: `src/compiler/lang/work.ts`, `work.test.ts`.
-- `textBrief` passa a `renderBrief` um `extras` com a seção `## Rule examples`, uma linha por exemplo das regras do item (`- <id>: given "…" when "…" then "…"`), lidos do Delta (`invariants[].examples`); fora do `specHash`.
+- `textBrief` passa a `renderBrief` um `extras` com a seção `## Rule examples`, uma linha por exemplo das regras do item (`- <id>: given "…" when "…" then "…"`), lidos do Delta (`invariants[].examples`); fora do `specHash`. "Regras do item": as que a IR põe no item (`invariant.on` igual ao id do item; para a entidade, as de `on: null`, as da classe; para um método, as dele).
 - Casos: brief de `method:Order.cancel` tem a linha de `cancelamento-exige-motivo`; brief de item sem regra não tem a seção; `specHash` do pacote igual ao de antes.
 - Critério: `bun test src/compiler/lang` passa.
 
@@ -576,8 +588,8 @@ Lote: Task 1 junto com a Task 2. Tasks 3 e 4 em sequência.
 - Passos, nesta ordem:
   1. `agentic.config.ts`: `modules: [{ name: 'orders', path: 'examples/orders', text: 'orders.agentic' }]`.
   2. `orders.agentic`: as linhas do Apêndice C.
-  3. `bun run agentic generate`.
-  4. `domain/order.ts`: apagar as interfaces `OrderItem` e `CreateOrderProps` (`:7-17`); importar `OrderItem` de `./order-item` e `CreateOrderProps` de `./create-order-props`; em `create`, ler `props.props.id`, `props.props.customerId`, `props.props.items`; no construtor, `this.#items = Object.freeze([...items])` (cada `OrderItem` já é congelado pelo `ValueObject`); em `total`, `item.props.quantity * item.props.unitPrice`.
+  3. `domain/order.ts`: apagar as interfaces `OrderItem` e `CreateOrderProps` (`:7-17`), antes de gerar, para não haver dois `OrderItem` no mesmo arquivo.
+  4. `bun run agentic generate` (cria `order-item.ts`, `create-order-props.ts` e `order-item-input.ts` e acrescenta os imports). Depois, em `domain/order.ts`, conferir que `OrderItem` e `CreateOrderProps` vêm de `./order-item` e `./create-order-props`; em `create`, ler `props.props.id`, `props.props.customerId`, `props.props.items`; no construtor, `this.#items = Object.freeze([...items])` (cada `OrderItem` já é congelado pelo `ValueObject`); em `total`, `item.props.quantity * item.props.unitPrice`.
   5. `application/create-order.ts`: `Order.create(new CreateOrderProps({ id: input.order_id, customerId: input.customer_id, items: input.items.map((i) => new OrderItem({ sku: i.sku, quantity: i.quantity, unitPrice: i.unit_price })) }))`.
   6. Testes de `examples/orders/test/` que chamam `Order.create` ou leem `order.items[n].<campo>`: a mesma construção e `.props.<campo>`.
   7. `bun run agentic compile --draft-change orders-from-text`; em `changes/0003-orders-from-text/proposal.md`, `## Motivo`: "O texto `orders.agentic` passa a ser a fonte do módulo; decorators e esquemas gerados a partir dele (#216)."; `bun run agentic compile`.
