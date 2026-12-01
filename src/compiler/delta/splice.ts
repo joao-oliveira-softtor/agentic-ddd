@@ -101,10 +101,11 @@ export function splice(source: string, fragment: Fragment): SpliceResult {
       ...replaceEdits(file, source, fragment),
       ...appendEdits(file, source, fragment, bound),
     ].map((e) => ({ ...e, text: e.text.replace(/\r?\n/g, eol) }));
-    // Applied from the end so earlier offsets stay valid; ties keep their creation order.
+    // Applied from the end so earlier offsets stay valid; at one start the longer edit goes first (an
+    // insertion there then lands before it); other ties keep their creation order.
     const ordered = edits
       .map((e, i) => ({ e, i }))
-      .sort((a, b) => b.e.start - a.e.start || b.i - a.i);
+      .sort((a, b) => b.e.start - a.e.start || b.e.end - a.e.end || b.i - a.i);
     let out = source;
     for (const { e } of ordered)
       out = out.slice(0, e.start) + e.text + out.slice(e.end);
@@ -648,8 +649,11 @@ const FRAMEWORK_METHOD = new Set(['AgentMethod', 'Invariant']);
  * `<Name>Props`, `extends`). Throws an `AgenticError` when a decorator that is not the framework's
  * sits between two that are.
  */
-export function regionsOf(source: string): ReadonlyMap<RegionKey, Region> {
-  const file = parse(source, 'the file');
+export function regionsOf(
+  source: string,
+  path = 'the file',
+): ReadonlyMap<RegionKey, Region> {
+  const file = parse(source, path);
   const out = new Map<RegionKey, Region>();
   const put = (key: RegionKey, start: number, end: number): void => {
     out.set(key, { start, end, text: source.slice(start, end) });

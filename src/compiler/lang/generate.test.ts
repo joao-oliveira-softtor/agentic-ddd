@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { DEFAULT_CONVENTIONS } from '../config';
 import { checkLang } from './check';
-import { SHOP_MONEY } from './__fixtures__/shop';
+import { SHOP_MONEY, SHOP_OPERATOR } from './__fixtures__/shop';
 import { EMPTY_IR } from '../diff';
-import { posix } from 'node:path';
 import { regionsOf } from '../delta/splice';
 import { renderText } from '../delta/render';
 import { pascalOfSnake } from '../delta/schema';
@@ -39,6 +38,15 @@ const codeOf = (fn: () => unknown): unknown => {
     return (error as { code?: string }).code;
   }
   return undefined;
+};
+
+const messageOf = (fn: () => unknown): string => {
+  try {
+    fn();
+  } catch (error) {
+    return (error as Error).message;
+  }
+  return '';
 };
 
 describe('generateModule', () => {
@@ -76,17 +84,7 @@ describe('generateModule', () => {
     ).ir;
     const run = () => generate(other);
     expect(codeOf(run)).toBe('lang.not-expressible');
-    expect(
-      String(
-        (() => {
-          try {
-            run();
-          } catch (e) {
-            return (e as Error).message;
-          }
-        })(),
-      ),
-    ).toContain('entity:Cart');
+    expect(messageOf(run)).toContain('entity:Cart');
   });
 });
 
@@ -123,9 +121,12 @@ function codeOfText(source: string, rename: Record<string, string> = {}) {
       ...u,
       source: at(pascalOfSnake(u.name)),
     })),
+    ports: t.ir.ports?.map((p) => ({ ...p, source: at(p.name) })),
     operators: t.ir.operators.map((o) => ({
       ...o,
-      source: at('CartOperator'),
+      source: at(
+        `${pascalOfSnake(o.name.replace(/-operator$/, '').replace(/-/g, '_'))}Operator`,
+      ),
     })),
     valueObjects: t.ir.valueObjects?.map((v) => ({ ...v, source: at(v.name) })),
   };
@@ -146,15 +147,6 @@ function over(
     conventions: DEFAULT_CONVENTIONS,
   });
 }
-
-const messageOf = (fn: () => unknown): string => {
-  try {
-    fn();
-  } catch (error) {
-    return (error as Error).message;
-  }
-  return '';
-};
 
 describe('generateModule over code', () => {
   test('writes the file of a new item whole when it shares no file with existing items', () => {
@@ -288,6 +280,152 @@ describe('generateModule over code', () => {
       SHOP_MONEY,
     );
     expect(result.write).toEqual([]);
+  });
+});
+
+describe('generateModule over code, regions', () => {
+  const CART = 'shop/domain/cart.ts';
+  const rule =
+    '    rule fechado-tem-itens "Um carrinho só fecha com ao menos uma linha." example given "a" when "b" then "c"\n';
+  const MOVED = SHOP_MONEY.replace(
+    /  rule fechado[^\n]*\n[^\n]*\n\n/,
+    '',
+  ).replace('    emits CartClosed\n  }', `    emits CartClosed\n${rule}  }`);
+  const withFile = (
+    code: ReturnType<typeof codeOfText>,
+    path: string,
+    edit: (s: string) => string,
+  ) => new Map(code.files).set(path, edit(code.files.get(path)!));
+  const contentOf = (r: ReturnType<typeof over>, path: string) =>
+    r.write.find((w) => w.path === path)!.content;
+
+  test('a rule that moves from the entity to a method appears once', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const out = contentOf(over(code, MOVED), CART);
+    expect(out.split('fechado-tem-itens')).toHaveLength(2);
+    expect(regionsOf(out).get('method:Cart.close:decorators')!.text).toContain(
+      'fechado-tem-itens',
+    );
+    expect(
+      over({ ...code, ir: codeOfText(MOVED).ir }, MOVED, new Map([[CART, out]]))
+        .write,
+    ).toEqual([]);
+  });
+
+  test('a decorator-only change keeps a hand-written signature and body', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const hand =
+      'async close(): Promise<void> {\n    await Promise.resolve();\n  }';
+    const files = withFile(code, CART, (c) =>
+      c.replace('close(): void {\n    return notImplemented();\n  }', hand),
+    );
+    const out = contentOf(
+      over(
+        code,
+        SHOP_MONEY.replace('"Fecha o carrinho."', '"Fecha já."'),
+        files,
+      ),
+      CART,
+    );
+    expect(out).toContain(hand);
+    expect(out).toContain("description: 'Fecha já.'");
+  });
+
+  test('the signature is replaced when static changes', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const text = SHOP_MONEY.replace('static open(id', 'open(id');
+    const out = contentOf(over(code, text), CART);
+    expect(out).not.toContain('static open');
+    expect(out).toContain('open(id: string): Cart {');
+  });
+
+  test('an unparsable file of the module is named in the error', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = withFile(code, CART, () => 'class {{{');
+    const run = () =>
+      over(code, SHOP_MONEY.replace('"Um carrinho."', '"Outro."'), files);
+    expect(messageOf(run)).toContain(CART);
+  });
+
+  test('a value object gets its props interface and decorators replaced', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const text = SHOP_MONEY.replace('"Um valor."', '"Valor."').replace(
+      '  note?: string\n}',
+      '  note?: string\n  currency: string\n}',
+    );
+    const out = contentOf(over(code, text), 'shop/domain/money.ts');
+    expect(out).toContain('readonly currency: string;');
+    expect(out).toContain("description: 'Valor.'");
+  });
+
+  test('a port and an operator get their decorators replaced', () => {
+    const code = codeOfText(SHOP_OPERATOR);
+    const text = SHOP_OPERATOR.replace(
+      '"Stores products."',
+      '"Keeps products."',
+    ).replace('"Operates the shop."', '"Runs the shop."');
+    const result = over(code, text);
+    expect(contentOf(result, 'shop/domain/product-repository.ts')).toContain(
+      "description: 'Keeps products.'",
+    );
+    expect(contentOf(result, 'shop/operators/shop.operator.ts')).toContain(
+      "description: 'Runs the shop.'",
+    );
+  });
+
+  test('a use case whose input constant is missing gets it back before the class', () => {
+    const code = codeOfText(SHOP_OPERATOR);
+    const path = 'shop/application/create-product.ts';
+    const files = withFile(code, path, (c) =>
+      c.replace(/export const createProductInput = [\s\S]*?\n\}\);\n/, ''),
+    );
+    expect(files.get(path)).not.toContain('createProductInput =');
+    const text = SHOP_OPERATOR.replace(
+      '"Creates a product."',
+      '"Makes a product."',
+    );
+    const out = contentOf(over(code, text, files), path);
+    expect(out.indexOf('const createProductInput')).toBeGreaterThan(-1);
+    expect(out.indexOf('const createProductInput')).toBeLessThan(
+      out.indexOf('export class CreateProduct'),
+    );
+  });
+
+  test('a new method with a new event import points at the files the classes live in', () => {
+    const code = codeOfText(SHOP_MONEY, {
+      'shop/domain/cart.ts': 'shop/domain/cart-entity.ts',
+      'shop/domain/cart.events.ts': 'shop/domain/closed.ts',
+    });
+    const text =
+      SHOP_MONEY.replace(
+        '  static open(id',
+        '  reopen() "Reabre." {\n    closed -> open\n    emits CartOpened\n  }\n  static open(id',
+      ) + '\nevent CartOpened of Cart "Aberto." {\n  at: string\n}\n';
+    const out = contentOf(over(code, text), 'shop/domain/cart-entity.ts');
+    expect(out).toContain("import { CartOpened } from './closed';");
+  });
+
+  test('hand-written code around the regions survives a replace byte for byte', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const hand = (c: string) =>
+      '// hand note\n' +
+      c
+        .replace('@AgentEntity', '@Sealed()\n@AgentEntity')
+        .replace(
+          'AggregateRoot<string> {',
+          'AggregateRoot<string> implements Hand {\n  get total(): number {\n    return 1;\n  }\n',
+        )
+        .replace(/$/, '\nfunction helper(): void {}\n');
+    const files = withFile(code, CART, hand);
+    const out = contentOf(
+      over(code, SHOP_MONEY.replace('"Um carrinho."', '"Outro."'), files),
+      CART,
+    );
+    expect(out).toBe(
+      files
+        .get(CART)!
+        .replace("description: 'Um carrinho.'", "description: 'Outro.'"),
+    );
   });
 });
 

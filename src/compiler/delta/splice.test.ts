@@ -557,6 +557,22 @@ describe('splice replace', () => {
     );
   });
 
+  test('a new constant before a class whose decorator block is replaced in the same splice', () => {
+    const source = "@AgentEntity({ description: 'a' })\nexport class Order {}\n";
+    const out = ok(source, {
+      path: 'domain/order.ts',
+      imports: [],
+      target: null,
+      replace: [
+        { key: 'class:Order:decorators', text: "@AgentEntity({ description: 'b' })" },
+        { key: 'const:orderPayload', text: 'const orderPayload = 1;', before: 'Order' },
+      ],
+    });
+    expect(out).toBe(
+      "const orderPayload = 1;\n\n@AgentEntity({ description: 'b' })\nexport class Order {}\n",
+    );
+  });
+
   test('`before` naming a class that does not exist is refused', () => {
     expect(refused(REGIONS, rep('const:orderPayload', 'x', 'Nope')).code).toBe(
       'delta.splice-anchor-missing',

@@ -160,7 +160,7 @@ function analyze(path: string, content: string): Rendered {
   return {
     path,
     content,
-    regions: regionsOf(content),
+    regions: regionsOf(content, path),
     classes,
     members,
     imports,
@@ -250,7 +250,7 @@ function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
   }
 }
 
-/** Added and modified ids, rules folded into their owner (`full` false: only its decorator block is regenerated). */
+/** Added and modified ids, rules folded into their owners (`full` false: the decorator block only is regenerated). */
 function changesOf(
   diff: readonly DiffItem[],
   text: IR,
@@ -259,19 +259,34 @@ function changesOf(
   const plain = diff.filter((d) => !isRule(d.id));
   const added = plain.filter((d) => d.kind === 'added').map((d) => d.id);
   const modified = new Map(
-    plain.filter((d) => d.kind === 'modified').map((d) => [d.id, true]),
+    plain
+      .filter((d) => d.kind === 'modified')
+      .map((d) => [d.id, signatureMoved(d.id, text, code)]),
   );
-  for (const d of diff.filter((d) => isRule(d.id))) {
-    const owner = ruleOwner(d, d.kind === 'removed' ? code : text);
-    if (!added.includes(owner) && !modified.has(owner))
-      modified.set(owner, false);
-  }
+  for (const rule of diff.filter((d) => isRule(d.id)))
+    for (const owner of ruleOwners(rule, text, code))
+      if (!added.includes(owner) && !modified.has(owner))
+        modified.set(owner, false);
   return { added, modified };
 }
 
-const ruleOwner = (rule: DiffItem, ir: IR): string =>
+const staticOf = (ir: IR, id: string): boolean | undefined =>
+  ir.entities.flatMap((e) => e.methods).find((m) => m.id === id)?.static;
+
+/** The IR carries one signature fact, `static`: a method keeps its hand-written signature unless it flips. */
+const signatureMoved = (id: string, text: IR, code: IR): boolean =>
+  !hasKind(id, 'method') || staticOf(text, id) !== staticOf(code, id);
+
+const ownerIn = (ir: IR, rule: DiffItem): string =>
   ir.entities.flatMap((e) => e.invariants).find((i) => i.id === rule.id)?.on ??
   `entity:${nameOf(rule.id).split('/')[0]}`;
+
+/** A rule that was removed lives in the code, one added in the text, one modified in both (it may have moved). */
+const ruleOwners = (rule: DiffItem, text: IR, code: IR): Set<string> =>
+  new Set([
+    ...(rule.kind === 'added' ? [] : [ownerIn(code, rule)]),
+    ...(rule.kind === 'removed' ? [] : [ownerIn(text, rule)]),
+  ]);
 
 // --- The edits ---
 
@@ -283,6 +298,8 @@ interface Context {
   readonly out: Files;
   readonly rendered: readonly Rendered[];
   readonly sources: ReadonlyMap<string, string>;
+  /** Class name -> the file it lives in (the code's, then the ones this run adds). */
+  readonly where: Map<string, string>;
 }
 
 const sourcesOf = (code: IR): Map<string, string> =>
@@ -295,6 +312,14 @@ const sourcesOf = (code: IR): Map<string, string> =>
       ...code.useCases,
       ...code.operators,
     ].map((x) => [x.id, x.source]),
+  );
+
+/** Class name -> the file of the code that declares it. */
+const placesOf = (sources: ReadonlyMap<string, string>): Map<string, string> =>
+  new Map(
+    [...sources]
+      .filter(([id]) => !hasKind(id, 'method'))
+      .map(([id, src]) => [ownedRegions(id).cls, src.split(':')[0]!]),
   );
 
 /** The file of the code that declares the element: its source, before the `:`. */
@@ -322,8 +347,9 @@ function apply(
   ctx.out.set(path, result.source);
 }
 
-/** Relative import specs are rewritten for the file they land in; a name already in scope there is skipped. */
+/** Relative import specs point at the file the imported class lives in; a name already in scope there is skipped. */
 function importsFor(
+  ctx: Context,
   r: Rendered,
   target: string,
   texts: readonly string[],
@@ -334,7 +360,9 @@ function importsFor(
   return r.imports.flatMap((i) => {
     if (!used(i.name)) return [];
     if (!i.spec.startsWith('.')) return [i];
-    const there = posix.join(posix.dirname(r.path), i.spec);
+    const there =
+      ctx.where.get(i.name)?.replace(/\.ts$/, '') ??
+      posix.join(posix.dirname(r.path), i.spec);
     if (there === here) return [];
     const rel = posix.relative(posix.dirname(target), there);
     return [{ ...i, spec: rel.startsWith('.') ? rel : `./${rel}` }];
@@ -345,32 +373,43 @@ const dedupe = (imports: readonly FragmentImport[]): FragmentImport[] => [
   ...new Map(imports.map((i) => [`${i.spec} ${i.name}`, i])).values(),
 ];
 
-/** The regions of the element whose text differs from the render, as replacements keyed by file. */
+type Replace = NonNullable<Fragment['replace']>;
+type FileReplace = { cls: string; replace: Replace };
+
+/** The keys whose text differs from the render (a missing `const` is created before its class). */
+function differing(
+  r: Rendered,
+  current: ReadonlyMap<RegionKey, Region>,
+  cls: string,
+  keys: readonly RegionKey[],
+): Replace {
+  return keys.flatMap((key) => {
+    const want = r.regions.get(key);
+    const have = current.get(key);
+    if (!want || (have && sameCode(have.text, want.text))) return [];
+    const before = key.startsWith('const:') ? { before: cls } : {};
+    return [{ key, text: want.text, ...before }];
+  });
+}
+
+/** The regions of each modified element that differ from the render, by the file that holds the element. */
 function replacements(
   ctx: Context,
   modified: ReadonlyMap<string, boolean>,
-): Map<string, { cls: string; replace: NonNullable<Fragment['replace']> }[]> {
-  const byFile = new Map<
-    string,
-    { cls: string; replace: NonNullable<Fragment['replace']> }[]
-  >();
+): Map<string, FileReplace[]> {
+  const byFile = new Map<string, FileReplace[]>();
+  const regions = new Map<string, ReadonlyMap<RegionKey, Region>>();
   for (const [id, full] of modified) {
     const { cls, keys } = ownedRegions(id);
     const file = fileOf(ctx, id);
-    const current = regionsOf(ctx.files.get(file)!);
-    const r = renderedOf(ctx, cls);
-    const replace = (full ? keys : keys.slice(0, 1)).flatMap((key) => {
-      const want = r.regions.get(key);
-      const have = current.get(key);
-      if (!want || (have && sameCode(have.text, want.text))) return [];
-      return [
-        {
-          key,
-          text: want.text,
-          ...(key.startsWith('const:') ? { before: cls } : {}),
-        },
-      ];
-    });
+    if (!regions.has(file))
+      regions.set(file, regionsOf(ctx.files.get(file)!, file));
+    const replace = differing(
+      renderedOf(ctx, cls),
+      regions.get(file)!,
+      cls,
+      full ? keys : keys.slice(0, 1),
+    );
     byFile.set(file, [...(byFile.get(file) ?? []), { cls, replace }]);
   }
   return byFile;
@@ -389,7 +428,9 @@ function replaceAll(
     if (replace.length === 0) continue;
     const texts = replace.map((x) => x.text);
     const imports = dedupe(
-      items.flatMap((i) => importsFor(renderedOf(ctx, i.cls), file, texts)),
+      items.flatMap((i) =>
+        importsFor(ctx, renderedOf(ctx, i.cls), file, texts),
+      ),
     );
     apply(ctx, file, { imports, target: null, replace });
   }
@@ -402,7 +443,7 @@ function addMember(ctx: Context, id: string): void {
   const r = renderedOf(ctx, cls);
   const text = r.members.get(nameOf(id))!;
   apply(ctx, file, {
-    imports: importsFor(r, file, [text]),
+    imports: importsFor(ctx, r, file, [text]),
     target: { kind: 'class', name: cls },
     members: [{ name: method, text }],
   });
@@ -422,7 +463,10 @@ function siblingFile(
 ): string {
   for (const cls of r.classes.keys())
     for (const [path, content] of ctx.files)
-      if (!added.has(cls) && regionsOf(content).has(`class:${cls}:decorators`))
+      if (
+        !added.has(cls) &&
+        regionsOf(content, path).has(`class:${cls}:decorators`)
+      )
         return path;
   throw notExpressible(
     `${r.path}: none of its classes is in the code, and the file is not`,
@@ -439,12 +483,14 @@ function addClasses(
   const present = findKey(ctx.files, r.path);
   if (present === undefined && mine.length === r.classes.size) {
     ctx.out.set(r.path, r.content);
+    for (const [cls] of mine) ctx.where.set(cls, r.path);
     return;
   }
   const target = present ?? siblingFile(ctx, r, added);
+  for (const [cls] of mine) ctx.where.set(cls, target);
   const blocks = mine.map(([, text]) => text);
   apply(ctx, target, {
-    imports: importsFor(r, target, blocks),
+    imports: importsFor(ctx, r, target, blocks),
     target: null,
     appended: blocks,
   });
@@ -455,13 +501,13 @@ function addAll(ctx: Context, ids: readonly string[]): void {
   const isMember = (id: string): boolean =>
     hasKind(id, 'method') &&
     !entities.has(`entity:${nameOf(id).split('.')[0]}`);
-  ids.filter(isMember).forEach((id) => addMember(ctx, id));
   const classes = new Set(
     ids.filter((i) => !hasKind(i, 'method')).map((i) => ownedRegions(i).cls),
   );
   for (const r of ctx.rendered)
     if ([...r.classes.keys()].some((c) => classes.has(c)))
       addClasses(ctx, r, classes);
+  ids.filter(isMember).forEach((id) => addMember(ctx, id));
 }
 
 /**
@@ -489,16 +535,18 @@ export function generateModule(input: {
     const rendered = renderText(text.delta, text.extras, { conventions }).map(
       (f) => analyze(posix.join(module.path, f.path), f.content),
     );
+    const sources = sourcesOf(codeIR);
     const ctx: Context = {
       module,
       files,
       out,
       rendered,
-      sources: sourcesOf(codeIR),
+      sources,
+      where: placesOf(sources),
     };
     const { added, modified } = changesOf(diff, text.ir, codeIR);
-    replaceAll(ctx, modified);
     addAll(ctx, added);
+    replaceAll(ctx, modified);
   }
   return {
     write: [...out]
