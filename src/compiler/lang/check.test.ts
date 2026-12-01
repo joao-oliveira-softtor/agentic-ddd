@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLang, positionOf } from './check';
+import { checkLang } from './check';
+import { positionOf } from './parse';
 
 const ordersSource = readFileSync(
   join(import.meta.dir, '../../../examples/orders/orders.agentic'),

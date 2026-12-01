@@ -26,6 +26,19 @@ interface DeltaOut {
   useCases: never[];
 }
 
+const LAST_SEGMENT = /(\[\d+\]|\.[^.[\]]+)$/;
+const START: Position = { line: 1, column: 1 };
+
+/** The position of `path`, or of its closest parent that has one; 1:1 when none does. */
+export function positionOf(positions: Positions, path: string): Position {
+  for (let p = path; p !== ''; p = p.replace(LAST_SEGMENT, '')) {
+    const found = positions.get(p);
+    if (found) return found;
+    if (!LAST_SEGMENT.test(p)) break;
+  }
+  return START;
+}
+
 // Thrown by the parser, caught only in parseLang.
 class SyntaxFail extends Error {
   constructor(readonly error: LangError) {

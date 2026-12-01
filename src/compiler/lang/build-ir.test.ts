@@ -1,0 +1,148 @@
+import { describe, expect, test } from 'bun:test';
+import { validateDelta } from '../delta/schema';
+import { langIR } from './build-ir';
+import { parseLang } from './parse';
+
+const irOf = (source: string, file = 'a/b/x.agentic') => {
+  const parsed = parseLang(source);
+  if (!parsed.ok) throw new Error('parse failed');
+  const checked = validateDelta(parsed.delta);
+  if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+  return langIR({ delta: checked.delta, positions: parsed.positions, file });
+};
+
+const SOURCE = `module m
+value Money "Cash." {
+  a: number
+}
+event Zed of Order "z event." {
+  a: string  b?: number
+}
+event Alpha of Order "a event." {
+  d: Date
+  xs: Money[]
+}
+entity Order "An order." {
+  states b | a | c
+  rule order-rule "Order text."
+    example given "g" when "w" then "t"
+  stop() "Stops." {
+    emits Zed, Alpha
+  }
+  static go() "Goes." {
+    b | a -> c
+    emits Alpha
+    rule go-rule "Go text."
+      example given "g" when "w" then "t"
+  }
+}
+entity Aaa "First." {
+}`;
+
+describe('langIR', () => {
+  const ir = irOf(SOURCE);
+
+  test('module path is the folder of the file', () => {
+    expect(ir.irVersion).toBe(1);
+    expect(ir.modules).toEqual([{ name: 'm', path: 'a/b' }]);
+    const flat = irOf('module m\nentity A "d" {\n}', 'x.agentic');
+    expect(flat.modules[0]?.path).toBe('.');
+  });
+
+  test('entities and methods are sorted by id, states default to []', () => {
+    expect(ir.entities.map((e) => e.id)).toEqual([
+      'entity:Aaa',
+      'entity:Order',
+    ]);
+    const [aaa, order] = ir.entities;
+    expect(aaa).toMatchObject({
+      states: [],
+      methods: [],
+      invariants: [],
+      module: 'm',
+      source: 'a/b/x.agentic:26',
+    });
+    expect(order?.states).toEqual(['b', 'a', 'c']);
+    expect(order?.source).toBe('a/b/x.agentic:12');
+    expect(order?.methods.map((m) => m.id)).toEqual([
+      'method:Order.go',
+      'method:Order.stop',
+    ]);
+    expect(order?.methods[0]).toEqual({
+      id: 'method:Order.go',
+      name: 'go',
+      static: true,
+      description: 'Goes.',
+      transition: { from: ['b', 'a'], to: 'c' },
+      emits: ['event:Alpha'],
+      source: 'a/b/x.agentic:19',
+    });
+    expect(order?.methods[1]).toMatchObject({
+      static: false,
+      transition: null,
+      emits: ['event:Alpha', 'event:Zed'],
+    });
+    expect(order).not.toHaveProperty('contains');
+    expect(order).not.toHaveProperty('references');
+  });
+
+  test('entity and method invariants share one list', () => {
+    expect(ir.entities[1]?.invariants).toEqual([
+      {
+        id: 'invariant:Order/go-rule',
+        text: 'Go text.',
+        on: 'method:Order.go',
+        source: 'a/b/x.agentic:22',
+      },
+      {
+        id: 'invariant:Order/order-rule',
+        text: 'Order text.',
+        on: null,
+        source: 'a/b/x.agentic:14',
+      },
+    ]);
+  });
+
+  test('valueObjects is absent when none is declared', () => {
+    expect(irOf('module m\nentity A "d" {\n}')).not.toHaveProperty(
+      'valueObjects',
+    );
+    expect(ir.useCases).toEqual([]);
+    expect(ir.operators).toEqual([]);
+  });
+
+  test('value objects carry no invariants', () => {
+    const vo = irOf(
+      'module m\nvalue Money "Cash." {\n  a: number\n}',
+    ).valueObjects;
+    expect(vo).toEqual([
+      {
+        id: 'valueobject:Money',
+        name: 'Money',
+        module: 'm',
+        description: 'Cash.',
+        invariants: [],
+        source: 'a/b/x.agentic:2',
+      },
+    ]);
+  });
+
+  test('events are sorted and carry the payload schema', () => {
+    expect(ir.events.map((e) => e.id)).toEqual(['event:Alpha', 'event:Zed']);
+    const [alpha, zed] = ir.events;
+    expect(alpha?.source).toBe('a/b/x.agentic:8');
+    expect(zed?.payloadSchema).toEqual({
+      type: 'object',
+      properties: { a: { type: 'string' }, b: { type: 'number' } },
+      required: ['a'],
+      additionalProperties: false,
+    });
+    expect(alpha?.payloadSchema).toMatchObject({
+      properties: {
+        d: { type: 'string', format: 'date-time' },
+        xs: { type: 'array', items: {} },
+      },
+    });
+    expect(alpha?.payloadSchema).not.toHaveProperty('$schema');
+  });
+});
