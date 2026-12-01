@@ -322,6 +322,19 @@ async function renameThenGenerate(
   }
 }
 
+async function renameCommand(
+  config: Config,
+  ir: IR,
+  modules: readonly ModuleConfig[],
+  renames: readonly string[],
+  args: readonly string[],
+): Promise<number> {
+  const renamed = await renameAll(config, ir, modules, renames);
+  return typeof renamed === 'number'
+    ? renamed
+    : renameThenGenerate(config.root, renamed, args);
+}
+
 export async function generateCommand(
   args: readonly string[],
 ): Promise<number> {
@@ -343,12 +356,8 @@ export async function generateCommand(
     console.error(`${e.source ?? '-'}: ${formatCoded(e)}`);
   if (errors.length > 0) return 1;
   const renames = renamesOf(args);
-  if (renames.length > 0) {
-    const renamed = await renameAll(config, ir, modules, renames);
-    return typeof renamed === 'number'
-      ? renamed
-      : renameThenGenerate(config.root, renamed, args);
-  }
+  if (renames.length > 0)
+    return renameCommand(config, ir, modules, renames, args);
   const results = await planModules(
     config,
     ir,
