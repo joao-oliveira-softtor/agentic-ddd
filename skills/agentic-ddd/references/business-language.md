@@ -25,7 +25,7 @@ Every keyword has a Portuguese word, and a text may use either; write one langua
 | `needs` | `precisa` | `needs PortName, Other` |
 | `list of T`, `T[]` | `lista de T` | a list type |
 
-Types: `string`, `number`, `boolean`, `Date` (Portuguese: `texto`, `número`, `booleano`, `data-hora`), or the name of a value or entity.
+Types: `text` (also `string`), `number`, `boolean`, `timestamp` (also `Date`) (Portuguese: `texto`, `número`, `booleano`, `data-hora`), or the name of a value or entity.
 
 Not proposable (refused with `lang.not-proposable`): `operator` (`operador`: `instructions`, `can`, `approval`) and the relations `contains` (`contém`) and `references` (`referencia`).
 
@@ -82,6 +82,6 @@ usecase settle_order "Settles a paid order." {
 
 - 256 KiB of input over the MCP; no file path is accepted.
 - Lists nest at most 5 levels (`list of list of ...` or `[][]...`).
-- At most 200 operators and 200 names per `can`, `approval`, `contains` or `references` list.
+- In a whole `.agentic` file (the `spec` command), at most 200 operators and 200 names per `can`, `approval`, `contains` or `references` list; a proposal refuses these constructs anyway.
 - Delta limits: 200 entities, 200 values, 100 ports, 400 events, 200 use cases, 100 methods per class, 20 params, 100 fields, 100 rules, 50 states, 100 `uses` and 100 references (`emits`, `needs`, transition sources) per item, 20 examples per rule, 1,000 characters per given/when/then.
 - The MCP returns the first 10 errors; fix them and send again. Errors come in the language of the text.
