@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
 import { analyzeProject } from '../compile';
+import { semanticDiff } from '../diff';
+import { checkLang } from '../lang/check';
 import { DEFAULT_CONVENTIONS, type ResolvedConventions } from '../conventions';
 import {
   additionDelta,
@@ -10,7 +12,7 @@ import {
   baseIR,
   spliceScenario,
 } from './additions-fixture';
-import { literal, renderDelta } from './render';
+import { literal, renderDelta, renderText } from './render';
 import { sampleDelta } from './sample';
 import type { Delta } from './schema';
 
@@ -452,5 +454,95 @@ describe('additions to existing items', () => {
           path: 'entityAdditions[0].methods[0].name',
         }),
       );
+  });
+});
+
+const SHOP_MONEY = `module shop
+
+entity Cart "Um carrinho." {
+  states open | closed
+  contains Line
+
+  rule fechado-tem-itens "Um carrinho só fecha com ao menos uma linha."
+    example given "um carrinho vazio" when "ele é fechado" then "o fechamento é rejeitado"
+
+  static open(id: string): Cart "Abre um carrinho."
+  close() "Fecha o carrinho." {
+    open -> closed
+    emits CartClosed
+  }
+}
+
+entity Line "Uma linha do carrinho." {
+  states active
+}
+
+value Money "Um valor." {
+  amount: number min 0 "Valor em reais"
+  note?: string
+}
+
+event CartClosed of Cart "Fechado." {
+  items: Money[]
+}
+
+usecase close_cart "Fecha um carrinho." {
+  when "Quando o cliente termina."
+  input {
+    cart_id: string min 1 "Id do carrinho"
+    items: Money[] min 1
+  }
+  output {
+    status: string values "closed"
+  }
+  uses Cart.close
+  emits CartClosed
+}
+
+operator cart-operator "Opera carrinhos." {
+  instructions "Feche carrinhos."
+  can close_cart
+  approval close_cart
+}
+`;
+
+describe('renderText round trip (shop-money)', () => {
+  let proj = '';
+  afterAll(async () => {
+    if (proj) await rm(proj, { recursive: true, force: true });
+  });
+
+  test('the generated decorators read back as the text IR, operator and rules included', async () => {
+    const checked = checkLang(SHOP_MONEY, { file: '.tmp/x/shop/shop.agentic' });
+    if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+    const files = renderText(checked.delta, checked.extras, { conventions });
+    await mkdir(join(ROOT, '.tmp'), { recursive: true });
+    proj = await mkdtemp(join(ROOT, '.tmp', 'text-'));
+    for (const f of files) {
+      const target = join(proj, 'shop', f.path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, f.content);
+    }
+    const configPath = join(proj, 'agentic.config.ts');
+    await writeFile(
+      configPath,
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ root: '../..', modules: [{ name: 'shop', path: '.tmp/${basename(proj)}/shop' }] });
+`,
+    );
+    const { ir, errors } = await analyzeProject({ configPath });
+    expect(errors).toEqual([]);
+    expect(semanticDiff(ir, checked.ir)).toEqual([]);
+    const operator = files.find((f) => f.path === 'operators/cart.operator.ts')!;
+    expect(operator.content).toContain('requiresApproval: [CloseCart],');
+    expect(operator.content).toContain('export class CartOperator {}');
+    const useCase = ir.useCases.find((u) => u.id === 'usecase:close_cart')!;
+    expect(useCase.inputSchema).toEqual(
+      checked.ir.useCases.find((u) => u.id === 'usecase:close_cart')!.inputSchema,
+    );
+    const input = JSON.stringify(useCase.inputSchema);
+    expect(input).toContain('"minItems":1');
+    expect(input).toContain('"amount"');
+    expect(input).toContain('"note"');
   });
 });

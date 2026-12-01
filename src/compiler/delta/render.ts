@@ -1,7 +1,8 @@
 import { posix } from 'node:path';
 import type { ResolvedConventions } from '../conventions';
 import type { IR } from '../ir';
-import { fieldSteps, toSource } from '../lang/fields';
+import { fieldSteps, toSource, type FieldRulesMap } from '../lang/fields';
+import type { LangExtras } from '../lang/parse';
 import { RENDERER_IMPORTS } from './names';
 import type { Fragment, FragmentImport } from './splice';
 import {
@@ -153,15 +154,27 @@ const tsField = (f: { name: string; type: string }): string => {
   return `${id}${optional ? '?' : ''}: ${f.type}`;
 };
 
-// Without rules or value objects: a named type is `z.unknown()`.
+const NO_RULES: FieldRulesMap = new Map();
+
+/** What `renderText` adds to a render: the extras, and the value-object fields to expand. */
+interface TextContext {
+  readonly extras: LangExtras;
+  readonly values: ReadonlyMap<string, readonly Field[]>;
+}
+
+// Without rules or value objects (renderDelta): a named type is `z.unknown()`.
 const zodObject = (
-  fields: readonly { name: string; type: string }[],
+  fields: readonly Field[],
+  owner = '',
+  text?: TextContext,
 ): string =>
   fields.length === 0
     ? 'z.object({})'
-    : `z.object({\n${fieldSteps(fields, '', new Map())
+    : `z.object({\n${fieldSteps(fields, owner, text?.extras.fieldRules ?? NO_RULES, text?.values)
         .map((f) => `  ${f.name}: ${toSource(f.steps)},`)
         .join('\n')}\n})`;
+
+type Field = { name: string; type: string };
 
 const leafRef = (source: string): string | null => {
   let t = parseType(source);
@@ -381,8 +394,10 @@ class Renderer {
   readonly #errors: DeltaError[] = [];
   readonly #files = new Map<string, { path: string; content: string }>();
   readonly #fragments: Fragment[] = [];
+  readonly #text: TextContext | undefined;
 
-  constructor(delta: Delta, options: RenderOptions) {
+  constructor(delta: Delta, options: RenderOptions, text?: TextContext) {
+    this.#text = text;
     const base = options.base ?? null;
     const modulePath = base?.modules.find((m) => m.name === delta.module)?.path;
     this.#delta = delta;
@@ -415,6 +430,9 @@ class Renderer {
     ordered(d.useCases).forEach(({ item, i }) => this.useCase(item, i));
     ordered(orEmpty(d.useCaseAdditions), 'useCase').forEach(({ item, i }) =>
       this.useCaseAddition(item, i),
+    );
+    ordered(this.#text?.extras.operators ?? []).forEach(({ item }) =>
+      this.operator(item),
     );
     if (this.#errors.length > 0)
       return { ok: false, errors: this.#errors.sort(compareErrors) };
@@ -486,10 +504,11 @@ class Renderer {
 
     // The declared order is the lifecycle order shown in the dev skill, so it is not sorted.
     const states = entity.states ?? [];
+    const relations = this.relationOptions(imports, file, entity.name, ei);
     const head = [
       `@AgentEntity({\n  description: ${literal(entity.description)},${
         states.length > 0 ? `\n  states: ${list(states.map(literal))},` : ''
-      }\n})`,
+      }${relations}\n})`,
       ...invariantDecorators(entity.invariants, ''),
     ];
     const methods = ordered(entity.methods).map(({ item: m, i: mi }) =>
@@ -501,6 +520,26 @@ class Renderer {
       `${imports.render()}\n\n${head.join('\n')}\nexport class ${entity.name} extends AggregateRoot<string> ${body}\n`,
       at,
     );
+  }
+
+  /** The `contains` and `references` option lines of entity `ei` (renderText only). */
+  relationOptions(
+    imports: Imports,
+    file: string,
+    entity: string,
+    ei: number,
+  ): string {
+    const rel = this.#text?.extras.relations[ei];
+    return (['contains', 'references'] as const)
+      .filter((k) => (rel?.[k].length ?? 0) > 0)
+      .map((k) => {
+        const names = rel![k];
+        names.forEach((n) =>
+          this.importName(imports, file, n, `entities[${ei}].${k}`),
+        );
+        return `\n  ${k}: () => ${list(names)},`;
+      })
+      .join('');
   }
 
   /** Additions to an existing entity become a fragment: its file is never re-rendered. */
@@ -633,7 +672,7 @@ class Renderer {
       .sort((a, b) => cmp(a.item.name, b.item.name) || a.i - b.i)
       .map(({ item: ev }) => {
         const payload = `${lcFirst(ev.name)}Payload`;
-        return `const ${payload} = ${zodObject(ev.payload)};\n\n@AgentEvent({\n  description: ${literal(ev.description)},\n  payload: ${payload},\n})\nexport class ${ev.name} extends DomainEvent<z.infer<typeof ${payload}>> {}`;
+        return `const ${payload} = ${zodObject(ev.payload, `event:${ev.name}/payload`, this.#text)};\n\n@AgentEvent({\n  description: ${literal(ev.description)},\n  payload: ${payload},\n})\nexport class ${ev.name} extends DomainEvent<z.infer<typeof ${payload}>> {}`;
       });
     const path = this.#where.get(group[0]!.item.name)!;
     // Events of an entity that already has an events file are appended to it.
@@ -662,7 +701,7 @@ class Renderer {
 
   useCase(uc: UseCaseDecl, ui: number): void {
     const at = `useCases[${ui}]`;
-    const file = `${this.#conventions.layers.application}/${uc.name.replace(/_/g, '-')}.ts`;
+    const file = this.useCaseFile(uc.name);
     const cls = pascalOfSnake(uc.name);
     const stem = camelOfSnake(uc.name);
     const imports = new Imports();
@@ -681,8 +720,39 @@ class Renderer {
       .join(', ');
     this.put(
       file,
-      `${imports.render()}\n\nexport const ${stem}Input = ${zodObject(uc.input)};\nexport const ${stem}Output = ${zodObject(uc.output)};\nexport type ${cls}Input = z.infer<typeof ${stem}Input>;\nexport type ${cls}Output = z.infer<typeof ${stem}Output>;\n\n@AgentUseCase({\n${opts.join('\n')}\n})\nexport class ${cls} implements UseCase<${cls}Input, ${cls}Output> {\n${ctor ? `  constructor(${ctor}) {}\n\n` : ''}  async execute(_input: ${cls}Input, _ctx: UseCaseContext): Promise<${cls}Output> {\n    return notImplemented();\n  }\n}\n`,
+      `${imports.render()}\n\nexport const ${stem}Input = ${zodObject(uc.input, `usecase:${uc.name}/input`, this.#text)};\nexport const ${stem}Output = ${zodObject(uc.output, `usecase:${uc.name}/output`, this.#text)};\nexport type ${cls}Input = z.infer<typeof ${stem}Input>;\nexport type ${cls}Output = z.infer<typeof ${stem}Output>;\n\n@AgentUseCase({\n${opts.join('\n')}\n})\nexport class ${cls} implements UseCase<${cls}Input, ${cls}Output> {\n${ctor ? `  constructor(${ctor}) {}\n\n` : ''}  async execute(_input: ${cls}Input, _ctx: UseCaseContext): Promise<${cls}Output> {\n    return notImplemented();\n  }\n}\n`,
       at,
+    );
+  }
+
+  useCaseFile(name: string): string {
+    return `${this.#conventions.layers.application}/${name.replace(/_/g, '-')}.ts`;
+  }
+
+  /** An operator file: empty class, the use-case classes it lists (renderText only). */
+  operator(op: LangExtras['operators'][number]): void {
+    const { layers, suffixes } = this.#conventions;
+    const stem = op.name.replace(/-operator$/, '');
+    const file = `${layers.operators}/${stem}${suffixes.operator}`;
+    const classes = (names: readonly string[]): string[] =>
+      names.map((n) => pascalOfSnake(n));
+    const imports = new Imports();
+    imports.add('@agentic-ddd/decorators', 'Operator');
+    for (const n of op.useCases)
+      imports.add(relativeSpec(file, this.useCaseFile(n)), pascalOfSnake(n));
+    const approval = classes(op.requiresApproval);
+    const opts = [
+      `  name: ${literal(op.name)},`,
+      `  description: ${literal(op.description)},`,
+      `  instructions: ${literal(op.instructions)},`,
+      `  useCases: ${list(classes(op.useCases))},`,
+      ...(approval.length > 0 ? [`  requiresApproval: ${list(approval)},`] : []),
+    ];
+    const cls = pascalOfSnake(op.name.replace(/-/g, '_'));
+    this.put(
+      file,
+      `${imports.render()}\n\n@Operator({\n${opts.join('\n')}\n})\nexport class ${cls} {}\n`,
+      `operators.${op.name}`,
     );
   }
 
@@ -721,4 +791,23 @@ export function renderDelta(
   const checked = validateDelta(input, { base: options.base ?? null });
   if (!checked.ok) return checked;
   return new Renderer(checked.delta, options).render();
+}
+
+/** Renders the whole module from the `.agentic` text: what `renderDelta` writes with no base, plus operators, relations and field rules. */
+export function renderText(
+  input: Delta,
+  extras: LangExtras,
+  options: { readonly conventions: ResolvedConventions },
+): RenderedFile[] {
+  const checked = validateDelta(input, { base: null });
+  if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+  const { delta } = checked;
+  const values = new Map(delta.valueObjects.map((v) => [v.name, v.fields]));
+  const result = new Renderer(
+    delta,
+    { ...options, existingFiles: [] },
+    { extras, values },
+  ).render();
+  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  return result.files;
 }
