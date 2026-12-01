@@ -17,6 +17,7 @@ import { semanticDiff } from '../../compiler/diff';
 import { checkLang } from '../../compiler/lang/check';
 import { SHOP_MONEY } from '../../compiler/lang/__fixtures__/shop';
 import { main } from '../main';
+import { resolveTargets } from './generate';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 
@@ -62,7 +63,7 @@ const generate = (dir: string, ...rest: string[]) =>
   main(['generate', '--config', join(dir, 'agentic.config.ts'), ...rest]);
 
 // Each run is a new process: the compile imports the module files, and one process keeps the first copy it read.
-function fresh(dir: string) {
+function fresh(dir: string, ...rest: string[]) {
   const r = Bun.spawnSync(
     [
       'bun',
@@ -70,6 +71,7 @@ function fresh(dir: string) {
       'generate',
       '--config',
       join(dir, 'agentic.config.ts'),
+      ...rest,
     ],
     { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
   );
@@ -410,4 +412,143 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(io.err).toContain('lang.not-expressible');
     expect(await tsFiles(dir)).toEqual(files);
   }, 60_000);
+
+  const EXTRA =
+    '\nentity Extra "Extra." {\n  states on\n  ping() "Pings."\n}\n';
+  const EXTRA_FILE = 'shop/domain/extra.ts';
+  const OTHER = `module other
+
+entity Thing "Uma coisa." {
+  states on
+
+  go() "Vai." {
+    on -> on
+  }
+}
+
+usecase run_thing "Roda." {
+  when "Quando."
+  uses Thing.go
+}
+
+operator run-operator "Opera." {
+  instructions "Rode."
+  can run_thing
+}
+`;
+
+  test('an item that left the text and is still a skeleton is deleted, and the next steps are printed', async () => {
+    const dir = await project({ source: SHOP_MONEY + EXTRA });
+    expect(fresh(dir).code).toBe(0);
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(true);
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    const io = fresh(dir);
+    expect(io.err).toBe('');
+    expect(io.code).toBe(0);
+    expect(io.out).toContain(`removed ${EXTRA_FILE}`);
+    expect(io.out).toContain(
+      'then: bun run typecheck and bun run agentic verify <NNNN>; old ids fail there',
+    );
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(false);
+    expect(fresh(dir).out).toContain('nothing to generate');
+  }, 60_000);
+
+  test('an implemented method is refused with exit 1 and nothing is written; --allow-remove removes it', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'shop/domain/cart.ts',
+      'static open(id: string): Cart {\n    return notImplemented();',
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    );
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace(
+        '  static open(id: string): Cart "Abre um carrinho."\n',
+        '',
+      ),
+    );
+    const before = await tsFiles(dir);
+    const refused = fresh(dir);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('lang.remove-implemented');
+    expect(refused.err).toContain('method:Cart.open');
+    expect(await tsFiles(dir)).toEqual(before);
+    expect(fresh(dir, '--allow-remove').code).toBe(0);
+    expect(
+      await readFile(join(dir, 'shop/domain/cart.ts'), 'utf8'),
+    ).not.toContain('new Cart(id)');
+  }, 60_000);
+
+  test('an entity with a getter the text cannot say is refused; with --allow-remove its file goes', async () => {
+    const dir = await project({ source: SHOP_MONEY + EXTRA });
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      EXTRA_FILE,
+      'export class Extra extends AggregateRoot<string> {',
+      'export class Extra extends AggregateRoot<string> {\n  get total(): number {\n    return 1;\n  }\n',
+    );
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    const before = await tsFiles(dir);
+    const refused = fresh(dir);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('entity:Extra');
+    expect(await tsFiles(dir)).toEqual(before);
+    expect(fresh(dir, '--allow-remove').code).toBe(0);
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(false);
+  }, 60_000);
+
+  test('a refusal in the second module leaves the first untouched, even for a removal', async () => {
+    const dir = await project({ source: SHOP_MONEY + EXTRA });
+    await mkdir(join(dir, 'other'));
+    await writeFile(join(dir, 'other/other.agentic'), OTHER);
+    await writeFile(
+      join(dir, 'agentic.config.ts'),
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'shop.agentic' }, { name: 'other', path: 'other', text: 'other.agentic' }] });
+`,
+    );
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'other/domain/thing.ts',
+      'return notImplemented();',
+      'return undefined;',
+    );
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    await writeFile(
+      join(dir, 'other/other.agentic'),
+      OTHER.replace('go() "Vai."', 'stop() "Para."').replace(
+        'uses Thing.go',
+        'uses Thing.stop',
+      ),
+    );
+    const before = await tsFiles(dir);
+    const io = fresh(dir);
+    expect(io.code).toBe(1);
+    expect(io.err).toContain('method:Thing.go');
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(true);
+    expect(await tsFiles(dir)).toEqual(before);
+  }, 60_000);
+
+  test('a deletion that escapes the module folder, by .. or by a linked folder, is refused before any is done', async () => {
+    const dir = await project({});
+    const outside = await mkdtemp(join(tmpdir(), 'gen-outside-'));
+    dirs.push(outside);
+    await writeFile(join(outside, 'keep.ts'), 'x');
+    await symlink(outside, join(dir, 'shop/linked'), 'junction');
+    const plan = (...remove: string[]) => [
+      {
+        module: { name: 'shop', path: 'shop' },
+        result: { write: [], remove, changed: [], removed: [], hints: [] },
+      },
+    ];
+    for (const path of ['shop/../agentic.config.ts', 'shop/linked/keep.ts'])
+      expect(
+        await resolveTargets(dir, plan('shop/ok.ts', path)).catch((e) => e),
+      ).toMatchObject({ code: 'bundle.path-escape' });
+    expect(existsSync(join(outside, 'keep.ts'))).toBe(true);
+  });
 });

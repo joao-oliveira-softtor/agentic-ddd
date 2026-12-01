@@ -18,6 +18,7 @@ import {
   type RegionKey,
 } from '../delta/splice';
 import { checkLang, type CheckResult } from './check';
+import { isSkeleton, onlyImports, removalsOf } from './remove';
 import type { LangError } from './tokens';
 
 /** The ok branch of `checkLang`. */
@@ -30,6 +31,8 @@ export interface GenerateResult {
   readonly remove: readonly string[];
   /** Ids of the items that changed (for the command output). */
   readonly changed: readonly string[];
+  /** Ids of the items removed from the code. */
+  readonly removed: readonly string[];
   /** Hint lines (rename). */
   readonly hints: readonly string[];
 }
@@ -61,12 +64,6 @@ export async function loadModuleText(
     );
   return checked;
 }
-
-const unsupported = (what: string): AgenticError =>
-  new AgenticError(
-    'lang.generate-unsupported',
-    `${what}: generate over existing code arrives in a later slice`,
-  );
 
 const notExpressible = (what: string): AgenticError =>
   new AgenticError('lang.not-expressible', what);
@@ -255,6 +252,7 @@ function changesOf(
   diff: readonly DiffItem[],
   text: IR,
   code: IR,
+  gone: ReadonlySet<string>,
 ): { added: string[]; modified: Map<string, boolean> } {
   const plain = diff.filter((d) => !isRule(d.id));
   const added = plain.filter((d) => d.kind === 'added').map((d) => d.id);
@@ -265,7 +263,7 @@ function changesOf(
   );
   for (const rule of diff.filter((d) => isRule(d.id)))
     for (const owner of ruleOwners(rule, text, code))
-      if (!added.includes(owner) && !modified.has(owner))
+      if (!added.includes(owner) && !modified.has(owner) && !gone.has(owner))
         modified.set(owner, false);
   return { added, modified };
 }
@@ -510,6 +508,92 @@ function addAll(ctx: Context, ids: readonly string[]): void {
   ids.filter(isMember).forEach((id) => addMember(ctx, id));
 }
 
+// --- Removing ---
+
+const sourceFile = (ctx: Context, id: string): string =>
+  (ctx.sources.get(id) ?? '').split(':')[0]!;
+
+const classOfId = (id: string): string =>
+  hasKind(id, 'method') ? nameOf(id).split('.')[0]! : ownedRegions(id).cls;
+
+const refuseRemoval = (ids: readonly string[], why: string): AgenticError =>
+  new AgenticError('lang.remove-implemented', `${ids.join(', ')}: ${why}`);
+
+/** The methods of a removed entity go with its class, not one by one. */
+const topRemoved = (gone: readonly string[]): string[] =>
+  gone.filter(
+    (id) =>
+      !hasKind(id, 'method') ||
+      !gone.includes(`entity:${nameOf(id).split('.')[0]}`),
+  );
+
+/** Refuses, before anything is edited, a removal that would delete code the text cannot say. */
+function checkRemovable(
+  ctx: Context,
+  ids: readonly string[],
+  code: IR,
+  allowRemove: boolean,
+): void {
+  const lost = ids.filter((id) => !ctx.files.has(sourceFile(ctx, id)));
+  if (lost.length > 0)
+    throw refuseRemoval(
+      lost,
+      'the code gives no source file in the module folder to find the declaration in; remove it by hand',
+    );
+  const kept = ids.filter(
+    (id) =>
+      !isSkeleton(ctx.files.get(sourceFile(ctx, id))!, id, classOfId(id), code),
+  );
+  if (kept.length > 0 && !allowRemove)
+    throw refuseRemoval(
+      kept,
+      'has written code (a body, or a member the text cannot say); remove it by hand, or run generate --allow-remove to delete the declaration whole',
+    );
+}
+
+/** Cuts each removed declaration from its file; a file left with only imports is deleted. Returns the deleted paths. */
+function removeAll(ctx: Context, ids: readonly string[]): string[] {
+  const byFile = new Map<string, NonNullable<Fragment['remove']>[number][]>();
+  for (const id of ids) {
+    const file = sourceFile(ctx, id);
+    byFile.set(file, [
+      ...(byFile.get(file) ?? []),
+      ...removalsOf(ctx.files.get(file)!, id, classOfId(id)),
+    ]);
+  }
+  const deleted: string[] = [];
+  for (const [file, remove] of byFile) {
+    apply(ctx, file, { imports: [], target: null, remove });
+    if (!onlyImports(ctx.out.get(file)!)) continue;
+    ctx.out.delete(file);
+    deleted.push(file);
+  }
+  dropImports(ctx, ids.filter((id) => !hasKind(id, 'method')).map(classOfId));
+  return deleted.sort();
+}
+
+/** No file keeps an import of a class that is gone (the generated operator imports its use cases). */
+function dropImports(ctx: Context, names: readonly string[]): void {
+  if (names.length === 0) return;
+  for (const [file, content] of ctx.out)
+    if (names.some((n) => content.includes(n)))
+      apply(ctx, file, { imports: [], target: null, unimport: names });
+}
+
+/** One hint per removed item for which the same run adds one of its kind: that may be a rename. */
+function renameHints(
+  gone: readonly string[],
+  added: readonly string[],
+): string[] {
+  const kind = (id: string): string => id.slice(0, id.indexOf(':'));
+  return gone.flatMap((old) => {
+    const to = added.find((id) => kind(id) === kind(old));
+    return to === undefined
+      ? []
+      : [`hint: to keep the body, run generate --rename ${old}=${to}`];
+  });
+}
+
 // --- Parameters ---
 
 /** The IR has no parameters: they are compared as written, in the files. */
@@ -600,8 +684,9 @@ export function generateModule(input: {
     (d) => d.module === module.name && !hasKind(d.id, 'adapter'),
   );
   checkExpressible(codeIR, module.name);
-  const removed = diff.find((d) => d.kind === 'removed' && !isRule(d.id));
-  if (removed) throw unsupported(`${removed.id} is removed`);
+  const gone = diff
+    .filter((d) => d.kind === 'removed' && !isRule(d.id))
+    .map((d) => d.id);
   const out: Files = new Map(files);
   const rendered = renderText(text.delta, text.extras, { conventions }).map(
     (f) => analyze(posix.join(module.path, f.path), f.content),
@@ -615,19 +700,21 @@ export function generateModule(input: {
     sources,
     where: placesOf(sources),
   };
-  if (diff.length > 0) {
-    const { added, modified } = changesOf(diff, text.ir, codeIR);
-    addAll(ctx, added);
-    replaceAll(ctx, modified);
-  }
-  const hints = followParams(ctx, text.ir);
+  const dropped = topRemoved(gone);
+  checkRemovable(ctx, dropped, codeIR, input.allowRemove);
+  const { added, modified } = changesOf(diff, text.ir, codeIR, new Set(gone));
+  addAll(ctx, added);
+  replaceAll(ctx, modified);
+  const remove = removeAll(ctx, dropped);
+  const hints = [...renameHints(gone, added), ...followParams(ctx, text.ir)];
   return {
     write: [...out]
       .filter(([path, content]) => files.get(path) !== content)
       .map(([path, content]) => ({ path, content }))
       .sort((a, b) => (a.path < b.path ? -1 : 1)),
-    remove: [],
+    remove,
     changed: diff.map((d) => d.id),
+    removed: gone,
     hints,
   };
 }

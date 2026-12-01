@@ -71,11 +71,11 @@ describe('generateModule', () => {
     expect(generate(checked(SHOP_MONEY).ir, files).write).toEqual([]);
   });
 
-  test('refuses a removed item (code has more than the text)', () => {
+  test('refuses a removed item that has no source file (code has more than the text)', () => {
     const more = checked(
       SHOP_MONEY + '\nentity Extra "Extra." {\n  states on\n}\n',
     ).ir;
-    expect(codeOf(() => generate(more))).toBe('lang.generate-unsupported');
+    expect(codeOf(() => generate(more))).toBe('lang.remove-implemented');
   });
 
   test('refuses a modified item whose code has no source file', () => {
@@ -501,6 +501,281 @@ describe('generateModule over code, regions', () => {
         .get(CART)!
         .replace("description: 'Um carrinho.'", "description: 'Outro.'"),
     );
+  });
+});
+
+describe('generateModule, removal', () => {
+  const CART = 'shop/domain/cart.ts';
+  const refused = (fn: () => unknown): string => {
+    try {
+      fn();
+    } catch (error) {
+      const e = error as { code?: string; message: string };
+      return `${e.code}: ${e.message}`;
+    }
+    return 'no error';
+  };
+  /** The code of `text + extra`, generated from `text`: the extra is what left the business text. */
+  const dropping = (
+    text: string,
+    extra: string,
+    edit: (files: Map<string, string>) => void = () => {},
+    allowRemove = false,
+  ) => {
+    const code = codeOfText(text + extra);
+    edit(code.files);
+    return () =>
+      generateModule({
+        module,
+        text: checked(text),
+        codeIR: code.ir,
+        files: code.files,
+        allowRemove,
+        conventions: DEFAULT_CONVENTIONS,
+      });
+  };
+  const body =
+    (path: string, from: string, to: string) => (f: Map<string, string>) => {
+      const c = f.get(path)!;
+      expect(c).toContain(from);
+      f.set(path, c.replace(from, to));
+    };
+
+  const OPEN = 'static open(id: string): Cart "Abre um carrinho."';
+  const NO_OPEN = SHOP_MONEY.replace(`  ${OPEN}\n`, '');
+  const SKELETON_OPEN =
+    'static open(id: string): Cart {\n    return notImplemented();';
+
+  test('a skeleton method with parameters leaves the text and the file loses it', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const result = generateModule({
+      module,
+      text: checked(NO_OPEN),
+      codeIR: code.ir,
+      files: code.files,
+      allowRemove: false,
+      conventions: DEFAULT_CONVENTIONS,
+    });
+    const out = result.write.find((w) => w.path === CART)!.content;
+    expect(out).not.toContain('open(');
+    expect(out).toContain('close(): void');
+    expect(result.changed).toContain('method:Cart.open');
+    expect(result.remove).toEqual([]);
+  });
+
+  const run = (
+    text: string,
+    files: Map<string, string>,
+    ir: IR,
+    allowRemove = false,
+  ) =>
+    generateModule({
+      module,
+      text: checked(text),
+      codeIR: ir,
+      files,
+      allowRemove,
+      conventions: DEFAULT_CONVENTIONS,
+    });
+
+  test('a method with a written body is refused with its id and nothing is written; --allow-remove removes it', () => {
+    const code = codeOfText(SHOP_MONEY);
+    body(
+      CART,
+      SKELETON_OPEN,
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    )(code.files);
+    const message = refused(() => run(NO_OPEN, code.files, code.ir));
+    expect(message).toStartWith('lang.remove-implemented: ');
+    expect(message).toContain('method:Cart.open');
+    const out = run(NO_OPEN, code.files, code.ir, true).write.find(
+      (w) => w.path === CART,
+    )!;
+    expect(out.content).not.toContain('new Cart(id)');
+  });
+
+  const EXTRA_ENTITY =
+    '\nentity Extra "Extra." {\n  states on\n  ping() "Pings."\n}\n';
+  const EXTRA = 'shop/domain/extra.ts';
+
+  test('an entity of skeleton methods goes, its file is deleted, and nothing else is rewritten', () => {
+    const result = dropping(SHOP_MONEY, EXTRA_ENTITY)();
+    expect(result.remove).toEqual([EXTRA]);
+    expect(result.write).toEqual([]);
+    expect(result.changed).toContain('entity:Extra');
+  });
+
+  test('an entity with one more member is refused; --allow-remove removes the class whole', () => {
+    const add = body(EXTRA, 'export class Extra', 'export class Extra');
+    const getter = (f: Map<string, string>) => {
+      add(f);
+      f.set(
+        EXTRA,
+        f
+          .get(EXTRA)!
+          .replace(
+            /(export class Extra [^{]*\{)/,
+            '$1\n  get total(): number {\n    return 1;\n  }\n',
+          ),
+      );
+    };
+    const message = refused(dropping(SHOP_MONEY, EXTRA_ENTITY, getter));
+    expect(message).toStartWith('lang.remove-implemented: ');
+    expect(message).toContain('entity:Extra');
+    const result = dropping(SHOP_MONEY, EXTRA_ENTITY, getter, true)();
+    expect(result.remove).toEqual([EXTRA]);
+  });
+
+  test('an entity whose method has a written body is refused', () => {
+    const hand = body(EXTRA, 'return notImplemented();', 'return undefined;');
+    expect(refused(dropping(SHOP_MONEY, EXTRA_ENTITY, hand))).toContain(
+      'entity:Extra',
+    );
+  });
+
+  test('the rule of a removed entity goes with it', () => {
+    const extra =
+      '\nentity Extra "Extra." {\n  states on\n  rule extra-rule "Extra." example given "a" when "b" then "c"\n}\n';
+    const result = dropping(SHOP_MONEY, extra)();
+    expect(result.remove).toEqual([EXTRA]);
+    expect(result.write).toEqual([]);
+  });
+
+  test('a value object with fields and no written member goes with its props', () => {
+    const result = dropping(
+      SHOP_MONEY,
+      '\nvalue Tag "Tag." {\n  name: string\n}\n',
+    )();
+    expect(result.remove).toEqual(['shop/domain/tag.ts']);
+  });
+
+  test('a value object with a written member is refused', () => {
+    const extra = '\nvalue Tag "Tag." {\n  name: string\n}\n';
+    const hand = (f: Map<string, string>) => {
+      const c = f.get('shop/domain/tag.ts')!;
+      f.set(
+        'shop/domain/tag.ts',
+        c
+          .replace(
+            /\n\}\n$/,
+            '\n  label(): string {\n    return this.props.name;\n  }\n}\n',
+          )
+          .replace(
+            'super(props);\n  }\n  label',
+            'super(props);\n  }\n\n  label',
+          ),
+      );
+    };
+    expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+      'valueobject:Tag',
+    );
+  });
+
+  test('an event goes from a shared events file with its payload constant', () => {
+    const extra = '\nevent CartPinged of Cart "Pinged." {\n  at: string\n}\n';
+    const result = dropping(SHOP_MONEY, extra)();
+    const [only] = result.write;
+    expect(result.write).toHaveLength(1);
+    expect(only!.path).toBe('shop/domain/cart.events.ts');
+    expect(only!.content).not.toContain('CartPinged');
+    expect(only!.content).not.toContain('cartPingedPayload');
+    expect(only!.content).toContain('class CartClosed');
+    expect(result.remove).toEqual([]);
+  });
+
+  test('an event with an extra member is refused', () => {
+    const extra = '\nevent CartPinged of Cart "Pinged." {\n  at: string\n}\n';
+    const hand = body(
+      'shop/domain/cart.events.ts',
+      'export class CartPinged extends DomainEvent<z.infer<typeof cartPingedPayload>> {}',
+      'export class CartPinged extends DomainEvent<z.infer<typeof cartPingedPayload>> {\n  extra = 1;\n}',
+    );
+    expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+      'event:CartPinged',
+    );
+  });
+
+  const LISTING =
+    '\nusecase list_products "Lists." {\n  when "When asked."\n  input {\n    q: string\n  }\n  output {\n    n: number\n  }\n  needs ProductRepository\n}\n';
+  const WITH_UC = SHOP_OPERATOR.replace(
+    '  can create_product\n',
+    '  can create_product, list_products\n',
+  );
+  const LIST = 'shop/application/list-products.ts';
+  const OPERATOR = 'shop/operators/shop.operator.ts';
+
+  test('a skeleton use case with a port goes with its constants and types; its file is deleted; the operator is regenerated', () => {
+    const code = codeOfText(WITH_UC + LISTING);
+    const result = run(SHOP_OPERATOR, code.files, code.ir);
+    expect(result.remove).toEqual([LIST]);
+    const operator = result.write.find((w) => w.path === OPERATOR)!.content;
+    expect(operator).not.toContain('ListProducts');
+    expect(operator).toContain('CreateProduct');
+  });
+
+  test('a use case with a written body, or a changed constructor, is refused', () => {
+    const code = codeOfText(WITH_UC + LISTING);
+    const hand = (to: string, from = 'return notImplemented();') => {
+      const files = new Map(code.files);
+      files.set(LIST, files.get(LIST)!.replace(from, to));
+      return () => run(SHOP_OPERATOR, files, code.ir);
+    };
+    expect(refused(hand('return { n: 1 };'))).toContain(
+      'usecase:list_products',
+    );
+    expect(refused(hand('{ this.x = 1; }', '{}'))).toContain(
+      'usecase:list_products',
+    );
+  });
+
+  test('a port of abstract signatures goes; one with a body is refused', () => {
+    const extra =
+      '\nport CartRepository of Cart "Stores carts." {\n  save(cart: Cart) "Saves."\n}\n';
+    expect(dropping(SHOP_MONEY, extra)().remove).toEqual([
+      'shop/domain/cart-repository.ts',
+    ]);
+    const hand = body(
+      'shop/domain/cart-repository.ts',
+      'abstract save(cart: Cart): Promise<void>;',
+      'async save(cart: Cart): Promise<void> {}',
+    );
+    expect(refused(dropping(SHOP_MONEY, extra, hand))).toContain(
+      'port:CartRepository',
+    );
+  });
+
+  test('a skeleton operator goes with its file', () => {
+    const extra =
+      '\noperator extra-operator "Extra." {\n  instructions "Do."\n  can close_cart\n}\n';
+    expect(dropping(SHOP_MONEY, extra)().remove).toEqual([
+      'shop/operators/extra.operator.ts',
+    ]);
+  });
+
+  test('a removed item and a new one of the same kind give the rename hint', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const text = NO_OPEN.replace(
+      '  close()',
+      '  reopen() "Reabre."\n  close()',
+    );
+    const result = run(text, code.files, code.ir);
+    expect(result.hints).toContain(
+      'hint: to keep the body, run generate --rename method:Cart.open=method:Cart.reopen',
+    );
+  });
+
+  test('an item with no source in the code is refused with its id, even with --allow-remove', () => {
+    const code = codeOfText(SHOP_MONEY + EXTRA_ENTITY);
+    const ir = {
+      ...code.ir,
+      entities: code.ir.entities.map((e) =>
+        e.name === 'Extra' ? { ...e, source: '' } : e,
+      ),
+    };
+    for (const allow of [false, true])
+      expect(refused(() => run(SHOP_MONEY, code.files, ir, allow))).toContain(
+        'entity:Extra',
+      );
   });
 });
 
