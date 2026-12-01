@@ -5,7 +5,7 @@ import type { IR } from '../../contracts/ir';
 import type { ModuleConfig } from '../config';
 import type { ResolvedConventions } from '../conventions';
 import { renderText } from '../delta/render';
-import { semanticDiff } from '../diff';
+import { EMPTY_IR, semanticDiff } from '../diff';
 import { checkLang, type CheckResult } from './check';
 import type { LangError } from './tokens';
 
@@ -76,11 +76,20 @@ export function generateModule(input: {
   );
   for (const d of diff)
     if (d.kind !== 'added') throw unsupported(`${d.id} is ${d.kind}`);
+  // An unchanged item is already in the code, maybe in a file named otherwise: rendering the text again would duplicate it.
+  if (
+    diff.length > 0 &&
+    diff.length !==
+      semanticDiff(EMPTY_IR, text.ir).filter((d) => d.module === module.name)
+        .length
+  )
+    throw unsupported('an item of the text is already in the code');
   const write = renderText(text.delta, text.extras, { conventions }).map(
     (f) => ({ path: posix.join(module.path, f.path), content: f.content }),
   );
   // A subset is never written: with a change pending, any file that exists is generate over existing code.
-  if (diff.length > 0 && write.some((f) => files.has(f.path)))
+  const existing = new Set([...files.keys()].map((f) => f.toLowerCase()));
+  if (diff.length > 0 && write.some((f) => existing.has(f.path.toLowerCase())))
     throw unsupported('a file of the module already exists');
   return {
     write: diff.length === 0 ? [] : write,

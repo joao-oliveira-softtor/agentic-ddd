@@ -69,6 +69,30 @@ describe('generateModule', () => {
     ).toBe('lang.generate-unsupported');
   });
 
+  test('refuses when an unchanged item lives in a file with another name', () => {
+    const code = checked(SHOP_MONEY).ir;
+    const text = checked(
+      SHOP_MONEY + '\nentity Extra "Extra." {\n  states on\n}\n',
+    );
+    const run = () =>
+      generateModule({
+        module,
+        text,
+        codeIR: code,
+        files: new Map([['shop/domain/cart-entity.ts', 'export {};']]),
+        allowRemove: false,
+        conventions: DEFAULT_CONVENTIONS,
+      });
+    expect(codeOf(run)).toBe('lang.generate-unsupported');
+  });
+
+  test('compares file names ignoring case', () => {
+    const files = new Map([['shop/domain/CART.ts', 'export {};']]);
+    expect(codeOf(() => generate(EMPTY_IR, files))).toBe(
+      'lang.generate-unsupported',
+    );
+  });
+
   test('refuses a removed item (code has more than the text)', () => {
     const more = checked(
       SHOP_MONEY + '\nentity Extra "Extra." {\n  states on\n}\n',

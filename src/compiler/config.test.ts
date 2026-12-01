@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   DEFAULT_CONVENTIONS,
+  escapesFolder,
   loadConfig,
   resolveConfig,
   type AgenticConfig,
@@ -79,6 +80,12 @@ describe('validação do caminho dos módulos', () => {
           resolveConfig({ modules: [{ name: 'x', path: 'm', text }] }, dir),
         ),
       ).toBe('lang.text-outside-module');
+  });
+
+  test('escapesFolder reconhece "..", "../x" e "..\\x", mas não "..x"', () => {
+    for (const back of ['', '..', '../x', '..\\x', '/a'])
+      expect(escapesFolder(back)).toBe(true);
+    expect(escapesFolder('..x.agentic')).toBe(false);
   });
 
   test('loadConfig rejeita caminho inexistente', async () => {

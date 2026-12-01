@@ -3,7 +3,11 @@ import { dirname, join, posix, resolve } from 'node:path';
 import { analyzeProject } from '../../compiler/compile';
 import { DEFAULT_CONVENTIONS } from '../../compiler/config';
 import { inside, realInside, replaceFile } from '../../compiler/bundle/index';
-import { generateModule, loadModuleText } from '../../compiler/lang/generate';
+import {
+  generateModule,
+  loadModuleText,
+  type GenerateResult,
+} from '../../compiler/lang/generate';
 import { formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
@@ -54,6 +58,10 @@ export async function generateCommand(
   for (const e of errors)
     console.error(`${e.source ?? '-'}: ${formatCoded(e)}`);
   if (errors.length > 0) return 1;
+  const results: {
+    module: (typeof modules)[number];
+    result: GenerateResult;
+  }[] = [];
   for (const module of modules) {
     const text = await loadModuleText(config.root, module);
     if (!text.ok) {
@@ -71,20 +79,30 @@ export async function generateCommand(
       allowRemove: false,
       conventions: config.conventions ?? DEFAULT_CONVENTIONS,
     });
-    // Every write stays inside the module folder, links resolved (the bundle's guards).
+    results.push({ module, result });
+  }
+  // Every write stays inside its module folder, links resolved (the bundle's guards); all checked before the first write.
+  const targets: { path: string; target: string; content: string }[] = [];
+  for (const { module, result } of results) {
     const top = await realpath(resolve(config.root, module.path));
-    for (const f of result.write) {
-      const target = await realInside(top, inside(config.root, f.path));
-      await mkdir(dirname(target), { recursive: true });
-      await replaceFile(target, f.content);
-      console.log(`wrote ${f.path}`);
-    }
+    for (const f of result.write)
+      targets.push({
+        path: f.path,
+        target: await realInside(top, inside(config.root, f.path)),
+        content: f.content,
+      });
+  }
+  for (const t of targets) {
+    await mkdir(dirname(t.target), { recursive: true });
+    await replaceFile(t.target, t.content);
+    console.log(`wrote ${t.path}`);
+  }
+  for (const { module, result } of results)
     if (result.write.length === 0)
       console.log(`${module.name}: nothing to generate`);
     else
       console.log(
         `next: bun run agentic compile --draft-change ${module.name}-from-text`,
       );
-  }
   return 0;
 }

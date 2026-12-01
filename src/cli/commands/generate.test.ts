@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { analyzeProject } from '../../compiler/compile';
 import { semanticDiff } from '../../compiler/diff';
@@ -118,6 +127,34 @@ describe('generate command', () => {
     const io = capture();
     expect(await generate(dir)).toBe(1);
     expect(io.err()).toContain('lang.generate-unsupported');
+    expect(existsSync(join(dir, 'shop/operators'))).toBe(false);
+  });
+
+  test('a second module with a text error exits 1 and the first module is not written', async () => {
+    const dir = await project({});
+    await mkdir(join(dir, 'other'));
+    await writeFile(join(dir, 'other/other.agentic'), 'module other\nwat');
+    await writeFile(
+      join(dir, 'agentic.config.ts'),
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'shop.agentic' }, { name: 'other', path: 'other', text: 'other.agentic' }] });
+`,
+    );
+    const io = capture();
+    expect(await generate(dir)).toBe(1);
+    expect(io.err()).toContain('lang.syntax');
+    expect(existsSync(join(dir, 'shop/operators'))).toBe(false);
+  });
+
+  test('a folder of the module linked outside the project exits 1 with bundle.path-escape and writes nothing', async () => {
+    const dir = await project({});
+    const outside = await mkdtemp(join(tmpdir(), 'gen-outside-'));
+    dirs.push(outside);
+    await symlink(outside, join(dir, 'shop/domain'), 'junction');
+    const io = capture();
+    expect(await generate(dir)).toBe(1);
+    expect(io.err()).toContain('bundle.path-escape');
+    expect(await readdir(outside)).toEqual([]);
     expect(existsSync(join(dir, 'shop/operators'))).toBe(false);
   });
 

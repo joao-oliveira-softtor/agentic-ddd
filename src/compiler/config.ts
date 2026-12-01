@@ -328,6 +328,10 @@ export function defineConfig(config: AgenticConfig): AgenticConfig {
   return config;
 }
 
+/** True when a path relative to a folder leaves it (`..` as a first segment, either separator). */
+export const escapesFolder = (back: string): boolean =>
+  back === '' || back.split(/[\\/]/)[0] === '..' || isAbsolute(back);
+
 /** The `text` of a module, resolved against the module folder, must stay inside it. */
 function checkTextInside(
   root: string,
@@ -336,12 +340,7 @@ function checkTextInside(
 ): void {
   const folder = resolve(root, modulePath);
   const back = relative(folder, resolve(folder, module.text!));
-  if (
-    back === '' ||
-    back === '..' ||
-    back.startsWith('../') ||
-    isAbsolute(back)
-  )
+  if (escapesFolder(back))
     throw new AgenticError(
       'lang.text-outside-module',
       `agentic.config.ts: the text of the module "${module.name}" must be a file inside the module folder`,
