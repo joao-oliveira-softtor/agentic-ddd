@@ -255,6 +255,10 @@ async function renameAll(
   return { plan, before };
 }
 
+/** The exit code of the child: a missing code, or a signal, is a failure. */
+export const exitOf = (code: number | null, signal: string | null): number =>
+  code === 0 && !signal ? 0 : code || 1;
+
 /** Runs `generate` in a new process: this one has imported the module files once and would plan over the old names. */
 async function generateAgain(args: readonly string[]) {
   const child = Bun.spawn(
@@ -271,7 +275,19 @@ async function generateAgain(args: readonly string[]) {
     new Response(child.stderr).text(),
     child.exited,
   ]);
-  return { out, err, code };
+  return { out, err, code: exitOf(code, child.signalCode) };
+}
+
+/** Puts every file back; one that cannot be written does not stop the others. Returns the paths that failed. */
+export async function restoreFiles(
+  originals: ReadonlyMap<string, string>,
+): Promise<string[]> {
+  const settled = await Promise.allSettled(
+    [...originals].map(([target, content]) => replaceFile(target, content)),
+  );
+  return [...originals.keys()].filter(
+    (_, i) => settled[i]!.status === 'rejected',
+  );
 }
 
 /** Writes the renamed files, then plans and writes the rest in a new process; if that refuses, every renamed file goes back. */
@@ -281,21 +297,22 @@ async function renameThenGenerate(
   args: readonly string[],
 ): Promise<number> {
   const targets = await resolveTargets(root, renamed.plan);
-  const restore = () =>
-    Promise.all(
-      targets.map((t) => replaceFile(t.target, renamed.before.get(t.path)!)),
+  const restore = async () => {
+    const originals = new Map(
+      targets.map((t) => [t.target, renamed.before.get(t.path)!]),
     );
+    for (const path of await restoreFiles(originals))
+      console.error(`agentic-ddd: could not put ${path} back`);
+  };
   try {
-    for (const t of targets) {
-      await replaceFile(t.target, t.content!);
-      console.log(`wrote ${t.path}`);
-    }
+    for (const t of targets) await replaceFile(t.target, t.content!);
     const next = await generateAgain(withoutRenames(args));
     if (next.code !== 0) {
       await restore();
       console.error(next.err.trimEnd());
       return next.code;
     }
+    for (const t of targets) console.log(`wrote ${t.path}`);
     process.stdout.write(next.out);
     if (!next.out.includes(THEN)) console.log(THEN);
     return 0;

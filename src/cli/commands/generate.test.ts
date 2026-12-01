@@ -18,7 +18,7 @@ import { checkLang } from '../../compiler/lang/check';
 import { SHOP_MONEY } from '../../compiler/lang/__fixtures__/shop';
 import ts from 'typescript';
 import { main } from '../main';
-import { resolveTargets } from './generate';
+import { exitOf, resolveTargets, restoreFiles } from './generate';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 
@@ -753,7 +753,42 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
       const run = fresh(dir, '--rename', 'entity:Cart=entity:Basket');
       expect(run.code).toBe(1);
       expect(run.err).toContain('lang.remove-implemented');
+      expect(run.out).not.toContain('wrote');
       expect(await tsFiles(dir)).toEqual(before);
     }, 60_000);
+  });
+});
+
+describe('exitOf', () => {
+  test.each([
+    [0, null, 0],
+    [3, null, 3],
+    [null, null, 1],
+    [0, 'SIGKILL', 1],
+    [137, 'SIGKILL', 137],
+  ])('code %p, signal %p gives %p', (code, signal, want) => {
+    expect(exitOf(code, signal)).toBe(want);
+  });
+});
+
+describe('restoreFiles', () => {
+  test('puts every file back and reports the one it cannot, without stopping', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'restore-'));
+    const ok = join(dir, 'ok.ts');
+    const stuck = join(dir, 'stuck');
+    await mkdir(stuck);
+    await writeFile(ok, 'changed');
+    try {
+      const failed = await restoreFiles(
+        new Map([
+          [stuck, 'x'],
+          [ok, 'original'],
+        ]),
+      );
+      expect(failed).toEqual([stuck]);
+      expect(await readFile(ok, 'utf8')).toBe('original');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
