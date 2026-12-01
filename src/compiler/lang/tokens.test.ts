@@ -101,6 +101,16 @@ describe('tokenize', () => {
     expect(read('é')[0]?.value).toBe('é');
   });
 
+  test('. is a sign, so Order.cancel is three words and a hyphen name is one', () => {
+    expect(shape('Order.cancel caso-de-uso')).toEqual([
+      'name:Order@1:1',
+      'sign:.@1:6',
+      'name:cancel@1:7',
+      'name:caso-de-uso@1:14',
+      'end:@1:25',
+    ]);
+  });
+
   test('unknown characters, including a lone - or /', () => {
     expect(errorOf('a\n  @')).toMatchObject({
       code: 'lang.syntax',
@@ -169,7 +179,7 @@ describe('keywords', () => {
         seen.set(s, keyword);
       }
     }
-    expect(Object.keys(KEYWORDS)).toHaveLength(13);
+    expect(Object.keys(KEYWORDS)).toHaveLength(20);
   });
 
   test('declares the lang error codes', () => {

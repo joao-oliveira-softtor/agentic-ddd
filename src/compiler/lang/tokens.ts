@@ -23,7 +23,7 @@ const NAME = new RegExp(
   String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
   'uy',
 );
-const SIGN = /->|[{}():,|?[\]]/y;
+const SIGN = /->|[{}():,|?.[\]]/y;
 const SKIPPED = /(?:[ \t\r]+|\/\/[^\n]*)+/y;
 const ESCAPES: Readonly<Record<string, string>> = {
   '"': '"',
