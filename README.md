@@ -233,6 +233,20 @@ entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente
     emits OrderConfirmed
   }
 }
+
+usecase confirm_order "Confirma um pedido pendente." {
+  when "Quando o cliente ou o atendente confirmar um pedido pendente."
+  unless "Para pedidos já confirmados ou cancelados."
+  input {
+    order_id: string
+  }
+  output {
+    order_id: string
+    status: string
+  }
+  uses Order.confirm
+  emits OrderConfirmed
+}
 ```
 
 Para ler o arquivo e ver a spec:
@@ -243,7 +257,7 @@ bun run agentic spec examples/orders/orders.agentic
 
 Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro de sintaxe ou de validação, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. Arquivo ausente ou ilegível sai como `<arquivo>: cannot read the file [lang.file-unreadable]`, sem linha nem coluna, também com 1. O comando `spec` não lê `agentic.config.ts`.
 
-Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem casos de uso nem operators, que o texto ainda não declara):
+Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem operators, que o texto ainda não declara):
 
 ```bash
 bun run agentic spec examples/orders/orders.agentic --ir
@@ -266,6 +280,13 @@ As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquiv
 | então    | `then`    | `então`, `entao`       |
 | estático | `static`  | `estático`, `estatico` |
 | emite    | `emits`   | `emite`                |
+| porta    | `port`    | `porta`                |
+| caso de uso | `usecase` | `caso-de-uso`       |
+| exceto   | `unless`  | `exceto`               |
+| entrada  | `input`   | `entrada`              |
+| saída    | `output`  | `saída`, `saida`       |
+| usa      | `uses`    | `usa`                  |
+| precisa  | `needs`   | `precisa`              |
 
 Limites conhecidos da etapa 1:
 

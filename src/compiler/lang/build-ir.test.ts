@@ -146,3 +146,110 @@ describe('langIR', () => {
     expect(alpha?.payloadSchema).not.toHaveProperty('$schema');
   });
 });
+
+const SHOP = `module shop
+
+entity Product "A product." {
+  states draft | published
+
+  static create(id: string): Product "Creates a draft product." {
+    emits ProductCreated
+  }
+
+  publish() "Publishes a draft." {
+    draft -> published
+  }
+}
+
+event ProductCreated of Product "A product was created." {
+  productId: string
+}
+
+port ProductRepository of Product "Stores products." {
+  save(product: Product) "Saves a product."
+  findById(id: string): Product "Finds a product by id."
+}
+
+usecase create_product "Creates a product." {
+  when "When a new product arrives."
+  unless "For a product that already exists."
+  input {
+    product_id: string
+    note?: string
+  }
+  output {
+    product_id: string
+  }
+  uses Product.create
+  emits ProductCreated
+  needs ProductRepository
+}`;
+
+describe('langIR ports and use cases', () => {
+  const ir = irOf(SHOP);
+
+  test('a port has its root and methods sorted by name', () => {
+    expect(ir.ports).toEqual([
+      {
+        id: 'port:ProductRepository',
+        name: 'ProductRepository',
+        module: 'shop',
+        description: 'Stores products.',
+        root: 'entity:Product',
+        methods: [
+          { name: 'findById', description: 'Finds a product by id.' },
+          { name: 'save', description: 'Saves a product.' },
+        ],
+        source: 'a/b/x.agentic:19',
+      },
+    ]);
+  });
+
+  test('a use case links methods, events and ports by id', () => {
+    const [uc] = ir.useCases;
+    expect(uc).toMatchObject({
+      id: 'usecase:create_product',
+      name: 'create_product',
+      module: 'shop',
+      description: 'Creates a product.',
+      whenToUse: 'When a new product arrives.',
+      whenNotToUse: 'For a product that already exists.',
+      uses: ['method:Product.create'],
+      emits: ['event:ProductCreated'],
+      ports: ['port:ProductRepository'],
+      source: 'a/b/x.agentic:24',
+    });
+    expect(uc).not.toHaveProperty('invariants');
+  });
+
+  test('schemas: input is lenient, output is strict, optional leaves required', () => {
+    const [uc] = ir.useCases;
+    expect(uc?.inputSchema).not.toHaveProperty('additionalProperties');
+    expect(uc?.inputSchema).toMatchObject({
+      properties: { product_id: { type: 'string' }, note: { type: 'string' } },
+      required: ['product_id'],
+    });
+    expect(uc?.outputSchema).toMatchObject({
+      required: ['product_id'],
+      additionalProperties: false,
+    });
+  });
+
+  test('without unless, needs and port the optional parts are absent', () => {
+    const small = irOf(`module m
+entity A "a." {
+  go() "g."
+}
+usecase do_it "Does it." {
+  when "Now."
+  input {
+  }
+  output {
+  }
+  uses A.go
+}`);
+    expect(small.useCases[0]?.whenNotToUse).toBeNull();
+    expect(small.useCases[0]).not.toHaveProperty('ports');
+    expect(small).not.toHaveProperty('ports');
+  });
+});

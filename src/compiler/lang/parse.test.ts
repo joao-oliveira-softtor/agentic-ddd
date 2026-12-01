@@ -41,7 +41,48 @@ const event = (name: string, description: string, payload: object[]) => ({
 const ordersDelta = {
   module: 'orders',
   ports: [],
-  useCases: [],
+  useCases: [
+    {
+      name: 'create_order',
+      description:
+        'Cria um pedido pendente para um cliente com os itens informados.',
+      whenToUse: 'Quando o cliente quer abrir um novo pedido.',
+      whenNotToUse: 'Para alterar itens de um pedido que já existe.',
+      input: [
+        field('order_id', 'string'),
+        field('customer_id', 'string'),
+        field('items', 'OrderItemInput[]'),
+      ],
+      output: [
+        field('order_id', 'string'),
+        field('status', 'string'),
+        field('total', 'number'),
+      ],
+      uses: ['method:Order.create'],
+      emits: ['OrderCreated'],
+    },
+    {
+      name: 'confirm_order',
+      description: 'Confirma um pedido pendente.',
+      whenToUse: 'Quando o cliente ou o atendente confirmar um pedido pendente.',
+      whenNotToUse: 'Para pedidos já confirmados ou cancelados.',
+      input: [field('order_id', 'string')],
+      output: [field('order_id', 'string'), field('status', 'string')],
+      uses: ['method:Order.confirm'],
+      emits: ['OrderConfirmed'],
+    },
+    {
+      name: 'cancel_order',
+      description: 'Cancela um pedido pendente ou confirmado.',
+      whenToUse:
+        'Quando o cliente desistir de um pedido que ainda não foi cancelado.',
+      whenNotToUse: 'Para pedidos já cancelados.',
+      input: [field('order_id', 'string'), field('reason', 'string')],
+      output: [field('order_id', 'string'), field('status', 'string')],
+      uses: ['method:Order.cancel'],
+      emits: ['OrderCancelled'],
+    },
+  ],
   valueObjects: [
     {
       name: 'OrderItem',
@@ -59,6 +100,15 @@ const ordersDelta = {
         field('id', 'string'),
         field('customerId', 'string'),
         field('items', 'OrderItem[]'),
+      ],
+    },
+    {
+      name: 'OrderItemInput',
+      description: 'Item informado ao criar um pedido.',
+      fields: [
+        field('sku', 'string'),
+        field('quantity', 'number'),
+        field('unit_price', 'number'),
       ],
     },
   ],
@@ -648,25 +698,28 @@ usecase create_product "Creates a product." {
   needs ProductRepository
 }
 `;
-const SHOP_PT = SHOP.replace('module', 'módulo')
-  .replace('entity', 'entidade')
-  .replace('states', 'estados')
-  .replace('static', 'estático')
-  .replace('emits', 'emite')
-  .replace('event', 'evento')
-  .replace(' of ', ' de ')
-  .replace('port ', 'porta ')
-  .replace('usecase', 'caso-de-uso')
-  .replace('when', 'quando')
-  .replace('unless', 'exceto')
-  .replace('input', 'entrada')
-  .replace('output', 'saída')
-  .replace('uses', 'usa')
-  .replace('needs', 'precisa')
-  .replace(
-    '  emits ProductCreated\n  needs',
-    '  emite ProductCreated\n  precisa',
-  );
+const PT_WORDS: [string, string][] = [
+  ['module', 'módulo'],
+  ['entity', 'entidade'],
+  ['states', 'estados'],
+  ['static', 'estático'],
+  ['emits', 'emite'],
+  ['event', 'evento'],
+  [' of ', ' de '],
+  ['port ', 'porta '],
+  ['usecase', 'caso-de-uso'],
+  ['when', 'quando'],
+  ['unless', 'exceto'],
+  ['input', 'entrada'],
+  ['output', 'saída'],
+  ['uses', 'usa'],
+  ['needs', 'precisa'],
+];
+// Only the fixed words change, never the quoted texts: every use sits at a line start or around ` of `.
+const SHOP_PT = PT_WORDS.reduce(
+  (text, [en, pt]) => text.replaceAll(en, pt),
+  SHOP,
+);
 const SHOP_PORT = {
   name: 'ProductRepository',
   root: 'Product',
@@ -707,6 +760,13 @@ describe('parseLang: port and usecase', () => {
       const d = deltaOf(source);
       expect(d.ports).toEqual([SHOP_PORT]);
       expect(d.useCases).toEqual([SHOP_USECASE]);
+    }
+  });
+
+  test('SHOP_PT keeps no English fixed word outside the quoted texts', () => {
+    const outsideQuotes = SHOP_PT.replace(/"[^"]*"/g, '""');
+    for (const [en] of PT_WORDS) {
+      expect(outsideQuotes).not.toMatch(new RegExp(`\\b${en.trim()}\\b`));
     }
   });
 
