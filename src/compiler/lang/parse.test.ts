@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateDelta } from '../delta/schema';
 import { parseLang } from './parse';
+import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
 const ordersSource = readFileSync(
   join(import.meta.dir, '../../../examples/orders/orders.agentic'),
@@ -684,44 +685,6 @@ event ProductCreated of Product "e" {
   });
 });
 
-const SHOP = `module shop
-
-entity Product "A product." {
-  states draft | published
-
-  static create(id: string): Product "Creates a draft product." {
-    emits ProductCreated
-  }
-
-  publish() "Publishes a draft." {
-    draft -> published
-  }
-}
-
-event ProductCreated of Product "A product was created." {
-  productId: string
-}
-
-port ProductRepository of Product "Stores products." {
-  save(product: Product) "Saves a product."
-  findById(id: string): Product "Finds a product by id."
-}
-
-usecase create_product "Creates a product." {
-  when "When a new product arrives."
-  unless "For a product that already exists."
-  input {
-    product_id: string
-    note?: string
-  }
-  output {
-    product_id: string
-  }
-  uses Product.create
-  emits ProductCreated
-  needs ProductRepository
-}
-`;
 const PT_WORDS: [string, string][] = [
   ['module', 'módulo'],
   ['entity', 'entidade'],
@@ -948,28 +911,6 @@ describe('parseLang: port and usecase', () => {
   });
 });
 
-const SHOP2 =
-  SHOP.replace(
-    '  states draft | published\n',
-    '  states draft | published\n  contains Price, Variant\n  references Supplier\n',
-  ) +
-  `
-value Price "A price." {
-  amount: number
-}
-
-entity Variant "A variant of a product." {
-}
-
-entity Supplier "A supplier." {
-}
-
-operator shop-operator "Operates the shop." {
-  instructions "Create products when asked."
-  can create_product
-  approval create_product
-}
-`;
 const NEW_PT_WORDS: [string, string][] = [
   ['contains', 'contém'],
   ['references', 'referencia'],
@@ -980,7 +921,7 @@ const NEW_PT_WORDS: [string, string][] = [
   ['approval', 'aprovação'],
 ];
 // Fixed words change only outside the quoted texts.
-const SHOP2_PT = SHOP2.split(/("[^"]*")/)
+const SHOP_OPERATOR_PT = SHOP_OPERATOR.split(/("[^"]*")/)
   .map((part, i) =>
     i % 2
       ? part
@@ -1015,13 +956,13 @@ const INS = 'instructions "i"\ncan a';
 
 describe('parseLang: relations and operator', () => {
   test('the extras of the second Appendix text, in English and Portuguese', () => {
-    for (const source of [SHOP2, SHOP2_PT]) {
+    for (const source of [SHOP_OPERATOR, SHOP_OPERATOR_PT]) {
       const r = parsed(source);
       expect(r.extras).toEqual(SHOP_EXTRAS);
       expect(validateDelta(r.delta).ok).toBe(true);
     }
-    expect(SHOP2_PT).toContain('operador shop-operator');
-    expect(SHOP2_PT).toContain('contém Price');
+    expect(SHOP_OPERATOR_PT).toContain('operador shop-operator');
+    expect(SHOP_OPERATOR_PT).toContain('contém Price');
   });
 
   test('without relations or operators the extras are empty per entity', () => {
@@ -1095,7 +1036,7 @@ describe('parseLang: relations and operator', () => {
   });
 
   test('positions of the relations and the operator', () => {
-    const { positions } = parsed(SHOP2);
+    const { positions } = parsed(SHOP_OPERATOR);
     const at = (path: string) => positions.get(path);
     expect(at('entities[0].contains')).toEqual({ line: 5, column: 3 });
     expect(at('entities[0].contains[1]')).toEqual({ line: 5, column: 19 });
