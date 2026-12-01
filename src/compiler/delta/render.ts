@@ -1,4 +1,5 @@
 import { posix } from 'node:path';
+import { AgenticError } from '../../contracts/codes';
 import type { ResolvedConventions } from '../conventions';
 import type { IR } from '../ir';
 import { fieldSteps, toSource, type FieldRulesMap } from '../lang/fields';
@@ -811,6 +812,10 @@ export function renderDelta(
   return new Renderer(checked.delta, options).render();
 }
 
+/** The first error of a refused render, with its code. */
+const coded = (errors: readonly DeltaError[]): AgenticError =>
+  new AgenticError(errors[0]!.code, errors[0]!.message);
+
 /** Renders the whole module from the `.agentic` text: what `renderDelta` writes with no base, plus operators, relations and field rules. */
 export function renderText(
   input: Delta,
@@ -818,7 +823,7 @@ export function renderText(
   options: { readonly conventions: ResolvedConventions },
 ): RenderedFile[] {
   const checked = validateDelta(input, { base: null });
-  if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+  if (!checked.ok) throw coded(checked.errors);
   const { delta } = checked;
   const values = new Map(delta.valueObjects.map((v) => [v.name, v.fields]));
   const result = new Renderer(
@@ -826,6 +831,6 @@ export function renderText(
     { ...options, existingFiles: [] },
     { extras, values },
   ).render();
-  if (!result.ok) throw new Error(JSON.stringify(result.errors));
+  if (!result.ok) throw coded(result.errors);
   return result.files;
 }
