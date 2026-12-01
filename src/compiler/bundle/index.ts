@@ -685,6 +685,12 @@ export async function compileBundle(input: BundleInput): Promise<Bundle> {
       'bundle.proposal-invalid',
       `proposal slug ${quote(proposal.slug)} is not kebab-case`,
     );
+  if ((input.delta === undefined) === (input.text === undefined))
+    throw new AgenticError(
+      'bundle.delta-invalid',
+      'send exactly one of delta or text',
+    );
+  const wanted = moduleOf(input); // pure: an unreadable text fails before a worktree exists
   const baseRef = await resolveBase(input.baseRoot, input.baseRef);
   const top = await repoTop(input.baseRoot);
   const configRel = configInRepo(top, input.baseRoot, input.configPath);
@@ -699,7 +705,6 @@ export async function compileBundle(input: BundleInput): Promise<Bundle> {
     2 * timeoutMs,
     async (dir) => {
       const hide = [input.baseRoot, top];
-      const wanted = moduleOf(input);
       const base = await loadBase(dir, configRel, wanted, {
         cliEntry,
         remaining,

@@ -608,6 +608,35 @@ writeFileSync(out, JSON.stringify(base));`,
     );
   }, 60_000);
 
+  test.each([
+    ['both a Delta and a text', { text: 'module shop\n' }],
+    ['neither a Delta nor a text', { delta: undefined }],
+  ])(
+    'refuses %s before any worktree exists',
+    async (_, extra) => {
+      const error = await compileBundle({ ...input(), ...extra }).catch(
+        (e: Error) => e,
+      );
+      expect(error).toMatchObject({
+        code: 'bundle.delta-invalid',
+        message: 'send exactly one of delta or text',
+      });
+      expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+    },
+    60_000,
+  );
+
+  test('refuses an unreadable text before any worktree exists', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: 'not a text',
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: expect.stringMatching(/^lang\./) });
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
   test('a time limit of zero expires at once', async () => {
     expect(await refusal(compileBundle({ ...input(), timeoutMs: 0 }))).toBe(
       'bundle.compile-timeout',
