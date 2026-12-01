@@ -1,4 +1,4 @@
-> Situação: plano proposto em 2026-12-01, revisado pela EGM (seção "Revisão do plano"), à espera de o Fable fechar as decisões abertas. Nenhum código desta etapa foi escrito. A execução começa depois que a etapa 3 (#215) tiver as três PRs abertas.
+> Situação: plano proposto em 2026-12-01, revisado pela EGM (seção "Revisão do plano", no fim), à espera de o Fable fechar as decisões abertas. Nenhum código desta etapa foi escrito. A execução começa depois que a etapa 3 (#215) tiver as três PRs abertas.
 
 # Plano: linguagem de negócio, etapa 4 (decorators e esqueletos gerados a partir do texto)
 
@@ -295,7 +295,7 @@ A frase da #216, "ADR-0007 D11 stops holding", se cumpre nas três: D11 diz "Dec
 
 ## Decisões que tomei sem pedido por trás (para vetar)
 
-1. Códigos de erro novos: `lang.drift`, `lang.remove-implemented`, `lang.rename-invalid` (id velho fora do código, novo fora do texto, ou tipos diferentes), `lang.text-outside-module` (o `text` do config sai da pasta do módulo), `lang.module-mismatch` (o `module` do texto não é o `name` do config), `lang.not-expressible` (Não objetivos), `lang.constraint-invalid` (recusas da decisão A). Mensagens de comando em inglês; as da linguagem pela tabela de mensagens da etapa 2 (`wording.ts`).
+1. Códigos de erro novos: `lang.generate-unsupported` (temporário, só entre as fatias B e E), `lang.drift`, `lang.remove-implemented`, `lang.rename-invalid` (id velho fora do código, novo fora do texto, ou tipos diferentes), `lang.text-outside-module` (o `text` do config sai da pasta do módulo), `lang.module-mismatch` (o `module` do texto não é o `name` do config), `lang.not-expressible` (Não objetivos), `lang.constraint-invalid` (recusas da decisão A). Mensagens de comando em inglês; as da linguagem pela tabela de mensagens da etapa 2 (`wording.ts`).
 2. `generate` escreve só dentro da pasta do módulo, nunca em `test/` nem em `changes/`.
 3. O nome do arquivo não muda ao renomear; arquivo que ficou só com imports é apagado.
 4. Palavras novas: `integer`/`inteiro`, `min`/`mín`, `values`/`valores`.
@@ -308,7 +308,7 @@ A frase da #216, "ADR-0007 D11 stops holding", se cumpre nas três: D11 diz "Dec
 
 | Fatia | Entrega | Requisitos | Tarefas | Depende de | Sub-issue |
 |---|---|---|---|---|---|
-| A | Ordem dos campos e restrições de entrada no texto; ADR-0012 | R6, R7, R9 | 1, 2, 3, 4 | fatia C da etapa 3 (#234) | #237 |
+| A | Ordem dos campos e restrições de entrada no texto; ADR-0012 | R6, R7, R9 | 1, 2, 3, 4 | a última fatia da etapa 3 (#234) | #237 |
 | B | Esqueleto de um módulo novo gerado do texto (`generate`, `text` no config, operator e relações) | R1, R2 | 5, 6 | A | #238 |
 | C | Trava de divergência no `compile` | R3, R4 | 7 | B | #239 |
 | D | Gerar sobre módulo que já tem código: trocar regiões no lugar e acrescentar, guardando corpos | R1, R2 | 8, 9 | C | #240 |
@@ -638,7 +638,7 @@ Context (one paragraph): phase 4 (#216) generates decorators and skeletons from 
 | D2 | **Fields carry a small set of input constraints**: description, `min`, `integer`, `values`. They live in the language extras, not in the Delta, so the MCP contract does not change; the IR and the generator walk one list of zod steps. | Keeping hand-written schemas outside the generated part: the gate could only compare field shapes, and text packets would never carry the constraints. Constraint keys in the Delta: widens the MCP contract with no request (ADR-0010 D1). |
 | D3 | **The text IR sorts fields by their raw name at every level**, as the generator writes them. | Generator following the text order: changes every Delta render. Sorting only in the gate: `specHash` parity is lost. |
 | D4 | **The generator owns the framework decorator block of each class and declared method, declared method signatures, schema constants, value object props and event payload interfaces, `extends` clauses and operator files; everything else is hand-written. The gate is `semanticDiff` between the module's decorator IR and the text IR, without adapters** (`lang.drift`, in `compile` and `compile --check`). Method parameters and props interfaces are not in the IR and not gated; `generate` rewrites them. | Comment markers with byte comparison: false alarms from formatters and markers inside classes. Generated base classes: changes registry and runtime. Comparing the generated regions too: false alarms by style and a render on every compile. |
-| D5 | **Removal is inferred (in the code, not in the text); rename is a one-shot `generate --rename old=new`** through the TypeScript rename service in the module folder. Only a declaration equal to its generated skeleton is removed without `--allow-remove`. Remove and rename live in the text generator, not in the Delta. | A rename marker in the text: a word that goes stale. Inferring rename by shape: guesses. Remove and rename in the Delta: widens the MCP and bundle contract with no request (ADR-0010 D1). |
+| D5 | **An item present in the code and absent from the text is removed; rename is a one-shot `generate --rename old=new`** through the TypeScript rename service in the module folder. Only a declaration with skeleton shape (no hand-written body or member) is removed without `--allow-remove`. Remove and rename live in the text generator, not in the Delta. | A rename marker in the text: a word that goes stale. Inferring rename by shape: guesses. Remove and rename in the Delta: widens the MCP and bundle contract with no request (ADR-0010 D1). |
 | D6 | **`agentic-ddd generate`** writes the code of the text modules. | `compile` generating code: hand edits would vanish instead of failing the gate. `spec --write`: `spec` would load the configuration. |
 | D7 | **Generated value objects are `ValueObject` classes**, and schemas that use them carry their fields inline. | Plain interfaces: the decorator IR would lack the value objects and the gate would skip them. An empty class merged with an interface: likely refused by lint. |
 | D8 | **Text briefs carry the rule examples outside `specHash`; the skill, the `AGENTS.md` block of text projects and the role cores say the rule changes in the text and the executor changes bodies and tests.** Value object items stay without fields. | Fields on the IR value object: changes the decorator IR, every lock and every `specHash` that cites a value object. |
@@ -647,7 +647,7 @@ Consequences:
 - Every generate that changes the code IR needs a proposal, as any hand change does: `compile --draft-change <slug>`. Turning a text diff into a proposal is phase 5 (#217).
 - Use-case and value object invariants and operator `limits`/`model` cannot be written in the text; a module using them cannot be a text module yet (`lang.not-expressible`).
 - Archived proposals keep old ids after a rename (they are immutable); tests and open proposals with old ids fail with `verify.covers-unknown` and `proposal.covers-unknown`.
-- `orders` declares `text` and is generated; its text and decorator packets have the same `specHash` for every item.
+- From slice G, `orders` declares `text` and is generated; its text and decorator packets have the same `specHash` for every item.
 - Constraints beyond the four (maximum, patterns, formats, cross-field rules) stay in bodies or rules.
 
 ## Apêndice B: textos dos documentos (fatia G)
