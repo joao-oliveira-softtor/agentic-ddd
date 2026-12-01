@@ -23,6 +23,14 @@ describe('languageOf', () => {
     expect(languageOf(source)).toBe(language);
   });
 
+  test('a file with no first word is read in linear time', () => {
+    for (const source of ['/'.repeat(10_000), '// '.repeat(10_000)]) {
+      const start = performance.now();
+      expect(languageOf(source)).toBe('en');
+      expect(performance.now() - start).toBeLessThan(200);
+    }
+  });
+
   test('every Portuguese spelling in KEYWORDS counts, the English one does not', () => {
     for (const [first, ...others] of Object.values(KEYWORDS)) {
       expect(languageOf(`${first} x`)).toBe('en');

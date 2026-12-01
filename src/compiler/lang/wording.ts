@@ -7,7 +7,8 @@ const PORTUGUESE = new Set(
   Object.values(KEYWORDS).flatMap((row) => row.slice(1)),
 );
 // BOM and blank space are `\s`; then the first word, in NFC so that "o" + accent is one letter.
-const FIRST_WORD = /^(?:\s|\/\/[^\n]*)*([\p{L}\p{N}_-]+)/u;
+// A comment runs to the end of its line (the lookahead), so no split of it can be retried: linear.
+const FIRST_WORD = /^(?:\s|\/\/[^\n]*(?![^\n]))*([\p{L}\p{N}_-]+)/u;
 
 export function languageOf(source: string): Language {
   const word = FIRST_WORD.exec(source.normalize('NFC'))?.[1];
