@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { checkLang } from './check';
+import { constraintProblem } from './constraints';
 import { INSTANCE_MEMBERS } from '../delta/names';
 import { positionOf } from './parse';
 import { SHOP, SHOP_MONEY, SHOP_OPERATOR } from './__fixtures__/shop';
@@ -807,6 +808,21 @@ describe('checkLang: field constraints', () => {
     ['f: number min 99999999999999999999', false],
     [`f: number min ${'9'.repeat(400)}`, false],
     ['f: number min 9007199254740991', true],
+    ['f: string ""', false],
+    ['f: string "   "', false],
+    [`f: string "${'a'.repeat(10_000)}"`, true],
+    [`f: string "${'a'.repeat(10_001)}"`, false],
+    ['f: string values ""', false],
+    [`f: string values "${'a'.repeat(200)}"`, true],
+    [`f: string values "${'a'.repeat(201)}"`, false],
+    [
+      `f: string values ${Array.from({ length: 50 }, (_, i) => `"v${i}"`).join(' | ')}`,
+      true,
+    ],
+    [
+      `f: string values ${Array.from({ length: 51 }, (_, i) => `"v${i}"`).join(' | ')}`,
+      false,
+    ],
   ])('%s', (field, ok) => {
     const r = checkLang(withField(field));
     expect(r.ok).toBe(ok);
@@ -880,5 +896,14 @@ event Ev of E "d" {
 
   test('the shop text with constraints passes', () => {
     expect(checkLang(SHOP_MONEY).ok).toBe(true);
+  });
+});
+
+describe('checkLang: a long values list', () => {
+  test('is checked for repeats without quadratic work', () => {
+    const values = Array.from({ length: 40_000 }, (_, i) => `v${i}`);
+    const t = performance.now();
+    constraintProblem('string', { values: [...values, 'v0'] });
+    expect(performance.now() - t).toBeLessThan(500);
   });
 });

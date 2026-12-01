@@ -1,4 +1,4 @@
-import type { Delta } from '../delta/schema';
+import { LIMITS, NAME_MAX, TEXT_MAX, type Delta } from '../delta/schema';
 import type { FieldRules, FieldRulesMap } from './fields';
 
 type Kind = 'string' | 'number' | 'flag' | 'list' | 'named';
@@ -9,26 +9,61 @@ const kindOf = (type: string): Kind => {
   return type === 'boolean' || type === 'Date' ? 'flag' : 'named';
 };
 
-// The first reason `rules` do not fit a field of `type` (the table of decision A), or null.
+// The table of decision A, in the order the first reason is reported.
+const MISFITS: readonly (readonly [
+  (kind: Kind, rules: FieldRules) => boolean,
+  string,
+])[] = [
+  [
+    (kind) => kind === 'named',
+    'a field of a declared type cannot have constraints or a description',
+  ],
+  [
+    (_, r) => r.min !== undefined && r.min > Number.MAX_SAFE_INTEGER,
+    '"min" is above 9007199254740991',
+  ],
+  [
+    (kind, r) => !!r.integer && kind !== 'number',
+    '"integer" applies only to number fields',
+  ],
+  [
+    (kind, r) => r.min !== undefined && kind === 'flag',
+    '"min" applies only to text, number and list fields',
+  ],
+  [
+    (kind, r) => !!r.values && kind !== 'string',
+    '"values" applies only to text fields',
+  ],
+  [
+    (_, r) => (r.values?.length ?? 0) > LIMITS.states,
+    `"values" lists more than ${LIMITS.states} values`,
+  ],
+  [
+    (_, r) => !!r.values?.some((v) => v.trim() === '' || v.length > NAME_MAX),
+    `a value of "values" is blank or longer than ${NAME_MAX} characters`,
+  ],
+  [
+    (_, r) =>
+      r.description !== undefined &&
+      (r.description.trim() === '' || r.description.length > TEXT_MAX),
+    `a description is blank or longer than ${TEXT_MAX} characters`,
+  ],
+  [
+    (_, r) => !!r.values && r.min !== undefined,
+    '"min" and "values" cannot be combined on a text field',
+  ],
+];
+
+// The first reason `rules` do not fit a field of `type`, or null.
 export function constraintProblem(
   type: string,
   rules: FieldRules,
 ): string | null {
   const kind = kindOf(type);
-  if (kind === 'named') {
-    return 'a field of a declared type cannot have constraints or a description';
-  }
-  if (rules.min !== undefined && rules.min > Number.MAX_SAFE_INTEGER)
-    return '"min" is above 9007199254740991';
-  if (rules.integer && kind !== 'number')
-    return '"integer" applies only to number fields';
-  if (rules.min !== undefined && kind === 'flag')
-    return '"min" applies only to text, number and list fields';
-  if (rules.values && kind !== 'string')
-    return '"values" applies only to text fields';
-  if (rules.values && rules.min !== undefined)
-    return '"min" and "values" cannot be combined on a text field';
-  const repeated = rules.values?.find((v, i, all) => all.indexOf(v) !== i);
+  const misfit = MISFITS.find(([misfits]) => misfits(kind, rules));
+  if (misfit) return misfit[1];
+  const seen = new Set<string>();
+  const repeated = rules.values?.find((v) => seen.size === seen.add(v).size);
   return repeated === undefined
     ? null
     : `values lists ${JSON.stringify(repeated)} twice`;

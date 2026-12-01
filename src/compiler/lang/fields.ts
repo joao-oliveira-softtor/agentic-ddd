@@ -85,6 +85,19 @@ function typeSteps(t: TypeExpr, x: Expansion, open: readonly string[]): Step[] {
   }
 }
 
+const isText = (t: TypeExpr): boolean =>
+  t.kind === 'primitive' && t.name === 'string';
+
+// The steps the rules add after the type's own.
+const constraintSteps = (rule: FieldRules): Step[] =>
+  [
+    rule.integer ? ({ kind: 'int' } as const) : null,
+    rule.min === undefined ? null : ({ kind: 'min', n: rule.min } as const),
+    rule.description === undefined
+      ? null
+      : ({ kind: 'describe', text: rule.description } as const),
+  ].filter((s) => s !== null);
+
 // The Delta was validated, so every type parses.
 function stepsOf(
   fields: readonly Field[],
@@ -99,15 +112,16 @@ function stepsOf(
       const { id, optional } = splitOptional(f.name);
       const type = parseType(f.type)!;
       const rule = x.rules.get(`${owner}/${id}`);
-      let steps = typeSteps(type, x, open);
       // z.enum takes the place of z.string().
-      if (rule?.values && type.kind === 'primitive' && type.name === 'string')
-        steps = [{ kind: 'enum', values: rule.values }];
-      if (rule?.integer) steps.push({ kind: 'int' });
-      if (rule?.min !== undefined) steps.push({ kind: 'min', n: rule.min });
-      if (rule?.description !== undefined)
-        steps.push({ kind: 'describe', text: rule.description });
-      if (optional) steps.push({ kind: 'optional' });
+      const own: Step[] =
+        rule?.values && isText(type)
+          ? [{ kind: 'enum', values: rule.values }]
+          : typeSteps(type, x, open);
+      const steps: Step[] = [
+        ...own,
+        ...(rule ? constraintSteps(rule) : []),
+        ...(optional ? [{ kind: 'optional' } as const] : []),
+      ];
       return { name: id, steps };
     });
 }
@@ -144,69 +158,46 @@ function baseZod(name: Extract<Step, { kind: 'base' }>['name']): ZodType {
   }
 }
 
+// One handler per step kind: a new kind without one fails to compile.
+type Handlers<R, Extra extends unknown[] = []> = {
+  [K in Step['kind']]: (step: Extract<Step, { kind: K }>, ...extra: Extra) => R;
+};
+
+const ZOD = {
+  base: (s) => baseZod(s.name),
+  array: (s) => z.array(toZod(s.of)),
+  object: (s) =>
+    z.object(Object.fromEntries(s.fields.map((f) => [f.name, toZod(f.steps)]))),
+  int: (_, cur) => (cur as z.ZodNumber).int(),
+  min: (s, cur) => (cur as z.ZodString).min(s.n),
+  enum: (s) => z.enum(s.values as [string, ...string[]]),
+  describe: (s, cur) => cur!.describe(s.text),
+  optional: (_, cur) => cur!.optional(),
+} satisfies Handlers<ZodType, [cur: ZodType | undefined]>;
+
 export function toZod(steps: readonly Step[]): ZodType {
-  let cur: ZodType | undefined;
-  for (const s of steps) {
-    switch (s.kind) {
-      case 'base':
-        cur = baseZod(s.name);
-        break;
-      case 'array':
-        cur = z.array(toZod(s.of));
-        break;
-      case 'object':
-        cur = z.object(
-          Object.fromEntries(s.fields.map((f) => [f.name, toZod(f.steps)])),
-        );
-        break;
-      case 'int':
-        cur = (cur as z.ZodNumber).int();
-        break;
-      case 'min':
-        cur = (cur as z.ZodString).min(s.n);
-        break;
-      case 'enum':
-        cur = z.enum(s.values as [string, ...string[]]);
-        break;
-      case 'describe':
-        cur = cur!.describe(s.text);
-        break;
-      case 'optional':
-        cur = cur!.optional();
-        break;
-      default:
-        throw new Error('Unhandled case: ' + String(s satisfies never));
-    }
-  }
-  return cur!;
+  return steps.reduce<ZodType | undefined>(
+    (cur, s) =>
+      (ZOD[s.kind] as (s: Step, cur: ZodType | undefined) => ZodType)(s, cur),
+    undefined,
+  )!;
 }
+
+const SOURCE = {
+  base: (s) => (s.name === 'datetime' ? 'z.iso.datetime()' : `z.${s.name}()`),
+  array: (s) => `z.array(${toSource(s.of)})`,
+  object: (s) =>
+    s.fields.length === 0
+      ? 'z.object({})'
+      : `z.object({ ${s.fields.map((f) => `${f.name}: ${toSource(f.steps)}`).join(', ')} })`,
+  int: () => '.int()',
+  min: (s) => `.min(${s.n})`,
+  enum: (s) => `z.enum([${s.values.map(literal).join(', ')}])`,
+  describe: (s) => `.describe(${literal(s.text)})`,
+  optional: () => '.optional()',
+} satisfies Handlers<string>;
 
 /** The same chain as code; client text enters only through `literal`. */
 export function toSource(steps: readonly Step[]): string {
-  return steps
-    .map((s): string => {
-      switch (s.kind) {
-        case 'base':
-          return s.name === 'datetime' ? 'z.iso.datetime()' : `z.${s.name}()`;
-        case 'array':
-          return `z.array(${toSource(s.of)})`;
-        case 'object':
-          return s.fields.length === 0
-            ? 'z.object({})'
-            : `z.object({ ${s.fields.map((f) => `${f.name}: ${toSource(f.steps)}`).join(', ')} })`;
-        case 'int':
-          return '.int()';
-        case 'min':
-          return `.min(${s.n})`;
-        case 'enum':
-          return `z.enum([${s.values.map(literal).join(', ')}])`;
-        case 'describe':
-          return `.describe(${literal(s.text)})`;
-        case 'optional':
-          return '.optional()';
-        default:
-          throw new Error('Unhandled case: ' + String(s satisfies never));
-      }
-    })
-    .join('');
+  return steps.map((s) => (SOURCE[s.kind] as (s: Step) => string)(s)).join('');
 }
