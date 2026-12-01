@@ -123,7 +123,7 @@ describe('orders.agentic', () => {
     expect(textOnly(textWaves(result.ir))).toEqual(emptyWaves(ir));
   });
 
-  test('gives the decorators packet hash for the entity and methods, and still differs for the rest', async () => {
+  test('still differs from the decorators packet hash, entity, methods and the rest', async () => {
     const result = checkLang(
       readFileSync(join(ROOT, 'examples/orders/orders.agentic'), 'utf8'),
       { file: 'examples/orders/orders.agentic' },
@@ -134,16 +134,13 @@ describe('orders.agentic', () => {
       hashOf(textPacket(result.ir, id)),
       hashOf(await packet({ configPath, item: id })),
     ];
+    // Guard: these differ until #216 closes; when they coincide, replace this with toBe.
+    // The entity and its methods joined the list when the text IR began to list fields by name
+    // (decision B); the decorators keep declared order until slice G.
     for (const id of [
       'entity:Order',
       'method:Order.cancel',
       'method:Order.confirm',
-    ]) {
-      const [text, decorators] = await hashes(id);
-      expect(text).toBe(decorators!);
-    }
-    // Guard: these differ until #216 closes; when they coincide, replace this with toBe.
-    for (const id of [
       'usecase:cancel_order',
       'usecase:confirm_order',
       'usecase:create_order',

@@ -93,7 +93,9 @@ function shapeOf(
   open: readonly string[],
 ): Record<string, ZodType> {
   const shape: Record<string, ZodType> = {};
-  for (const f of fields) {
+  // Same key as render.ts: the raw name, `?` included.
+  const sorted = [...fields].sort((x, y) => compareStrings(x.name, y.name));
+  for (const f of sorted) {
     const { id, optional } = splitOptional(f.name);
     const type = zodOf(parseType(f.type)!, x, open);
     shape[id] = optional ? type.optional() : type;

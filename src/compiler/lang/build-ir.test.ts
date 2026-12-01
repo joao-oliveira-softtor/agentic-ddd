@@ -207,6 +207,38 @@ describe('langIR ports and use cases', () => {
     });
   });
 
+  test('schema fields come in raw-name order, `?` included, also in value objects', () => {
+    const ir = irOf(`module m
+entity A "a." {
+  go() "g."
+}
+value V "v." {
+  b: string
+  a1: number
+  a?: string
+}
+usecase do_it "Does it." {
+  when "Now."
+  input {
+    b: string
+    a: number
+    v: V
+  }
+  output {
+  }
+  uses A.go
+}`);
+    const input = ir.useCases[0]?.inputSchema as {
+      required: string[];
+      properties: Record<string, { required: string[]; properties: object }>;
+    };
+    expect(input.required).toEqual(['a', 'b', 'v']);
+    expect(Object.keys(input.properties)).toEqual(['a', 'b', 'v']);
+    const v = input.properties.v!;
+    expect(Object.keys(v.properties)).toEqual(['a1', 'a', 'b']);
+    expect(v.required).toEqual(['a1', 'b']);
+  });
+
   test('without unless, needs and port the optional parts are absent', () => {
     const small = irOf(`module m
 entity A "a." {
