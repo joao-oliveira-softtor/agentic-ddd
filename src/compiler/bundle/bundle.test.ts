@@ -1039,7 +1039,7 @@ describe('a module with text today (#262: what happens before the join is change
       yes: true,
     }).catch((e: { code?: string }) => e);
     expect(['apply.base-mismatch', 'apply.compile-failed']).toContain(
-      (error as { code?: string }).code,
+      String((error as { code?: string }).code),
     );
     expect(await snapshot(target)).toEqual(before);
     expect(git(target, 'status', '--short')).toBe('');
@@ -1141,5 +1141,6 @@ describe('what the text path and generate write for the same fragment (#262 comp
   // The bundle renders a named type in a field as `z.unknown()` (delta/render.ts:170), `generate` expands the value object (lang/build-ir.ts:255): the IR of the code lacks its schema.
   test.todo(
     'a rich fragment with a value object as a field type: the schemas of the code equal those of the text',
+    () => undefined,
   );
 });
