@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'bun:test';
 import { DomainError } from '@agentic-ddd/core';
 import { covers } from '@agentic-ddd/testing';
+import { CreateOrderProps } from '../domain/create-order-props';
 import { Order } from '../domain/order';
+import { OrderItem } from '../domain/order-item';
 
-const item = { sku: 'SKU-1', quantity: 2, unitPrice: 10 };
+const item = new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 });
+const create = (id: string, items: OrderItem[]) =>
+  Order.create(new CreateOrderProps({ id, customerId: 'c1', items }));
 
 function newOrder(): Order {
-  const order = Order.create({ id: 'o1', customerId: 'c1', items: [item] });
+  const order = create('o1', [item]);
   order.pullEvents();
   return order;
 }
@@ -29,7 +33,7 @@ describe('Order', () => {
       'cria pedido pendente e emite OrderCreated',
     ),
     () => {
-      const order = Order.create({ id: 'o1', customerId: 'c1', items: [item] });
+      const order = create('o1', [item]);
       expect(order.status).toBe('pending');
       expect(order.total).toBe(20);
       const events = order.pullEvents();
@@ -49,23 +53,17 @@ describe('Order', () => {
     ),
     () => {
       const original = { sku: 'SKU-1', quantity: 2, unitPrice: 10 };
-      const order = Order.create({
-        id: 'o1',
-        customerId: 'c1',
-        items: [original],
-      });
+      const order = create('o1', [new OrderItem(original)]);
       original.unitPrice = -20;
       expect(order.total).toBe(20);
-      expect(order.items[0]!.unitPrice).toBe(10);
+      expect(order.items[0]!.props.unitPrice).toBe(10);
 
-      const returned = order.items[0] as { unitPrice: number };
+      const returned = order.items[0]!.props as { unitPrice: number };
       expect(() => {
         returned.unitPrice = -20;
       }).toThrow(TypeError);
       expect(() => {
-        (
-          order.items as { sku: string; quantity: number; unitPrice: number }[]
-        ).push({ sku: 'X', quantity: 1, unitPrice: 1 });
+        (order.items as OrderItem[]).push(item);
       }).toThrow(TypeError);
       expect(order.items).toHaveLength(1);
       expect(order.total).toBe(20);
@@ -75,10 +73,7 @@ describe('Order', () => {
   test(
     covers(['invariant:Order/ao-menos-um-item'], 'rejeita pedido sem itens'),
     () => {
-      expectDomainError(
-        () => Order.create({ id: 'o1', customerId: 'c1', items: [] }),
-        'ORDER_WITHOUT_ITEMS',
-      );
+      expectDomainError(() => create('o1', []), 'ORDER_WITHOUT_ITEMS');
     },
   );
 
@@ -90,11 +85,9 @@ describe('Order', () => {
     () => {
       expectDomainError(
         () =>
-          Order.create({
-            id: 'o1',
-            customerId: 'c1',
-            items: [{ sku: 'X', quantity: 1, unitPrice: -5 }],
-          }),
+          create('o1', [
+            new OrderItem({ sku: 'X', quantity: 1, unitPrice: -5 }),
+          ]),
         'ORDER_NEGATIVE_TOTAL',
       );
     },

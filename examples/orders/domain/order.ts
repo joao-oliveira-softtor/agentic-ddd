@@ -1,20 +1,10 @@
 import { AggregateRoot, DomainError } from '@agentic-ddd/core';
 import { AgentEntity, AgentMethod, Invariant } from '@agentic-ddd/decorators';
+import { CreateOrderProps } from './create-order-props';
+import { OrderItem } from './order-item';
 import { OrderCancelled, OrderConfirmed, OrderCreated } from './order.events';
 
 export type OrderStatus = 'pending' | 'confirmed' | 'cancelled';
-
-export interface OrderItem {
-  readonly sku: string;
-  readonly quantity: number;
-  readonly unitPrice: number;
-}
-
-export interface CreateOrderProps {
-  readonly id: string;
-  readonly customerId: string;
-  readonly items: readonly OrderItem[];
-}
 
 @AgentEntity({
   description:
@@ -40,9 +30,7 @@ export class Order extends AggregateRoot<string> {
     status: OrderStatus,
   ) {
     super(id);
-    this.#items = Object.freeze(
-      items.map((item) => Object.freeze({ ...item })),
-    );
+    this.#items = Object.freeze([...items]);
     this.#status = status;
   }
 
@@ -56,7 +44,7 @@ export class Order extends AggregateRoot<string> {
 
   get total(): number {
     return this.#items.reduce(
-      (sum, item) => sum + item.quantity * item.unitPrice,
+      (sum, item) => sum + item.props.quantity * item.props.unitPrice,
       0,
     );
   }
@@ -66,13 +54,18 @@ export class Order extends AggregateRoot<string> {
     emits: [OrderCreated],
   })
   static create(props: CreateOrderProps): Order {
-    if (props.items.length === 0) {
+    if (props.props.items.length === 0) {
       throw new DomainError(
         'ORDER_WITHOUT_ITEMS',
         'Um pedido precisa ter ao menos um item.',
       );
     }
-    const order = new Order(props.id, props.customerId, props.items, 'pending');
+    const order = new Order(
+      props.props.id,
+      props.props.customerId,
+      props.props.items,
+      'pending',
+    );
     if (order.total < 0) {
       throw new DomainError(
         'ORDER_NEGATIVE_TOTAL',

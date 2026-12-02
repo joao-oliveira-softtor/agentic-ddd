@@ -5,30 +5,29 @@ import {
   type UseCaseContext,
 } from '@agentic-ddd/core';
 import { AgentUseCase } from '@agentic-ddd/decorators';
+import { CreateOrderProps } from '../domain/create-order-props';
 import { Order } from '../domain/order';
+import { OrderItem } from '../domain/order-item';
 import { OrderCreated } from '../domain/order.events';
 import type { OrderRepository } from '../domain/order.repository';
 
 export const createOrderInput = z.object({
-  order_id: z.string().min(1).describe('Id do novo pedido'),
   customer_id: z.string().min(1).describe('Id do cliente'),
   items: z
     .array(
       z.object({
+        quantity: z.number().int().min(1).describe('Quantidade'),
         sku: z.string().min(1).describe('Código do produto'),
-        quantity: z.number().int().positive().describe('Quantidade'),
-        unit_price: z
-          .number()
-          .nonnegative()
-          .describe('Preço unitário em reais'),
+        unit_price: z.number().min(0).describe('Preço unitário em reais'),
       }),
     )
     .min(1)
     .describe('Itens do pedido'),
+  order_id: z.string().min(1).describe('Id do novo pedido'),
 });
 export const createOrderOutput = z.object({
   order_id: z.string(),
-  status: z.literal('pending'),
+  status: z.enum(['pending']),
   total: z.number(),
 });
 export type CreateOrderInput = z.infer<typeof createOrderInput>;
@@ -62,15 +61,20 @@ export class CreateOrder implements UseCase<
         `Já existe um pedido com id ${input.order_id}.`,
       );
     }
-    const order = Order.create({
-      id: input.order_id,
-      customerId: input.customer_id,
-      items: input.items.map((i) => ({
-        sku: i.sku,
-        quantity: i.quantity,
-        unitPrice: i.unit_price,
-      })),
-    });
+    const order = Order.create(
+      new CreateOrderProps({
+        id: input.order_id,
+        customerId: input.customer_id,
+        items: input.items.map(
+          (i) =>
+            new OrderItem({
+              sku: i.sku,
+              quantity: i.quantity,
+              unitPrice: i.unit_price,
+            }),
+        ),
+      }),
+    );
     // The event is published after save, at most once by the runtime (a repository outbox gives at least once); ctx.signal aborts when the execution times out, so a long use-case can stop before save; after the timeout ctx.publish is refused, so an event after save is not delivered.
     await this.orders.save(order);
     await ctx.publish(order.pullEvents());

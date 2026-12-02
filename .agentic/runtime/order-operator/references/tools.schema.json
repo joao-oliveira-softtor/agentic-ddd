@@ -26,7 +26,9 @@
           "type": "string"
         },
         "status": {
-          "const": "cancelled",
+          "enum": [
+            "cancelled"
+          ],
           "type": "string"
         }
       },
@@ -58,7 +60,9 @@
           "type": "string"
         },
         "status": {
-          "const": "confirmed",
+          "enum": [
+            "confirmed"
+          ],
           "type": "string"
         }
       },
@@ -83,8 +87,8 @@
             "properties": {
               "quantity": {
                 "description": "Quantidade",
-                "exclusiveMinimum": 0,
                 "maximum": 9007199254740991,
+                "minimum": 1,
                 "type": "integer"
               },
               "sku": {
@@ -99,8 +103,8 @@
               }
             },
             "required": [
-              "sku",
               "quantity",
+              "sku",
               "unit_price"
             ],
             "type": "object"
@@ -115,9 +119,9 @@
         }
       },
       "required": [
-        "order_id",
         "customer_id",
-        "items"
+        "items",
+        "order_id"
       ],
       "type": "object"
     },
@@ -128,7 +132,9 @@
           "type": "string"
         },
         "status": {
-          "const": "pending",
+          "enum": [
+            "pending"
+          ],
           "type": "string"
         },
         "total": {

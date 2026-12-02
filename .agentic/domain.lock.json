@@ -107,6 +107,57 @@
       "path": "changes/archive/0002-cancelamento-exige-motivo/proposal.md",
       "summary": "O atendimento precisa saber por que cada pedido foi cancelado para tratar reclamações e medir desistências. Hoje `cancel_order` aceita cancelar sem nenhuma justificativa.",
       "title": "Cancelamento exige motivo"
+    },
+    {
+      "hash": "92729a30009c2fc012d5ec3b7182ebededb6c414c7bffb7836f197ada010e5ab",
+      "id": "0003",
+      "items": [
+        {
+          "classification": "behavioral",
+          "id": "event:OrderCreated",
+          "kind": "modified",
+          "module": "orders"
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:cancel_order",
+          "kind": "modified",
+          "module": "orders"
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:confirm_order",
+          "kind": "modified",
+          "module": "orders"
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:create_order",
+          "kind": "modified",
+          "module": "orders"
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:CreateOrderProps",
+          "kind": "added",
+          "module": "orders"
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:OrderItem",
+          "kind": "added",
+          "module": "orders"
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:OrderItemInput",
+          "kind": "added",
+          "module": "orders"
+        }
+      ],
+      "path": "changes/archive/0003-orders-from-text/proposal.md",
+      "summary": "O texto `orders.agentic` passa a ser a fonte do módulo; decorators e esquemas gerados a partir dele (#216).",
+      "title": "orders from text"
     }
   ],
   "ir": {
@@ -118,19 +169,19 @@
           {
             "id": "invariant:Order/ao-menos-um-item",
             "on": null,
-            "source": "examples/orders/domain/order.ts:24",
+            "source": "examples/orders/domain/order.ts:14",
             "text": "Um pedido precisa ter ao menos um item."
           },
           {
             "id": "invariant:Order/cancelamento-exige-motivo",
             "on": "method:Order.cancel",
-            "source": "examples/orders/domain/order.ts:108",
+            "source": "examples/orders/domain/order.ts:101",
             "text": "Todo cancelamento precisa de um motivo não vazio."
           },
           {
             "id": "invariant:Order/total-nao-negativo",
             "on": null,
-            "source": "examples/orders/domain/order.ts:28",
+            "source": "examples/orders/domain/order.ts:18",
             "text": "O total do pedido (soma de quantidade × preço unitário) nunca pode ser negativo."
           }
         ],
@@ -142,7 +193,7 @@
             ],
             "id": "method:Order.cancel",
             "name": "cancel",
-            "source": "examples/orders/domain/order.ts:103",
+            "source": "examples/orders/domain/order.ts:96",
             "static": false,
             "transition": {
               "from": [
@@ -159,7 +210,7 @@
             ],
             "id": "method:Order.confirm",
             "name": "confirm",
-            "source": "examples/orders/domain/order.ts:92",
+            "source": "examples/orders/domain/order.ts:85",
             "static": false,
             "transition": {
               "from": [
@@ -175,14 +226,14 @@
             ],
             "id": "method:Order.create",
             "name": "create",
-            "source": "examples/orders/domain/order.ts:64",
+            "source": "examples/orders/domain/order.ts:52",
             "static": true,
             "transition": null
           }
         ],
         "module": "orders",
         "name": "Order",
-        "source": "examples/orders/domain/order.ts:19",
+        "source": "examples/orders/domain/order.ts:9",
         "states": [
           "pending",
           "confirmed",
@@ -208,7 +259,7 @@
           ],
           "type": "object"
         },
-        "source": "examples/orders/domain/order.events.ts:27"
+        "source": "examples/orders/domain/order.events.ts:25"
       },
       {
         "description": "Um pedido pendente foi confirmado.",
@@ -227,7 +278,7 @@
           ],
           "type": "object"
         },
-        "source": "examples/orders/domain/order.events.ts:21"
+        "source": "examples/orders/domain/order.events.ts:19"
       },
       {
         "description": "Um pedido foi criado e está pendente.",
@@ -248,8 +299,8 @@
             }
           },
           "required": [
-            "orderId",
             "customerId",
+            "orderId",
             "total"
           ],
           "type": "object"
@@ -322,7 +373,9 @@
               "type": "string"
             },
             "status": {
-              "const": "cancelled",
+              "enum": [
+                "cancelled"
+              ],
               "type": "string"
             }
           },
@@ -367,7 +420,9 @@
               "type": "string"
             },
             "status": {
-              "const": "confirmed",
+              "enum": [
+                "confirmed"
+              ],
               "type": "string"
             }
           },
@@ -403,8 +458,8 @@
                 "properties": {
                   "quantity": {
                     "description": "Quantidade",
-                    "exclusiveMinimum": 0,
                     "maximum": 9007199254740991,
+                    "minimum": 1,
                     "type": "integer"
                   },
                   "sku": {
@@ -419,8 +474,8 @@
                   }
                 },
                 "required": [
-                  "sku",
                   "quantity",
+                  "sku",
                   "unit_price"
                 ],
                 "type": "object"
@@ -435,9 +490,9 @@
             }
           },
           "required": [
-            "order_id",
             "customer_id",
-            "items"
+            "items",
+            "order_id"
           ],
           "type": "object"
         },
@@ -450,7 +505,9 @@
               "type": "string"
             },
             "status": {
-              "const": "pending",
+              "enum": [
+                "pending"
+              ],
               "type": "string"
             },
             "total": {
@@ -464,12 +521,38 @@
           ],
           "type": "object"
         },
-        "source": "examples/orders/application/create-order.ts:37",
+        "source": "examples/orders/application/create-order.ts:36",
         "uses": [
           "method:Order.create"
         ],
         "whenNotToUse": "Para alterar itens de um pedido que já existe.",
         "whenToUse": "Quando o cliente quer abrir um novo pedido."
+      }
+    ],
+    "valueObjects": [
+      {
+        "description": "Dados para criar um pedido.",
+        "id": "valueobject:CreateOrderProps",
+        "invariants": [],
+        "module": "orders",
+        "name": "CreateOrderProps",
+        "source": "examples/orders/domain/create-order-props.ts:11"
+      },
+      {
+        "description": "Item de um pedido.",
+        "id": "valueobject:OrderItem",
+        "invariants": [],
+        "module": "orders",
+        "name": "OrderItem",
+        "source": "examples/orders/domain/order-item.ts:10"
+      },
+      {
+        "description": "Item informado ao criar um pedido.",
+        "id": "valueobject:OrderItemInput",
+        "invariants": [],
+        "module": "orders",
+        "name": "OrderItemInput",
+        "source": "examples/orders/domain/order-item-input.ts:10"
       }
     ]
   },

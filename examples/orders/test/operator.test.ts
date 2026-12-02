@@ -16,7 +16,9 @@ import { join, resolve } from 'node:path';
 import { CancelOrder } from '../application/cancel-order';
 import { OrdersModule, ORDER_REPOSITORY } from '../orders.module';
 import { InMemoryOrderRepository } from '../infrastructure/in-memory-order.repository';
+import { CreateOrderProps } from '../domain/create-order-props';
 import { Order } from '../domain/order';
+import { OrderItem } from '../domain/order-item';
 
 const configPath = resolve(process.cwd(), 'agentic.config.ts');
 const { root, modules } = await loadConfig(configPath);
@@ -186,11 +188,13 @@ describe('order-operator E2E', () => {
           reason: 'Decisão humana',
         }));
         const f = await composition(llm, approval);
-        const order = Order.create({
-          id: orderInput.order_id,
-          customerId: orderInput.customer_id,
-          items: [{ sku: 'sku', quantity: 2, unitPrice: 12 }],
-        });
+        const order = Order.create(
+          new CreateOrderProps({
+            id: orderInput.order_id,
+            customerId: orderInput.customer_id,
+            items: [new OrderItem({ sku: 'sku', quantity: 2, unitPrice: 12 })],
+          }),
+        );
         order.pullEvents();
         await f.repository.save(order);
         const execute = spyOn(f.module.get(CancelOrder), 'execute');
