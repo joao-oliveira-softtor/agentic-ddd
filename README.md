@@ -293,7 +293,7 @@ bun run agentic spec examples/orders/orders.agentic --brief method:Order.cancel
 
 Todo item sai como `declared`: o texto não diz o que já foi implementado. Quando o código já existe e diz o mesmo que o texto, e nem uma proposta aberta nem uma mudança já aplicada (registrada no lock) acrescenta obrigação ao item, o pacote tem o mesmo `specHash` do pacote dos decorators, e o `verify` impresso nele aceita o código. Num módulo sem código, pacote e brief são uma prévia. `--packet` e `--brief` recusam arquivo fora da pasta atual. Ver [ADR-0011](docs/adr/ADR-0011.md).
 
-O Domain MCP aceita o texto no lugar do JSON: `propose_change` recebe `text` ou `delta`, um dos dois. O texto é lido, nunca executado, e segue o mesmo caminho do Delta. Ele propõe itens novos e pode citar o que já existe no projeto (um caso de uso novo que usa `Order.cancel`), mas ainda não altera um item existente; operators e relações são recusados, e mudar o que já existe continua pelo JSON (num módulo em texto, editando o `.agentic`). Num módulo cuja fonte é o texto, o trecho é acrescentado ao fim do `.agentic` e o código sai do gerador; ali o `delta` em JSON é recusado (`bundle.text-module`). Limites para o texto de fora: 256 KiB, listas aninhadas em até 5 níveis, até 200 nomes nas listas de operator e de relação, os 10 primeiros erros. Ver [ADR-0013](docs/adr/ADR-0013.md).
+O Domain MCP aceita o texto no lugar do JSON: `propose_change` recebe `text` ou `delta`, um dos dois. O texto é lido, nunca executado, e segue o mesmo caminho do Delta. Ele só acrescenta itens novos, que podem citar o que já existe no projeto (um caso de uso novo que usa `Order.cancel`); um nome que já existe é recusado (`delta.name-collision`), operators e relações também, e mudar um item existente continua pelo JSON ou, num módulo em texto, editando o `.agentic`. Num módulo cuja fonte é o texto, o trecho é acrescentado ao fim do `.agentic` e o código sai do gerador; ali o `delta` em JSON é recusado (`bundle.text-module`). Limites para o texto de fora: 256 KiB, listas aninhadas em até 5 níveis, até 200 nomes nas listas de operator e de relação, os 10 primeiros erros. Ver [ADR-0013](docs/adr/ADR-0013.md).
 
 As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquivo. Elas só valem onde a gramática espera uma: não são palavras reservadas.
 
@@ -379,8 +379,8 @@ bun run agentic generate                         # escreve o código do que mudo
 bun run agentic compile --draft-change <slug>    # grava changes/NNNN-<slug>/proposal.md: o que entra, muda e sai, e os critérios
 # 2. preencha "## Motivo" na proposta (e ajuste os critérios, se quiser)
 bun run agentic compile                          # aceita a proposta
-bun run agentic next                             # os itens afetados, em ondas
-bun run agentic verify NNNN                      # done quando corpos e testes cobrem regras e critérios
+bun run agentic next                             # o trabalho pendente do projeto, em ondas
+bun run agentic verify NNNN                      # os itens que a proposta afeta: done quando corpos e testes cobrem regras e critérios
 ```
 
 ## Skill e agentes de desenvolvimento
