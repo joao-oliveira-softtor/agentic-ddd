@@ -27,7 +27,7 @@ Every keyword has a Portuguese word, and a text may use either; write one langua
 
 Types: `text` (also `string`), `number`, `boolean`, `timestamp` (also `Date`) (Portuguese: `texto`, `número`, `booleano`, `data-hora`), or the name of a value or entity.
 
-Not proposable (refused with `lang.not-proposable`): `operator` (`operador`: `instructions`, `can`, `approval`) and the relations `contains` (`contém`) and `references` (`referencia`).
+Not proposable (refused with `lang.not-proposable`): `operator` (`operador`: `instructions`, `can`, `approval`) and the relations `contains` (`contém`) and `references` (`referencia`). In a module written in decorators, field constraints and descriptions (`min`, `integer`, `values`, a field description) are refused too, with the same code.
 
 ## Example: a new module
 
