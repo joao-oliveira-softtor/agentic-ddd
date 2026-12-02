@@ -1,10 +1,19 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { SHOP_MONEY } from '../lang/__fixtures__/shop';
 import type { DiffItem } from '../diff';
 import { checkLang } from '../lang/check';
-import { criteriaFromExamples } from './draft';
+import type { ResolvedConfig } from '../config';
+import { criteriaFromExamples, writeDraft } from './draft';
 import { MOTIVO_PLACEHOLDER } from './proposal';
 
 const TEXT = `module shop
@@ -205,4 +214,30 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     await fill('changes/0002-regra/proposal.md');
     expect(run('compile').code).toBe(0);
   }, 60_000);
+});
+
+describe('writeDraft', () => {
+  test('a draft the proposal parser rejects is refused before anything is written', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agentic-draft-'));
+    try {
+      const r = checkLang(TEXT);
+      if (!r.ok) throw new Error('text');
+      const blank = structuredClone(r.delta);
+      for (const e of blank.entities)
+        for (const i of e.invariants ?? [])
+          for (const x of i.examples ?? []) x.when = '';
+      const config = { outRoot: dir, changesDir: 'changes' } as ResolvedConfig;
+      await expect(
+        writeDraft(config, r.ir, null, [], 'x', new Map([['shop', blank]])),
+      ).rejects.toMatchObject({
+        code: 'proposal.criterion-given-when-missing',
+        message: expect.stringContaining(
+          '--draft-change: the draft is invalid',
+        ),
+      });
+      expect(await readdir(dir)).toEqual([]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

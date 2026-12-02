@@ -28,12 +28,7 @@ export function criteriaFromExamples(
   for (const [module, delta] of texts) {
     const wanted = new Set(
       items
-        .filter(
-          (i) =>
-            i.module === module &&
-            i.kind !== 'removed' &&
-            i.id.startsWith('invariant:'),
-        )
+        .filter((i) => i.module === module && i.kind !== 'removed')
         .map((i) => i.id),
     );
     for (const example of collectExamples(delta)) {
@@ -62,6 +57,16 @@ export function criteriaFromExamples(
     }
   }
   return criteria;
+}
+
+function parseValidDraft(raw: string, dirName: string, path: string): Proposal {
+  const parsed = parseProposal(raw, dirName, path, false);
+  if (parsed.proposal === null || parsed.errors.length > 0)
+    throw new AgenticError(
+      parsed.errors[0]?.code ?? 'proposal.frontmatter-invalid',
+      `--draft-change: the draft is invalid: ${parsed.errors.map((e) => e.message).join('; ')}`,
+    );
+  return parsed.proposal;
 }
 
 export async function writeDraft(
@@ -106,15 +111,10 @@ export async function writeDraft(
   });
   const dirName = `${id}-${slug}`;
   const path = `${config.changesDir}/${dirName}/proposal.md`;
-  const parsed = parseProposal(raw, dirName, path, false);
-  if (parsed.proposal === null || parsed.errors.length > 0)
-    throw new AgenticError(
-      parsed.errors[0]?.code ?? 'proposal.frontmatter-invalid',
-      `--draft-change: the draft is invalid: ${parsed.errors.map((e) => e.message).join('; ')}`,
-    );
+  const proposal = parseValidDraft(raw, dirName, path);
   await mkdir(join(config.outRoot, config.changesDir, dirName), {
     recursive: true,
   });
   await writeFile(join(config.outRoot, path), raw);
-  return { path, proposal: parsed.proposal };
+  return { path, proposal };
 }
