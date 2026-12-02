@@ -45,3 +45,73 @@ A #217 diz "Direction only" e não lista exclusões. As exclusões abaixo são m
 - **Módulo inteiro pelo MCP** (um parâmetro novo além de `delta` e `text`): ver decisão E; fora na recomendação.
 - Suporte de editor (ADR-0013 D8); medição com modelo menor (nenhuma pedida nesta etapa).
 - As fatias F e G da etapa 4 (instruções dos agentes e migração do `orders`): são de outro gestor; este plano só as supõe (seção "Suposições").
+
+## Levantamento
+
+Lido em 2026-12-01 por dois scouts (sonnet) e conferido por mim por amostragem, em duas árvores: **S4** = `feat/lang-remove-rename-241` em `bed94a0` (etapa 4 até a fatia E) e **S6** = `feat/lang-mcp-text-247` em `e7653b9` (etapa 6 completa). Nenhuma das duas tem o código da outra: o que junta as duas está marcado "pela leitura". Citações sem prefixo valem para as duas.
+
+### Como uma proposta nasce hoje
+
+| Passo | Onde | O que faz |
+|---|---|---|
+| Opção `--draft-change <slug>` | S4:`src/cli/commands/compile.ts:11`, `:23`; S4:`src/compiler/compile.ts:166-181` | chama `writeDraft` dentro de `compile()`, só no modo de escrita (`compile.draft-with-check` com `--check`) |
+| Diferença | S4:`src/compiler/changes/draft.ts:34` | `semanticDiff(lock?.ir ?? EMPTY_IR, ir)` sem os itens `docs`, com `ir` = IR **do código** |
+| Recusas | `draft.ts:23-41` | slug fora de kebab-case, proposta aberta (`proposal.open-exists`), diferença vazia (`proposal.draft-no-change`) |
+| Arquivo | `draft.ts:54-59`; `src/compiler/changes/proposal.ts:358-376` (`renderDraft`) | `changes/NNNN-<slug>/proposal.md` com `origin: code-first`, `delta:` (`added`, `modified`, `removed`, listas de ids), `acceptance: []` e `## Motivo` vazio |
+| Número | `proposal.ts:348-356` (`nextChangeId`) | o maior número existente mais 1, quatro dígitos |
+| Conferência no `compile` | S4:`src/compiler/changes/reconcile.ts:248-253` (`compile.change-without-proposal`), `:256-261` (`proposal.delta-mismatch`, a partir de `deltaProblems`, `:95-112`), `:172-190` (`proposal.covers-unknown`), `:236-240` (`proposal.open-without-change`: proposta aberta antes do código, o caminho "proposal-first") | a proposta aberta tem de dizer exatamente o que `semanticDiff(lock, IR do código)` diz |
+| Aplicação | `reconcile.ts:276-284`; `src/compiler/lock.ts:14-16` | o lock ganha um `LockChange` com `items` (a diferença) e `additions` |
+| Itens afetados | S4:`src/compiler/verify/work-items.ts:13`, `src/compiler/state.ts:161`, `src/compiler/verify/gates.ts:199` | `[...delta.added, ...delta.modified]`; `verify` junta as obrigações de `additionObligations` (`src/compiler/verify/index.ts:83-90`) |
+| Critérios | `gates.ts:182-193` (`verify.criterion-untested`), `:261-268` (manual) | cada critério não manual de `acceptance` exige um teste `covers(['criterion:NNNN/<id>'])` |
+
+Exemplo do formato aplicado: `changes/archive/0002-cancelamento-exige-motivo/proposal.md` (`origin: proposal-first`, três critérios em `acceptance`).
+
+### O que o Delta JSON diz e não diz
+
+- Só declara itens novos e adições a item existente (`additionTarget`, S4:`src/compiler/delta/schema.ts:649`, `:894`, `:926`; "each existing item takes one addition entry", `:391`).
+- Recusa redeclarar: "already exists in the base; removing or redeclaring existing items is not supported" (`schema.ts:490`) e "removing or renaming existing items is not supported" (`:506`).
+- Remover e renomear ficaram fora dele por decisão C-a da etapa 4 (ADR-0012 D5): moram no gerador do texto. **O bloco `delta:` da proposta é outra coisa** e já diz `removed`; renomear aparece nele como `removed` mais `added`.
+- Os exemplos das regras estão no Delta (`invariants[].examples`, `schema.ts:63-67`, até 20 por regra, `:35`), não na IR.
+
+### O que a etapa 4 já entrega para "texto vira proposta"
+
+- `generate` compara `semanticDiff(IR do código, IR do texto)` do módulo, sem adapters (S4:`src/compiler/lang/generate.ts:703-719`), escreve o código e imprime `next: bun run agentic compile --draft-change <módulo>-from-text` (S4:`src/cli/commands/generate.ts:119`). `--rename` e `--allow-remove`: `generate.ts` do comando, `:342-365`; renomear em S4:`src/compiler/lang/rename.ts:318`.
+- A trava `lang.drift`: `langErrors` (S4:`src/compiler/lang/drift.ts:18-50`, `textDrift` em `:11-15`) roda **dentro de `compile()`** (S4:`compile.ts:137-138`), antes das regras, do lock e do `--draft-change` (`:140-181`), para todo chamador, não só o CLI.
+- Logo: editar o texto, rodar `generate` e depois `compile --draft-change <slug>` já produz uma proposta com `added`/`modified`/`removed`. **O que falta**: (1) a proposta só existe depois de o código ser gerado: com o texto à frente do código, `compile --draft-change` para em `lang.drift` (`compile.ts:137`); (2) ela sai com `acceptance: []`, mesmo quando o texto traz os exemplos das regras; (3) nada liga o `propose_change` e o bundle a um módulo em texto.
+- `checkLang(source, { file? })` devolve `{ ok: true, delta, ir, extras }` ou `{ ok: false, errors }` (S4:`src/compiler/lang/check.ts:16-18`, `:96`).
+
+### De onde podem vir as duas versões do texto
+
+- **O lock**: a IR da última compilação aplicada, lida do disco (`readLock`, S4:`compile.ts:156`). Num módulo em texto, a trava garante que, a cada `compile` que passa, IR do código = IR do texto; então a IR do lock é a do texto naquela compilação.
+- **O git**: nada em `src/` lê um `.agentic` ou um lock de commit anterior. O git só aparece no bundle: `rev-parse` e `git show` do `apply` para conferir a base (S6:`src/compiler/bundle/apply.ts:277-317`), `resolveBase` (`src/compiler/bundle/candidate.ts:109`, `:128`) e `baseRef: 'HEAD'` do MCP (S6:`src/mcp/index.ts:155`).
+- **Um segundo arquivo**: nenhum comando recebe dois `.agentic`; `spec` lê um só.
+- **O MCP**: manda só o trecho (`text`) e o markdown da proposta; o servidor lê config e lock da base dentro da worktree temporária (filho `bundle-base`, S6:`src/compiler/bundle/index.ts:282-298`).
+
+### O que acontece hoje com `propose_change` em módulo em texto (pela leitura das duas árvores)
+
+1. S6:`src/mcp/index.ts:141-180`: tamanho (256 KiB), exatamente um de `delta`/`text`, escopo, base `HEAD`; no slot único: `parseProposal(text)` (S6:`src/compiler/lang/check.ts:229`), `coversModule`, `compileBundle`.
+2. `compileBundle` (S6:`bundle/index.ts:681`) cria uma worktree temporária da base (`withWorktree`), `renderOnBase` (`:356`) passa o texto por `checkProposal(text, base.lock.ir)` (S6:`check.ts:238-252`), que devolve **só o Delta** (os `extras` ficam para trás); `renderChecked` (`:381`) e `writeRendered` (`:415`) escrevem o código; `writeProposal` (`:458-475`) grava o markdown do cliente em `changes/NNNN-<slug>/`.
+3. Ainda na worktree, o filho roda `compile --config` (S6:`bundle/index.ts:489-496`). Com o código da etapa 4, esse `compile` passa por `langErrors` (S4:`compile.ts:137`): o item novo está no código e não no `.agentic` da base, então **`lang.drift`**, e `compileBundle` falha com `bundle.compile-failed`. Nenhum arquivo do projeto é tocado; o cliente recebe o erro.
+4. O mesmo vale para `delta` JSON e para o `text` (os dois passam por `renderChecked`).
+5. Um bundle antigo (feito antes de o módulo declarar `text`) aplicado com `agentic apply`: o `apply` move os arquivos com backup e roda `compile` (S6:`apply.ts:519-532`); `lang.drift` faz o `compile` falhar, `tx.rollback()` desfaz tudo, inclusive `changes/NNNN-<slug>/`, e o erro é `apply.compile-failed` (`:533-536`, `:502`).
+6. Se o código do bundle chegasse ao disco por outro caminho, `generate` apagaria os itens que ainda são esqueleto (estão no código e não no texto, S4:`generate.ts:717-719`, `:738`) e recusaria os já implementados (`lang.remove-implemented`, `:536-558`).
+
+**Diferença em relação ao comentário do Fable.** O comentário supõe "a proposta aplicada deixa o código à frente do texto, a trava falha, e um `generate` apagaria o que a proposta escreveu". Pela leitura, a falha vem antes: no servidor (passo 3) ou no `apply` (passo 5), sem nada escrito. Nada é corrompido; a porta só fica fechada. A Task 6 prova isso no código juntado antes de qualquer mudança.
+
+### O que o merge das etapas 4 e 6 encontra
+
+Ensaio com `git merge-tree --write-tree` (só leitura), em 2026-12-01:
+
+| Contra | Conflitos de conteúdo | Juntados sem conflito |
+|---|---|---|
+| fatia E (`bed94a0`) × `e7653b9` | `src/compiler/lang/check.ts`, `check.test.ts`, `parse.test.ts`, `tokens.ts`, `wording.ts`, `src/contracts/codes.ts` | `parse.ts`, `src/compiler/delta/schema.ts`, `src/compiler/bundle/index.ts`, `tokens.test.ts`, `wording.test.ts` |
+| fatia F (`7641108`, PR #260, em andamento) × `e7653b9` | os mesmos seis | os mesmos |
+
+A fatia G ainda não tem branch; pelo plano da etapa 4 ela mexe em `README.md`, `docs/ROADMAP.md`, `CHANGELOG.md`, `examples/orders/**`, `agentic.config.ts` e no lock, e a etapa 6 já mexeu nos três documentos: **suposição** de conflito nos três documentos (as linhas "etapas entregues" e o topo de `## [Não lançado]`).
+
+Achados que o merge não mostra como conflito:
+
+- **Restrições de campo somem num trecho.** Depois do merge, `parse.ts` (etapa 4) lê `min`, `integer`, `values` e a descrição em `extras.fieldRules`, mas `checkProposal` (etapa 6) devolve só o Delta (S6:`check.ts:238-252`). Um trecho com `quantity: number integer min 1` seria aceito e o código gerado sairia sem a restrição, em silêncio. Decisão G.
+- **Testes do MCP não usam o `orders`.** `test/mcp.test.ts` e `test/mcp-http.test.ts` usam `shopRepo` (projeto temporário, `test/helpers/shop-repo.ts`); a migração do `orders` para texto (fatia G) não os quebra (pela leitura). Os `evals` não foram conferidos.
+- **O `apply` já pode gravar o `.agentic`.** O `apply` só escreve sob as pastas dos módulos e a pasta da proposta (S6:`apply.ts:76-96`), e o `text` de um módulo fica preso à pasta dele (`lang.text-outside-module`, etapa 4); o arquivo de texto já está dentro do que o `apply` aceita.
+- **Não existe impressor de Delta para texto.** Nada em `src/compiler/lang/` ou `src/compiler/delta/` escreve `.agentic` a partir de um Delta; a etapa 4 só lê texto.
