@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import type { CompileError, IR } from '../../contracts/ir';
 import type { ModuleConfig } from '../config';
+import type { Delta } from '../delta/schema';
 import { semanticDiff, type DiffItem } from '../diff';
 import { loadModuleText } from './generate';
 
@@ -14,13 +15,17 @@ export function textDrift(codeIR: IR, textIR: IR, module: string): DiffItem[] {
   );
 }
 
-/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code. */
+/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code; `texts` is the Delta read from each text that checked. */
 export async function langErrors(
   root: string,
   modules: readonly ModuleConfig[],
   codeIR: IR,
-): Promise<CompileError[]> {
+): Promise<{
+  readonly errors: CompileError[];
+  readonly texts: ReadonlyMap<string, Delta>;
+}> {
   const errors: CompileError[] = [];
+  const texts = new Map<string, Delta>();
   for (const module of modules) {
     if (module.text === undefined) continue;
     const file = posix.join(module.path, module.text);
@@ -34,6 +39,7 @@ export async function langErrors(
         });
       continue;
     }
+    texts.set(module.name, text.delta);
     const drift = textDrift(codeIR, text.ir, module.name);
     if (drift.length > 0)
       errors.push({
@@ -46,5 +52,5 @@ export async function langErrors(
         source: file,
       });
   }
-  return errors;
+  return { errors, texts };
 }
