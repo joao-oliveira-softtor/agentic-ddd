@@ -417,7 +417,7 @@ Lote: Task 3 junto com a Task 4.
 ### Task 6: o trecho entra no `.agentic`
 
 - Modelo: sonnet. Depende de: Task 5.
-- Origem: R4; decisões E (E1) e G (G1); "Decisões que tomei", itens 4, 5 e 6.
+- Origem: R4; decisões E (E1) e G (G1); "Decisões que tomei", itens 4, 5, 6 e 7.
 - Arquivos: `src/compiler/bundle/index.ts` (`baseOutputSchema`, `:246-277`, com `module.text` opcional; `renderOnBase`; `skeletonFiles`; `assemble`), `src/cli/commands/bundleBase.ts` (emite `module.text`), `src/cli/commands/bundle-generate.ts` (criar) e `src/cli/main.ts` (registrar), `src/compiler/bundle/manifest.ts` (`text?: string` na camada do alvo; decisão minha 7), `src/compiler/bundle/apply.ts` (`plan()`, `:233-262`, mapeia `target/text/` para a raiz como `target/skeleton/`; o `publish` usa o mesmo `plan()`, S6:`src/publish/bundle.ts:83`, e não muda), `src/compiler/lang/check.ts` (`appendFragment`), `src/contracts/codes.ts` (`bundle.text-module`), testes ao lado.
 - Módulo com `text` na base:
   1. `delta` JSON: `bundle.text-module` ("module <nome> is written in the business language (<arquivo>): send the change as `text`").
@@ -485,14 +485,14 @@ Revisão EGM em 2026-12-01, revisores em paralelo e sem o contexto da sessão: z
 - Corrigidos: a recusa da decisão G1 sai de `readProposal` (roda antes de a base dizer se o módulo é em texto) para `renderOnBase` (os cinco); o id do critério leva a entidade e o rascunho é conferido antes de gravar (comprehension, implementation-readiness, design); o filho do servidor fala por JSON em `--out`, como `bundle-base`, com o `GenerateResult` puro, em vez de ler a saída padrão ou `git status` (zoom-out, design, implementation-readiness, codebase-details); o `.agentic` vai em `target/text/` com entrada no manifest, fora de `skeleton` (codebase-details: os briefs pediriam para implementá-lo); `appendFragment` nomeado; a remontagem de linhas saiu, porque `checkProposal` já dá a linha do trecho (zoom-out); `collectExamples` reaproveitado (zoom-out: cobre regras de método e de `entityAdditions`); o esquema da base descarta o `text` (achado meu ao conferir); `shopRepo` com `text` no ajudante que já existe; termos definidos; letras de decisão e de fatia separadas; citações corrigidas (`candidate.ts:119`, `mcp/index.ts:166`, `generate.ts:520`, `:158-165`); passo de merge da fatia B na D; risco do tempo do filho novo; critério do ADR com `'^| D[0-9]'`; a tabela de conflitos vale só para o merge com a branch.
 - Rejeitado com motivo: nenhum.
 
-**Rodada 3 (design).** Nenhum bloqueio. Um achado maior, corrigido sem nova rodada (o revisor disse que não precisava): a recusa da Task 2 podia sair na linha 1:1, porque as chaves de `fieldRules` não são caminhos; agora a linha sai do percurso de `constraintErrors`, com caso de teste da linha. Dois menores corrigidos: a decisão G dizia `renderOnBase` em vez de `checkProposal`; `checkProposal` não devolve mais `extras` sem uso.
-
-**Situação final:** três rodadas (o máximo), nenhum bloqueio aberto; todos os achados maiores corrigidos; nenhum rejeitado além do `BUNDLE_VERSION` (rodada 2). A correção da rodada 3 não foi relida por um revisor.
-
 **Rodada 2 (design, implementation-readiness, codebase-details).** Nenhum bloqueio. Implementation-readiness GO e codebase-details GO, com achados maiores; design NO-GO por um achado maior.
 
 - Corrigidos: `checkProposal` ganha `{ textModule }`; sem ele recusa restrições ali dentro, com a linha e a língua do trecho; com ele confere as restrições do trecho por `constraintErrors` (design 1 e 2); língua do trecho diferente da do arquivo é aceita, com caso de teste (implementation-readiness); esquema zod do JSON do filho, campo `text` do manifest coberto pelo hash, recusa de `target/text/` fora da pasta do módulo, com caso de teste (implementation-readiness); o filho carrega o projeto por `planModules` do comando `generate` (codebase-details); `publish` usa o mesmo `plan()` e não muda (codebase-details); C-ac1 limitada a regras de entidade e de método (codebase-details); `write` relativo à raiz gravado por `inside(top, …)`; `BUNDLE_VERSION` mantido, com o risco do `apply` antigo registrado; Task 5 aceita `apply.base-mismatch`; "proposta antes do código" em Não objetivos; `drift.test.ts` na Task 4; citações `:27-38`, `:343-355`, `bundleBase.ts`; números das sub-issues no Apêndice B.
 - Rejeitado com motivo: subir `BUNDLE_VERSION` (design, nit): o campo novo é opcional, um bundle sem `.agentic` continua igual, e o `apply` antigo falha alto sem escrever nada.
+
+**Rodada 3 (design).** Nenhum bloqueio. Um achado maior, corrigido sem nova rodada (o revisor disse que não precisava): a recusa da Task 2 podia sair na linha 1:1, porque as chaves de `fieldRules` não são caminhos; agora a linha sai do percurso de `constraintErrors`, com caso de teste da linha. Dois menores corrigidos: a decisão G dizia `renderOnBase` em vez de `checkProposal`; `checkProposal` não devolve mais `extras` sem uso.
+
+**Situação final:** três rodadas (o máximo), nenhum bloqueio aberto; todos os achados maiores corrigidos; nenhum rejeitado além do `BUNDLE_VERSION` (rodada 2). A correção da rodada 3 não foi relida por um revisor.
 
 ## Apêndice A: texto do ADR-0014 (para as recomendações)
 
