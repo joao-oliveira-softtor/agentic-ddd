@@ -2,6 +2,12 @@
 
 ## [Não lançado]
 
+- Value objects in field schemas built from the business language are expanded inline, the shape the decorators write, so packets from the text show the fields of `items` and keep the same `specHash` as the decorators where both say the same; expansion stops at a cycle, after 5 nested value objects and after 100 expanded fields per schema (#234).
+
+- `agentic-ddd spec <file.agentic> --packet <item>` and `--brief <item>` print the packet and the executor brief of an item from the text, with no TypeScript loaded; the brief points the executor at a `*.ts` file under the module folder and forbids `*.agentic` files. Both refuse a file outside the current folder (`lang.file-outside-root`) (#233).
+
+- `agentic-ddd spec <file.agentic> --graph` and `--next` print the work items and the waves of a module written in the business language, without loading `agentic.config.ts` or the domain code; every item is `declared` ([ADR-0011](docs/adr/ADR-0011.md)) (#232).
+
 - Error messages of the business language now come out in the business wording, in English or Portuguese by the first word of the file (`módulo` gives Portuguese); `list of` / `lista de` and the type words `texto`, `número`, `booleano`, `data-hora` are accepted, and names may carry combining marks. The code in brackets and the `<file>:<line>:<column>` format do not change (#225).
 
 - The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR except value objects (#224).

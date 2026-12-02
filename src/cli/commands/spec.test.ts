@@ -148,6 +148,15 @@ describe('specCommand', () => {
     expect(io.out()).toContain('- ID: `method:Order.cancel`');
   });
 
+  test('--packet of create_order shows the fields of items', async () => {
+    const io = capture();
+    expect(
+      await specCommand([ORDERS, '--packet', 'usecase:create_order']),
+    ).toBe(0);
+    for (const field of ['"sku"', '"quantity"', '"unit_price"'])
+      expect(io.out()).toContain(field);
+  });
+
   test('--brief prints the brief with the module folder, exit 0', async () => {
     const io = capture();
     expect(await specCommand([ORDERS, '--brief', 'method:Order.cancel'])).toBe(

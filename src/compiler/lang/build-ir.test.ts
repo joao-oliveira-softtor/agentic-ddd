@@ -147,7 +147,10 @@ describe('langIR', () => {
     expect(alpha?.payloadSchema).toMatchObject({
       properties: {
         d: { type: 'string', format: 'date-time' },
-        xs: { type: 'array', items: {} },
+        xs: {
+          type: 'array',
+          items: { type: 'object', properties: { a: { type: 'number' } } },
+        },
       },
     });
     expect(alpha?.payloadSchema).not.toHaveProperty('$schema');
@@ -277,5 +280,145 @@ operator op "o." {
       'usecase:a_case',
       'usecase:b_case',
     ]);
+  });
+});
+
+describe('langIR value object expansion', () => {
+  const entity = 'entity Cart "A cart." {\n  go() "g."\n}\n';
+  const useCaseWith = (input: string) =>
+    `usecase do_it "Does it." {
+  when "Now."
+  input {
+${input}
+  }
+  output {
+  }
+  uses Cart.go
+}`;
+  const inputOf = (source: string) => irOf(source).useCases[0]?.inputSchema;
+
+  const MONEY = `module shop
+${entity}
+value Money "Um valor." {
+  amount: number
+  note?: string
+}
+
+event CartClosed of Cart "Fechado." {
+  items: Money[]
+}
+
+usecase close_cart "Fecha um carrinho." {
+  when "Quando o cliente termina."
+  input {
+    items: Money[]
+  }
+  output {
+    items: Money[]
+  }
+  uses Cart.go
+}`;
+
+  test('a value object field is written in full, as the decorators do', () => {
+    const ir = irOf(MONEY);
+    const item = {
+      type: 'object',
+      properties: { amount: { type: 'number' }, note: { type: 'string' } },
+      required: ['amount'],
+    };
+    const uc = ir.useCases[0];
+    expect(uc?.inputSchema).toEqual({
+      type: 'object',
+      properties: { items: { type: 'array', items: item } },
+      required: ['items'],
+    });
+    const strict = {
+      type: 'object',
+      properties: {
+        items: {
+          type: 'array',
+          items: { ...item, additionalProperties: false },
+        },
+      },
+      required: ['items'],
+      additionalProperties: false,
+    };
+    expect(uc?.outputSchema).toEqual(strict);
+    expect(ir.events[0]?.payloadSchema).toEqual(strict);
+    expect(ir.valueObjects?.[0]).not.toHaveProperty('fields');
+  });
+
+  test('a value object that contains itself stops at the second level', () => {
+    const ir = irOf(`module m
+${entity}value Node "A node." {
+  next?: Node
+}
+event Seen of Cart "Seen." {
+  head: Node
+}`);
+    const props = ir.events[0]?.payloadSchema.properties as Record<string, any>;
+    expect(props.head.properties).toEqual({ next: {} });
+  });
+
+  test('five open value objects expand and the sixth is {}', () => {
+    const chain = ['A', 'B', 'C', 'D', 'E', 'F']
+      .map((n, i, all) => {
+        const next = all[i + 1];
+        return `value ${n} "v." {\n  f: ${next ?? 'string'}\n}`;
+      })
+      .join('\n');
+    const schema = inputOf(
+      `module m\n${entity}${chain}\n${useCaseWith('    a: A')}`,
+    );
+    const props = schema?.properties as Record<string, any>;
+    let node = props.a;
+    for (let level = 0; level < 4; level++) {
+      expect(node.type).toBe('object');
+      node = node.properties.f;
+    }
+    // fifth open value object (E) expands; its field F is {}
+    expect(node.type).toBe('object');
+    expect(node.properties.f).toEqual({});
+  });
+
+  test('the second use of a large value object is {} once 100 fields are spent', () => {
+    const fields = Array.from({ length: 60 }, (_, i) => `  f${i}: string`).join(
+      '\n',
+    );
+    const schema = inputOf(
+      `module m\n${entity}value Big "b." {\n${fields}\n}\n${useCaseWith('    one: Big\n    two: Big')}`,
+    );
+    const props = schema?.properties as Record<string, any>;
+    expect(props.one.type).toBe('object');
+    expect(Object.keys(props.one.properties)).toHaveLength(60);
+    expect(props.two).toEqual({});
+  });
+
+  test('a value object of exactly 100 fields is still written in full', () => {
+    const fields = Array.from(
+      { length: 100 },
+      (_, i) => `  f${i}: string`,
+    ).join('\n');
+    const schema = inputOf(
+      `module m\n${entity}value Big "b." {\n${fields}\n}\n${useCaseWith('    one: Big')}`,
+    );
+    const props = schema?.properties as Record<string, any>;
+    expect(Object.keys(props.one.properties)).toHaveLength(100);
+  });
+
+  test('input and output count their expanded fields apart', () => {
+    const fields = Array.from({ length: 60 }, (_, i) => `  f${i}: string`).join(
+      '\n',
+    );
+    const ir = irOf(
+      `module m\n${entity}value Big "b." {\n${fields}\n}\nusecase do_it "Does it." {\n  when "Now."\n  input {\n    one: Big\n    two: Big\n  }\n  output {\n    one: Big\n  }\n  uses Cart.go\n}`,
+    );
+    const out = ir.useCases[0]?.outputSchema.properties as Record<string, any>;
+    expect(out.one.type).toBe('object');
+  });
+
+  test('an entity-typed field stays {}', () => {
+    const schema = inputOf(`module m\n${entity}${useCaseWith('    c: Cart')}`);
+    expect(schema?.properties).toEqual({ c: {} });
   });
 });
