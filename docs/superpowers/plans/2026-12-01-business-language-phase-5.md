@@ -220,7 +220,7 @@ O agente pelo MCP, num módulo em texto:
 | G2. Aceitar e descartar com aviso na resposta | — | o código sai sem a validação pedida | baixo, mas perde intenção |
 | G3. Levar as restrições ao Delta JSON | — | o JSON também as aceita | alto; ADR-0012 D2 recusou |
 
-Por que G1: depois do merge elas somem em silêncio; a recusa segue a regra da etapa 6 para operators e relações ("nunca descartar a intenção", ADR-0013 D2). A recusa fica em `renderOnBase`, depois de a base ser lida (só a base diz se o módulo é em texto), e não em `readProposal`, que roda antes do escopo. Fica na fatia A porque nasce do merge.
+Por que G1: depois do merge elas somem em silêncio; a recusa segue a regra da etapa 6 para operators e relações ("nunca descartar a intenção", ADR-0013 D2). A recusa fica em `checkProposal`, onde estão as posições e as mensagens do trecho; `renderOnBase` passa `textModule` lido da base (só a base diz se o módulo é em texto). Não fica em `readProposal`, que roda antes do escopo. Fica na fatia A porque nasce do merge.
 
 ### Decisão H. A integração por merge: fatia própria ou passo da primeira
 
@@ -316,7 +316,7 @@ export function criteriaFromExamples(items: readonly DiffItem[], texts: Readonly
 export function appendFragment(base: string, fragment: string): string;
 ```
 
-`renderDraft` ganha `acceptance?: readonly AcceptanceCriterion[]` (vazio dá `acceptance: []`, como hoje). `checkProposal` passa a devolver também os `extras` do trecho (`{ ok: true; delta; extras }`, Task 2).
+`renderDraft` ganha `acceptance?: readonly AcceptanceCriterion[]` (vazio dá `acceptance: []`, como hoje). `checkProposal` ganha `options?: { textModule?: boolean }` (Task 2) e continua devolvendo `{ ok: true; delta }`.
 
 ## Riscos
 
@@ -376,8 +376,8 @@ Todo despacho leva: a tarefa; as seções citadas nela; "Termos"; "Tipos novos";
 - Modelo: sonnet. Depende de: Task 1.
 - Origem: decisão G (G1).
 - Arquivos: `src/compiler/lang/check.ts` (`checkProposal`, S6:`:238-252`), `src/compiler/bundle/index.ts` (`renderOnBase`, S6:`:356`), `src/compiler/lang/wording.ts`, testes de `check` e de `bundle`.
-- `checkProposal(source, base, options?: { textModule?: boolean })`. Sem `textModule`, um trecho com `extras.fieldRules` não vazio é recusado ali dentro, depois da leitura e antes de `validateDelta`, com `lang.not-proposable`, a linha do primeiro campo com restrição (as posições que `readProposal` já guarda) e a frase "field constraints and descriptions (min, integer, values, a field description) cannot be proposed as text for a module written in decorators", com a portuguesa em `wording.ts` (mesma localização de `forProposal`). `renderOnBase` passa `textModule` lido da base; nesta fatia a base ainda não traz o `text` (Task 6), então a recusa vale sempre.
-- Casos: trecho com `quantity: number integer min 1` dá `lang.not-proposable`; com `status: string values "a"` também; em português (`inteiro`, `mín`) a mensagem sai em português; trecho sem restrição passa como antes; operator continua recusado.
+- `checkProposal(source, base, options?: { textModule?: boolean })`. Sem `textModule`, um trecho com `extras.fieldRules` não vazio é recusado ali dentro, depois da leitura e antes de `validateDelta`, com `lang.not-proposable`, na linha do primeiro campo com restrição: o caminho do campo sai do mesmo percurso de seções que `constraintErrors` faz (exportar esse percurso), porque as chaves de `fieldRules` (`usecase:X/input/quantity`, S4:`parse.ts:397`) não são caminhos e `positionOf` cai em 1:1 sem aviso (S6:`parse.ts:73-79`) e a frase "field constraints and descriptions (min, integer, values, a field description) cannot be proposed as text for a module written in decorators", com a portuguesa em `wording.ts` (mesma localização de `forProposal`). `renderOnBase` passa `textModule` lido da base; nesta fatia a base ainda não traz o `text` (Task 6), então a recusa vale sempre.
+- Casos: trecho com `quantity: number integer min 1` na linha 5 dá `lang.not-proposable` na linha 5; com `status: string values "a"` também; em português (`inteiro`, `mín`) a mensagem sai em português; trecho sem restrição passa como antes; operator continua recusado.
 - Critério: `bun test src/compiler/lang src/compiler/bundle src/mcp` passa.
 
 Lote: Task 1, depois Task 2.
@@ -484,6 +484,10 @@ Revisão EGM em 2026-12-01, revisores em paralelo e sem o contexto da sessão: z
 - Mudança de recomendação (zoom-out): decisão B passa de B1 para **B0**. O plano mostrava que a etapa 4 já faz a proposta com `generate` e `--draft-change`; B1 só acrescentava rever a proposta antes do código, que a #217 não pede, e trazia um caminho de sucesso com `lang.drift` presente e o problema dos adapters (achado de zoom-out, design e codebase-details: a trava ignora adapters, o `reconcile` não). Com B0 os dois problemas somem; B1 fica descrita com as correções, se o Fable a quiser.
 - Corrigidos: a recusa da decisão G1 sai de `readProposal` (roda antes de a base dizer se o módulo é em texto) para `renderOnBase` (os cinco); o id do critério leva a entidade e o rascunho é conferido antes de gravar (comprehension, implementation-readiness, design); o filho do servidor fala por JSON em `--out`, como `bundle-base`, com o `GenerateResult` puro, em vez de ler a saída padrão ou `git status` (zoom-out, design, implementation-readiness, codebase-details); o `.agentic` vai em `target/text/` com entrada no manifest, fora de `skeleton` (codebase-details: os briefs pediriam para implementá-lo); `appendFragment` nomeado; a remontagem de linhas saiu, porque `checkProposal` já dá a linha do trecho (zoom-out); `collectExamples` reaproveitado (zoom-out: cobre regras de método e de `entityAdditions`); o esquema da base descarta o `text` (achado meu ao conferir); `shopRepo` com `text` no ajudante que já existe; termos definidos; letras de decisão e de fatia separadas; citações corrigidas (`candidate.ts:119`, `mcp/index.ts:166`, `generate.ts:520`, `:158-165`); passo de merge da fatia B na D; risco do tempo do filho novo; critério do ADR com `'^| D[0-9]'`; a tabela de conflitos vale só para o merge com a branch.
 - Rejeitado com motivo: nenhum.
+
+**Rodada 3 (design).** Nenhum bloqueio. Um achado maior, corrigido sem nova rodada (o revisor disse que não precisava): a recusa da Task 2 podia sair na linha 1:1, porque as chaves de `fieldRules` não são caminhos; agora a linha sai do percurso de `constraintErrors`, com caso de teste da linha. Dois menores corrigidos: a decisão G dizia `renderOnBase` em vez de `checkProposal`; `checkProposal` não devolve mais `extras` sem uso.
+
+**Situação final:** três rodadas (o máximo), nenhum bloqueio aberto; todos os achados maiores corrigidos; nenhum rejeitado além do `BUNDLE_VERSION` (rodada 2). A correção da rodada 3 não foi relida por um revisor.
 
 **Rodada 2 (design, implementation-readiness, codebase-details).** Nenhum bloqueio. Implementation-readiness GO e codebase-details GO, com achados maiores; design NO-GO por um achado maior.
 
