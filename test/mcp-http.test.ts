@@ -366,6 +366,8 @@ describe('agentic mcp --http propose_change', () => {
 
   let textRepo: Awaited<ReturnType<typeof shopRepo>>;
   let textHandle: Awaited<ReturnType<typeof startMcpHttpServer>>;
+  let brokenRepo: Awaited<ReturnType<typeof shopRepo>>;
+  let brokenHandle: Awaited<ReturnType<typeof startMcpHttpServer>>;
 
   beforeAll(async () => {
     repo = await shopRepo();
@@ -382,15 +384,36 @@ describe('agentic mcp --http propose_change', () => {
       });
     handle = await serve(repo.root);
     textHandle = await serve(textRepo.root);
-  }, 180_000);
+    // The base the server would read cannot be read: its committed config throws.
+    brokenRepo = await shopRepo(
+      (root) =>
+        writeFile(join(root, 'agentic.config.ts'), "throw new Error('unreadable base');\n"),
+      'mcp-shop-broken-',
+    );
+    brokenHandle = await serve(brokenRepo.root);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();
     await textHandle?.close();
+    await brokenHandle?.close();
+    await rm(brokenRepo.root, { recursive: true, force: true });
     auth?.stop();
     await rm(repo.root, { recursive: true, force: true });
     await rm(textRepo.root, { recursive: true, force: true });
   });
+
+  test('attack 3: a client without the scope gets auth.scope-missing even when the base cannot be read', async () => {
+    const args = { text: SETTLE_TEXT(), proposal: shopProposal() };
+    const denied = await propose('change:propose:other', args, brokenHandle.port);
+    expect(denied.isError).toBe(true);
+    expect(denied.content[0]!.text).toEndWith('[auth.scope-missing]');
+    // With the scope the same call does reach the base, and that is what fails: the base is really unreadable.
+    const allowed = await propose('change:propose:shop', args, brokenHandle.port);
+    expect(allowed.isError).toBe(true);
+    expect(allowed.content[0]!.text).not.toContain('auth.scope-missing');
+    expect(allowed.content[0]!.text).toContain('[bundle.');
+  }, 180_000);
 
   test('a module with text: text returns the bundle with the .agentic, a Delta is bundle.text-module, and a scope for another module is refused before the base is read', async () => {
     const before = await leftovers(textRepo);

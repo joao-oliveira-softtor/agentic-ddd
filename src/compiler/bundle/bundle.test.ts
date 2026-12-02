@@ -1088,6 +1088,29 @@ await forward();
     return script;
   };
 
+  // Attack 2, last layer: the compile child (candidate code) swaps the .agentic for a link after the server checked it.
+  test('attack 2: a .agentic turned into a link to a file outside by the compile child is not bundled', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'link-late-'));
+    dirs.push(outside);
+    await writeFile(join(outside, 'secret.agentic'), 'SECRET-OUTSIDE');
+    const script = await fakeCli(
+      'late-link.ts',
+      `if (step === 'compile') {
+  const { main } = await import(${JSON.stringify(join(ROOT, 'src/cli/main.ts'))});
+  const code = await main(process.argv.slice(2));
+  const { rmSync, symlinkSync } = await import('node:fs');
+  rmSync('src/shop/shop.agentic');
+  symlinkSync(${JSON.stringify(join(outside, 'secret.agentic'))}, 'src/shop/shop.agentic');
+  process.exit(code);
+}`,
+    );
+    const error = await refused(
+      compileBundle({ ...base(), text: SETTLE_TEXT(), cliEntry: script }),
+    );
+    expect(error.code).toBe('bundle.path-escape');
+    expect(error.message).not.toContain('SECRET-OUTSIDE');
+  }, 180_000);
+
   test('a child that hangs in the generation is stopped, and nothing is written', async () => {
     const script = await fakeCli(
       'hang-generate.ts',
