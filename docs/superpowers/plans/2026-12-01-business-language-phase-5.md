@@ -243,3 +243,80 @@ Acrescentar a item existente por texto, módulo inteiro pelo MCP, remover e reno
 5. No E1, os erros do texto inteiro voltam com a linha do trecho (linha menos as linhas da base e da junção); a língua das mensagens é a do arquivo da base (primeira palavra dele), não a do trecho: ADR-0013 D7 passa a valer, num módulo em texto, pela língua do arquivo.
 6. Códigos novos: `bundle.text-module` (E1, JSON em módulo em texto). `lang.not-proposable` ganha uma frase (G1), sem código novo.
 7. A dica de renomear (D1) só aparece no rascunho, como texto; nada muda no formato.
+
+## Suposições sobre as fatias F e G da etapa 4 (conferir no passo 2 da Execução)
+
+As duas estão sendo executadas por outro gestor; este plano não mexe nas branches delas e supõe o que o plano da etapa 4 diz que entregam:
+
+| Fatia | Supõe | Onde o plano depende disso | Se não for assim |
+|---|---|---|---|
+| F (#242, PR #260, `feat/lang-agent-instructions-242`) | os textos do Apêndice D do plano da etapa 4 na skill, nas referências, no bloco do `AGENTS.md` (`fillMarkers` com `textModules`) e nos núcleos de papel | Task 9 acrescenta uma linha ao lado deles | a Task 9 relê os arquivos e ajusta onde a linha entra |
+| G (#243, sem branch em 2026-12-01) | `orders` declara `text: 'orders.agentic'`; a proposta `0003-orders-from-text` aplicada e arquivada; `README.md` com "(etapas 1 a 4 entregues; …)", `docs/ROADMAP.md` com "As etapas 1 a 4 estão entregues (…, a 4 no [ADR-0012](adr/ADR-0012.md)). As etapas 5 e 6 são direção"; sete itens no topo de `## [Não lançado]` | Task 1 (resolução dos documentos), Task 10, exemplo da seção F (próxima proposta `0004`) | a Task 1 resolve pelo texto real; a Task 10 para e avisa o gestor |
+| G | a fatia G passa no CI com o `orders` em texto | base da fatia A | a fatia A espera a PR da G ficar verde |
+
+## Fatias (uma PR e uma sub-issue cada)
+
+| Fatia | Entrega | Requisitos | Tarefas | Depende de | Sub-issue |
+|---|---|---|---|---|---|
+| A | Etapas 4 e 6 juntas por merge; restrição de campo recusada num trecho | R5, decisões G e H | 1, 2 | fatia G da etapa 4 (#243) | a criar |
+| B | Proposta a partir do texto, com os exemplos das regras como critérios; ADR-0014 | R1, R2, R3, R6, R7 (ADR) | 3, 4, 5 | A | a criar |
+| C | `propose_change` e bundle num módulo em texto | R4 | 6, 7, 8 | A | a criar |
+| D | Instruções dos agentes e documentos da etapa (etapas 1 a 6 entregues) | R7 | 9, 10 | B e C | a criar |
+
+Motivo dos cortes: regra de PR pequena com um assunto e uma sub-issue (CLAUDE.md global, "Trabalho em stack"). A é a integração que o Fable pediu (R5) e fica sozinha para que as PRs seguintes mostrem só o que é delas (decisão H). B (o núcleo: compilador e proposta) e C (o servidor MCP e o `apply`, alto risco, revisão de segurança completa) não dependem uma da outra e saem **em paralelo**, cada uma da A (regra "fatias sem dependência entre si saem em paralelo"); mexem em arquivos diferentes (B: `compile.ts`, `changes/`; C: `bundle/`, `mcp/`, `lang/check.ts`). D nasce da C e recebe a B por merge, como esta etapa faz com a 6; os documentos só mudam nela (regra do gestor). Cada fatia passa o CI sozinha.
+
+## Plano técnico
+
+### O que já existe e é reaproveitado
+
+- `semanticDiff` (`src/compiler/diff.ts:332`) e o filtro de `textDrift` (módulo, sem adapters, S4:`drift.ts:11-15`).
+- `writeDraft` e `renderDraft` (S4:`draft.ts:16`, `proposal.ts:358`); `parseProposal` (`proposal.ts`) para conferir o rascunho; a regra de kebab-case dos critérios.
+- `loadModuleText` (S4:`generate.ts:49`), `checkLang` (`check.ts:96`), o id das regras do texto (`invariant:<Entidade>/<id>`, S4:`src/compiler/lang/build-ir.ts:60`) e os exemplos no Delta (`invariants[].examples`).
+- A dica de renomear da etapa 4 (decisão 15 da execução D–E na #216).
+- No servidor: `compileBundle`, `withWorktree`, `runCandidateCli` (filho que roda o CLI dentro da worktree, S6:`bundle/index.ts:489-496`), `checkProposal`, `skeletonFiles` (`:535-554`), `assemble` (`:626`); o comando `generate` como filho.
+- Ajudantes de teste: `shopRepo` (`test/helpers/shop-repo.ts`), o padrão de projeto temporário de `src/compiler/compile.test.ts`, `startStdioMcp`.
+
+### Desenho
+
+```
+.agentic (árvore)  ── checkLang ──► IR do texto ─┐
+lock (IR antiga) ─────────────────────────────────┼─► semanticDiff, módulo, sem adapters ─► delta: added/modified/removed
+IR do código (módulos sem text) ──────────────────┘                                        + acceptance (exemplos das regras)
+                                                                                            ─► changes/NNNN-<slug>/proposal.md
+
+propose_change { text } num módulo com text (servidor, worktree da base):
+  parseProposal ─► escopo ─► checkProposal(text, lock da base)   (valida e dá o Delta da camada neutra)
+                          ─► .agentic da base + trecho (sem a linha module) ─► checkLang(texto inteiro)
+                          ─► grava o .agentic ─► filho: generate ─► filho: compile ─► bundle (código + .agentic + proposta)
+propose_change { delta } num módulo com text ─► bundle.text-module
+```
+
+### Tipos novos
+
+```ts
+// src/compiler/changes/draft.ts (Task 4)
+export interface TextVersion { readonly module: string; readonly ir: IR; readonly delta: Delta }
+/** O que o rascunho declara: semanticDiff(lock, código) nos módulos sem texto; semanticDiff(lock, texto) nos com texto, sem adapters. */
+export function draftItems(lock: IR, code: IR, texts: readonly TextVersion[]): DiffItem[];
+
+// src/compiler/changes/draft.ts (Task 5)
+/** Um critério por exemplo de cada regra em added ou modified que veio de um texto. */
+export function criteriaFromExamples(items: readonly DiffItem[], texts: readonly TextVersion[]): AcceptanceCriterion[];
+```
+
+`renderDraft` ganha `acceptance?: readonly AcceptanceCriterion[]` (vazio dá `acceptance: []`, como hoje).
+
+## Riscos
+
+| Risco | Tratamento |
+|---|---|
+| O rascunho do texto não bate com o que o `reconcile` vê depois do `generate` (adapters, ordem, `docs`) | Mesmo filtro da trava; teste da Task 4 roda rascunho, `generate`, `compile` e exige sucesso; e rascunho antes e depois do `generate` dão o mesmo `delta:` |
+| O `compile --draft-change` deixa o projeto num estado em que nada passa | Sai 0 com `next: bun run agentic generate`; o `compile` seguinte diz `lang.drift` e manda rodar `generate` (o que a etapa 4 já faz) |
+| Critério vindo de exemplo com id inválido ou repetido | Regra de kebab-case e de duplicata do `parseProposal`; o teste faz o rascunho passar pelo parser |
+| O merge junta mal `check.ts` (operators só com Delta válido × restrições) | Tabela de resolução na Task 1; `bun test src/compiler/lang` e a suíte; revisão só do commit de merge |
+| Restrição perdida num trecho | G1 na fatia A |
+| Servidor roda o `generate` sobre texto de fora | O texto só vira nomes e strings validados; o código sai do render com `literal`; `generate` roda num filho, na worktree temporária, como o `compile` já roda (ADR-0007 D9); revisão de segurança completa na fatia C |
+| `generate` remoto apaga código | O trecho só acrescenta; a Task 7 recusa o bundle se o `generate` relatar arquivo removido |
+| Os erros do texto inteiro apontam linhas que o cliente não mandou | Linha recalculada para o trecho (decisão minha 5); erro que cai na parte da base vira `bundle.compile-failed` (a base deveria passar) |
+| Fatias F e G mudam depois deste plano | Seção "Suposições"; passo 2 da Execução |
+| `evals` | Não conferidos; ficam para o CI de cada PR |
