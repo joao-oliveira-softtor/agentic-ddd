@@ -16,7 +16,9 @@ import { analyzeProject } from '../../compiler/compile';
 import { semanticDiff } from '../../compiler/diff';
 import { checkLang } from '../../compiler/lang/check';
 import { SHOP_MONEY } from '../../compiler/lang/__fixtures__/shop';
+import ts from 'typescript';
 import { main } from '../main';
+import { exitOf, resolveTargets, restoreFiles } from './generate';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 
@@ -62,7 +64,7 @@ const generate = (dir: string, ...rest: string[]) =>
   main(['generate', '--config', join(dir, 'agentic.config.ts'), ...rest]);
 
 // Each run is a new process: the compile imports the module files, and one process keeps the first copy it read.
-function fresh(dir: string) {
+function fresh(dir: string, ...rest: string[]) {
   const r = Bun.spawnSync(
     [
       'bun',
@@ -70,6 +72,7 @@ function fresh(dir: string) {
       'generate',
       '--config',
       join(dir, 'agentic.config.ts'),
+      ...rest,
     ],
     { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
   );
@@ -218,7 +221,10 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     const out = new Map<string, string>();
     for (const n of await readdir(join(dir, 'shop'), { recursive: true }))
       if (n.endsWith('.ts'))
-        out.set(n.split('\\').join('/'), await readFile(join(dir, 'shop', n), 'utf8'));
+        out.set(
+          n.split('\\').join('/'),
+          await readFile(join(dir, 'shop', n), 'utf8'),
+        );
     return out;
   }
 
@@ -410,4 +416,484 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(io.err).toContain('lang.not-expressible');
     expect(await tsFiles(dir)).toEqual(files);
   }, 60_000);
+
+  const EXTRA =
+    '\nentity Extra "Extra." {\n  states on\n  ping() "Pings."\n}\n';
+  const EXTRA_FILE = 'shop/domain/extra.ts';
+  const OTHER = `module other
+
+entity Thing "Uma coisa." {
+  states on
+
+  go() "Vai." {
+    on -> on
+  }
+}
+
+usecase run_thing "Roda." {
+  when "Quando."
+  uses Thing.go
+}
+
+operator run-operator "Opera." {
+  instructions "Rode."
+  can run_thing
+}
+`;
+
+  test('an item that left the text and is still a skeleton is deleted, and the next steps are printed', async () => {
+    const dir = await project({ source: SHOP_MONEY + EXTRA });
+    expect(fresh(dir).code).toBe(0);
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(true);
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    const io = fresh(dir);
+    expect(io.err).toBe('');
+    expect(io.code).toBe(0);
+    expect(io.out).toContain(`removed ${EXTRA_FILE}`);
+    expect(io.out).toContain(
+      'then: bun run typecheck and bun run agentic verify <NNNN>; old ids fail there',
+    );
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(false);
+    expect(fresh(dir).out).toContain('nothing to generate');
+  }, 60_000);
+
+  test('an implemented method is refused with exit 1 and nothing is written; --allow-remove removes it', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'shop/domain/cart.ts',
+      'static open(id: string): Cart {\n    return notImplemented();',
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    );
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace(
+        '  static open(id: string): Cart "Abre um carrinho."\n',
+        '',
+      ),
+    );
+    const before = await tsFiles(dir);
+    const refused = fresh(dir);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('lang.remove-implemented');
+    expect(refused.err).toContain('method:Cart.open');
+    expect(await tsFiles(dir)).toEqual(before);
+    expect(fresh(dir, '--allow-remove').code).toBe(0);
+    expect(
+      await readFile(join(dir, 'shop/domain/cart.ts'), 'utf8'),
+    ).not.toContain('new Cart(id)');
+  }, 60_000);
+
+  test('an entity with a getter the text cannot say is refused; with --allow-remove its file goes', async () => {
+    const dir = await project({ source: SHOP_MONEY + EXTRA });
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      EXTRA_FILE,
+      'export class Extra extends AggregateRoot<string> {',
+      'export class Extra extends AggregateRoot<string> {\n  get total(): number {\n    return 1;\n  }\n',
+    );
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    const before = await tsFiles(dir);
+    const refused = fresh(dir);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('entity:Extra');
+    expect(await tsFiles(dir)).toEqual(before);
+    expect(fresh(dir, '--allow-remove').code).toBe(0);
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(false);
+  }, 60_000);
+
+  test('a refusal in the second module leaves the first untouched, even for a removal', async () => {
+    const dir = await project({ source: SHOP_MONEY + EXTRA });
+    await mkdir(join(dir, 'other'));
+    await writeFile(join(dir, 'other/other.agentic'), OTHER);
+    await writeFile(
+      join(dir, 'agentic.config.ts'),
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'shop.agentic' }, { name: 'other', path: 'other', text: 'other.agentic' }] });
+`,
+    );
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'other/domain/thing.ts',
+      'return notImplemented();',
+      'return undefined;',
+    );
+    await writeFile(join(dir, 'shop/shop.agentic'), SHOP_MONEY);
+    await writeFile(
+      join(dir, 'other/other.agentic'),
+      OTHER.replace('go() "Vai."', 'stop() "Para."').replace(
+        'uses Thing.go',
+        'uses Thing.stop',
+      ),
+    );
+    const before = await tsFiles(dir);
+    const io = fresh(dir);
+    expect(io.code).toBe(1);
+    expect(io.err).toContain('method:Thing.go');
+    expect(existsSync(join(dir, EXTRA_FILE))).toBe(true);
+    expect(await tsFiles(dir)).toEqual(before);
+  }, 60_000);
+
+  test('a deletion names the link itself, not the file it points to', async () => {
+    const dir = await project({});
+    await writeFile(join(dir, 'shop/real.ts'), 'x');
+    await symlink(join(dir, 'shop/real.ts'), join(dir, 'shop/link.ts'));
+    const [target] = await resolveTargets(dir, [
+      {
+        module: { name: 'shop', path: 'shop' },
+        result: {
+          write: [],
+          remove: ['shop/link.ts'],
+          changed: [],
+          removed: [],
+          hints: [],
+        },
+      },
+    ]);
+    expect(target!.link).toBe(join(dir, 'shop/link.ts'));
+  });
+
+  test('a deletion that escapes the module folder, by .. or by a linked folder, is refused before any is done', async () => {
+    const dir = await project({});
+    const outside = await mkdtemp(join(tmpdir(), 'gen-outside-'));
+    dirs.push(outside);
+    await writeFile(join(outside, 'keep.ts'), 'x');
+    await symlink(outside, join(dir, 'shop/linked'), 'junction');
+    const plan = (...remove: string[]) => [
+      {
+        module: { name: 'shop', path: 'shop' },
+        result: { write: [], remove, changed: [], removed: [], hints: [] },
+      },
+    ];
+    for (const path of ['shop/../agentic.config.ts', 'shop/linked/keep.ts'])
+      expect(
+        await resolveTargets(dir, plan('shop/ok.ts', path)).catch((e) => e),
+      ).toMatchObject({ code: 'bundle.path-escape' });
+    expect(existsSync(join(outside, 'keep.ts'))).toBe(true);
+  });
+
+  describe('--rename', () => {
+    const CART_TEST =
+      "import { Cart } from './cart';\nnew Cart('1').close();\n";
+
+    async function generated(): Promise<string> {
+      const dir = await project({});
+      await writeFile(
+        join(dir, 'tsconfig.json'),
+        '{ "extends": "../../tsconfig.json", "include": ["shop"] }',
+      );
+      expect(fresh(dir).code).toBe(0);
+      return dir;
+    }
+
+    const read = (dir: string, file: string) =>
+      readFile(join(dir, file), 'utf8');
+
+    function typeErrors(dir: string): string[] {
+      const config = ts.getParsedCommandLineOfConfigFile(
+        join(dir, 'tsconfig.json'),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      )!;
+      const program = ts.createProgram(config.fileNames, config.options);
+      return ts
+        .getPreEmitDiagnostics(program)
+        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
+    }
+
+    test('a method with a body keeps it, and a call in a test of the module follows', async () => {
+      const dir = await generated();
+      await edit(
+        dir,
+        'shop/domain/cart.ts',
+        'close(): void {\n    return notImplemented();',
+        'close(): void {\n    return undefined; // hand',
+      );
+      await writeFile(join(dir, 'shop/domain/cart.test.ts'), CART_TEST);
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace('close() "Fecha', 'seal() "Fecha').replace(
+          'uses Cart.close',
+          'uses Cart.seal',
+        ),
+      );
+      const run = fresh(dir, '--rename', 'method:Cart.close=method:Cart.seal');
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      expect(run.out).toContain('then: bun run typecheck');
+      const cart = await read(dir, 'shop/domain/cart.ts');
+      expect(cart).toContain('seal(): void {\n    return undefined; // hand');
+      expect(cart).not.toContain('close()');
+      expect(await read(dir, 'shop/domain/cart.test.ts')).toContain('.seal()');
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('an entity: imports in the other files follow, the project typechecks and a second generate changes nothing', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/application/make.ts'),
+        "import { Cart } from '../domain/cart';\nexport type Made = Cart;\n",
+      );
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bCart\b/g, 'Basket'),
+      );
+      const run = fresh(dir, '--rename', 'entity:Cart=entity:Basket');
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      expect(await read(dir, 'shop/domain/cart.ts')).toContain('class Basket');
+      expect(await read(dir, 'shop/application/make.ts')).toContain(
+        "import { Basket } from '../domain/cart';",
+      );
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('a use case: the operator follows, and the old constants and types are gone', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replaceAll('close_cart', 'reopen_cart'),
+      );
+      const run = fresh(
+        dir,
+        '--rename',
+        'usecase:close_cart=usecase:reopen_cart',
+      );
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      const uc = await read(dir, 'shop/application/close-cart.ts');
+      expect(uc).toContain('class ReopenCart');
+      expect(uc).not.toMatch(/closeCart|CloseCart|close_cart/);
+      expect(await read(dir, 'shop/operators/cart.operator.ts')).toContain(
+        'ReopenCart',
+      );
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('an event: its payload constant follows, and the project typechecks', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replaceAll('CartClosed', 'CartSealed'),
+      );
+      const run = fresh(dir, '--rename', 'event:CartClosed=event:CartSealed');
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      const events = await read(dir, 'shop/domain/cart.events.ts');
+      expect(events).toContain('class CartSealed');
+      expect(events).toContain('cartSealedPayload');
+      expect(events).not.toMatch(/CartClosed|cartClosed/);
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('a value object: its Props interface follows, and the project typechecks', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bMoney\b/g, 'Cash'),
+      );
+      const run = fresh(dir, '--rename', 'valueobject:Money=valueobject:Cash');
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      const vo = await read(dir, 'shop/domain/money.ts');
+      expect(vo).toContain('interface CashProps');
+      expect(vo).toContain('class Cash');
+      expect(vo).not.toContain('Money');
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('the flag repeats: two renames in one run', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bCart\b/g, 'Basket').replaceAll(
+          'close_cart',
+          'reopen_cart',
+        ),
+      );
+      const run = fresh(
+        dir,
+        '--rename',
+        'entity:Cart=entity:Basket',
+        '--rename',
+        'usecase:close_cart=usecase:reopen_cart',
+      );
+      expect(run.err).toBe('');
+      expect(run.code).toBe(0);
+      expect(typeErrors(dir)).toEqual([]);
+      expect(fresh(dir).out).toContain('nothing to generate');
+    }, 60_000);
+
+    test('an old id that is not in the code, or a pair that is not full ids, exits 2 and writes nothing', async () => {
+      const dir = await generated();
+      const before = await tsFiles(dir);
+      for (const pair of ['entity:Nope=entity:Cart', 'Cart=Basket']) {
+        const run = fresh(dir, '--rename', pair);
+        expect(run.code).toBe(2);
+        expect(run.err).toContain('lang.rename-invalid');
+      }
+      expect(await tsFiles(dir)).toEqual(before);
+    }, 60_000);
+
+    test('two pairs with the same new id exit 2 and write nothing', async () => {
+      const dir = await generated();
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bCart\b/g, 'Basket')
+          .replace('  contains Line\n', '')
+          .replace(
+            'entity Line "Uma linha do carrinho." {\n  states active\n}\n\n',
+            '',
+          ),
+      );
+      const before = await tsFiles(dir);
+      const run = fresh(
+        dir,
+        '--rename',
+        'entity:Cart=entity:Basket',
+        '--rename',
+        'entity:Line=entity:Basket',
+      );
+      expect(run.code).toBe(2);
+      expect(run.err).toContain('already the new id of another pair');
+      expect(await tsFiles(dir)).toEqual(before);
+    }, 60_000);
+
+    describe('in process (the command functions are seen by coverage)', () => {
+      test('a method rename writes, plans in the child and prints in order', async () => {
+        const dir = await generated();
+        await writeFile(
+          join(dir, 'shop/shop.agentic'),
+          SHOP_MONEY.replace('close() "Fecha', 'seal() "Fecha').replace(
+            'uses Cart.close',
+            'uses Cart.seal',
+          ),
+        );
+        const io = capture();
+        expect(
+          await generate(dir, '--rename', 'method:Cart.close=method:Cart.seal'),
+        ).toBe(0);
+        expect(io.err()).toBe('');
+        expect(io.out()).toContain('wrote shop/domain/cart.ts');
+        expect(await read(dir, 'shop/domain/cart.ts')).toContain('seal()');
+      }, 60_000);
+
+      test('a refused second stage puts the files back and prints no wrote', async () => {
+        const dir = await generated();
+        await edit(
+          dir,
+          'shop/domain/line.ts',
+          'export class Line extends AggregateRoot<string> {',
+          'export class Line extends AggregateRoot<string> {\n  get total(): number {\n    return 1;\n  }\n',
+        );
+        await writeFile(
+          join(dir, 'shop/shop.agentic'),
+          SHOP_MONEY.replace(/\bCart\b/g, 'Basket')
+            .replace('  contains Line\n', '')
+            .replace(
+              'entity Line "Uma linha do carrinho." {\n  states active\n}\n\n',
+              '',
+            ),
+        );
+        const before = await tsFiles(dir);
+        const io = capture();
+        expect(
+          await generate(dir, '--rename', 'entity:Cart=entity:Basket'),
+        ).toBe(1);
+        expect(io.err()).toContain('lang.remove-implemented');
+        expect(io.out()).not.toContain('wrote');
+        expect(await tsFiles(dir)).toEqual(before);
+      }, 60_000);
+
+      test.each([
+        ['an id that is in no module', 'entity:Nope=entity:Cart', 2],
+        ['a pair that is not full ids', 'Cart=Basket', 2],
+      ])(
+        '%s exits 2',
+        async (_, pair, code) => {
+          const dir = await generated();
+          const io = capture();
+          expect(await generate(dir, '--rename', pair)).toBe(code);
+          expect(io.err()).toContain('lang.rename-invalid');
+        },
+        60_000,
+      );
+
+      test('a text with an error exits 1 before any rename', async () => {
+        const dir = await generated();
+        await writeFile(join(dir, 'shop/shop.agentic'), 'module shop\nwat');
+        const io = capture();
+        expect(
+          await generate(dir, '--rename', 'entity:Cart=entity:Basket'),
+        ).toBe(1);
+        expect(io.err()).toContain('shop.agentic:');
+      }, 60_000);
+    });
+
+    test('a rename whose generate is then refused leaves every file as it was', async () => {
+      const dir = await generated();
+      await edit(
+        dir,
+        'shop/domain/line.ts',
+        'export class Line extends AggregateRoot<string> {',
+        'export class Line extends AggregateRoot<string> {\n  get total(): number {\n    return 1;\n  }\n',
+      );
+      await writeFile(
+        join(dir, 'shop/shop.agentic'),
+        SHOP_MONEY.replace(/\bCart\b/g, 'Basket')
+          .replace('  contains Line\n', '')
+          .replace(
+            'entity Line "Uma linha do carrinho." {\n  states active\n}\n\n',
+            '',
+          ),
+      );
+      const before = await tsFiles(dir);
+      const run = fresh(dir, '--rename', 'entity:Cart=entity:Basket');
+      expect(run.code).toBe(1);
+      expect(run.err).toContain('lang.remove-implemented');
+      expect(run.out).not.toContain('wrote');
+      expect(await tsFiles(dir)).toEqual(before);
+    }, 60_000);
+  });
+});
+
+describe('exitOf', () => {
+  test.each([
+    [0, null, 0],
+    [3, null, 3],
+    [null, null, 1],
+    [0, 'SIGKILL', 1],
+    [137, 'SIGKILL', 137],
+  ])('code %p, signal %p gives %p', (code, signal, want) => {
+    expect(exitOf(code, signal)).toBe(want);
+  });
+});
+
+describe('restoreFiles', () => {
+  test('puts every file back and reports the one it cannot, without stopping', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'restore-'));
+    const ok = join(dir, 'ok.ts');
+    const stuck = join(dir, 'stuck');
+    await mkdir(stuck);
+    await writeFile(ok, 'changed');
+    try {
+      const failed = await restoreFiles(
+        new Map([
+          [stuck, 'x'],
+          [ok, 'original'],
+        ]),
+      );
+      expect(failed).toEqual([stuck]);
+      expect(await readFile(ok, 'utf8')).toBe('original');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

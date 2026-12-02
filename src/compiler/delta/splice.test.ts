@@ -704,3 +704,212 @@ export class OrderPaid extends DomainEvent<z.infer<typeof orderPaidPayload>> {}
     }
   });
 });
+
+describe('splice remove', () => {
+  const FILE = `import { z } from 'zod';
+
+// the input
+export const payInput = z.object({});
+
+/** The order. */
+@AgentEntity({ description: 'An order.' })
+export class Order {
+  /** pays */
+  @AgentMethod({ description: 'Pays.' })
+  pay(): void {
+    return notImplemented();
+  }
+
+  cancel(): void {
+    return notImplemented();
+  }
+}
+
+export class Last {}
+`;
+  const run = (remove: NonNullable<Fragment['remove']>, source = FILE) =>
+    splice(source, {
+      path: 'domain/order.ts',
+      imports: [],
+      target: null,
+      remove,
+    });
+
+  test('a class goes whole with its decorators and comments, and a blank line with it', () => {
+    const result = run([{ name: 'Order' }]);
+    expect(result).toEqual({
+      ok: true,
+      source: `import { z } from 'zod';
+
+// the input
+export const payInput = z.object({});
+
+export class Last {}
+`,
+    });
+  });
+
+  test('the last statement takes its preceding blank line, and a const goes with its comment', () => {
+    const result = run([{ name: 'Last' }, { name: 'payInput' }]);
+    expect(result.ok && result.source).toBe(`import { z } from 'zod';
+
+/** The order. */
+@AgentEntity({ description: 'An order.' })
+export class Order {
+  /** pays */
+  @AgentMethod({ description: 'Pays.' })
+  pay(): void {
+    return notImplemented();
+  }
+
+  cancel(): void {
+    return notImplemented();
+  }
+}
+`);
+  });
+
+  test('a method goes from its class with decorators and comments; the class stays', () => {
+    const result = run([{ cls: 'Order', name: 'pay' }]);
+    expect(result.ok && result.source).toContain(
+      'export class Order {\n  cancel(): void {',
+    );
+    expect(result.ok && result.source).not.toContain('Pays.');
+  });
+
+  test('the last method leaves no blank line before the brace', () => {
+    const result = run([{ cls: 'Order', name: 'cancel' }]);
+    expect(result.ok && result.source).toContain(
+      '    return notImplemented();\n  }\n}\n\nexport class Last',
+    );
+  });
+
+  test('a missing name is delta.splice-anchor-missing', () => {
+    for (const r of [
+      { name: 'Ghost' },
+      { cls: 'Order', name: 'ghost' },
+      { cls: 'Ghost', name: 'pay' },
+    ]) {
+      const result = run([r]);
+      expect(result.ok === false && result.error.code).toBe(
+        'delta.splice-anchor-missing',
+      );
+    }
+  });
+
+  test('a statement that declares several names is refused', () => {
+    const result = run([{ name: 'a' }], 'export const a = 1, b = 2;\n');
+    expect(result.ok === false && result.error.code).toBe(
+      'delta.splice-unexpected-shape',
+    );
+  });
+
+  test('neighbouring methods go together without cutting the brace', () => {
+    const result = run([
+      { cls: 'Order', name: 'pay' },
+      { cls: 'Order', name: 'cancel' },
+    ]);
+    expect(result.ok && result.source).toContain('export class Order {\n}\n');
+  });
+
+  test('a comment separated from the class by a blank line stays', () => {
+    const source =
+      '/** header */\n\n// about A\nexport class A {}\n\nexport class B {}\n';
+    const result = run([{ name: 'A' }], source);
+    expect(result.ok && result.source).toBe(
+      '/** header */\n\nexport class B {}\n',
+    );
+  });
+
+  test('CRLF files stay CRLF', () => {
+    const source = 'export class A {}\r\n\r\nexport class B {}\r\n';
+    const result = run([{ name: 'B' }], source);
+    expect(result.ok && result.source).toBe('export class A {}\r\n');
+  });
+
+  test('three neighbouring methods go together, apart from one that stays', () => {
+    const source =
+      'export class K {\n  a() {}\n\n  b() {}\n\n  c() {}\n\n  d() {}\n}\n\nexport class L {}\n';
+    const result = run(
+      ['a', 'c', 'd'].map((name) => ({ cls: 'K', name })),
+      source,
+    );
+    expect(result.ok && result.source).toBe(
+      // the blank line before `c` stays: cosmetic, the code is cut whole
+      'export class K {\n  b() {}\n\n}\n\nexport class L {}\n',
+    );
+  });
+
+  test('a method is found past a nameless class', () => {
+    const source =
+      'export default class {}\nexport class A {\n  m() {}\n  n() {}\n}\n';
+    const result = run([{ cls: 'A', name: 'm' }], source);
+    expect(result.ok && result.source).toBe(
+      'export default class {}\nexport class A {\n  n() {}\n}\n',
+    );
+  });
+
+  test('the only statement of a file with no imports leaves an empty file, with or without a final newline', () => {
+    for (const source of ['export class A {}\n', 'export class A {}']) {
+      const result = run([{ name: 'A' }], source);
+      expect(result.ok && result.source).toBe('');
+    }
+  });
+
+  test('the last statement without a final newline takes the one before it', () => {
+    const result = run([{ name: 'B' }], 'export class A {}\nexport class B {}');
+    expect(result.ok && result.source).toBe('export class A {}\n');
+  });
+
+  test('removing every statement leaves the imports only', () => {
+    const result = run([
+      { name: 'Order' },
+      { name: 'Last' },
+      { name: 'payInput' },
+    ]);
+    expect(result.ok && result.source).toBe("import { z } from 'zod';\n\n");
+  });
+});
+
+describe('splice unimport', () => {
+  // `from` is the extensionless path of the file the class lived in, like `a.ts`
+  const run = (source: string, unimport: { name: string; from: string }[]) =>
+    splice(source, { path: 'dir/a.ts', imports: [], target: null, unimport });
+  const at = (from: string, ...names: string[]) =>
+    names.map((name) => ({ name, from }));
+
+  test('a name goes from a list, a lone import goes with its line, a default stays', () => {
+    const source = `import { A, B } from './x';
+import { C } from './y';
+import D, { E } from './z';
+import { F } from './w';
+
+export class K {}
+`;
+    const result = run(source, [
+      ...at('dir/x', 'B'),
+      ...at('dir/y', 'C'),
+      ...at('dir/z', 'E'),
+    ]);
+    expect(result.ok && result.source).toBe(`import { A } from './x';
+import D from './z';
+import { F } from './w';
+
+export class K {}
+`);
+  });
+
+  test('a name imported from another path is kept', () => {
+    const source =
+      "import { A } from '@other/pkg';\nimport { A as B } from '../x';\nimport { A as C } from './x';\n\nexport class K {}\n";
+    const result = run(source, at('dir/x', 'A'));
+    expect(result.ok && result.source).toBe(
+      "import { A } from '@other/pkg';\nimport { A as B } from '../x';\n\nexport class K {}\n",
+    );
+  });
+
+  test('a name the file does not import changes nothing', () => {
+    const source = "import { A } from './x';\n\nexport class K {}\n";
+    expect(run(source, at('dir/x', 'Z'))).toEqual({ ok: true, source });
+  });
+});
