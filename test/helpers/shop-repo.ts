@@ -42,6 +42,8 @@ export function git(cwd: string, ...args: string[]): string {
 export async function shopRepo(
   mutateAfterCompile?: (root: string) => Promise<void>,
   prefix = 'mcp-shop-',
+  /** The module declares this business-language text (`shop.agentic`) as its source. */
+  text?: string,
 ): Promise<{ root: string; ref: string; work: string }> {
   await mkdir(join(ROOT, '.tmp'), { recursive: true });
   const root = await mkdtemp(join(ROOT, '.tmp', prefix));
@@ -75,10 +77,12 @@ export async function shopRepo(
     }),
   );
   const configPath = join(root, 'agentic.config.ts');
+  if (text !== undefined)
+    await writeFile(join(root, 'src/shop/shop.agentic'), text);
   await writeFile(
     configPath,
     `import { defineConfig } from '@agentic-ddd/compiler';
-export default defineConfig({ mirrors: [], modules: [{ name: 'shop', path: 'src/shop' }] });
+export default defineConfig({ mirrors: [], modules: [{ name: 'shop', path: 'src/shop'${text === undefined ? '' : ", text: 'shop.agentic'"} }] });
 `,
   );
   const { ir } = await analyzeProject({ configPath });
@@ -155,6 +159,27 @@ usecase complete_refund "Completes a refund." {
   when "When the payment provider confirms."
   uses Refund.complete
   emits RefundCompleted
+}
+`;
+
+/** The business-language text of what `shopRepo` writes (Order, OrderPaid, pay_order): no drift against its code. */
+export const SHOP_TEXT = `module shop
+
+entity Order "An order." {
+  states open | paid
+  pay() "Pays the order." {
+    open -> paid
+    emits OrderPaid
+  }
+}
+
+event OrderPaid of Order "Paid." {
+}
+
+usecase pay_order "Pays an order." {
+  when "When paying."
+  uses Order.pay
+  emits OrderPaid
 }
 `;
 

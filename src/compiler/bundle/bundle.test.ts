@@ -13,13 +13,25 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import {
+  cloneAt,
+  snapshot,
+  writeBundle,
+} from '../../../test/helpers/apply-fixture';
+import { analyzeProject } from '../compile';
+import { DEFAULT_CONVENTIONS } from '../conventions';
 import { additionDelta } from '../delta/additions-fixture';
+import { semanticDiff } from '../diff';
+import { checkLang } from '../lang/check';
+import { generateModule } from '../lang/generate';
+import { applyBundle } from './apply';
 import {
   git,
   leftovers,
   shopProposal,
   shopRepo as sharedShopRepo,
   SETTLE_TEXT,
+  SHOP_TEXT,
 } from '../../../test/helpers/shop-repo';
 import { compileBundle, type Bundle } from './index';
 import { neutralLeaks } from './__fixtures__/neutral-testkit';
@@ -36,8 +48,9 @@ const dirs: string[] = [];
 /** The shared shop fixture, its root tracked for cleanup. */
 async function shopRepo(
   mutateAfterCompile?: (root: string) => Promise<void>,
+  text?: string,
 ): ReturnType<typeof sharedShopRepo> {
-  const made = await sharedShopRepo(mutateAfterCompile, 'bundle-base-');
+  const made = await sharedShopRepo(mutateAfterCompile, 'bundle-base-', text);
   dirs.push(made.root);
   return made;
 }
@@ -951,4 +964,119 @@ describe('what the bundle lists', () => {
     expect(listed.length).toBeGreaterThan(0);
     expect(listed).toEqual(bundle.manifest.layers.target.waves.flat());
   }, 120_000);
+});
+
+describe('a module with text today (#262: what happens before the join is changed)', () => {
+  let textRepo: Awaited<ReturnType<typeof shopRepo>>;
+  beforeAll(async () => {
+    textRepo = await shopRepo(undefined, SHOP_TEXT);
+  }, 60_000);
+
+  const fails = async (call: Promise<unknown>) => {
+    const error = (await call.catch((e: Error) => e)) as Error & {
+      code?: string;
+    };
+    expect(error.code).toBe('bundle.compile-failed');
+    expect(error.message).toContain('lang.drift');
+    expect(git(textRepo.root, 'status', '--short')).toBe('');
+    expect(await leftovers(textRepo)).toEqual({ dirs: [], worktrees: 1 });
+  };
+  const base = () => ({
+    baseRoot: textRepo.root,
+    baseRef: textRepo.ref,
+    proposal: shopProposal(),
+  });
+
+  test('a text fragment is refused with lang.drift and nothing is written', async () => {
+    await fails(compileBundle({ ...base(), text: SETTLE_TEXT() }));
+  }, 120_000);
+
+  test('a Delta is refused with lang.drift and nothing is written', async () => {
+    await fails(compileBundle({ ...base(), delta: additionDelta() }));
+  }, 120_000);
+
+  test('a bundle made before the module declared text is refused on apply, and the tree is unchanged', async () => {
+    const bundle = await compileBundle({
+      ...input(),
+      text: undefined,
+      delta: additionDelta(),
+    });
+    const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
+    dirs.push(dir);
+    await writeBundle(dir, bundle);
+    const target = await cloneAt(repo.root, repo.ref);
+    dirs.push(target);
+    const config = join(target, 'agentic.config.ts');
+    await writeFile(
+      config,
+      (await readFile(config, 'utf8')).replace(
+        "path: 'src/shop' }",
+        "path: 'src/shop', text: 'shop.agentic' }",
+      ),
+    );
+    await writeFile(join(target, 'src/shop/shop.agentic'), SHOP_TEXT);
+    git(target, 'add', '-A');
+    git(target, 'commit', '-q', '-m', 'the module declares text');
+    const before = await snapshot(target);
+    const error = await applyBundle({
+      bundleDir: dir,
+      projectRoot: target,
+      yes: true,
+    }).catch((e: { code?: string }) => e);
+    expect(['apply.base-mismatch', 'apply.compile-failed']).toContain(
+      (error as { code?: string }).code,
+    );
+    expect(await snapshot(target)).toEqual(before);
+    expect(git(target, 'status', '--short')).toBe('');
+  }, 180_000);
+});
+
+describe('what the text path and generate write for the same fragment (#262 compatibility)', () => {
+  test('the code the bundle writes has the IR of the text, and generate then rewrites nothing', async () => {
+    const bundle = await compileBundle({
+      ...input(),
+      delta: undefined,
+      text: SETTLE_TEXT(),
+    });
+    const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
+    dirs.push(dir);
+    await writeBundle(dir, bundle);
+    const target = await cloneAt(repo.root, repo.ref);
+    dirs.push(target);
+    await applyBundle({ bundleDir: dir, projectRoot: target, yes: true });
+
+    const { ir: codeIR } = await analyzeProject({
+      configPath: join(target, 'agentic.config.ts'),
+    });
+    const full = checkLang(
+      `${SHOP_TEXT}\n${SETTLE_TEXT().replace('module shop\n\n', '')}`,
+      { file: 'shop.agentic' },
+    );
+    if (!full.ok) throw new Error(JSON.stringify(full.errors));
+    const diff = semanticDiff(codeIR, full.ir).filter(
+      (d) => d.module === 'shop' && !d.id.startsWith('adapter:'),
+    );
+    expect(diff).toEqual([]);
+
+    const names = await readdir(join(target, 'src/shop'), { recursive: true });
+    const files = new Map<string, string>();
+    for (const n of names.filter((n) => n.endsWith('.ts')))
+      files.set(
+        `src/shop/${n.split('\\').join('/')}`,
+        await readFile(join(target, 'src/shop', n), 'utf8'),
+      );
+    const result = generateModule({
+      module: { name: 'shop', path: 'src/shop', text: 'shop.agentic' },
+      text: full,
+      codeIR,
+      files,
+      allowRemove: false,
+      conventions: DEFAULT_CONVENTIONS,
+    });
+    expect({
+      write: result.write.map((f) => f.path),
+      changed: result.changed,
+      removed: result.removed,
+    }).toEqual({ write: [], changed: [], removed: [] });
+  }, 240_000);
 });
