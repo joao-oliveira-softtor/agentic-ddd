@@ -355,6 +355,22 @@ Limites conhecidos:
 
 Os decorators continuam sendo a fonte da verdade até que sejam gerados a partir do texto. Hoje o `.agentic` não gera código nem muda o `compile`. As etapas seguintes estão no [roadmap](docs/ROADMAP.md). A decisão está no [ADR-0009](docs/adr/ADR-0009.md).
 
+Num módulo que declara o seu texto no `agentic.config.ts`, o texto é a fonte da verdade:
+
+```ts
+modules: [{ name: 'orders', path: 'examples/orders', text: 'orders.agentic' }],
+```
+
+```bash
+bun run agentic generate                                      # escreve decorators e esqueletos a partir do texto
+bun run agentic generate --rename method:Order.cancel=method:Order.void
+bun run agentic compile --draft-change <slug>                 # a proposta da mudança, como sempre
+```
+
+O gerador escreve os decorators, os esquemas e as assinaturas, e guarda os corpos escritos à mão. Um item que sai do texto sai do código; se a declaração já não é o esqueleto gerado, só com `--allow-remove`. O `compile` (e o `compile --check` do CI) falha com `lang.drift` quando um decorator editado à mão deixa de dizer o que o texto diz. Campos aceitam descrição, `min`, `integer` e `values`. Módulo sem `text` continua com os decorators como fonte. Ver [ADR-0012](docs/adr/ADR-0012.md).
+
+Proposta por MCP (`propose_change`) ou bundle (`apply`) num módulo em texto ainda falha com `lang.drift` no `compile` seguinte: escreva a mudança no `.agentic` e rode `generate`. O encaixe entre proposta e módulo em texto é da etapa 5 ([#217](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/217)).
+
 ## Skill e agentes de desenvolvimento
 
 A skill autoral [agentic-ddd](skills/agentic-ddd/SKILL.md) orienta autoria e coordenação por gerente/executor. Consulte também a skill gerada do módulo para suas regras e caminhos.
@@ -453,7 +469,7 @@ bun run ci:docker --build                  # rebuild the image
 - **v0.6.0**: primeira publicação no npm, como `agentic-ddd`. Mensagens e texto gerado em inglês com códigos de erro estáveis, Domain MCP por HTTP com OAuth e acesso por módulo, `propose_change` e `agentic apply` com bundle compilado, adaptador Elysia e suporte nativo a Windows.
 - **v0.7.0**: robustez. O runtime passa a expor o erro de um run que falha, valida o payload dos eventos, não perde `publish` sem `await`, dá `ctx.signal` ao use-case e aceita um prazo para use-case fora de operator (504 nas rotas Elysia). O compilador aguenta checkout com CRLF ou BOM, falha antes de sobrescrever um `AGENTS.md` ilegível e não apaga as skills antes de regravá-las. O `agentic apply` roda o código do bundle que aplica: só aplique bundle de origem confiável ([ADR-0007](docs/adr/ADR-0007.md), D15).
 - **Foco atual**: medir se o modelo tático e o framework melhoram o aceite dos agentes, com o ciclo 22 (C0 contra F, pré-registrado e ainda sem execução real; [ADR-0006](docs/adr/ADR-0006.md), D10). O épico #26 está encerrado ([ADR-0003](docs/adr/ADR-0003.md)). O adapter real de LlmPort (#7) e a demonstração CLI com aprovação (#8) estão **em pausa** ([ADR-0004](docs/adr/ADR-0004.md)).
-- **Linguagem de negócio** (etapas 1 a 3 entregues; as seguintes são proposta): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md), o [ADR-0010](docs/adr/ADR-0010.md), o [ADR-0011](docs/adr/ADR-0011.md) e o épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212).
+- **Linguagem de negócio** (etapas 1 a 4 entregues; as seguintes são proposta): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md), o [ADR-0010](docs/adr/ADR-0010.md), o [ADR-0011](docs/adr/ADR-0011.md), o [ADR-0012](docs/adr/ADR-0012.md) e o épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212).
 - **Backlog**: `reactsTo`, contratos gerados e propostas paralelas. Veja [issues, dependências e critérios de aceite](docs/ROADMAP.md).
 
 Design: [`docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md`](docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md) · Decisões: [`docs/adr/ADR-0001.md`](docs/adr/ADR-0001.md)
