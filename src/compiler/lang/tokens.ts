@@ -1,4 +1,5 @@
 import type { Coded } from '../../contracts/codes';
+import { show } from '../delta/schema';
 
 export interface Position {
   readonly line: number;
@@ -18,13 +19,28 @@ export type TokenizeResult =
   { ok: true; tokens: Token[] } | { ok: false; error: LangError };
 
 // \p{M}: a mark continues a name (ẹ́ is e + two marks) but never starts one.
-const LETTER_OR_DIGIT = String.raw`[\p{L}\p{M}\p{Nd}_]`;
+// Set subtraction (v flag), not a lookahead: Bun's regex engine drops a match that ends before an excluded character
+// when the lookahead sits inside a repeated group. Hangul fillers are letters but invisible, so they never belong in a name.
+const LETTER_OR_DIGIT = String.raw`[[\p{L}\p{M}\p{Nd}_]--\p{Default_Ignorable_Code_Point}]`;
+const FIRST_LETTER = String.raw`[[\p{L}_]--\p{Default_Ignorable_Code_Point}]`;
 // A hyphen continues a name only when a letter, digit or _ follows it.
 const NAME = new RegExp(
-  String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
-  'uy',
+  String.raw`${FIRST_LETTER}${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
+  'vy',
 );
 const NUMBER = /\d+/y;
+// Invisible or confusable characters (a plain space stays) are shown as U+XXXX in messages.
+const INVISIBLE = /(?! )[\p{Cc}\p{Cf}\p{Z}\p{Default_Ignorable_Code_Point}]/gu;
+/** A name for a message: invisibles as U+XXXX, then quoted and cut at 80 characters. */
+export function shown(value: string): string {
+  return show(
+    value.replace(
+      INVISIBLE,
+      (c) =>
+        `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`,
+    ),
+  );
+}
 const SIGN = /->|[{}():,|?.[\]]/y;
 const SKIPPED = /(?:[ \t\r]+|\/\/[^\n]*)+/y;
 const ESCAPES: Readonly<Record<string, string>> = {
@@ -64,7 +80,10 @@ function readText(src: string, start: number): Text {
     if (next === undefined || next === '\n' || next === '\r') break;
     const resolved = ESCAPES[next];
     if (resolved === undefined) {
-      return { message: `unknown escape "\\${charAt(src, i + 1)}"`, at: i };
+      return {
+        message: `unknown escape "\\${shown(charAt(src, i + 1)).slice(1, -1)}"`,
+        at: i,
+      };
     }
     value += resolved;
     i++;
@@ -108,7 +127,7 @@ export function tokenize(source: string): TokenizeResult {
     } else {
       const word = readWord(src, i);
       if (word === undefined) {
-        return fail(`unknown character "${charAt(src, i)}"`, here);
+        return fail(`unknown character ${shown(charAt(src, i))}`, here);
       }
       tokens.push({ ...word, ...here });
       i += word.value.length;

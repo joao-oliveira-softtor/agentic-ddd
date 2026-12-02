@@ -14,7 +14,13 @@ import {
 } from './helpers/auth-server';
 import { DEFAULT_CONVENTIONS } from '../src/compiler/conventions';
 import { additionDelta } from '../src/compiler/delta/additions-fixture';
-import { leftovers, shopProposal, shopRepo } from './helpers/shop-repo';
+import {
+  leftovers,
+  REFUND_TEXT,
+  SETTLE_TEXT,
+  shopProposal,
+  shopRepo,
+} from './helpers/shop-repo';
 
 const REPO = resolve(import.meta.dir, '..');
 const LOCK = '.agentic/domain.lock.json';
@@ -422,6 +428,35 @@ describe('agentic mcp --http propose_change', () => {
     expect(r.content[0]!.text).toEndWith('[mcp.input-too-large]');
     expect(r.content[0]!.text).not.toContain('SECRET-MARKER');
     expect(await leftovers(repo)).toEqual(before);
+  });
+
+  test('the scope is checked before the text is read or the base consulted', async () => {
+    const proposal = shopProposal();
+    const refused = async (scope: string, args: object) => {
+      const r = await propose(scope, { ...args, proposal });
+      expect(r.isError).toBe(true);
+      return r.content[0]!.text;
+    };
+    expect(
+      await refused('change:propose:other', { text: REFUND_TEXT }),
+    ).toEndWith('[auth.scope-missing]');
+    // Exists in the base (Order.pay) vs not (Order.refund): the caller cannot tell them apart.
+    const exists = await refused('change:propose:other', {
+      text: SETTLE_TEXT('Order.pay'),
+    });
+    const missing = await refused('change:propose:other', {
+      text: SETTLE_TEXT('Order.refund'),
+    });
+    expect(missing).toEndWith('[auth.scope-missing]');
+    expect(missing).not.toContain('reference-unknown');
+    expect(exists).toBe(missing);
+    expect(
+      await refused('domain:read', { text: 'this is not a proposal' }),
+    ).toEndWith('[auth.scope-missing]');
+    const big = { ...additionDelta(), description: 'x'.repeat(300 * 1024) };
+    expect(await refused('change:propose:other', { delta: big })).toEndWith(
+      '[mcp.input-too-large]',
+    );
   });
 
   test('an input of exactly 256 KiB serialized is still accepted', async () => {

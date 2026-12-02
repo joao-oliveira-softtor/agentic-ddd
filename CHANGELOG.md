@@ -16,6 +16,12 @@
 
 - Business language fields accept a description, `min`, `integer` and `values`, and the IR built from the text lists fields by name ([ADR-0012](docs/adr/ADR-0012.md)) (#237).
 
+- `propose_change` takes `text`, the change written in the business language, in place of `delta` (exactly one of them); the text is read, never executed, adds new items that may cite existing ones, and cannot change an existing item; operators and relations are refused (`lang.not-proposable`). Input over 256 KiB is refused before the scope check; the first 10 text errors are returned. New reference `references/business-language.md` in the authoring skill ([ADR-0013](docs/adr/ADR-0013.md)) (#247).
+
+- Business language messages cut names at 80 characters and show invisible characters as `U+XXXX`; names can no longer carry default-ignorable code points such as U+FE0F (#246).
+
+- A list nested more than 5 levels deep is refused in any Delta, JSON or text (`delta.type-invalid`); the operator, `can`, `approval`, `contains` and `references` lists of the business language are capped at 200, and an overflow names the list; operator and relation errors show only once the rest of the text is valid (#245).
+
 - Value objects in field schemas built from the business language are expanded inline, the shape the decorators write, so packets from the text show the fields of `items` and keep the same `specHash` as the decorators where both say the same; expansion stops at a cycle, after 5 nested value objects and after 100 expanded fields per schema (#234).
 
 - `agentic-ddd spec <file.agentic> --packet <item>` and `--brief <item>` print the packet and the executor brief of an item from the text, with no TypeScript loaded; the brief points the executor at a `*.ts` file under the module folder and forbids `*.agentic` files. Both refuse a file outside the current folder (`lang.file-outside-root`) (#233).

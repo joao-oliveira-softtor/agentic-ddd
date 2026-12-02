@@ -101,6 +101,19 @@ const PASCAL_EN =
 const PASCAL_PT =
   'comece com letra maiúscula, use só letras sem acento e dígitos, e evite palavras que a linguagem de programação já usa, como Date ou Map (por exemplo: Order, OrderItem)';
 const NOT_DECLARED = 'delta.reference-unknown';
+// The English list word is a Keyword id (its Portuguese spelling is the second one in KEYWORDS) or one of four by hand.
+const HAND_PT: Readonly<Record<string, string>> = {
+  method: 'método',
+  parameter: 'parâmetro',
+  field: 'campo',
+  transition: 'transição',
+};
+const listWordPt = (word: string): string =>
+  Object.hasOwn(KEYWORDS, word)
+    ? KEYWORDS[word as keyof typeof KEYWORDS][1]!
+    : Object.hasOwn(HAND_PT, word)
+      ? HAND_PT[word]
+      : word;
 const BAD_NAME = 'delta.invalid-identifier';
 const COLLISION = 'delta.name-collision';
 const SCHEMA = 'delta.schema-invalid';
@@ -175,6 +188,12 @@ const ROWS: readonly Row[] = [
     'um campo de tipo declarado não pode ter restrições nem descrição',
   ),
   row(
+    'lang.not-proposable',
+    'operators and relations .*',
+    null,
+    'operators e relações (contém, referencia) ainda não podem ser propostos em texto: proponha só entidades, valores, eventos, portas e casos de uso novos',
+  ),
+  row(
     'lang.syntax',
     String.raw`unknown character (".*")`,
     null,
@@ -198,13 +217,14 @@ const ROWS: readonly Row[] = [
     'expected (.+?), found (.+)',
     null,
     ([wanted = '', got = '']) =>
-      `esperava ${EXPECTED[wanted] ?? wanted}, encontrou ${FOUND[got] ?? got}`,
+      `esperava ${Object.hasOwn(EXPECTED, wanted) ? EXPECTED[wanted] : wanted}, encontrou ${Object.hasOwn(FOUND, got) ? FOUND[got] : got}`,
   ),
   row(
     'lang.syntax',
     '(.+) is declared twice',
     null,
-    ([word = '']) => `"${TWICE[word] ?? word}" aparece duas vezes`,
+    ([word = '']) =>
+      `"${Object.hasOwn(TWICE, word) ? TWICE[word] : word}" aparece duas vezes`,
   ),
   row(
     BAD_NAME,
@@ -290,6 +310,18 @@ const ROWS: readonly Row[] = [
   ),
   row(
     COLLISION,
+    String.raw`(".*") already exists in the base; removing or redeclaring existing items is not supported`,
+    null,
+    '$1 já existe no projeto; esta proposta só acrescenta itens novos',
+  ),
+  row(
+    COLLISION,
+    String.raw`class (".*") \((".*")\) already exists in the base; removing or renaming existing items is not supported`,
+    null,
+    '$1 ($2) já existe no projeto; esta proposta só acrescenta itens novos',
+  ),
+  row(
+    COLLISION,
     String.raw`(".*") is listed twice`,
     '$1 is listed twice',
     '$1 aparece duas vezes na lista',
@@ -299,6 +331,12 @@ const ROWS: readonly Row[] = [
     String.raw`"(.*?)(?:\[\])*" is not an allowed type`,
     '"$1" is not a type: use text, number, boolean, timestamp, the name of an entity or value declared in this file, or "list of" one of them',
     '"$1" não é um tipo: use texto, número, booleano, data-hora, o nome de uma entidade ou de um valor declarado neste arquivo, ou "lista de" um deles',
+  ),
+  row(
+    'delta.type-invalid',
+    String.raw`(".*") nests lists more than (\d+) levels deep`,
+    '$1 nests lists more than $2 levels deep',
+    '$1 tem listas dentro de listas em mais de $2 níveis',
   ),
   row(
     NOT_DECLARED,
@@ -383,6 +421,13 @@ const ROWS: readonly Row[] = [
     String.raw`Too big: expected string to have <=(\d+) characters`,
     'this name or text is too long: the limit is $1 characters',
     'este nome ou texto é longo demais: o limite é de $1 caracteres',
+  ),
+  row(
+    SCHEMA,
+    String.raw`too many items in the "(.+)" list: the limit is (\d+)`,
+    null,
+    ([word, limit]) =>
+      `há itens demais na lista "${listWordPt(word!)}": o limite é ${limit}`,
   ),
   row(
     SCHEMA,

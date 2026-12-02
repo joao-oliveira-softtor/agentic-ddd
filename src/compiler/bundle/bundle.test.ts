@@ -19,6 +19,7 @@ import {
   leftovers,
   shopProposal,
   shopRepo as sharedShopRepo,
+  SETTLE_TEXT,
 } from '../../../test/helpers/shop-repo';
 import { compileBundle, type Bundle } from './index';
 import { neutralLeaks } from './__fixtures__/neutral-testkit';
@@ -606,6 +607,53 @@ writeFileSync(out, JSON.stringify(base));`,
     expect(await refusal(compileBundle({ ...input(), delta: null }))).toBe(
       'bundle.module-unknown',
     );
+  }, 60_000);
+
+  test.each([
+    ['both a Delta and a text', { text: 'module shop\n' }],
+    ['neither a Delta nor a text', { delta: undefined }],
+  ])(
+    'refuses %s before any worktree exists',
+    async (_, extra) => {
+      const error = await compileBundle({ ...input(), ...extra }).catch(
+        (e: Error) => e,
+      );
+      expect(error).toMatchObject({
+        code: 'bundle.delta-invalid',
+        message: 'send exactly one of delta or text',
+      });
+      expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+    },
+    60_000,
+  );
+
+  test('refuses an unreadable text before any worktree exists', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: 'not a text',
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: expect.stringMatching(/^lang\./) });
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
+  test('refuses a text that does not check against the base commit, with the first error code and every line', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: SETTLE_TEXT('Order.refund').replace(
+        'usecase',
+        'entity Order "Again." {\n  states a | b\n}\n\nusecase',
+      ),
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: 'delta.name-collision' });
+    expect((error as Error).message).toContain('[delta.reference-unknown]');
+    expect((error as Error).message).toStartWith(
+      '3 error(s) in the text:\n3:8: ',
+    );
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
   }, 60_000);
 
   test('a time limit of zero expires at once', async () => {

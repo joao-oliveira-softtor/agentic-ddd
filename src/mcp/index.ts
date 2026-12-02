@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { stableStringify } from '../contracts/canonical';
 import { AgenticError, canonicalPath, formatCoded } from '../contracts/ir';
 import { compileBundle, type Bundle } from '../compiler/bundle/index';
+import { parseProposal, proposalMessage } from '../compiler/lang/index';
 import { moduleAccess, type ModuleAccess } from '../auth/scopes';
 import { MCP_SERVER_VERSION } from './version';
 import { rejectHostOrigin } from './host-origin';
@@ -124,22 +125,33 @@ type Scoped = {
 type Ctx = Pick<ServerContext, 'http'>;
 
 type ProposeArgs = {
-  delta: Record<string, unknown>;
+  delta?: Record<string, unknown>;
+  text?: string;
   proposal: { slug: string; markdown: string };
 };
 
-// Scope, size and source are checked before any work; a published lock has no working copy to compile against.
+const scopeMissing = (what: string) =>
+  new AgenticError(
+    'auth.scope-missing',
+    `the ${PROPOSE_CAPABILITY} scope for the module of the ${what} is needed`,
+  );
+
+// Size, then scope, then source are checked before any work; a published lock has no working copy to compile against.
+// With text, the module comes from the text alone: nothing that depends on the base is answered before the scope check.
 async function proposeChange(
   source: Source,
   access: ModuleAccess,
   args: ProposeArgs,
 ): Promise<Bundle> {
-  if (!coversModule(access, args.delta.module))
-    throw new AgenticError(
-      'auth.scope-missing',
-      `the ${PROPOSE_CAPABILITY} scope for the module of the Delta is needed`,
-    );
   assertInputSize(args);
+  if ((args.delta === undefined) === (args.text === undefined))
+    throw new AgenticError(
+      'mcp.propose-input-invalid',
+      'send exactly one of delta or text',
+    );
+  if (args.delta) {
+    if (!coversModule(access, args.delta.module)) throw scopeMissing('Delta');
+  } else requireGrant(access, PROPOSE_CAPABILITY, 'propose a change');
   if ('published' in source)
     throw new AgenticError(
       'mcp.propose-unavailable',
@@ -147,15 +159,24 @@ async function proposeChange(
     );
   // The base is the HEAD commit (lock, conventions, `changes/`): compileBundle validates,
   // numbers and renders against it, never against the served working copy.
-  return withProposeSlot(() =>
-    compileBundle({
-      delta: args.delta,
-      baseRoot: source.root,
-      configPath: source.config,
-      baseRef: 'HEAD',
-      proposal: args.proposal,
-    }),
-  );
+  const { delta, text } = args;
+  const base = {
+    baseRoot: source.root,
+    configPath: source.config,
+    baseRef: 'HEAD',
+    proposal: args.proposal,
+  };
+  return withProposeSlot(async () => {
+    if (text === undefined) return compileBundle({ delta, ...base });
+    const parsed = parseProposal(text);
+    if (!parsed.ok)
+      throw new AgenticError(
+        parsed.errors[0]!.code,
+        proposalMessage(parsed.errors),
+      );
+    if (!coversModule(access, parsed.module)) throw scopeMissing('text');
+    return compileBundle({ text, ...base });
+  });
 }
 
 type PublishArgs = { hash: string; files: { path: string; content: string }[] };
@@ -551,9 +572,11 @@ export function createDomainServer(
     'propose_change',
     {
       title: 'Propose a change',
-      description: `${LANGUAGE_RULE} Renders a Delta (the domain change as JSON) onto the served project, compiles it in a temporary worktree and returns the compiled bundle: manifest, hash and files (BUNDLE.md first). The proposal (a kebab-case slug and the proposal.md text) is required: the bundle carries it as changes/NNNN-slug/proposal.md. The base, conventions and limits are fixed by the server; nothing is stored.`,
+      description: `${LANGUAGE_RULE} Renders a Delta (the domain change as JSON) onto the served project, compiles it in a temporary worktree and returns the compiled bundle: manifest, hash and files (BUNDLE.md first). Instead of delta, you may send text: the change written in the business language (.agentic), read and never executed. Text may add new items and cite items that already exist, but cannot change an existing item; operators and relations (contains, references) are refused. Names cited from the project are checked against the committed project (HEAD). Read references/business-language.md through authoring_guide first. The proposal (a kebab-case slug and the proposal.md text) is required: the bundle carries it as changes/NNNN-slug/proposal.md. The base, conventions and limits are fixed by the server; nothing is stored.`,
       inputSchema: z.strictObject({
-        delta: z.record(z.string(), z.unknown()),
+        delta: z.record(z.string(), z.unknown()).optional(),
+        // No `.max`: the SDK would answer a generic error before the handler; the size cap is assertInputSize.
+        text: z.string().optional(),
         proposal: z.strictObject({ slug: z.string(), markdown: z.string() }),
       }),
       // Not read-only: it creates a git worktree and runs processes on the server (gone on return).

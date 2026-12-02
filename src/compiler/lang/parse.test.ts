@@ -1273,3 +1273,20 @@ usecase c_o "d" {
     expect(parseLang(ent('m(a: number min 1) "d"')).ok).toBe(false);
   });
 });
+
+describe('parseLang: names in messages', () => {
+  test('a no-break space shows as U+00A0', () => {
+    expect(errorOf('module shop\n')).toMatchObject({
+      code: 'lang.syntax',
+      message: 'unknown character "U+00A0"',
+      line: 1,
+      column: 7,
+    });
+  });
+
+  test('a token of 100000 characters is cut at 80', () => {
+    const e = errorOf(`module m\n\n${'x'.repeat(100000)}\n`);
+    expect(e.message.length).toBeLessThan(200);
+    expect(e.message.endsWith('..."')).toBe(true);
+  });
+});
