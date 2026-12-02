@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkLang } from './check';
 import { constraintProblem } from './constraints';
+import {
+  checkLang,
+  checkProposal,
+  parseProposal,
+  proposalMessage,
+} from './check';
+import { baseIR } from '../delta/additions-fixture';
 import { INSTANCE_MEMBERS } from '../delta/names';
 import { positionOf } from './parse';
 import { SHOP, SHOP_MONEY, SHOP_OPERATOR } from './__fixtures__/shop';
@@ -159,7 +165,10 @@ describe('positionOf', () => {
   test('falls back across several segments', () => {
     expect(
       positionOf(positions, 'entities[0].methods[1].params[3].type'),
-    ).toEqual({ line: 4, column: 3 });
+    ).toEqual({
+      line: 4,
+      column: 3,
+    });
   });
 
   test('a path with no parent is 1:1', () => {
@@ -248,11 +257,14 @@ describe('checkLang extras', () => {
     expect(codes(src)).toEqual(['delta.name-collision']);
   });
 
-  test('delta and extras errors come together, sorted by line', () => {
+  test('extras errors wait for a valid Delta', () => {
     const src = `module m\nentity A "a." {\n  states s\n  contains Ghost\n  go() "g." {\n    s -> nowhere\n  }\n}`;
     expect(errorsOf(src).map((e) => [e.line, e.code])).toEqual([
-      [4, 'delta.reference-unknown'],
       [6, 'delta.reference-unknown'],
+    ]);
+    const valid = src.replace('s -> nowhere', 's -> s');
+    expect(errorsOf(valid).map((e) => [e.line, e.code])).toEqual([
+      [4, 'delta.reference-unknown'],
     ]);
   });
 });
@@ -281,11 +293,13 @@ describe('checkLang IR rules', () => {
     const r = checkLang(
       `module m usecase u "x" { when "w" } operator op "x" { instructions "i" can u approval ${names} }`,
     );
-    expect(r.ok).toBe(false);
-    expect(
-      !r.ok &&
-        r.errors.some((e) => e.code === 'validate.operator-approval-unknown'),
-    ).toBe(true);
+    // No throw (stack safety); the 800k names overflow the 200 cap, one error.
+    expect(!r.ok && r.errors.map((e) => [e.code, e.message])).toEqual([
+      [
+        'delta.schema-invalid',
+        'too many items in the "approval" list: the limit is 200',
+      ],
+    ]);
   }, 30_000);
 
   test('operator name format', () => {
@@ -648,8 +662,8 @@ const ROWS: Row[] = [
     entity(
       `go(${Array.from({ length: 21 }, (_, i) => `p${i}: string`).join(', ')}) "x"`,
     ),
-    'too many items in this list: the limit is 20',
-    'há itens demais nesta lista: o limite é 20',
+    'too many items in the "parameter" list: the limit is 20',
+    'há itens demais na lista "parâmetro": o limite é 20',
   ),
   row(
     'C37',
@@ -905,5 +919,614 @@ describe('checkLang: a long values list', () => {
     const t = performance.now();
     constraintProblem('string', { values: [...values, 'v0'] });
     expect(performance.now() - t).toBeLessThan(500);
+  });
+});
+
+describe('checkLang list depth (#218 note 3)', () => {
+  const depthText = (kw: string, type: string) =>
+    `${kw} m\n\nentity A "a." {\n  states x | y\n}\n\nevent E of A "e." {\n  b: ${type}\n}\n`;
+  const deepErrors = (source: string) =>
+    errorsOf(source).filter((e) => e.code === 'delta.type-invalid');
+
+  test('6 levels of [] fail on the field line; 5 pass', () => {
+    expect(checkLang(depthText('module', 'text[][][][][]')).ok).toBe(true);
+    expect(deepErrors(depthText('module', 'text[][][][][][]'))).toEqual([
+      expect.objectContaining({
+        line: 8,
+        message: '"string[][][][][][]" nests lists more than 5 levels deep',
+      }),
+    ]);
+  });
+
+  test('the same message in Portuguese', () => {
+    const [e] = deepErrors(depthText('módulo', 'texto[][][][][][]'));
+    expect(e!.message).toBe(
+      '"string[][][][][][]" tem listas dentro de listas em mais de 5 níveis',
+    );
+  });
+
+  test('list of x6 and 97 [] give the same code', () => {
+    const lo = deepErrors(depthText('module', `${'list of '.repeat(6)}text`));
+    expect(lo.map((e) => e.code)).toEqual(['delta.type-invalid']);
+    expect(
+      deepErrors(depthText('module', `text${'[]'.repeat(97)}`)),
+    ).toHaveLength(1);
+  });
+});
+
+describe('checkLang names that collide with Object.prototype (#218 notes 3 and 5)', () => {
+  const stateText = (name: string) =>
+    `module m\n\nentity A "a." {\n  states ${name} | y\n}\n`;
+
+  test('a field called constructor is an own key of the payload schema', () => {
+    const r = checkLang(
+      `module m\n\nentity A "a." {\n  states x | y\n}\n\nevent E of A "e." {\n  constructor: text\n}\n`,
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    const props = r.ir.events[0]!.payloadSchema.properties as object;
+    expect(Object.hasOwn(props, 'constructor')).toBe(true);
+  });
+
+  test.each([
+    ['pending\u{fe0f}', 'U+FE0F'],
+    ['\u3164x', 'U+3164'],
+  ])(
+    'a state with a default-ignorable code point is refused: %j',
+    (name, hex) => {
+      const r = checkLang(stateText(name));
+      expect(r.ok).toBe(false);
+      if (!r.ok)
+        expect(r.errors[0]!.message).toBe(`unknown character "${hex}"`);
+    },
+  );
+
+  test('an accented state is still accepted', () => {
+    expect(checkLang(stateText('concluído')).ok).toBe(true);
+  });
+});
+
+describe('checkLang list caps (#218 notes 1, 2 and 4)', () => {
+  const CART = `module shop
+
+entity Cart "Um carrinho." {
+  states open | closed
+  static open(id: string): Cart "Abre um carrinho."
+  close() "Fecha o carrinho." {
+    open -> closed
+  }
+}
+
+usecase close_cart "Fecha um carrinho." {
+  when "Quando o cliente termina."
+  uses Cart.close
+}
+`;
+  const repeat = (n: number, word: string) =>
+    Array.from({ length: n }, () => word).join(', ');
+  const operator = (inside: string, name = 'big-op') =>
+    `\noperator ${name} "Opera." {\n  instructions "Feche."\n  ${inside}\n}\n`;
+  const overflow = (source: string) =>
+    errorsOf(source).map(({ code, message }) => ({ code, message }));
+  const tooMany = (word: string, limit = 200) => [
+    {
+      code: 'delta.schema-invalid' as const,
+      message: `too many items in the "${word}" list: the limit is ${limit}`,
+    },
+  ];
+
+  test('201 operators give one error naming the list', () => {
+    const operators = Array.from({ length: 201 }, (_, i) =>
+      operator('can close_cart', `op-${i}`),
+    ).join('');
+    expect(overflow(CART + operators)).toEqual(tooMany('operator'));
+  });
+
+  test.each([
+    ['can', (n: number) => `can ${repeat(n, 'close_cart')}`],
+    [
+      'approval',
+      (n: number) => `can close_cart\n  approval ${repeat(n, 'close_cart')}`,
+    ],
+  ])('an operator with 201 names in %s gives one error', (word, inside) => {
+    expect(overflow(CART + operator(inside(201)))).toEqual(tooMany(word));
+  });
+
+  test.each(['contains', 'references'])(
+    'an entity with 201 names in %s gives one error',
+    (word) => {
+      const source = CART.replace(
+        '  states open',
+        `  ${word} ${repeat(201, 'Cart')}\n  states open`,
+      );
+      expect(overflow(source)).toEqual(tooMany(word));
+    },
+  );
+
+  test('100,000 repeated names give one error', () => {
+    expect(
+      overflow(CART + operator(`can ${repeat(100_000, 'close_cart')}`)),
+    ).toEqual(tooMany('can'));
+  });
+
+  test('a value with 101 fields names "field", in both languages', () => {
+    const fields = (n: number) =>
+      Array.from({ length: n }, (_, i) => `f${i}: string`).join('\n  ');
+    const value = (kw: string, v: string) =>
+      `${kw} m\n\nvalue V "v." {\n  ${fields(101)}\n}\n`.replace('value', v);
+    expect(overflow(value('module', 'value'))).toEqual(tooMany('field', 100));
+    expect(overflow(value('módulo', 'valor'))).toEqual([
+      {
+        code: 'delta.schema-invalid' as const,
+        message: 'há itens demais na lista "campo": o limite é 100',
+      },
+    ]);
+  });
+
+  test('201 entities name "entity"', () => {
+    const entities = Array.from(
+      { length: 201 },
+      (_, i) => `entity E${i} "e." {\n  states a | b\n}\n`,
+    ).join('');
+    expect(overflow(`module m\n\n${entities}`)).toEqual(tooMany('entity'));
+  });
+
+  test('201 names in Portuguese use the Portuguese word', () => {
+    const source = CART.replace('module', 'módulo').replace(
+      '  states open',
+      `  contém ${repeat(201, 'Cart')}\n  states open`,
+    );
+    expect(overflow(source)).toEqual([
+      {
+        code: 'delta.schema-invalid' as const,
+        message: 'há itens demais na lista "contém": o limite é 200',
+      },
+    ]);
+  });
+
+  test('"enxurrada": a file over 250 KiB gives at most 2 errors', () => {
+    let source = 'module m\n';
+    for (let i = 0; source.length <= 250 * 1024; i++)
+      source += `entity E${i} "e." {\n  states a | b\n  contains ${repeat(10, 'Q')}\n}\n`;
+    const { length } = errorsOf(source);
+    expect(length).toBeGreaterThan(0);
+    expect(length).toBeLessThanOrEqual(2);
+  });
+
+  test('exactly 200 operators are accepted', () => {
+    const operators = Array.from({ length: 200 }, (_, i) =>
+      operator('can close_cart', `op-${i}`),
+    ).join('');
+    expect(checkLang(CART + operators).ok).toBe(true);
+  });
+
+  test('the overflow error points at the 201st operator', () => {
+    const operators = Array.from({ length: 201 }, (_, i) =>
+      operator('can close_cart', `op-${i}`),
+    ).join('');
+    const source = CART + operators;
+    const [e] = errorsOf(source);
+    const line =
+      source.split('\n').findIndex((l) => l.startsWith('operator op-200 ')) + 1;
+    expect([e!.line, e!.column]).toEqual([line, 1]);
+  });
+
+  test('101 states in a transition name "transition"', () => {
+    const from = Array.from({ length: 101 }, () => 'a').join(' | ');
+    const source = `module m\n\nentity E "e." {\n  states a | b\n  go() "g." {\n    ${from} -> b\n  }\n}\n`;
+    expect(overflow(source)).toEqual(tooMany('transition', 100));
+  });
+
+  test('101 names in the needs of a use case name "needs"', () => {
+    const ports = Array.from({ length: 101 }, (_, i) => `P${i}`);
+    const source = `${CART}${ports.map((p) => `port ${p} of Cart "x." { }\n`).join('')}usecase u "x." {\n  when "w"\n  needs ${ports.join(', ')}\n}\n`;
+    expect(overflow(source)).toEqual([
+      ...tooMany('port', 100),
+      ...tooMany('needs', 100),
+    ]);
+  });
+
+  test('"enxurrada distinta": one error per distinct unknown name and list', () => {
+    const names = Array.from({ length: 200 }, (_, i) => `N${i}`).join(', ');
+    const source = `module m\n${Array.from({ length: 200 }, (_, i) => `entity E${i} "e." {\n  states a | b\n  contains ${names}\n}\n`).join('')}`;
+    expect(errorsOf(source)).toHaveLength(200 * 200);
+  });
+
+  test('N4b: a chain of 200 entities that each contain the next terminates', () => {
+    const source = `module m\n${Array.from({ length: 200 }, (_, i) => `entity E${i} "e." {\n  states a | b\n${i < 199 ? `  contains E${i + 1}\n` : ''}}\n`).join('')}`;
+    expect(checkLang(source).ok).toBe(true);
+  });
+
+  test('a repeated and an unknown name are each reported once per list', () => {
+    const source = CART.replace(
+      '  states open',
+      '  contains Ghost, Ghost, Ghost, Cart, Cart\n  states open',
+    );
+    expect(overflow(source).map((e) => e.code)).toEqual([
+      'delta.reference-unknown',
+      'delta.name-collision',
+      'delta.name-collision',
+    ]);
+  });
+});
+
+describe('checkLang: long and invisible names in messages', () => {
+  const LONG = 'x'.repeat(100000);
+  const cut = `"${'x'.repeat(80)}..."`;
+  test.each([
+    ['module', 'entity', 'contains'],
+    ['módulo', 'entidade', 'contém'],
+  ])('a name of 100000 characters in contains (%s)', (m, e, c) => {
+    const msgs = errorsOf(`${m} m\n${e} A "a." {\n  ${c} ${LONG}\n}`).map(
+      (x) => x.message,
+    );
+    expect(msgs.length).toBe(1);
+    expect(msgs[0]).toContain(cut);
+    expect(msgs[0].length).toBeLessThan(300);
+  });
+
+  test.each([
+    ['module', 'operator', 'can'],
+    ['módulo', 'operador', 'pode'],
+  ])('a name of 100000 characters in can (%s)', (m, o, c) => {
+    const msgs = errorsOf(
+      `${m} m\n${o} op "x" {\n  instructions "i"\n  ${c} ${LONG}\n}`,
+    ).map((x) => x.message);
+    expect(msgs.length).toBe(1);
+    expect(msgs[0]).toContain(cut);
+    expect(msgs[0].length).toBeLessThan(300);
+  });
+
+  test('a repeated long name is cut too', () => {
+    const src = `module m\nentity B "b." {\n}\nentity A "a." {\n  contains ${LONG}, ${LONG}, B\n}`;
+    expect(errorsOf(src).map((x) => x.message)).toContain(
+      `${cut} is listed twice`,
+    );
+  });
+
+  test('a long found name is cut in Portuguese too', () => {
+    const r = checkLang(`módulo m\n\n${LONG}\n`);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    const e = r.errors[0];
+    expect(e?.code).toBe('lang.syntax');
+    expect(e?.message.length).toBeLessThan(200);
+    expect(e?.message.startsWith('esperava')).toBe(true);
+    expect(e?.message.endsWith('..."')).toBe(true);
+  });
+});
+
+const SETTLE = `module shop
+
+usecase settle_order "Settles a paid order." {
+  when "When the payment clears."
+  uses Order.pay
+  emits OrderPaid
+}
+`;
+const SETTLE_PT = `módulo shop
+
+caso-de-uso settle_order "Settles a paid order." {
+  quando "When the payment clears."
+  usa Order.refund
+  emite OrderPaid
+}
+`;
+const REFUND = `module shop
+
+entity Refund "A refund." {
+  states requested | done
+  static request(orderId: string): Refund "Requests a refund."
+  complete() "Completes the refund." {
+    requested -> done
+    emits RefundCompleted
+  }
+}
+
+event RefundCompleted of Refund "Refund completed." {
+  refundId: string
+}
+
+usecase complete_refund "Completes a refund." {
+  when "When the payment provider confirms."
+  uses Refund.complete
+  emits RefundCompleted
+}
+`;
+const OPERATOR = `module shop
+
+entity Refund "r." {
+  states a | b
+  close() "c." {
+    a -> b
+  }
+}
+
+usecase close_refund "c." {
+  when "w."
+  uses Refund.close
+}
+
+operator refund-operator "o." {
+  instructions "i."
+  can close_refund
+}
+`;
+const RELATION_FIRST = `module shop
+
+entity Refund "r." {
+  states a | b
+  contains Line
+}
+
+operator refund-operator "o." {
+  instructions "i."
+  can close_refund
+}
+`;
+const OPERATOR_FIRST = `module shop
+
+operator refund-operator "o." {
+  instructions "i."
+  can close_refund
+}
+
+entity Refund "r." {
+  states a | b
+  contains Line
+}
+`;
+const CONTAINS = `module shop
+
+entity Refund "r." {
+  states a | b
+  contains Line
+}
+
+entity Line "l." {
+  states x | y
+}
+`;
+const GHOST_PT = `módulo shop
+
+entidade Reembolso "x." {
+  estados a | b
+}
+
+evento Feito de Fantasma "f." {
+  id: texto
+}
+`;
+const COLLISION_PT = `módulo shop
+
+entidade Order "x." {
+  estados a | b
+}
+`;
+interface Failed {
+  code: string;
+  message: string;
+  line: number;
+  column: number;
+}
+const fails = (r: { ok: boolean; errors?: Failed[] }): Failed[] => {
+  if (r.ok || !r.errors) throw new Error('expected errors');
+  return r.errors;
+};
+
+describe('parseProposal', () => {
+  test('gives the module without looking at the base', () => {
+    expect(parseProposal(SETTLE)).toEqual({ ok: true, module: 'shop' });
+  });
+
+  test.each([
+    ['operator', OPERATOR, 15],
+    ['contains', CONTAINS, 5],
+  ])('refuses %s with one lang.not-proposable', (_, text, line) => {
+    const errors = fails(parseProposal(text));
+    expect(errors.map((e) => [e.code, e.line])).toEqual([
+      ['lang.not-proposable', line],
+    ]);
+    expect(errors[0].message).toStartWith('operators and relations');
+  });
+
+  test.each([
+    ['the relation', RELATION_FIRST, 5],
+    ['the operator', OPERATOR_FIRST, 3],
+  ])('reports %s when it comes first', (_, text, line) => {
+    expect(fails(parseProposal(text)).map((e) => [e.code, e.line])).toEqual([
+      ['lang.not-proposable', line],
+    ]);
+  });
+
+  test('says it in Portuguese when the text is', () => {
+    const errors = fails(parseProposal(OPERATOR.replace('module', 'módulo')));
+    expect(errors[0].message).toStartWith('operators e relações');
+  });
+});
+
+describe('checkProposal', () => {
+  test('settle passes against the base', () => {
+    const r = checkProposal(SETTLE, baseIR());
+    if (!r.ok) throw new Error(JSON.stringify(r.errors));
+    expect(r.delta.useCases[0]?.uses).toEqual(['method:Order.pay']);
+    expect(r.delta.useCases[0]?.emits).toEqual(['OrderPaid']);
+  });
+
+  test('settle without a base is an unknown reference', () => {
+    expect(fails(checkProposal(SETTLE, null)).map((e) => e.code)).toContain(
+      'delta.reference-unknown',
+    );
+  });
+
+  test('a method the base lacks fails on the uses line, worded for the base', () => {
+    const text = SETTLE.replace('Order.pay', 'Order.refund');
+    const en = fails(checkProposal(text, baseIR()));
+    expect(en[0].code).toBe('delta.reference-unknown');
+    expect(en[0].line).toBe(5);
+    expect(en[0].message).toBe(
+      '"Order.refund" is not a method declared in this text or in the project',
+    );
+    const pt = fails(checkProposal(SETTLE_PT, baseIR()));
+    expect(pt.map((e) => e.message)).toContain(
+      '"Order.refund" não é um método declarado neste texto nem no projeto',
+    );
+  });
+
+  test('refund passes', () => {
+    expect(checkProposal(REFUND, baseIR()).ok).toBe(true);
+  });
+
+  test('a collision with the base is worded for a proposal', () => {
+    const errors = fails(checkProposal(COLLISION_PT, baseIR()));
+    expect(errors[0].message).toBe(
+      '"Order" ("Order") já existe no projeto; esta proposta só acrescenta itens novos',
+    );
+  });
+
+  test.each([
+    [
+      'en',
+      'module shop\n\nentity Dup "d." {\n  states a | b\n}\n\nentity Dup "d." {\n  states a | b\n}\n',
+      'in this file',
+    ],
+    [
+      'pt',
+      'módulo shop\n\nentidade Dup "d." {\n  estados a | b\n}\n\nentidade Dup "d." {\n  estados a | b\n}\n',
+      'neste arquivo',
+    ],
+  ])(
+    'a duplicate inside the text keeps "%s" file wording',
+    (_, text, wording) => {
+      const messages = fails(checkProposal(text, baseIR())).map(
+        (e) => e.message,
+      );
+      expect(messages.some((m) => m.includes(wording))).toBe(true);
+      expect(messages.join('\n')).not.toContain('projeto');
+      expect(messages.join('\n')).not.toContain('the project');
+    },
+  );
+
+  test('a ghost entity in Portuguese', () => {
+    expect(fails(checkProposal(GHOST_PT, baseIR()))[0].message).toBe(
+      'a entidade "Fantasma" não está declarada neste texto nem no projeto',
+    );
+  });
+
+  test('checkLang of the same texts keeps saying "arquivo"', () => {
+    expect(fails(checkLang(GHOST_PT))[0].message).toBe(
+      'a entidade "Fantasma" não está declarada neste arquivo',
+    );
+    expect(
+      fails(checkLang(SETTLE.replace('Order.pay', 'Order.refund')))[0].message,
+    ).toContain('declared in this file');
+    expect(checkLang(OPERATOR).ok).toBe(true);
+  });
+});
+
+describe('checkProposal: a module written in decorators (decision G1)', () => {
+  const refused = (text: string, options?: { textModule?: boolean }) =>
+    fails(checkProposal(text, baseIR(), options)).map((e) => [e.code, e.line]);
+  const withInput = (field: string) =>
+    `module shop\n\nusecase place_order "Places." {\n  when "w"\n  input { ${field} }\n}\n`;
+
+  test.each([
+    ['a number rule', 'quantity: number integer min 1'],
+    ['values', 'status: string values "a"'],
+    ['a description only', 'note: string "n"'],
+  ])('refuses %s on the line of the field', (_, field) => {
+    const text = withInput(field).replace(
+      '{ ' + field + ' }',
+      '{\n    ' + field + '\n  }',
+    );
+    expect(refused(text)).toEqual([['lang.not-proposable', 6]]);
+  });
+
+  test('says it in English and in Portuguese', () => {
+    const text = withInput('quantity: number integer min 1');
+    expect(fails(checkProposal(text, baseIR()))[0].message).toBe(
+      'field constraints and descriptions (min, integer, values, a field description) cannot be proposed as text for a module written in decorators',
+    );
+    const pt = `módulo shop\n\ncaso-de-uso place_order "Places." {\n  quando "w"\n  entrada {\n    quantity: number inteiro mín 1\n  }\n}\n`;
+    expect(fails(checkProposal(pt, baseIR()))[0].message).toBe(
+      'restrições e descrições de campo (mín, inteiro, valores, a descrição de um campo) não podem ser propostas em texto para um módulo escrito em decorators',
+    );
+  });
+
+  test('one error per field, in the order of the lines (the value object is read after the use case)', () => {
+    const text = `module shop
+
+value Qty "q." {
+  amount: number integer
+}
+
+usecase place_order "Places." {
+  when "w"
+  input {
+    quantity: number min 1
+  }
+}
+`;
+    expect(refused(text)).toEqual([
+      ['lang.not-proposable', 4],
+      ['lang.not-proposable', 10],
+    ]);
+  });
+
+  test('a fragment without constraints passes, and the operator is still refused', () => {
+    expect(checkProposal(SETTLE, baseIR()).ok).toBe(true);
+    expect(refused(OPERATOR)).toEqual([['lang.not-proposable', 15]]);
+  });
+});
+
+describe('proposal edges', () => {
+  const broken = 'module shop\n\nentity {';
+  test('an unreadable text fails with a lang error in both entry points', () => {
+    expect(fails(parseProposal(broken))[0].code).toStartWith('lang.');
+    expect(fails(checkProposal(broken, baseIR()))[0].code).toStartWith('lang.');
+  });
+
+  test('a single contains is refused as not proposable', () => {
+    const text = 'module shop\n\nentity A "a." {\n  contains Order\n}\n';
+    expect(fails(parseProposal(text)).map((e) => e.code)).toEqual([
+      'lang.not-proposable',
+    ]);
+  });
+
+  test('a single references is refused as not proposable', () => {
+    const text = 'module shop\n\nentity A "a." {\n  references Order\n}\n';
+    expect(fails(parseProposal(text)).map((e) => e.code)).toEqual([
+      'lang.not-proposable',
+    ]);
+  });
+
+  test('exactly 10 errors are not announced as cut', () => {
+    const text =
+      'module shop\n\n' +
+      Array.from(
+        { length: 10 },
+        (_, i) => `event Gone${i} of Ghost "g." {\n  id: text\n}\n`,
+      ).join('\n');
+    const errors = fails(checkProposal(text, baseIR()));
+    expect(proposalMessage(errors as never)).toStartWith(
+      '10 error(s) in the text:\n',
+    );
+  });
+});
+
+describe('proposalMessage', () => {
+  test('keeps the first 10 of 15 errors', () => {
+    const text =
+      'module shop\n\n' +
+      Array.from(
+        { length: 15 },
+        (_, i) => `event Gone${i} of Ghost "g." {\n  id: text\n}\n`,
+      ).join('\n');
+    const errors = fails(checkProposal(text, baseIR()));
+    expect(errors.length).toBe(15);
+    const message = proposalMessage(errors as never);
+    const lines = message.split('\n');
+    expect(lines[0]).toBe('15 error(s) in the text, first 10:');
+    expect(lines.length).toBe(11);
+    expect(lines[1]).toMatch(/^3:\d+: .*\[delta\.reference-unknown\]$/);
   });
 });

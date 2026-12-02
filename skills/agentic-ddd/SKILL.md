@@ -10,6 +10,7 @@ In a module that declares `text` in `agentic.config.ts`, the `.agentic` file is 
 Load only the references you need:
 
 - [Authoring](references/authoring.md): declare or change the domain, schemas and proposals.
+- [Business language](references/business-language.md): write a proposal as `.agentic` text for `propose_change`.
 - [Manager](references/manager.md): prepare contracts and coordinate sequential execution.
 - [Executor](references/executor.md): execute a packet without changing the specification, including tactical items (value object, port) and infrastructure items (adapter).
 - [Domain executor](references/executor-domain.md): a `domain` item in an isolated context, with only the packet.

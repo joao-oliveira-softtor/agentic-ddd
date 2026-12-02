@@ -1,4 +1,10 @@
-export { checkLang, type CheckResult } from './check';
+export {
+  checkLang,
+  checkProposal,
+  parseProposal,
+  proposalMessage,
+  type CheckResult,
+} from './check';
 export { langIR } from './build-ir';
 export { KEYWORDS, TYPE_WORDS, isKeyword, type Keyword } from './keywords';
 export { languageOf, localize, type Language } from './wording';

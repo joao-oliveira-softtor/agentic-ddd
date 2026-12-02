@@ -184,6 +184,8 @@ export const ERROR_CODES = {
     'An item left the text but its code has more than the generated skeleton (a written body or an extra member), or has no source file to find it in; generate removes it only with --allow-remove.',
   'lang.rename-invalid':
     'A --rename pair is not two full ids of the same kind, or the old id is not in the code of the module, or the new id is not in its text.',
+  'lang.not-proposable':
+    'A business language text sent to propose_change declares an operator or a relation, which a proposal cannot carry yet, or a field constraint or description for a module written in decorators.',
   'lang.syntax':
     'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
 
@@ -218,6 +220,8 @@ export const ERROR_CODES = {
   'mcp.origin-denied': 'The request Origin header is not allowed.',
   'mcp.propose-busy':
     'Another propose_change is running on this server; retry shortly.',
+  'mcp.propose-input-invalid':
+    'propose_change needs exactly one of delta or text.',
   'mcp.propose-unavailable':
     'propose_change needs a working copy with a git history; this server serves a published lock.',
   'mcp.publish-busy':

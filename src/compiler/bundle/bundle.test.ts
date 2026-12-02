@@ -13,12 +13,25 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import {
+  cloneAt,
+  snapshot,
+  writeBundle,
+} from '../../../test/helpers/apply-fixture';
+import { analyzeProject } from '../compile';
+import { DEFAULT_CONVENTIONS } from '../conventions';
 import { additionDelta } from '../delta/additions-fixture';
+import { semanticDiff } from '../diff';
+import { checkLang } from '../lang/check';
+import { generateModule } from '../lang/generate';
+import { applyBundle } from './apply';
 import {
   git,
   leftovers,
   shopProposal,
   shopRepo as sharedShopRepo,
+  SETTLE_TEXT,
+  SHOP_TEXT,
 } from '../../../test/helpers/shop-repo';
 import { compileBundle, type Bundle } from './index';
 import { neutralLeaks } from './__fixtures__/neutral-testkit';
@@ -35,8 +48,9 @@ const dirs: string[] = [];
 /** The shared shop fixture, its root tracked for cleanup. */
 async function shopRepo(
   mutateAfterCompile?: (root: string) => Promise<void>,
+  text?: string,
 ): ReturnType<typeof sharedShopRepo> {
-  const made = await sharedShopRepo(mutateAfterCompile, 'bundle-base-');
+  const made = await sharedShopRepo(mutateAfterCompile, 'bundle-base-', text);
   dirs.push(made.root);
   return made;
 }
@@ -608,6 +622,68 @@ writeFileSync(out, JSON.stringify(base));`,
     );
   }, 60_000);
 
+  test.each([
+    ['both a Delta and a text', { text: 'module shop\n' }],
+    ['neither a Delta nor a text', { delta: undefined }],
+  ])(
+    'refuses %s before any worktree exists',
+    async (_, extra) => {
+      const error = await compileBundle({ ...input(), ...extra }).catch(
+        (e: Error) => e,
+      );
+      expect(error).toMatchObject({
+        code: 'bundle.delta-invalid',
+        message: 'send exactly one of delta or text',
+      });
+      expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+    },
+    60_000,
+  );
+
+  test('refuses an unreadable text before any worktree exists', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: 'not a text',
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: expect.stringMatching(/^lang\./) });
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
+  test('refuses a text that does not check against the base commit, with the first error code and every line', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: SETTLE_TEXT('Order.refund').replace(
+        'usecase',
+        'entity Order "Again." {\n  states a | b\n}\n\nusecase',
+      ),
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: 'delta.name-collision' });
+    expect((error as Error).message).toContain('[delta.reference-unknown]');
+    expect((error as Error).message).toStartWith(
+      '3 error(s) in the text:\n3:8: ',
+    );
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
+  test('refuses a field constraint in a module written in decorators (decision G1), on its line', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: SETTLE_TEXT().replace(
+        '  when',
+        '  input {\n    quantity: number integer min 1\n  }\n  when',
+      ),
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: 'lang.not-proposable' });
+    expect((error as Error).message).toStartWith('1 error(s) in the text:\n5:');
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
   test('a time limit of zero expires at once', async () => {
     expect(await refusal(compileBundle({ ...input(), timeoutMs: 0 }))).toBe(
       'bundle.compile-timeout',
@@ -903,4 +979,168 @@ describe('what the bundle lists', () => {
     expect(listed.length).toBeGreaterThan(0);
     expect(listed).toEqual(bundle.manifest.layers.target.waves.flat());
   }, 120_000);
+});
+
+describe('a module with text today (#262: what happens before the join is changed)', () => {
+  let textRepo: Awaited<ReturnType<typeof shopRepo>>;
+  beforeAll(async () => {
+    textRepo = await shopRepo(undefined, SHOP_TEXT);
+  }, 60_000);
+
+  const fails = async (call: Promise<unknown>) => {
+    const error = (await call.catch((e: Error) => e)) as Error & {
+      code?: string;
+    };
+    expect(error.code).toBe('bundle.compile-failed');
+    expect(error.message).toContain('lang.drift');
+    expect(git(textRepo.root, 'status', '--short')).toBe('');
+    expect(await leftovers(textRepo)).toEqual({ dirs: [], worktrees: 1 });
+  };
+  const base = () => ({
+    baseRoot: textRepo.root,
+    baseRef: textRepo.ref,
+    proposal: shopProposal(),
+  });
+
+  test('a text fragment is refused with lang.drift and nothing is written', async () => {
+    await fails(compileBundle({ ...base(), text: SETTLE_TEXT() }));
+  }, 120_000);
+
+  test('a Delta is refused with lang.drift and nothing is written', async () => {
+    await fails(compileBundle({ ...base(), delta: additionDelta() }));
+  }, 120_000);
+
+  test('a bundle made before the module declared text is refused on apply, and the tree is unchanged', async () => {
+    const bundle = await compileBundle({
+      ...input(),
+      text: undefined,
+      delta: additionDelta(),
+    });
+    const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
+    dirs.push(dir);
+    await writeBundle(dir, bundle);
+    const target = await cloneAt(repo.root, repo.ref);
+    dirs.push(target);
+    const config = join(target, 'agentic.config.ts');
+    await writeFile(
+      config,
+      (await readFile(config, 'utf8')).replace(
+        "path: 'src/shop' }",
+        "path: 'src/shop', text: 'shop.agentic' }",
+      ),
+    );
+    await writeFile(join(target, 'src/shop/shop.agentic'), SHOP_TEXT);
+    git(target, 'add', '-A');
+    git(target, 'commit', '-q', '-m', 'the module declares text');
+    const before = await snapshot(target);
+    const error = await applyBundle({
+      bundleDir: dir,
+      projectRoot: target,
+      yes: true,
+    }).catch((e: { code?: string }) => e);
+    expect(['apply.base-mismatch', 'apply.compile-failed']).toContain(
+      String((error as { code?: string }).code),
+    );
+    expect(await snapshot(target)).toEqual(before);
+    expect(git(target, 'status', '--short')).toBe('');
+  }, 180_000);
+});
+
+/** A rich fragment without field constraints and without a named type in a field. */
+const RICH_TEXT = `module shop
+
+value Money "A money value." {
+  amount: number
+  note?: string
+}
+
+entity Invoice "An invoice." {
+  states draft | issued
+  issue(reference: string, total: number) "Issues the invoice." {
+    rule issued-has-total "An issued invoice has a total."
+      example given "a draft" when "it is issued" then "it has a total"
+    draft -> issued
+    emits InvoiceIssued
+  }
+}
+
+event InvoiceIssued of Invoice "An invoice was issued." {
+  reference: string
+  total: number
+}
+
+usecase bill_order "Bills a paid order." {
+  when "When the order is paid."
+  input {
+    order_id: string
+    total: number
+  }
+  uses Order.pay, Invoice.issue
+  emits OrderPaid, InvoiceIssued
+}
+`;
+
+describe('what the text path and generate write for the same fragment (#262 compatibility)', () => {
+  test.each([
+    ['a simple fragment', SETTLE_TEXT()],
+    ['a rich fragment', RICH_TEXT],
+  ])(
+    '%s: the code the bundle writes has the IR of the text, and generate then rewrites nothing',
+    async (_name, fragment) => {
+      const bundle = await compileBundle({
+        ...input(),
+        delta: undefined,
+        text: fragment,
+      });
+      const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
+      dirs.push(dir);
+      await writeBundle(dir, bundle);
+      const target = await cloneAt(repo.root, repo.ref);
+      dirs.push(target);
+      await applyBundle({ bundleDir: dir, projectRoot: target, yes: true });
+
+      const { ir: codeIR } = await analyzeProject({
+        configPath: join(target, 'agentic.config.ts'),
+      });
+      const full = checkLang(
+        `${SHOP_TEXT}\n${fragment.replace('module shop\n\n', '')}`,
+        { file: 'shop.agentic' },
+      );
+      if (!full.ok) throw new Error(JSON.stringify(full.errors));
+      const diff = semanticDiff(codeIR, full.ir).filter(
+        (d) => d.module === 'shop' && !d.id.startsWith('adapter:'),
+      );
+      expect(diff).toEqual([]);
+
+      const names = await readdir(join(target, 'src/shop'), {
+        recursive: true,
+      });
+      const files = new Map<string, string>();
+      for (const n of names.filter((n) => n.endsWith('.ts')))
+        files.set(
+          `src/shop/${n.split('\\').join('/')}`,
+          await readFile(join(target, 'src/shop', n), 'utf8'),
+        );
+      const result = generateModule({
+        module: { name: 'shop', path: 'src/shop', text: 'shop.agentic' },
+        text: full,
+        codeIR,
+        files,
+        allowRemove: false,
+        conventions: DEFAULT_CONVENTIONS,
+      });
+      expect({
+        write: result.write.map((f) => f.path),
+        changed: result.changed,
+        removed: result.removed,
+      }).toEqual({ write: [], changed: [], removed: [] });
+    },
+    240_000,
+  );
+
+  // The bundle renders a named type in a field as `z.unknown()` (delta/render.ts:170), `generate` expands the value object (lang/build-ir.ts:255): the IR of the code lacks its schema.
+  test.todo(
+    'a rich fragment with a value object as a field type: the schemas of the code equal those of the text',
+    () => undefined,
+  );
 });

@@ -1,6 +1,12 @@
 import type { FieldRules } from './fields';
 import { KEYWORDS, TYPE_WORDS, isKeyword, type Keyword } from './keywords';
-import { tokenize, type LangError, type Position, type Token } from './tokens';
+import {
+  shown,
+  tokenize,
+  type LangError,
+  type Position,
+  type Token,
+} from './tokens';
 
 const typeOfWord = (word: string): string =>
   Object.entries(TYPE_WORDS).find(([, words]) => words.includes(word))?.[0] ??
@@ -91,7 +97,7 @@ function found(t: Token): string {
     case 'name':
     case 'number':
     case 'sign':
-      return `"${t.value}"`;
+      return shown(t.value);
     default:
       throw new Error('Unhandled case: ' + String(t.kind satisfies never));
   }

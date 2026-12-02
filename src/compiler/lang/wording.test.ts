@@ -249,6 +249,12 @@ const ROWS: readonly Row[] = [
     '"money" não é um tipo: use texto, número, booleano, data-hora, o nome de uma entidade ou de um valor declarado neste arquivo, ou "lista de" um deles',
   ],
   [
+    'delta.type-invalid',
+    '"text[][][][][][]" nests lists more than 5 levels deep',
+    '"text[][][][][][]" nests lists more than 5 levels deep',
+    '"text[][][][][][]" tem listas dentro de listas em mais de 5 níveis',
+  ],
+  [
     'delta.reference-unknown',
     'type "Money" is not declared',
     'type "Money" is not declared in this file: declare it as an entity or a value',
@@ -337,6 +343,18 @@ const ROWS: readonly Row[] = [
     'Too big: expected string to have <=200 characters',
     'this name or text is too long: the limit is 200 characters',
     'este nome ou texto é longo demais: o limite é de 200 caracteres',
+  ],
+  [
+    'delta.schema-invalid',
+    'too many items in the "can" list: the limit is 200',
+    null,
+    'há itens demais na lista "pode": o limite é 200',
+  ],
+  [
+    'delta.schema-invalid',
+    'too many items in the "parameter" list: the limit is 20',
+    null,
+    'há itens demais na lista "parâmetro": o limite é 20',
   ],
   [
     'delta.schema-invalid',
@@ -534,6 +552,42 @@ describe('localize: dictionaries of expected and found', () => {
     );
     expect(localize({ code: 'lang.syntax', message }, 'en')).toBe(message);
   });
+
+  test('a list named "constructor" keeps its name, not a function body', () => {
+    expect(
+      localize(
+        {
+          code: 'delta.schema-invalid',
+          message: 'too many items in the "constructor" list: the limit is 200',
+        },
+        'pt',
+      ),
+    ).toBe('há itens demais na lista "constructor": o limite é 200');
+  });
+
+  test.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    '%s is text, never a function from the prototype',
+    (word) => {
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `expected ${word}, found "x"` },
+          'pt',
+        ),
+      ).toBe(`esperava ${word}, encontrou "x"`);
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `expected a name, found ${word}` },
+          'pt',
+        ),
+      ).toBe(`esperava um nome, encontrou ${word}`);
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `${word} is declared twice` },
+          'pt',
+        ),
+      ).toBe(`"${word}" aparece duas vezes`);
+    },
+  );
 
   test('a label outside the dictionary stays as it is', () => {
     expect(

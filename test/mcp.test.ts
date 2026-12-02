@@ -9,7 +9,18 @@ import { additionDelta } from '../src/compiler/delta/additions-fixture';
 import { compileBundle } from '../src/compiler/bundle';
 import { withProposeSlot } from '../src/mcp';
 import { startStdioMcp } from './helpers/stdio-mcp';
-import { leftovers, shopProposal, shopRepo } from './helpers/shop-repo';
+import {
+  COLISAO_PT,
+  ERRO_PT,
+  ERRORS_15,
+  leftovers,
+  REFUND_PT,
+  REFUND_TEXT,
+  SETTLE_TEXT,
+  shopProposal,
+  shopRepo,
+} from './helpers/shop-repo';
+import { checkProposal } from '../src/compiler/lang/check';
 
 const REPO = resolve(import.meta.dir, '..');
 const LOCK = '.agentic/domain.lock.json';
@@ -240,6 +251,66 @@ describe('agentic mcp (stdio) propose_change', () => {
       await rm(repo.root, { recursive: true, force: true });
     }
   }, 180_000);
+
+  test('text compiles the same bundle as the equivalent Delta, and its errors are in the text language', async () => {
+    const repo = await shopRepo();
+    const mcp = await startStdioMcp(repo.root);
+    try {
+      const lock = parseLock(
+        await readFile(join(repo.root, '.agentic/domain.lock.json'), 'utf8'),
+        'domain.lock.json',
+      );
+      const same = async (text: string, tail: string) => {
+        const checked = checkProposal(text, lock.ir);
+        if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+        const fromText = await mcp.call('propose_change', {
+          text,
+          proposal: shopProposal(),
+        });
+        expect(fromText.isError).toBeFalsy();
+        const bundle = JSON.parse(fromText.content[0].text);
+        const paths = bundle.files.map((f: { path: string }) => f.path);
+        expect(paths).toContain('BUNDLE.md');
+        expect(paths.some((p: string) => p.endsWith(tail))).toBe(true);
+        const fromDelta = await mcp.call('propose_change', {
+          delta: checked.delta,
+          proposal: shopProposal(),
+        });
+        expect(JSON.parse(fromDelta.content[0].text).hash).toBe(bundle.hash);
+      };
+      await same(REFUND_TEXT, 'domain/refund.ts');
+      await same(SETTLE_TEXT(), 'application/settle-order.ts');
+      const pt = await mcp.call('propose_change', {
+        text: REFUND_PT,
+        proposal: shopProposal(),
+      });
+      expect(pt.isError).toBeFalsy();
+
+      const fail = async (text: string) => {
+        const r = await mcp.call('propose_change', {
+          text,
+          proposal: shopProposal(),
+        });
+        expect(r.isError).toBe(true);
+        return r.content[0].text as string;
+      };
+      const unknown = await fail(SETTLE_TEXT('Order.refund'));
+      expect(unknown).toContain('[delta.reference-unknown]');
+      expect(unknown).toContain('5:');
+      const many = (await fail(ERRORS_15)).split('\n');
+      expect(many[0]).toContain('15 error(s) in the text, first 10');
+      expect(many).toHaveLength(11);
+      const pte = await fail(ERRO_PT);
+      expect(pte).toContain('a entidade');
+      expect(pte).toContain('[delta.reference-unknown]');
+      const ptc = await fail(COLISAO_PT);
+      expect(ptc).toContain('já existe no projeto');
+      expect(ptc).toContain('[delta.name-collision]');
+    } finally {
+      await mcp.close();
+      await rm(repo.root, { recursive: true, force: true });
+    }
+  }, 360_000);
 });
 
 describe('propose_change concurrency', () => {

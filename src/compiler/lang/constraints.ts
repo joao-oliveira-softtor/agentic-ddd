@@ -69,11 +69,11 @@ export function constraintProblem(
     : `values lists ${JSON.stringify(repeated)} twice`;
 }
 
-/** One entry per field whose rules do not fit its type; `path` is the field's. */
-export function constraintErrors(
+/** One entry per field that has rules or a description; `path` is the field's. */
+export function constrainedFields(
   delta: Delta,
   rules: FieldRulesMap,
-): { message: string; path: string }[] {
+): { path: string; type: string; rules: FieldRules }[] {
   const sections = [
     ...delta.useCases.flatMap((u, i) => [
       {
@@ -101,8 +101,17 @@ export function constraintErrors(
   return sections.flatMap(({ owner, path, fields }) =>
     fields.flatMap((f, j) => {
       const r = rules.get(`${owner}/${f.name.replace(/\?$/, '')}`);
-      const message = r && constraintProblem(f.type, r);
-      return message ? [{ message, path: `${path}[${j}]` }] : [];
+      return r ? [{ path: `${path}[${j}]`, type: f.type, rules: r }] : [];
     }),
   );
 }
+
+/** One entry per field whose rules do not fit its type; `path` is the field's. */
+export const constraintErrors = (
+  delta: Delta,
+  rules: FieldRulesMap,
+): { message: string; path: string }[] =>
+  constrainedFields(delta, rules).flatMap((f) => {
+    const message = constraintProblem(f.type, f.rules);
+    return message ? [{ message, path: f.path }] : [];
+  });
