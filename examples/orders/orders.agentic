@@ -14,6 +14,7 @@ value CreateOrderProps "Dados para criar um pedido." {
 
 entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado." {
   states pending | confirmed | cancelled
+  contains OrderItem
 
   rule ao-menos-um-item "Um pedido precisa ter ao menos um item."
     example given "um pedido sem itens" when "ele é criado" then "a criação é rejeitada"

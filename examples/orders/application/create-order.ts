@@ -8,6 +8,8 @@ import { AgentUseCase } from '@agentic-ddd/decorators';
 import { CreateOrderProps } from '../domain/create-order-props';
 import { Order } from '../domain/order';
 import { OrderItem } from '../domain/order-item';
+// Só registra o value object no runtime: nada mais importa este arquivo, e o IR do runtime precisa dos mesmos value objects do compile.
+import '../domain/order-item-input';
 import { OrderCreated } from '../domain/order.events';
 import type { OrderRepository } from '../domain/order.repository';
 

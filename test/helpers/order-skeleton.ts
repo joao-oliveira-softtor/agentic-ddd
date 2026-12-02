@@ -66,7 +66,9 @@ function stageTests(
     ) {
       const title = node.arguments[0]?.getText(ast) ?? '';
       const ids = [
-        ...title.matchAll(/'(method|invariant|usecase|operator):([^']+)'/g),
+        ...title.matchAll(
+          /'(method|invariant|usecase|operator|valueobject):([^']+)'/g,
+        ),
       ].map((m) => `${m[1]}:${m[2]}`);
       const ready = ids.every((id) => {
         const owner =

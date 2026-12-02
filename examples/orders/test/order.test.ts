@@ -4,6 +4,7 @@ import { covers } from '@agentic-ddd/testing';
 import { CreateOrderProps } from '../domain/create-order-props';
 import { Order } from '../domain/order';
 import { OrderItem } from '../domain/order-item';
+import { OrderItemInput } from '../domain/order-item-input';
 
 const item = new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 });
 const create = (id: string, items: OrderItem[]) =>
@@ -25,6 +26,62 @@ function expectDomainError(fn: () => unknown, code: string): void {
   }
   throw new Error(`esperava DomainError ${code}`);
 }
+
+describe('value objects de orders', () => {
+  test(
+    covers(
+      ['valueobject:OrderItem'],
+      'item de pedido: igualdade por valor e props imutáveis',
+    ),
+    () => {
+      const same = new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 });
+      expect(item.equals(same)).toBe(true);
+      expect(
+        item.equals(
+          new OrderItem({ sku: 'SKU-1', quantity: 3, unitPrice: 10 }),
+        ),
+      ).toBe(false);
+      expect(() => {
+        (item.props as { quantity: number }).quantity = 9;
+      }).toThrow(TypeError);
+    },
+  );
+
+  test(
+    covers(
+      ['valueobject:CreateOrderProps'],
+      'dados de criação: guarda id, cliente e itens',
+    ),
+    () => {
+      const props = new CreateOrderProps({
+        id: 'o1',
+        customerId: 'c1',
+        items: [item],
+      });
+      expect(props.props.id).toBe('o1');
+      expect(props.props.customerId).toBe('c1');
+      expect(props.props.items[0]!.equals(item)).toBe(true);
+    },
+  );
+
+  test(
+    covers(
+      ['valueobject:OrderItemInput'],
+      'item de entrada: igualdade por valor',
+    ),
+    () => {
+      const input = { sku: 'SKU-1', quantity: 2, unit_price: 10 };
+      expect(new OrderItemInput(input).equals(new OrderItemInput(input))).toBe(
+        true,
+      );
+      expect(
+        new OrderItemInput(input).equals(
+          new OrderItemInput({ ...input, quantity: 1 }),
+        ),
+      ).toBe(false);
+    },
+  );
+});
 
 describe('Order', () => {
   test(

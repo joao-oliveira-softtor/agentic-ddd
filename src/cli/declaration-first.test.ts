@@ -34,6 +34,11 @@ test('declared Order: four waves, packets, verify item RED→GREEN, stable gener
     const next = run('next', '--json');
     expect(next.code).toBe(0);
     const waves = [
+      [
+        'valueobject:CreateOrderProps',
+        'valueobject:OrderItem',
+        'valueobject:OrderItemInput',
+      ],
       ['entity:Order'],
       ['method:Order.cancel', 'method:Order.confirm', 'usecase:create_order'],
       ['usecase:cancel_order', 'usecase:confirm_order'],
@@ -56,7 +61,7 @@ test('declared Order: four waves, packets, verify item RED→GREEN, stable gener
     expect(
       JSON.parse(failed.stdout).gates.find((g: { id: string }) => g.id === 'G7')
         .findings,
-    ).toHaveLength(7);
+    ).toHaveLength(10);
     for (let n = 0; n < waves.length; n++) {
       const wave = waves[n]!;
       await stage(wave);

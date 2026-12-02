@@ -10,6 +10,7 @@ export type OrderStatus = 'pending' | 'confirmed' | 'cancelled';
   description:
     'Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado.',
   states: ['pending', 'confirmed', 'cancelled'],
+  contains: () => [OrderItem],
 })
 @Invariant({
   id: 'ao-menos-um-item',

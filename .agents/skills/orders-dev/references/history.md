@@ -14,6 +14,7 @@
 |---|---|---|---|
 | [0001](../../../../changes/archive/0001-estado-inicial/proposal.md) | Estado inicial do domínio orders | added `entity:Order` (behavioral); added `invariant:Order/ao-menos-um-item` (behavioral); added `invariant:Order/total-nao-negativo` (behavioral); added `method:Order.cancel` (behavioral); added `method:Order.confirm` (behavioral); added `method:Order.create` (behavioral) | Registra o estado inicial do domínio `orders` — pedido com criação, confirmação e cancelamento, três use-cases e o `order-operator` — como base do histórico. A partir daqui, toda mudança de regra de negócio passa por uma proposta em `changes/`. |
 | [0002](../../../../changes/archive/0002-cancelamento-exige-motivo/proposal.md) | Cancelamento exige motivo | added `invariant:Order/cancelamento-exige-motivo` (behavioral) | O atendimento precisa saber por que cada pedido foi cancelado para tratar reclamações e medir desistências. Hoje `cancel_order` aceita cancelar sem nenhuma justificativa. |
+| [0003](../../../../changes/archive/0003-orders-from-text/proposal.md) | orders from text | modified `entity:Order` (behavioral) | O texto `orders.agentic` passa a ser a fonte do módulo; decorators e esquemas gerados a partir dele (#216). |
 
 ## OrderItem
 

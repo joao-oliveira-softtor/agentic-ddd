@@ -9,6 +9,7 @@ delta:
     - "valueobject:OrderItem"
     - "valueobject:OrderItemInput"
   modified:
+    - "entity:Order"
     - "event:OrderCreated"
     - "usecase:cancel_order"
     - "usecase:confirm_order"

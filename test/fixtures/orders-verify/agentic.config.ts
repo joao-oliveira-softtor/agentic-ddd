@@ -5,6 +5,6 @@ import { defineConfig } from '@agentic-ddd/compiler';
 // whole suite. The root agentic.config.ts keeps the full verify scope.
 export default defineConfig({
   root: '../../..',
-  modules: [{ name: 'orders', path: 'examples/orders' }],
+  modules: [{ name: 'orders', path: 'examples/orders', text: 'orders.agentic' }],
   verify: { test: ['bun', 'test', './examples/orders'] },
 });

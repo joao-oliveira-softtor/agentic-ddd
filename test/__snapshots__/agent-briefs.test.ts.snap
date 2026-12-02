@@ -34,8 +34,8 @@ Final answer: only a JSON object, no prose, in the format of the example: \`{"it
 - Module: orders
 - source: \`examples/orders/domain/order.ts:N\`
 - State: <volátil>
-- specHash: \`89abc8a155a93b8f48100662ddb343809e87e80467a777dcfc54b3ce38b0b1b2\`
-- Dependencies: —
+- specHash: \`7cb81d7d93f895a19cc536ebed88cc68dacbbe041619a85444497192301ab031\`
+- Dependencies: \`valueobject:OrderItem\`
 
 ## Specification
 
@@ -63,15 +63,25 @@ Declaration, construction rules and referenced contracts:
           }
         },
         "required": [
-          "orderId",
           "customerId",
+          "orderId",
           "total"
         ],
         "type": "object"
       }
+    },
+    {
+      "description": "Item de um pedido.",
+      "id": "valueobject:OrderItem",
+      "invariants": [],
+      "module": "orders",
+      "name": "OrderItem"
     }
   ],
   "declaration": {
+    "contains": [
+      "valueobject:OrderItem"
+    ],
     "description": "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado.",
     "id": "entity:Order",
     "invariants": [
@@ -124,7 +134,7 @@ Declaration, construction rules and referenced contracts:
 ## Verification command
 
 \`\`\`bash
-bun run agentic verify --item entity:Order --spec-hash 89abc8a155a93b8f48100662ddb343809e87e80467a777dcfc54b3ce38b0b1b2 --config agentic.config.ts --json
+bun run agentic verify --item entity:Order --spec-hash 7cb81d7d93f895a19cc536ebed88cc68dacbbe041619a85444497192301ab031 --config agentic.config.ts --json
 \`\`\`
 "
 `;

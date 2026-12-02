@@ -109,9 +109,15 @@
       "title": "Cancelamento exige motivo"
     },
     {
-      "hash": "92729a30009c2fc012d5ec3b7182ebededb6c414c7bffb7836f197ada010e5ab",
+      "hash": "ca6e4894893dfb520c2e0d340e318ad5e2cce202c61aba1e2462b9031308a6da",
       "id": "0003",
       "items": [
+        {
+          "classification": "behavioral",
+          "id": "entity:Order",
+          "kind": "modified",
+          "module": "orders"
+        },
         {
           "classification": "behavioral",
           "id": "event:OrderCreated",
@@ -163,25 +169,28 @@
   "ir": {
     "entities": [
       {
+        "contains": [
+          "valueobject:OrderItem"
+        ],
         "description": "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado.",
         "id": "entity:Order",
         "invariants": [
           {
             "id": "invariant:Order/ao-menos-um-item",
             "on": null,
-            "source": "examples/orders/domain/order.ts:14",
+            "source": "examples/orders/domain/order.ts:15",
             "text": "Um pedido precisa ter ao menos um item."
           },
           {
             "id": "invariant:Order/cancelamento-exige-motivo",
             "on": "method:Order.cancel",
-            "source": "examples/orders/domain/order.ts:101",
+            "source": "examples/orders/domain/order.ts:102",
             "text": "Todo cancelamento precisa de um motivo não vazio."
           },
           {
             "id": "invariant:Order/total-nao-negativo",
             "on": null,
-            "source": "examples/orders/domain/order.ts:18",
+            "source": "examples/orders/domain/order.ts:19",
             "text": "O total do pedido (soma de quantidade × preço unitário) nunca pode ser negativo."
           }
         ],
@@ -193,7 +202,7 @@
             ],
             "id": "method:Order.cancel",
             "name": "cancel",
-            "source": "examples/orders/domain/order.ts:96",
+            "source": "examples/orders/domain/order.ts:97",
             "static": false,
             "transition": {
               "from": [
@@ -210,7 +219,7 @@
             ],
             "id": "method:Order.confirm",
             "name": "confirm",
-            "source": "examples/orders/domain/order.ts:85",
+            "source": "examples/orders/domain/order.ts:86",
             "static": false,
             "transition": {
               "from": [
@@ -226,7 +235,7 @@
             ],
             "id": "method:Order.create",
             "name": "create",
-            "source": "examples/orders/domain/order.ts:52",
+            "source": "examples/orders/domain/order.ts:53",
             "static": true,
             "transition": null
           }
@@ -521,7 +530,7 @@
           ],
           "type": "object"
         },
-        "source": "examples/orders/application/create-order.ts:36",
+        "source": "examples/orders/application/create-order.ts:38",
         "uses": [
           "method:Order.create"
         ],

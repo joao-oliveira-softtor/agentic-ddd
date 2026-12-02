@@ -279,7 +279,7 @@ describe('tacticalGate', () => {
 });
 
 describe('hasTacticalElements', () => {
-  test('falso para shop e orders, verdadeiro para matriculas', async () => {
+  test('falso para shop, verdadeiro para orders (value objects) e matriculas', async () => {
     const shop = analyze(defineShop(), { root: ROOT, modules: [SHOP_MODULE] });
     const orders = await compile({
       configPath: join(ROOT, 'agentic.config.ts'),
@@ -290,7 +290,7 @@ describe('hasTacticalElements', () => {
       modules: [ENROLLMENT_MODULE],
     });
     expect(hasTacticalElements(shop.ir)).toBe(false);
-    expect(hasTacticalElements(orders.ir!)).toBe(false);
+    expect(hasTacticalElements(orders.ir!)).toBe(true);
     expect(hasTacticalElements(enrollment.ir)).toBe(true);
   });
 });
