@@ -1,4 +1,5 @@
 export {
+  appendFragment,
   checkLang,
   checkProposal,
   parseProposal,
