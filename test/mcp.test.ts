@@ -17,6 +17,7 @@ import {
   REFUND_PT,
   REFUND_TEXT,
   SETTLE_TEXT,
+  SHOP_TEXT,
   shopProposal,
   shopRepo,
 } from './helpers/shop-repo';
@@ -311,6 +312,35 @@ describe('agentic mcp (stdio) propose_change', () => {
       await rm(repo.root, { recursive: true, force: true });
     }
   }, 360_000);
+});
+
+describe('agentic mcp (stdio) propose_change on a module with text', () => {
+  test('text returns the bundle with the .agentic and a Delta is refused with bundle.text-module', async () => {
+    const repo = await shopRepo(undefined, 'mcp-shop-text-', SHOP_TEXT);
+    const mcp = await startStdioMcp(repo.root);
+    try {
+      const before = await leftovers(repo);
+      const ok = await mcp.call('propose_change', {
+        text: SETTLE_TEXT(),
+        proposal: shopProposal(),
+      });
+      expect(ok.isError).toBeFalsy();
+      const bundle = JSON.parse(ok.content[0].text);
+      const paths = bundle.files.map((f: { path: string }) => f.path);
+      expect(paths).toContain('target/text/src/shop/shop.agentic');
+      expect(paths).toContain('target/skeleton/src/shop/application/settle-order.ts');
+      const delta = await mcp.call('propose_change', {
+        delta: additionDelta(),
+        proposal: shopProposal(),
+      });
+      expect(delta.isError).toBe(true);
+      expect(delta.content[0].text).toContain('[bundle.text-module]');
+      expect(await leftovers(repo)).toEqual(before);
+    } finally {
+      await mcp.close();
+      await rm(repo.root, { recursive: true, force: true });
+    }
+  }, 240_000);
 });
 
 describe('propose_change concurrency', () => {

@@ -18,6 +18,7 @@ import {
   leftovers,
   REFUND_TEXT,
   SETTLE_TEXT,
+  SHOP_TEXT,
   shopProposal,
   shopRepo,
 } from './helpers/shop-repo';
@@ -332,8 +333,13 @@ describe('agentic mcp --http propose_change', () => {
       .setExpirationTime(now + 300)
       .sign(signer.privateKey);
   };
-  const raw = async (scope: string, args: unknown, path = '/mcp') =>
-    fetch(`http://127.0.0.1:${handle.port}${path}`, {
+  const raw = async (
+    scope: string,
+    args: unknown,
+    path = '/mcp',
+    port = handle.port,
+  ) =>
+    fetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -347,8 +353,8 @@ describe('agentic mcp --http propose_change', () => {
         params: { name: 'propose_change', arguments: args },
       }),
     });
-  const propose = async (scope: string, args: unknown) => {
-    const response = await raw(scope, args);
+  const propose = async (scope: string, args: unknown, port = handle.port) => {
+    const response = await raw(scope, args, '/mcp', port);
     expect(response.status).toBe(200);
     const body = await response.text();
     const line = body.split('\n').find((l) => l.startsWith('data:'));
@@ -358,24 +364,73 @@ describe('agentic mcp --http propose_change', () => {
     };
   };
 
+  let textRepo: Awaited<ReturnType<typeof shopRepo>>;
+  let textHandle: Awaited<ReturnType<typeof startMcpHttpServer>>;
+
   beforeAll(async () => {
     repo = await shopRepo();
+    textRepo = await shopRepo(undefined, 'mcp-shop-text-', SHOP_TEXT);
     signer = await makeSigner('RS256', 'k1');
     auth = startAuthServer('oauth');
     auth.published.push(signer.jwk);
-    handle = await startMcpHttpServer({
-      root: repo.root,
-      port: 0,
-      host: '127.0.0.1',
-      mcp: { issuer: auth.issuer, resource: RESOURCE },
-    });
-  }, 120_000);
+    const serve = (root: string) =>
+      startMcpHttpServer({
+        root,
+        port: 0,
+        host: '127.0.0.1',
+        mcp: { issuer: auth.issuer, resource: RESOURCE },
+      });
+    handle = await serve(repo.root);
+    textHandle = await serve(textRepo.root);
+  }, 180_000);
 
   afterAll(async () => {
     await handle?.close();
+    await textHandle?.close();
     auth?.stop();
     await rm(repo.root, { recursive: true, force: true });
+    await rm(textRepo.root, { recursive: true, force: true });
   });
+
+  test('a module with text: text returns the bundle with the .agentic, a Delta is bundle.text-module, and a scope for another module is refused before the base is read', async () => {
+    const before = await leftovers(textRepo);
+    const proposal = shopProposal();
+    const ok = await propose(
+      'change:propose:shop',
+      { text: SETTLE_TEXT(), proposal },
+      textHandle.port,
+    );
+    expect(ok.isError).toBeUndefined();
+    const bundle = JSON.parse(ok.content[0]!.text);
+    const text = bundle.files.find(
+      (f: { path: string }) => f.path === 'target/text/src/shop/shop.agentic',
+    );
+    expect(text.content).toContain('usecase settle_order');
+    expect(bundle.manifest.layers.target.text).toBe('src/shop/shop.agentic');
+
+    const delta = await propose(
+      'change:propose',
+      { delta: additionDelta(), proposal },
+      textHandle.port,
+    );
+    expect(delta.isError).toBe(true);
+    expect(delta.content[0]!.text).toEndWith('[bundle.text-module]');
+
+    // Attack 3: another module's grant gets the same answer whatever the base holds.
+    for (const args of [
+      { text: SETTLE_TEXT() },
+      { text: SETTLE_TEXT('Order.refund') },
+    ]) {
+      const refused = await propose(
+        'change:propose:other',
+        { ...args, proposal },
+        textHandle.port,
+      );
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toEndWith('[auth.scope-missing]');
+    }
+    expect(await leftovers(textRepo)).toEqual(before);
+  }, 300_000);
 
   test('change:propose returns the bundle, the same one twice, and leaves nothing behind', async () => {
     const before = await leftovers(repo);
