@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
+
 - The README walks through a text change becoming a change proposal (edit the `.agentic`, `generate`, `compile --draft-change`), an end-to-end test proves the delta and the items the proposal affects, the `agentic-ddd` skill says that a draft lists rule examples as criteria and that a fragment is appended to a text module's `.agentic` file, and the README and roadmap say phases 1 to 6 of the business language are delivered (#265).
 
 - In a module with `text`, a `propose_change` fragment is appended to the module's `.agentic` file and the bundle carries it with the code the generator writes; a JSON `delta` for such a module is refused with `bundle.text-module` (#264).
