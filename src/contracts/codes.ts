@@ -180,6 +180,8 @@ export const ERROR_CODES = {
     'generate over existing code arrives in a later slice (temporary).',
   'lang.module-mismatch':
     'The module declared in the business language file is not the name of its module in agentic.config.ts.',
+  'lang.not-expressible':
+    'The code has something the business language cannot say (a use-case or value-object rule, an operator with limits or model other than the defaults), so generate would lose it.',
   'lang.syntax':
     'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
 

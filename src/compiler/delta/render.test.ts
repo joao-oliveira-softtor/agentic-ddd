@@ -16,6 +16,7 @@ import { literal, renderDelta, renderText } from './render';
 import { sampleDelta } from './sample';
 import { SHOP_MONEY } from '../lang/__fixtures__/shop';
 import type { Delta } from './schema';
+import { AgenticError } from '../../contracts/codes';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const conventions = DEFAULT_CONVENTIONS;
@@ -508,6 +509,26 @@ export default defineConfig({ root: '../..', modules: [{ name: 'shop', path: '.t
     expect(input).toContain('"minItems":1');
     expect(input).toContain('"amount"');
     expect(input).toContain('"note"');
+  });
+});
+
+describe('renderText refusals are coded', () => {
+  test('two operators that render the same file throw an AgenticError with the first coded error', () => {
+    const text = SHOP_MONEY.replace(
+      'operator cart-operator',
+      'operator cart',
+    ) +
+      '\noperator cart-operator "Outro." {\n  instructions "Feche."\n  can close_cart\n}\n';
+    const c = checkLang(text, { file: 'shop/shop.agentic' });
+    if (!c.ok) throw new Error(JSON.stringify(c.errors));
+    let error: unknown;
+    try {
+      renderText(c.delta, c.extras, { conventions });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(AgenticError);
+    expect((error as AgenticError).code).toBe('delta.path-collision');
   });
 });
 

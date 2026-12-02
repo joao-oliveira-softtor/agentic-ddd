@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import {
+  cp,
   mkdir,
   mkdtemp,
   readdir,
@@ -59,6 +60,25 @@ export default defineConfig({ modules: [{ name: '${options.name ?? 'shop'}', pat
 
 const generate = (dir: string, ...rest: string[]) =>
   main(['generate', '--config', join(dir, 'agentic.config.ts'), ...rest]);
+
+// Each run is a new process: the compile imports the module files, and one process keeps the first copy it read.
+function fresh(dir: string) {
+  const r = Bun.spawnSync(
+    [
+      'bun',
+      'src/cli/main.ts',
+      'generate',
+      '--config',
+      join(dir, 'agentic.config.ts'),
+    ],
+    { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
+  );
+  return {
+    code: r.exitCode,
+    out: r.stdout.toString(),
+    err: r.stderr.toString(),
+  };
+}
 
 describe('generate command', () => {
   afterEach(async () => {
@@ -120,14 +140,19 @@ describe('generate command', () => {
     expect(io.err()).toContain('lang.text-outside-module');
   });
 
-  test('a rendered file that already exists exits 1 and writes nothing', async () => {
+  test('a file the text would render that already exists gets the new classes appended', async () => {
     const dir = await project({});
     await mkdir(join(dir, 'shop/domain'), { recursive: true });
     await writeFile(join(dir, 'shop/domain/cart.ts'), 'export {};\n');
-    const io = capture();
-    expect(await generate(dir)).toBe(1);
-    expect(io.err()).toContain('lang.generate-unsupported');
-    expect(existsSync(join(dir, 'shop/operators'))).toBe(false);
+    capture();
+    expect(await generate(dir)).toBe(0);
+    const cart = await readFile(join(dir, 'shop/domain/cart.ts'), 'utf8');
+    expect(cart).toStartWith('import');
+    expect(cart).toContain('export {};');
+    expect(cart).toContain('export class Cart');
+    const again = fresh(dir);
+    expect(again.err).toBe('');
+    expect(again.code).toBe(0);
   });
 
   test('a second module with a text error exits 1 and the first module is not written', async () => {
@@ -187,5 +212,202 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
       ]),
     ).toBe(0);
     expect(await main(['compile', '--config', config])).toBe(0);
+  }, 60_000);
+
+  async function tsFiles(dir: string): Promise<Map<string, string>> {
+    const out = new Map<string, string>();
+    for (const n of await readdir(join(dir, 'shop'), { recursive: true }))
+      if (n.endsWith('.ts'))
+        out.set(n.split('\\').join('/'), await readFile(join(dir, 'shop', n), 'utf8'));
+    return out;
+  }
+
+  const edit = async (dir: string, file: string, from: string, to: string) => {
+    const path = join(dir, file);
+    const source = await readFile(path, 'utf8');
+    expect(source).toContain(from);
+    await writeFile(path, source.replace(from, to));
+  };
+
+  test('over code with hand-written bodies: new items added, generated regions replaced, bodies kept', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'shop/domain/cart.ts',
+      "return notImplemented();\n  }\n\n  @AgentMethod({\n    description: 'Abre",
+      "return undefined; // hand\n  }\n\n  get total(): number {\n    return 1;\n  }\n\n  @AgentMethod({\n    description: 'Abre",
+    );
+    await edit(
+      dir,
+      'shop/application/close-cart.ts',
+      'return notImplemented();',
+      "return { status: 'closed' as const }; // hand",
+    );
+    const text = SHOP_MONEY.replace(
+      '"Fecha um carrinho."',
+      '"Fecha um carrinho já pago."',
+    )
+      .replace(/  rule fechado-tem-itens[^\n]*\n[^\n]*\n\n/, '')
+      .replace(
+        '  close() "Fecha o carrinho."',
+        '  reopen() "Reabre o carrinho."\n  close() "Fecha o carrinho."',
+      );
+    await writeFile(join(dir, 'shop/shop.agentic'), text);
+    const io = fresh(dir);
+    expect(io.err).toBe('');
+    expect(io.code).toBe(0);
+    expect(io.out).toContain('wrote shop/domain/cart.ts');
+    const files = await tsFiles(dir);
+    const cart = files.get('domain/cart.ts')!;
+    expect(cart).toContain('return undefined; // hand');
+    expect(cart).toContain('get total(): number');
+    expect(cart).not.toContain('fechado-tem-itens');
+    expect(cart).toMatch(/reopen\(\): void \{\n\s+return notImplemented\(\);/);
+    const useCase = files.get('application/close-cart.ts')!;
+    expect(useCase).toContain("status: 'closed' as const }; // hand");
+    expect(useCase).toContain('Fecha um carrinho já pago.');
+    const again = fresh(dir);
+    expect(again.out).toContain('nothing to generate');
+    expect(await tsFiles(dir)).toEqual(files);
+    const configPath = join(dir, 'agentic.config.ts');
+    const { ir, errors } = await analyzeProject({ configPath });
+    expect(errors).toEqual([]);
+    const checked = checkLang(text, { file: 'shop/shop.agentic' });
+    if (!checked.ok) throw new Error('text');
+    expect(semanticDiff(ir, checked.ir)).toEqual([]);
+  }, 60_000);
+
+  test('a parameter the body uses that the text drops is printed as a hint, and the file stays', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'shop/domain/cart.ts',
+      'static open(id: string): Cart {\n    return notImplemented();',
+      'static open(id: string): Cart {\n    return new Cart(id);',
+    );
+    const before = await tsFiles(dir);
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace('open(id: string)', 'open(key: string)'),
+    );
+    const io = fresh(dir);
+    expect(io.code).toBe(0);
+    expect(io.out).toContain(
+      'hint: method:Cart.open parameters differ from the text; code (id: string) text (key: string); the body uses id, edit it by hand',
+    );
+    expect(io.out).not.toContain('wrote ');
+    expect(await tsFiles(dir)).toEqual(before);
+  }, 60_000);
+
+  test('a changed payload field regenerates the event constant, and a second run changes nothing', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace(
+        '  items: Money[]\n}\n\nusecase',
+        '  items: Money[]\n  reason?: string\n}\n\nusecase',
+      ),
+    );
+    expect(fresh(dir).code).toBe(0);
+    const events = await readFile(
+      join(dir, 'shop/domain/cart.events.ts'),
+      'utf8',
+    );
+    expect(events).toContain('reason: z.string().optional()');
+    expect(fresh(dir).out).toContain('nothing to generate');
+    expect(
+      await readFile(join(dir, 'shop/domain/cart.events.ts'), 'utf8'),
+    ).toBe(events);
+  }, 60_000);
+
+  test('an operator whose limits were changed by hand exits 1 with lang.not-expressible', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'shop/operators/cart.operator.ts',
+      "  name: 'cart-operator',",
+      "  name: 'cart-operator',\n  limits: { maxSteps: 3, timeoutMs: 1000 },",
+    );
+    const io = fresh(dir);
+    expect(io.code).toBe(1);
+    expect(io.err).toContain('lang.not-expressible');
+    expect(io.err).toContain('operator:cart-operator');
+  }, 60_000);
+
+  test('a module folder linked outside the project is never written through, even for a changed item', async () => {
+    const dir = await project({});
+    expect(fresh(dir).code).toBe(0);
+    const outside = await mkdtemp(join(tmpdir(), 'gen-outside-'));
+    dirs.push(outside);
+    await cp(join(dir, 'shop/domain'), join(outside, 'domain'), {
+      recursive: true,
+    });
+    await rm(join(dir, 'shop/domain'), { recursive: true });
+    await symlink(
+      join(outside, 'domain'),
+      join(dir, 'shop/domain'),
+      'junction',
+    );
+    const before = await readFile(join(outside, 'domain/cart.ts'));
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace('"Um carrinho."', '"Outro carrinho."'),
+    );
+    expect(fresh(dir).code).toBe(1);
+    expect(await readFile(join(outside, 'domain/cart.ts'))).toEqual(before);
+  }, 60_000);
+
+  test('when a second module is refused, the first module is not written', async () => {
+    const dir = await project({});
+    await mkdir(join(dir, 'other'));
+    await writeFile(
+      join(dir, 'other/other.agentic'),
+      `module other
+
+entity Thing "Uma coisa." {
+  states on
+
+  go() "Vai." {
+    on -> on
+  }
+}
+
+usecase run_thing "Roda." {
+  when "Quando."
+  uses Thing.go
+}
+
+operator run-operator "Opera." {
+  instructions "Rode."
+  can run_thing
+}
+`,
+    );
+    await writeFile(
+      join(dir, 'agentic.config.ts'),
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'shop.agentic' }, { name: 'other', path: 'other', text: 'other.agentic' }] });
+`,
+    );
+    expect(fresh(dir).code).toBe(0);
+    await edit(
+      dir,
+      'other/operators/run.operator.ts',
+      "  name: 'run-operator',",
+      "  name: 'run-operator',\n  limits: { maxSteps: 3, timeoutMs: 1000 },",
+    );
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      SHOP_MONEY.replace('"Um carrinho."', '"Outro carrinho."'),
+    );
+    const files = await tsFiles(dir);
+    const io = fresh(dir);
+    expect(io.code).toBe(1);
+    expect(io.err).toContain('lang.not-expressible');
+    expect(await tsFiles(dir)).toEqual(files);
   }, 60_000);
 });
