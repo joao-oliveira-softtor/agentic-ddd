@@ -1,4 +1,4 @@
-> Situação: plano proposto em 2026-12-01, em escrita (blocos commitados um a um). Nenhum código desta etapa foi escrito. A execução começa depois que a fatia G da etapa 4 (#243) tiver PR aberta e o Fable fechar as decisões abertas.
+> Situação: plano proposto em 2026-12-01, em revisão EGM. Nenhum código desta etapa foi escrito. A execução começa depois que a fatia G da etapa 4 (#243) tiver PR aberta e o Fable fechar as decisões abertas.
 
 # Plano: linguagem de negócio, etapa 5 (a diferença entre duas versões do texto vira proposta)
 
@@ -320,3 +320,207 @@ export function criteriaFromExamples(items: readonly DiffItem[], texts: readonly
 | Os erros do texto inteiro apontam linhas que o cliente não mandou | Linha recalculada para o trecho (decisão minha 5); erro que cai na parte da base vira `bundle.compile-failed` (a base deveria passar) |
 | Fatias F e G mudam depois deste plano | Seção "Suposições"; passo 2 da Execução |
 | `evals` | Não conferidos; ficam para o CI de cada PR |
+
+## Implementação
+
+Caminhos relativos à raiz. Código, testes, mensagens e ADR em inglês; `README.md` e `docs/ROADMAP.md` em português; `CHANGELOG.md` em `## [Não lançado]`, itens em inglês. As citações `S4:`/`S6:` são de `bed94a0`/`e7653b9`; depois do merge da fatia A, conferir as linhas na base real antes de começar.
+
+Todo despacho leva: a tarefa; as seções citadas nela; "Termos"; "Tipos novos"; "Regras que valem em toda tarefa de código"; as decisões como o Fable as fechou; o número da sub-issue; worktree e branch; a regra de comando pesado sob `flock /tmp/agentic-ddd-medicao.lock`; resposta em até 15 linhas, sem conteúdo bruto de arquivo. Toda tarefa segue a ub-mode e o Ponytail (solução mínima, sem ampliar escopo).
+
+### Regras que valem em toda tarefa de código
+
+- Testes primeiro. Solução mínima; não redesenhar; divergência do plano vai para a resposta do operário e para a descrição da PR.
+- Import de arquivo, nunca de pasta. Nada de `ts-pattern` em `src/`; `switch` com `default` que lança.
+- Chave literal `then` num objeto leva, na linha de cima, `// eslint-disable-next-line unicorn/no-thenable`.
+- Teste novo fica ao lado da fonte (`src/**`); nenhum arquivo novo em `test/` (mudar um teste que já está lá pode).
+- Código de erro novo entra em `ERROR_CODES` (`src/contracts/codes.ts`) na tarefa que o usa.
+- Comando pesado (`bun test` da suíte, `typecheck`, `build`, `ci:docker`, `crapper`, `dryer`, `mutator`) só sob `flock /tmp/agentic-ddd-medicao.lock <comando>`; um arquivo de teste isolado não precisa.
+- Tarefa de lote paralelo roda só os testes dos próprios arquivos; `typecheck`, `lint` e a suíte ficam com o gestor.
+
+### Fatia A: etapas 4 e 6 juntas
+
+### Task 1: merge de `feat/lang-mcp-text-247` sobre a fatia G
+
+- Modelo: sonnet (há junção com julgamento em `check.ts`). Depende de: fatia G com PR aberta; decisões fechadas.
+- Origem: R5; decisão H.
+- Passos: worktree `.claude/worktrees/lang-217-a` com a branch `feat/lang-join-phase-6-<A>` criada da branch da fatia G (nome na PR da #243); `git fetch` HTTPS; `git merge --no-ff origin/feat/lang-mcp-text-247` (se as etapas 4 e 6 já estiverem na `main`, merge da `origin/main`, como diz o comentário do Fable).
+- Resolução, arquivo por arquivo:
+
+| Arquivo | Conflito (ensaio contra a fatia E e a F) | Como resolver |
+|---|---|---|
+| `src/compiler/lang/check.ts` | o bloco dos operators em `checkExtras`: a etapa 6 só confere operators com o Delta válido (`else extras.operators.forEach(...)`, ADR-0013, consequência "only once the rest of the text is valid"); a etapa 4 acrescenta o laço de `constraintErrors` | ficar com o `else …forEach` da etapa 6 e pôr o laço de `constraintErrors` da etapa 4 logo depois dele, fora do `else` (as restrições são conferidas sempre, como na etapa 4) |
+| `src/compiler/lang/check.test.ts`, `parse.test.ts` | testes novos dos dois lados no mesmo ponto | manter os dois lados |
+| `src/compiler/lang/tokens.ts` | `NUMBER` (etapa 4) e `INVISIBLE`/`shown` (etapa 6) no mesmo ponto | manter os dois |
+| `src/compiler/lang/wording.ts` | linhas de `lang.constraint-invalid` (etapa 4) e de `lang.not-proposable` (etapa 6) no mesmo ponto | manter as duas listas |
+| `src/contracts/codes.ts` | códigos `lang.text-outside-module`, `lang.module-mismatch`, `lang.not-expressible`, `lang.remove-implemented`, `lang.rename-invalid` (etapa 4) e `lang.not-proposable` (etapa 6) | manter todos |
+| `README.md` (suposição) | linha "Linguagem de negócio" do Roadmap: "(etapas 1 a 4 entregues; …)" × "(etapas 1 a 3 e 6 entregues; …)"; links dos ADRs | "(etapas 1 a 4 e 6 entregues; as seguintes são proposta)", com os links do ADR-0012 e do ADR-0013 |
+| `docs/ROADMAP.md` (suposição) | parágrafo abaixo da tabela | "As etapas 1, 2, 3, 4 e 6 estão entregues (a 2 no ADR-0010, a 3 no ADR-0011, a 4 no ADR-0012, a 6 no ADR-0013). A etapa 5 é direção: …", mantendo a frase da etapa 6 sobre suporte de editor e tirando o que a fatia G já tiver tirado |
+| `CHANGELOG.md` (suposição) | topo de `## [Não lançado]` | os itens da etapa 4 em cima, os da etapa 6 embaixo, nenhum perdido |
+
+- Juntados sem conflito, mas relidos: `parse.ts` (a sintaxe de restrições da etapa 4 com o `found()`/`shown()` da etapa 6), `delta/schema.ts` (teto de 5 níveis), `bundle/index.ts` (`checkProposal` no `renderOnBase`).
+- Critério: `bun test src/compiler/lang src/compiler/delta src/compiler/bundle src/mcp` passa; `flock /tmp/agentic-ddd-medicao.lock bun run typecheck`; `bun run lint`; `flock /tmp/agentic-ddd-medicao.lock bun test --path-ignore-patterns='test/evals-*'` passa; `bun run agentic compile --check` passa; `git show --remerge-diff HEAD --stat` lista só os arquivos da tabela.
+
+### Task 2: trecho com restrição de campo é recusado
+
+- Modelo: sonnet. Depende de: Task 1.
+- Origem: decisão G (G1).
+- Arquivos: `src/compiler/lang/check.ts` (`readProposal`, S6:`:193-227`), `check.test.ts`, `wording.ts`, `wording.test.ts`.
+- `readProposal` recusa com `lang.not-proposable` um trecho cujo `extras.fieldRules` não está vazio, antes de olhar a base, com a frase "field constraints and descriptions (min, integer, values, \"…\") cannot be proposed as text yet: …" e a portuguesa em `wording.ts`. A fatia C libera isso num módulo em texto.
+- Casos: trecho com `quantity: number integer min 1` dá `lang.not-proposable`; com `status: string values "a"` também; em português (`inteiro`, `mín`) a mensagem sai em português; trecho sem restrição passa como antes; operator continua recusado.
+- Critério: `bun test src/compiler/lang src/mcp` passa.
+
+Lote: Task 1, depois Task 2.
+
+### Fatia B: proposta a partir do texto
+
+### Task 3: ADR-0014
+
+- Modelo: haiku (cópia do Apêndice A). Depende de: decisões fechadas. O gestor passa no despacho a data em que o Fable fechou e as letras.
+- Origem: R7.
+- Arquivos: `docs/adr/ADR-0014.md` (criar).
+- Formato do `ADR-0013.md`. Título `# ADR-0014 — A business language change becomes a change proposal`; Status `Accepted (decided on <data>)`; Related: ADR-0007 D10, ADR-0012, ADR-0013, issue #217. Linhas D1 a D6 e Consequences do Apêndice A; decisão fechada diferente da recomendação troca a linha pela opção escolhida.
+- Critério: `grep -c '^| D' docs/adr/ADR-0014.md` dá 6.
+
+### Task 4: `compile --draft-change` lê o texto
+
+- Modelo: sonnet. Depende de: fatia A.
+- Origem: R1, R2; decisões A (A0), B (B1), C (C1), D (D1); "Decisões que tomei", itens 3, 4 e 7.
+- Arquivos: `src/compiler/changes/draft.ts` e teste, `src/compiler/compile.ts` (`:137-181`), `src/compiler/lang/drift.ts` (expor o texto lido de cada módulo, sem ler duas vezes), `src/compiler/compile.test.ts`.
+- `draftItems` de "Tipos novos". Em `compile()`, com `draftChange`: os erros do texto (`lang.*` que não são `lang.drift`) continuam fatais; `lang.drift` não impede o rascunho; `writeDraft` recebe os itens de `draftItems`; se havia `lang.drift`, o `compile` devolve sucesso com o caminho do rascunho e a linha `next: bun run agentic generate`, sem gravar lock nem arquivos gerados; senão segue como hoje. Sem `draftChange`, nada muda (a trava continua igual). Quando o rascunho tem `removed` e `added` do mesmo tipo, a saída do comando acrescenta a dica de renomear (D1).
+- Casos (projeto temporário com o `shop-money` do Apêndice C do plano da etapa 4, gerado e compilado): acrescentar `reopen()` a `Cart` no texto e rodar o rascunho antes do `generate` dá `added: ["method:Cart.reopen"]`, sai 0, lock igual byte a byte; depois `generate`, preencher `## Motivo` e `compile` passam; rascunho depois do `generate` dá o mesmo `delta:`; tirar um caso de uso esqueleto do texto dá `removed`; trocar o nome de um método dá `removed` e `added` e a dica; adapter no código não aparece; erro de sintaxe no texto sai 1 sem rascunho; projeto sem `text` dá o mesmo rascunho de hoje (os testes atuais de `draft` passam sem mudar).
+- Critério: `bun test src/compiler/changes src/compiler/compile.test.ts src/compiler/lang` passa.
+
+### Task 5: exemplos das regras viram critérios
+
+- Modelo: sonnet. Depende de: Task 4.
+- Origem: R3; decisão C (C-ac1); "Decisões que tomei", item 2.
+- Arquivos: `src/compiler/changes/draft.ts`, `src/compiler/changes/proposal.ts` (`renderDraft`), testes.
+- `criteriaFromExamples` de "Tipos novos": para cada item `invariant:` em `added` ou `modified` de um módulo em texto, os exemplos dessa regra no Delta do texto (`invariants[].examples`, achados pelo id `invariant:<Entidade>/<id>`, S4:`build-ir.ts:60`), na ordem do texto, cada um `{ id: '<id da regra>-<n>', covers: ['<id do item>'], given, when, then }`; id fora do kebab-case vira `regra-<n>`. `renderDraft` escreve a lista no lugar de `acceptance: []`, com o mesmo estilo de aspas de `0002-cancelamento-exige-motivo`.
+- Casos: regra nova com dois exemplos dá dois critérios; regra mudada dá os exemplos atuais; regra removida não dá critério; módulo sem texto dá `acceptance: []`; o rascunho passa no `parseProposal`; com o rascunho aberto e sem teste, `verify` aponta `verify.criterion-untested` para cada critério; texto com aspas e acentos no exemplo sai igual no critério.
+- Critério: `bun test src/compiler/changes src/compiler/verify` passa.
+
+Lote: Task 3 junto com a Task 4. Task 5 depois.
+
+### Fatia C: MCP e bundle em módulo em texto
+
+### Task 6: prova do comportamento de hoje
+
+- Modelo: sonnet. Depende de: fatia A.
+- Origem: R4; Levantamento, "O que acontece hoje".
+- Arquivos: `src/compiler/bundle/bundle.test.ts` (ou o teste do bundle que já usa `shopRepo`).
+- Um `shopRepo` cujo módulo declara `text` (o `.agentic` que descreve o código dele, conferido por `compile`): `compileBundle` com `text` e com `delta` dá `bundle.compile-failed` com `lang.drift` na mensagem; nenhum arquivo do repositório muda. Um bundle feito antes de o módulo declarar `text`, aplicado depois, dá `apply.compile-failed` e a árvore volta igual (`git status --short` vazio).
+- Se a leitura do Levantamento estiver errada (algo é escrito, ou o erro é outro), parar e avisar o gestor antes da Task 7.
+- Critério: `bun test src/compiler/bundle` passa com os casos novos.
+
+### Task 7: o trecho entra no `.agentic`
+
+- Modelo: sonnet. Depende de: Task 6.
+- Origem: R4; decisão E (E1); "Decisões que tomei", itens 5 e 6.
+- Arquivos: `src/compiler/bundle/index.ts` (`renderOnBase`, `skeletonFiles`, `assemble`), `src/compiler/lang/check.ts` (função que monta o texto inteiro e devolve os erros com a linha do trecho; a recusa da Task 2 deixa de valer num módulo em texto), `src/contracts/codes.ts` (`bundle.text-module`), testes de `bundle` e de `lang`.
+- Conferir antes: se o `Base` lido pelo filho `bundle-base` (S6:`bundle/index.ts:242-298`) traz o `text` do módulo depois do merge; se não, acrescentar.
+- Módulo com `text` na base: `delta` JSON → `bundle.text-module` ("module <nome> is written in the business language (<arquivo>): send the change as `text`"). `text`: `checkProposal` como hoje (valida contra o lock e dá o Delta da camada neutra); o texto novo é o `.agentic` da base, uma linha em branco e o trecho sem a linha `module`; `checkLang` do texto inteiro (erro na parte do trecho volta com a linha dele; erro na parte da base é `bundle.compile-failed`); grava o texto na worktree; roda `generate --module <nome>` num filho, como o `compile` (`runCandidateCli`); se o `generate` relatar arquivo removido, `bundle.compile-failed`; a lista do esqueleto passa a ser o `.agentic` mais os arquivos que o `generate` escreveu (pela saída dele, conferida contra `git status --porcelain` da worktree, se houver ajudante); o resto (proposta, `compile` no filho, `assemble`) como hoje. Módulo sem `text`: nada muda.
+- Casos (o `shopRepo` da Task 6): trecho com um caso de uso novo que usa `Cart.close` dá um bundle com o `.agentic` terminado pelo trecho e o arquivo do caso de uso; `apply` numa cópia grava os dois e o `compile` passa; um `generate` depois não muda nada; trecho com erro na linha 3 dele volta com a linha 3; trecho que redeclara `Cart` é recusado; `delta` dá `bundle.text-module`; trecho com `integer min 1` num módulo em texto sai com a restrição no esquema gerado; operator no trecho continua `lang.not-proposable`; os casos da Task 6 com `text` invertem (passa) e com `delta` passam a dar `bundle.text-module`.
+- Critério: `bun test src/compiler/bundle src/compiler/lang src/mcp` passa.
+
+### Task 8: ponta a ponta e segurança
+
+- Modelo: sonnet para os testes; a revisão de segurança fica com o gestor (opus).
+- Depende de: Task 7. Origem: R4.
+- Arquivos: `test/mcp.test.ts` e `test/mcp-http.test.ts` (casos novos nos `describe` de `propose_change` que já existem).
+- Casos: `propose_change` com `text` num `shopRepo` com `text`, por stdio e por HTTP, devolve o bundle com o `.agentic`; com `delta`, `bundle.text-module`; escopo `change:propose:<outro>` continua recusado antes de olhar a base.
+- Revisão de segurança completa (perfil `quick`, limitada ao diff; alto risco: entrada de fora no servidor): o trecho nunca vira caminho; o `.agentic` gravado é o do config da base, preso à pasta do módulo; o `generate` roda no filho com o ambiente reduzido; nada é removido; tamanho e escopo antes de qualquer leitura.
+- Critério: `bun test test/mcp.test.ts test/mcp-http.test.ts` passa.
+
+### Fatia D: instruções e documentos
+
+### Task 9: instruções dos agentes
+
+- Modelo: sonnet. Depende de: fatias B e C (a D nasce da C e recebe a B por merge).
+- Origem: R3, R4 (o agente precisa saber o fluxo); Suposições (fatia F).
+- Arquivos: `skills/agentic-ddd/references/business-language.md`, `skills/agentic-ddd/SKILL.md`, `skills/agentic-ddd/references/manager.md`.
+- Textos do Apêndice B. Depois: `bun run skills:install` e `bun run agentic compile`. `executor-domain.md` e `reviewer.md` não mudam (viram `ROLE_CORES`; o snapshot de `agent-briefs` fica igual).
+- Critério: `bun run skills:install --check` e `bun run agentic compile --check` passam; `bun test test/agent-briefs.test.ts` passa sem mudar snapshot.
+
+### Task 10: documentos da etapa
+
+- Modelo: haiku (cópia do Apêndice B). Depende de: Task 9.
+- Origem: R7.
+- Arquivos: `README.md`, `CHANGELOG.md`, `docs/ROADMAP.md`.
+- Textos do Apêndice B. Se o texto âncora não estiver como a Task 1 o deixou, parar e avisar o gestor.
+- Critério: `grep -c ADR-0014 docs/ROADMAP.md README.md` dá 1 ou mais em cada; `grep -c "etapas 1 a 6" README.md docs/ROADMAP.md` dá 1 ou mais em cada; `bun run lint` passa.
+
+### Conferência final de cada fatia
+
+1. `flock /tmp/agentic-ddd-medicao.lock bun run typecheck`, `bun run lint`.
+2. `flock /tmp/agentic-ddd-medicao.lock bun test --path-ignore-patterns='test/evals-*'`.
+3. `bun run agentic compile --check`, `bun run agentic verify 0001` (`done`), `flock … bun run build`, `bun run test:package`, `bun run skills:install --check`, `bun test test/evals-verification-scope.test.ts`.
+4. O job `evals` fica para o CI.
+
+## Execução
+
+1. **Decisões.** O Fable fecha A a I com a linha do início de "Decisões abertas".
+2. **Base.** Pegar a branch da fatia G na PR ligada à #243 (`gh pr list`); conferir as Suposições e o texto real dos três documentos; corrigir este plano numa linha se mudaram. Se as etapas 4 e 6 já estiverem na `main`, a fatia A nasce da `main` e a Task 1 encolhe para conferir.
+3. **Sub-issues.** Criadas e ligadas à #217 (tabela "Fatias"). Decisão fechada diferente da recomendação: editar as sub-issues afetadas.
+4. **Local.** Worktree por fatia em `.claude/worktrees/lang-217-<letra>`; B e C em paralelo, no máximo dois operários ao mesmo tempo e um só com comando pesado.
+5. **SDD**, uma tarefa por subagente, modelo explícito, revisão depois de cada uma.
+6. **Ao fechar cada fatia:** conferência final; `crapper`, `dryer`, `mutator` nos arquivos do diff, um por vez, sob a trava (apagar `coverage/`, `.metrics/`, `target/`); `security-audit` focada no diff (completa na C); `code-review` local. PR com "empilhada sobre #N", requisitos atendidos, o que vai além e a seção "ub-mode". Na A, a descrição pede revisão só do commit de merge e do commit da G1.
+7. **Depois de cada PR:** CI e revisões. Merge só com pedido do usuário, de baixo para cima.
+8. **No fim:** comentário "Decisões para revisão" na #217; `claude-md-management:revise-claude-md`.
+
+## Apêndice A: texto do ADR-0014 (para as recomendações)
+
+Context (one paragraph): phase 5 (#217) turns a change in the business language text into a change proposal. After phase 4 (ADR-0012) a module with `text` has its `.agentic` file as the source, but a proposal is still drafted from the code (`compile --draft-change` compares the lock with the decorator IR), and only after `generate`; the drift gate stops it while the code is behind the text. Phase 6 (ADR-0013) lets `propose_change` take a text fragment, which is rendered as code and never reaches the `.agentic` file, so in a module written in the text the server-side compile fails with `lang.drift`.
+
+| ID | Decision | Rejected alternatives |
+|---|---|---|
+| D1 | **The old version is the lock, the new one is the text in the working tree.** The draft of a module with `text` is `semanticDiff(lock, text IR)` for that module, without adapters; other modules keep `semanticDiff(lock, code IR)`. | The `.agentic` at `HEAD` or two git revisions: diverges from the lock the proposal is reconciled against, and brings git into the compiler. Two files: no number and no reconciliation. |
+| D2 | **`compile --draft-change` reads the text**; with the code behind the text it writes only the draft and says `next: generate`, and the gate stays in the next `compile`. | No change (generate first): the proposal cannot be reviewed before the code changes. `generate --draft-change` or a new command: one more thing to remember. |
+| D3 | **A proposal from the text uses the existing proposal format**; the JSON Delta stays additive (no removals or renames); **the examples of the rules added or changed become acceptance criteria**, so `verify` asks for a test per example. | A proposal format of its own. Removals and renames in the JSON Delta: widens the MCP contract (ADR-0010 D1, ADR-0012 D5). Leaving `acceptance` empty: the writer copies the examples by hand. |
+| D4 | **A rename is not recognized in the difference**: it shows as removed plus added, with a hint to run `generate --rename`. | A `renamed` key in the proposal. Guessing by shape (ADR-0012 D5). |
+| D5 | **In a module with `text`, a `propose_change` fragment is appended to the module's `.agentic` file at the base**, the whole text is checked, the code is written by `generate` in the temporary worktree, and the bundle carries the new `.agentic`; `apply` writes it. A JSON `delta` for such a module is refused (`bundle.text-module`). | Refusing both: no proposal through the MCP for text modules. A whole-module parameter: new MCP surface, and the client must read the text first. Printing a JSON Delta as text: no printer exists. |
+| D6 | **A fragment for a module written in decorators that carries field constraints or descriptions is refused** (`lang.not-proposable`); in a module with `text` they go in the `.agentic`. | Dropping them silently (what the merge of phases 4 and 6 would do). Constraints in the JSON Delta (ADR-0012 D2). |
+
+Consequences:
+- A text change that only touches rule examples, method parameters or props fields gives no proposal (they are not in the IR).
+- Archived proposals keep old ids after a rename, as in ADR-0012; tests with old ids fail with `verify.covers-unknown`.
+- ADR-0013 D7 holds in a text module by the language of the module's file, not of the fragment.
+- Adding to an existing item through the MCP, sending a whole module, removing and renaming through the MCP, and proposing operators and relations stay out.
+
+## Apêndice B: textos das instruções e dos documentos (fatia D)
+
+`skills/agentic-ddd/references/business-language.md`, no fim:
+
+```md
+In a module that declares `text` in `agentic.config.ts`, a `propose_change` fragment is appended to the end of the module's `.agentic` file, and the bundle carries that file with the generated code. A JSON `delta` is refused there: send the change as `text`.
+```
+
+`skills/agentic-ddd/SKILL.md`, logo depois da frase da fatia F da etapa 4 sobre módulo em texto:
+
+```md
+`compile --draft-change <slug>` reads the text, so it can run before `generate`; the examples of the rules you add or change become acceptance criteria of the proposal.
+```
+
+`skills/agentic-ddd/references/manager.md`, depois da linha da fatia F da etapa 4 ("In a text module, a rule change starts in the `.agentic` file …"):
+
+```md
+- The draft lists every example of an added or changed rule as a criterion; edit or mark one `manual: true` before implementing if it cannot be tested.
+```
+
+`README.md`, seção "Linguagem de negócio", no fim (depois do parágrafo da etapa 4):
+
+````md
+Uma mudança no texto vira a proposta de mudança: com o texto editado, `bun run agentic compile --draft-change <slug>` compara a última compilação (o lock) com o texto e grava `changes/NNNN-<slug>/proposal.md` com o que entra, muda e sai, e com os exemplos das regras como critérios de aceite. Pode rodar antes do `generate`. Um `propose_change` pelo MCP num módulo em texto acrescenta o trecho ao `.agentic` e devolve o código gerado dele. Ver [ADR-0014](docs/adr/ADR-0014.md).
+````
+
+`README.md`, lista "Roadmap": trocar "(etapas 1 a 4 e 6 entregues; as seguintes são proposta)" por "(etapas 1 a 6 entregues)" e acrescentar ", o [ADR-0014](docs/adr/ADR-0014.md)" depois do link do ADR-0013.
+
+`docs/ROADMAP.md`, parágrafo abaixo da tabela da linguagem de negócio: trocar a frase deixada pela Task 1 por "As etapas 1 a 6 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md), a 3 no [ADR-0011](adr/ADR-0011.md), a 4 no [ADR-0012](adr/ADR-0012.md), a 5 no [ADR-0014](adr/ADR-0014.md), a 6 no [ADR-0013](adr/ADR-0013.md))." e manter a frase sobre suporte de editor.
+
+`CHANGELOG.md`, em `## [Não lançado]`, no topo, quatro itens (`#A` a `#D` são as sub-issues):
+
+```md
+- The `agentic-ddd` skill says that `compile --draft-change` reads the text and that a fragment is appended to a text module's `.agentic` file (#D).
+- In a module with `text`, a `propose_change` fragment is appended to the module's `.agentic` file and the bundle carries it with the code `generate` writes; a JSON `delta` for such a module is refused with `bundle.text-module` (#C).
+- `agentic compile --draft-change` drafts the proposal of a module with `text` from the text, before or after `generate`, and turns the examples of added or changed rules into acceptance criteria ([ADR-0014](docs/adr/ADR-0014.md)) (#B).
+- Phases 4 and 6 of the business language joined; a `propose_change` fragment with field constraints is refused for a module written in decorators (`lang.not-proposable`) (#A).
+```
