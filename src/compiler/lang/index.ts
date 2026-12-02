@@ -1,4 +1,11 @@
-export { checkLang, type CheckResult } from './check';
+export {
+  appendFragment,
+  checkLang,
+  checkProposal,
+  parseProposal,
+  proposalMessage,
+  type CheckResult,
+} from './check';
 export { langIR } from './build-ir';
 export { KEYWORDS, TYPE_WORDS, isKeyword, type Keyword } from './keywords';
 export { languageOf, localize, type Language } from './wording';
@@ -17,3 +24,4 @@ export {
   type Token,
   type TokenKind,
 } from './tokens';
+export { textBrief, textPacket, textStatus, textWaves } from './work';

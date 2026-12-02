@@ -1,7 +1,7 @@
 import { defineConfig } from '@agentic-ddd/compiler';
 
 export default defineConfig({
-  modules: [{ name: 'orders', path: 'examples/orders' }],
+  modules: [{ name: 'orders', path: 'examples/orders', text: 'orders.agentic' }],
   verify: {
     // Framework + orders. test/evals-* runs only in the outer suite; the
     // scope test in test/evals-verification-scope.test.ts keeps this list

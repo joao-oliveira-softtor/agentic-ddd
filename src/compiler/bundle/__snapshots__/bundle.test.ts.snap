@@ -11,7 +11,7 @@ Two layers for one proposed change, compiled against a base commit. Reply to the
 - Bundle version: 1
 - Base ref: \`<baseRef>\`
 - Base lock hash: \`99f8849ee3d00aeda9202706323884a5514e84ffad84c3c3d828c3826f0b9edc\`
-- Bundle hash: \`45527d9713aee39ad3331dcb9e103efc5743d262c4c2598e155fac62d06377ba\`
+- Bundle hash: \`1c9aef617e34dd7e2e48c85cd936542765d72f6d6b414477ec956932969cfea1\`
 
 ## Apply the bundle
 
@@ -103,19 +103,19 @@ exports[`compileBundle on the shop project returns the bundle, its manifest and 
     },
     {
       "path": "target/briefs/entity-Order.md",
-      "sha256": "a51be333db93eca74237aa054aeed896a99aa7c31135cf64fac975e2b25a8496",
+      "sha256": "f03bf4140ca41a2290caa859c8855773dd3b2b98f6e11b6edf7037d8a5ad5880",
     },
     {
       "path": "target/briefs/method-Order-pay.md",
-      "sha256": "30dda7077776267653381559da963c3f166a674be2067f10cd984e8543707ead",
+      "sha256": "c6e4e10cfe6cd9113ba07962760d63a407e147cfc283eb0b9ab5324f439dd338",
     },
     {
       "path": "target/briefs/method-Order-refund.md",
-      "sha256": "e403c74a1092fd2ceaad34177a53a319735f310e49c54c8edf93d94f683c8a5c",
+      "sha256": "2b252271ea73411b35bf618ab05a63202c9691cef650afa351aea43c8e08b02b",
     },
     {
       "path": "target/briefs/usecase-pay_order.md",
-      "sha256": "fab5300c930008138006f07493d68d2905c256c51451f9ca1f7ac6ffce6e4d50",
+      "sha256": "8752a6736637c2082dac755c2f70e84ceb19356a3821505f1fe5cb67ab5a46b3",
     },
     {
       "path": "target/changes/0001-refund-order/proposal.md",
@@ -166,7 +166,7 @@ exports[`compileBundle on the shop project returns the bundle, its manifest and 
       "sha256": "3b9e9284f7c4b4076ec457d52e840e0d24800d99192d2edae572764b8a6c83a8",
     },
   ],
-  "hash": "45527d9713aee39ad3331dcb9e103efc5743d262c4c2598e155fac62d06377ba",
+  "hash": "1c9aef617e34dd7e2e48c85cd936542765d72f6d6b414477ec956932969cfea1",
   "layers": {
     "neutral": {
       "briefs": [

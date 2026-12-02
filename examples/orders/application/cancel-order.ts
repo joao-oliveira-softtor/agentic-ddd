@@ -14,7 +14,7 @@ export const cancelOrderInput = z.object({
 });
 export const cancelOrderOutput = z.object({
   order_id: z.string(),
-  status: z.literal('cancelled'),
+  status: z.enum(['cancelled']),
 });
 export type CancelOrderInput = z.infer<typeof cancelOrderInput>;
 export type CancelOrderOutput = z.infer<typeof cancelOrderOutput>;

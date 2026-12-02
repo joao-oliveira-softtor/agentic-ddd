@@ -14,6 +14,7 @@ value CreateOrderProps "Dados para criar um pedido." {
 
 entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado." {
   states pending | confirmed | cancelled
+  contains OrderItem
 
   rule ao-menos-um-item "Um pedido precisa ter ao menos um item."
     example given "um pedido sem itens" when "ele é criado" then "a criação é rejeitada"
@@ -53,22 +54,22 @@ event OrderCancelled of Order "Um pedido foi cancelado." {
 }
 
 value OrderItemInput "Item informado ao criar um pedido." {
-  sku: string
-  quantity: number
-  unit_price: number
+  sku: string min 1 "Código do produto"
+  quantity: number integer min 1 "Quantidade"
+  unit_price: number min 0 "Preço unitário em reais"
 }
 
 usecase create_order "Cria um pedido pendente para um cliente com os itens informados." {
   when "Quando o cliente quer abrir um novo pedido."
   unless "Para alterar itens de um pedido que já existe."
   input {
-    order_id: string
-    customer_id: string
-    items: OrderItemInput[]
+    order_id: string min 1 "Id do novo pedido"
+    customer_id: string min 1 "Id do cliente"
+    items: OrderItemInput[] min 1 "Itens do pedido"
   }
   output {
     order_id: string
-    status: string
+    status: string values "pending"
     total: number
   }
   uses Order.create
@@ -79,11 +80,11 @@ usecase confirm_order "Confirma um pedido pendente." {
   when "Quando o cliente ou o atendente confirmar um pedido pendente."
   unless "Para pedidos já confirmados ou cancelados."
   input {
-    order_id: string
+    order_id: string min 1 "Id do pedido a confirmar"
   }
   output {
     order_id: string
-    status: string
+    status: string values "confirmed"
   }
   uses Order.confirm
   emits OrderConfirmed
@@ -93,12 +94,12 @@ usecase cancel_order "Cancela um pedido pendente ou confirmado." {
   when "Quando o cliente desistir de um pedido que ainda não foi cancelado."
   unless "Para pedidos já cancelados."
   input {
-    order_id: string
-    reason: string
+    order_id: string min 1 "Id do pedido a cancelar"
+    reason: string min 1 "Motivo do cancelamento informado pelo cliente"
   }
   output {
     order_id: string
-    status: string
+    status: string values "cancelled"
   }
   uses Order.cancel
   emits OrderCancelled

@@ -16,6 +16,7 @@ import {
   dirname,
   isAbsolute,
   join,
+  posix,
   relative,
   resolve,
 } from 'node:path';
@@ -26,7 +27,7 @@ import {
   renderBrief,
 } from '../briefs';
 import { sha256, stableStringify } from '../canonical';
-import { ERROR_CODES, type ErrorCode } from '../../contracts/codes';
+import { ERROR_CODES, formatCoded, type ErrorCode } from '../../contracts/codes';
 import {
   DEFAULT_CONVENTIONS,
   isResolvedConventions,
@@ -39,6 +40,13 @@ import { renderDelta, type RenderResult } from '../delta/render';
 import { validateDelta, type Delta } from '../delta/schema';
 import { splice, type Fragment } from '../delta/splice';
 import { parseProposal, type AcceptanceCriterion } from '../changes/proposal';
+import {
+  appendFragment,
+  checkLang,
+  checkProposal,
+  parseProposal as parseTextProposal,
+  proposalMessage,
+} from '../lang/index';
 import { analysisSchema, type CandidateAnalysis } from './analysis';
 import {
   DEFAULT_TIMEOUT_MS,
@@ -72,7 +80,9 @@ export {
 
 export interface BundleInput {
   /** The Delta as received: validated here, against the base commit's lock. */
-  readonly delta: unknown;
+  readonly delta?: unknown;
+  /** Instead of `delta`: the change in the business language, checked here against the base commit's lock (the caller sends exactly one). */
+  readonly text?: string;
   /** The project root inside the base git repository (a checkout with its `node_modules`); it need not be the repository top. */
   readonly baseRoot: string;
   /** The project config, absolute or relative to `baseRoot`; it must be committed. Default `<baseRoot>/agentic.config.ts`. */
@@ -170,7 +180,7 @@ interface Base extends BaseOutput {
  * created), refused with `bundle.path-escape` unless it is inside `top` (or equal, with `same`).
  * The message shows `path` from `top` when it is written inside, never where it or a link points.
  */
-async function realInside(
+export async function realInside(
   top: string,
   path: string,
   same = false,
@@ -213,7 +223,7 @@ async function readInside(top: string, path: string): Promise<string> {
  * Writes `target` as a new file renamed over it: a hard link planted there is replaced, not
  * written through, and the last path step cannot be swapped between the check and the write.
  */
-async function replaceFile(target: string, content: string): Promise<void> {
+export async function replaceFile(target: string, content: string): Promise<void> {
   const temp = `${target}.${randomUUID()}.tmp`;
   await writeFile(temp, content, { flag: 'wx' });
   await rename(temp, target);
@@ -236,15 +246,17 @@ function parseChild<T>(schema: z.ZodType<T>, text: string, what: string): T {
  * can rewrite it, so every field the server reads is checked here, with its type; a refusal's code
  * must be a known code.
  */
-const baseOutputSchema = z.union([
-  z.strictObject({
-    error: z.strictObject({
-      code: z
-        .string()
-        .refine((code): code is ErrorCode => Object.hasOwn(ERROR_CODES, code)),
-      message: z.string(),
-    }),
+const refusalOutput = z.strictObject({
+  error: z.strictObject({
+    code: z
+      .string()
+      .refine((code): code is ErrorCode => Object.hasOwn(ERROR_CODES, code)),
+    message: z.string(),
   }),
+});
+
+const baseOutputSchema = z.union([
+  refusalOutput,
   z.strictObject({
     config: z.object({
       root: z.string(),
@@ -264,8 +276,23 @@ const baseOutputSchema = z.union([
         body: z.string(),
       }),
     ),
-    module: z.object({ name: z.string(), path: z.string() }),
+    module: z.object({
+      name: z.string(),
+      path: z.string(),
+      text: z.string().optional(),
+    }),
     lockText: z.string(),
+  }),
+]);
+
+/** The `bundle-generate` child's output: what `generate` would write, or a refusal. */
+const generateOutputSchema = z.union([
+  refusalOutput,
+  z.strictObject({
+    write: z.array(z.strictObject({ path: z.string(), content: z.string() })),
+    remove: z.array(z.string()),
+    changed: z.array(z.string()),
+    removed: z.array(z.string()),
   }),
 ]);
 
@@ -275,7 +302,7 @@ type BaseOutput = Exclude<z.infer<typeof baseOutputSchema>, { error: unknown }>;
 async function loadBase(
   dir: string,
   configRel: string,
-  delta: unknown,
+  wanted: unknown,
   run: { cliEntry: string; remaining: () => number; hide: readonly string[] },
 ): Promise<Base> {
   if (!existsSync(join(dir, configRel)))
@@ -283,7 +310,6 @@ async function loadBase(
       'bundle.config-missing',
       `the project config ${quote(configRel)} is not committed in the base ref`,
     );
-  const wanted = (delta as { module?: unknown } | null)?.module;
   const out = join(dir, '.bundle-base.json');
   await runCandidateCli(
     dir,
@@ -333,9 +359,52 @@ type Rendered = Extract<RenderResult, { ok: true }> & {
   readonly delta: Delta;
 };
 
+/** The module `loadBase` asks for: from the text alone (no base yet), or from the Delta as received. */
+function moduleOf(input: Pick<BundleInput, 'delta' | 'text'>): unknown {
+  if (input.text === undefined)
+    return (input.delta as { module?: unknown } | null)?.module;
+  const parsed = parseTextProposal(input.text);
+  if (!parsed.ok)
+    throw new AgenticError(
+      parsed.errors[0]!.code,
+      proposalMessage(parsed.errors),
+    );
+  return parsed.module;
+}
+
+/** What the children need to run on the candidate tree. */
+interface Run {
+  readonly dir: string;
+  readonly cliEntry: string;
+  readonly remaining: () => number;
+  readonly configRel: string;
+  /** Server paths that must not reach the client. */
+  readonly hide: readonly string[];
+}
+
 /** One source of truth: the base commit (lock, conventions, `changes/`), never the working copy. */
-async function renderOnBase(delta: unknown, base: Base): Promise<Rendered> {
-  const checked = validateDelta(delta, { base: base.lock.ir });
+async function renderOnBase(
+  input: Pick<BundleInput, 'delta' | 'text'>,
+  base: Base,
+  run: Run,
+): Promise<Rendered> {
+  const textModule = base.module.text !== undefined;
+  if (input.text !== undefined) {
+    const checked = checkProposal(input.text, base.lock.ir, { textModule });
+    if (!checked.ok)
+      throw new AgenticError(
+        checked.errors[0]!.code,
+        proposalMessage(checked.errors),
+      );
+    const rendered = await renderChecked(checked.delta, base);
+    return textModule ? generated(input.text, base, rendered, run) : rendered;
+  }
+  if (textModule)
+    throw new AgenticError(
+      'bundle.text-module',
+      `module ${quote(base.module.name)} is written in the business language (${quote(base.module.text!)}): send the change as \`text\``,
+    );
+  const checked = validateDelta(input.delta, { base: base.lock.ir });
   if (!checked.ok)
     throw new AgenticError(
       checked.errors[0]!.code,
@@ -344,7 +413,101 @@ async function renderOnBase(delta: unknown, base: Base): Promise<Rendered> {
         .map((e) => `${e.path}: ${e.message}`)
         .join('; '),
     );
-  const rendered = renderDelta(checked.delta, {
+  return renderChecked(checked.delta, base);
+}
+
+/** A path the child returned (project-relative) as a path inside the module folder; anything else is refused. */
+function moduleRel(base: Base, path: string): string {
+  const rel =
+    isAbsolute(path) || path.includes('\\')
+      ? '..'
+      : posix.relative(toPosix(base.module.path), posix.normalize(path));
+  if (rel === '' || climbsOut(rel)) throw escapes(quote(path));
+  return rel;
+}
+
+/**
+ * A module in text: the fragment joins its `.agentic` in the worktree and the code is what the
+ * `generate` of phase 4 plans for it, in a child. The files it returns replace the Delta's.
+ */
+async function generated(
+  fragment: string,
+  base: Base,
+  rendered: Rendered,
+  run: Run,
+): Promise<Rendered> {
+  const textPath = await realInside(
+    base.top,
+    inside(base.moduleRoot, base.module.text!),
+  );
+  const source = await readInside(base.top, textPath).catch(
+    (error: unknown) => {
+      if (error instanceof AgenticError) throw error;
+      throw new AgenticError(
+        'bundle.compile-failed',
+        `the text of the module, ${quote(base.module.text!)}, cannot be read in the base`,
+      );
+    },
+  );
+  const joined = appendFragment(source, fragment);
+  const whole = checkLang(joined);
+  if (!whole.ok)
+    throw new AgenticError(
+      'bundle.compile-failed',
+      `the module text with the fragment does not check: ${whole.errors.slice(0, 10).map(formatCoded).join('; ')}`,
+    );
+  await replaceFile(textPath, joined);
+  const out = join(run.dir, '.bundle-generate.json');
+  await runCandidateCli(
+    run.dir,
+    run.cliEntry,
+    [
+      'bundle-generate',
+      '--config',
+      run.configRel,
+      '--module',
+      base.module.name,
+      '--out',
+      out,
+    ],
+    run.remaining(),
+    'generation',
+    run.hide,
+  );
+  const text = await readFile(await realInside(base.top, out), 'utf8').catch(
+    () => {
+      throw new AgenticError(
+        'bundle.compile-failed',
+        'generation of the candidate tree produced no result',
+      );
+    },
+  );
+  const result = parseChild(generateOutputSchema, text, 'the generation');
+  if ('error' in result)
+    throw new AgenticError(
+      result.error.code,
+      redact(result.error.message, [
+        [run.dir, '<candidate>'],
+        ...run.hide.map((p): [string, string] => [p, '<base>']),
+      ]),
+    );
+  if (result.remove.length > 0 || result.removed.length > 0)
+    throw new AgenticError(
+      'bundle.compile-failed',
+      'the generation would remove files: a proposal only adds',
+    );
+  return {
+    ...rendered,
+    files: result.write.map((f) => ({
+      path: moduleRel(base, f.path),
+      content: f.content,
+    })),
+    fragments: [],
+  };
+}
+
+async function renderChecked(delta: Delta, base: Base): Promise<Rendered> {
+  const rendered = renderDelta(delta, {
     conventions: base.config.conventions ?? DEFAULT_CONVENTIONS,
     base: base.lock.ir,
     existingFiles: await filesUnder(base.moduleRoot),
@@ -354,7 +517,7 @@ async function renderOnBase(delta: unknown, base: Base): Promise<Rendered> {
       'bundle.delta-invalid',
       `the Delta does not render against the base: ${quote(JSON.stringify(rendered.errors), 4000)}`,
     );
-  return { ...rendered, delta: checked.delta };
+  return { ...rendered, delta };
 }
 
 async function extendFile(base: Base, fragment: Fragment): Promise<void> {
@@ -519,6 +682,20 @@ async function skeletonFiles(
   return { skeleton, files };
 }
 
+/** The module text as the compile checked it (read after the children ran), with its project path; apart from the skeleton, so no brief asks anyone to implement it. */
+async function textFile(
+  base: Base,
+): Promise<{ path: string; content: string } | undefined> {
+  if (base.module.text === undefined) return undefined;
+  return {
+    path: posix.join(toPosix(base.module.path), toPosix(base.module.text)),
+    content: await readInside(
+      base.top,
+      inside(base.moduleRoot, base.module.text),
+    ),
+  };
+}
+
 /** Read after the candidate children ran: the folder and each file are checked at read time. */
 async function devSkillFiles(base: Base): Promise<BundleFile[]> {
   const dir = await realInside(
@@ -597,6 +774,7 @@ async function assemble(parts: {
 }): Promise<Bundle> {
   const { base, rendered, proposal, analysis } = parts;
   const skeleton = await skeletonFiles(base, rendered);
+  const text = await textFile(base);
   const entries = itemEntries(base, analysis);
   const neutral = buildNeutral({
     delta: rendered.delta,
@@ -606,6 +784,7 @@ async function assemble(parts: {
   });
   const files = [
     ...skeleton.files,
+    ...(text ? [lf(`target/text/${text.path}`, text.content)] : []),
     lf(
       `target/changes/${proposal.id}-${proposal.slug}/proposal.md`,
       proposal.markdown,
@@ -624,6 +803,7 @@ async function assemble(parts: {
           waves: analysis.waves,
           items: entries.items,
           skeleton: skeleton.skeleton,
+          ...(text && { text: text.path }),
         },
         neutral: neutral.layer,
       },
@@ -650,6 +830,12 @@ export async function compileBundle(input: BundleInput): Promise<Bundle> {
       'bundle.proposal-invalid',
       `proposal slug ${quote(proposal.slug)} is not kebab-case`,
     );
+  if ((input.delta === undefined) === (input.text === undefined))
+    throw new AgenticError(
+      'bundle.delta-invalid',
+      'send exactly one of delta or text',
+    );
+  const wanted = moduleOf(input); // pure: an unreadable text fails before a worktree exists
   const baseRef = await resolveBase(input.baseRoot, input.baseRef);
   const top = await repoTop(input.baseRoot);
   const configRel = configInRepo(top, input.baseRoot, input.configPath);
@@ -664,12 +850,18 @@ export async function compileBundle(input: BundleInput): Promise<Bundle> {
     2 * timeoutMs,
     async (dir) => {
       const hide = [input.baseRoot, top];
-      const base = await loadBase(dir, configRel, input.delta, {
+      const base = await loadBase(dir, configRel, wanted, {
         cliEntry,
         remaining,
         hide,
       });
-      const rendered = await renderOnBase(input.delta, base);
+      const rendered = await renderOnBase(input, base, {
+        dir,
+        cliEntry,
+        remaining,
+        configRel,
+        hide,
+      });
       await writeRendered(base, rendered);
       const numbered = await writeProposal(base, proposal);
       const analysis = await analyzeTree({

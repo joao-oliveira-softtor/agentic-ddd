@@ -4,6 +4,40 @@
 
 - The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
 
+- The README walks through a text change becoming a change proposal (edit the `.agentic`, `generate`, `compile --draft-change`), an end-to-end test proves the delta and the items the proposal affects, the `agentic-ddd` skill says that a draft lists rule examples as criteria and that a fragment is appended to a text module's `.agentic` file, and the README and roadmap say phases 1 to 6 of the business language are delivered (#265).
+
+- In a module with `text`, a `propose_change` fragment is appended to the module's `.agentic` file and the bundle carries it with the code the generator writes; a JSON `delta` for such a module is refused with `bundle.text-module` (#264).
+
+- `agentic compile --draft-change` turns the examples of the rules added or changed in a module with `text` into acceptance criteria of the proposal ([ADR-0014](docs/adr/ADR-0014.md)) (#263).
+
+- Phases 4 and 6 of the business language joined; a `propose_change` fragment with field constraints is refused for a module written in decorators (`lang.not-proposable`) (#262).
+
+- `examples/orders` declares `text: 'orders.agentic'`: the text is its source of truth, its decorators are generated, and the text and decorator packets have the same `specHash` for every item (#243).
+
+- The `agentic-ddd` skill, the `AGENTS.md` block of projects with text modules and the role cores say that rules change in the text and executors change bodies and tests; text briefs list the rule examples (#242).
+
+- `agentic-ddd generate` removes items that left the text (a declaration that is no longer the generated skeleton only with `--allow-remove`) and renames with `--rename <old-id>=<new-id>`, keeping the body and updating imports and references in the module folder (#241).
+
+- `agentic-ddd generate` updates the generated parts of a module that already has code, keeping hand-written bodies (#240).
+
+- `agentic compile` and `compile --check` fail with `lang.drift` when the decorators of a module with `text` differ from its business language text (#239).
+
+- `agentic-ddd generate` writes the decorated skeleton of a new module from its `.agentic` file, declared as `modules[].text`, including operators and relations (#238).
+
+- Business language fields accept a description, `min`, `integer` and `values`, and the IR built from the text lists fields by name ([ADR-0012](docs/adr/ADR-0012.md)) (#237).
+
+- `propose_change` takes `text`, the change written in the business language, in place of `delta` (exactly one of them); the text is read, never executed, adds new items that may cite existing ones, and cannot change an existing item; operators and relations are refused (`lang.not-proposable`). Input over 256 KiB is refused before the scope check; the first 10 text errors are returned. New reference `references/business-language.md` in the authoring skill ([ADR-0013](docs/adr/ADR-0013.md)) (#247).
+
+- Business language messages cut names at 80 characters and show invisible characters as `U+XXXX`; names can no longer carry default-ignorable code points such as U+FE0F (#246).
+
+- A list nested more than 5 levels deep is refused in any Delta, JSON or text (`delta.type-invalid`); the operator, `can`, `approval`, `contains` and `references` lists of the business language are capped at 200, and an overflow names the list; operator and relation errors show only once the rest of the text is valid (#245).
+
+- Value objects in field schemas built from the business language are expanded inline, the shape the decorators write, so packets from the text show the fields of `items` and keep the same `specHash` as the decorators where both say the same; expansion stops at a cycle, after 5 nested value objects and after 100 expanded fields per schema (#234).
+
+- `agentic-ddd spec <file.agentic> --packet <item>` and `--brief <item>` print the packet and the executor brief of an item from the text, with no TypeScript loaded; the brief points the executor at a `*.ts` file under the module folder and forbids `*.agentic` files. Both refuse a file outside the current folder (`lang.file-outside-root`) (#233).
+
+- `agentic-ddd spec <file.agentic> --graph` and `--next` print the work items and the waves of a module written in the business language, without loading `agentic.config.ts` or the domain code; every item is `declared` ([ADR-0011](docs/adr/ADR-0011.md)) (#232).
+
 - Error messages of the business language now come out in the business wording, in English or Portuguese by the first word of the file (`módulo` gives Portuguese); `list of` / `lista de` and the type words `texto`, `número`, `booleano`, `data-hora` are accepted, and names may carry combining marks. The code in brackets and the `<file>:<line>:<column>` format do not change (#225).
 
 - The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR except value objects (#224).

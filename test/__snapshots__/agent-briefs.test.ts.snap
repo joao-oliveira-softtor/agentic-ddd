@@ -16,6 +16,7 @@ Implement ONE domain-layer item from the packet you received. You do not know an
 - Do not run \`compile\` or change the hash. Pending dependency, hash mismatch or a need to edit something outside the contract: return the item.
 - A team rule never beats a gate (verify, specHash, boundary gates, \`covers\` obligations): on conflict, follow the gate and return the item describing the conflict.
 - After two corrections without progress on the findings, stop and return the diagnosis.
+- In a text module, change only bodies, hand-written members and tests; framework decorators, schema constants, declared signatures, props interfaces and the operator class are generated from the \`.agentic\` file, which you never edit.
 
 Final answer: only a JSON object, no prose, in the format of the example: \`{"item":"entity:Order","specHash":"<packet hash>","status":"done","verifyExitCode":0,"changedFiles":["examples/orders/domain/order.ts"],"findings":[]}\`. \`status\` is \`done\`, \`blocked\` or \`failed\`. \`specHash\` is the packet hash, never recomputed.
 
@@ -33,8 +34,8 @@ Final answer: only a JSON object, no prose, in the format of the example: \`{"it
 - Module: orders
 - source: \`examples/orders/domain/order.ts:N\`
 - State: <volátil>
-- specHash: \`89abc8a155a93b8f48100662ddb343809e87e80467a777dcfc54b3ce38b0b1b2\`
-- Dependencies: —
+- specHash: \`7cb81d7d93f895a19cc536ebed88cc68dacbbe041619a85444497192301ab031\`
+- Dependencies: \`valueobject:OrderItem\`
 
 ## Specification
 
@@ -62,15 +63,25 @@ Declaration, construction rules and referenced contracts:
           }
         },
         "required": [
-          "orderId",
           "customerId",
+          "orderId",
           "total"
         ],
         "type": "object"
       }
+    },
+    {
+      "description": "Item de um pedido.",
+      "id": "valueobject:OrderItem",
+      "invariants": [],
+      "module": "orders",
+      "name": "OrderItem"
     }
   ],
   "declaration": {
+    "contains": [
+      "valueobject:OrderItem"
+    ],
     "description": "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado.",
     "id": "entity:Order",
     "invariants": [
@@ -123,7 +134,7 @@ Declaration, construction rules and referenced contracts:
 ## Verification command
 
 \`\`\`bash
-bun run agentic verify --item entity:Order --spec-hash 89abc8a155a93b8f48100662ddb343809e87e80467a777dcfc54b3ce38b0b1b2 --config agentic.config.ts --json
+bun run agentic verify --item entity:Order --spec-hash 7cb81d7d93f895a19cc536ebed88cc68dacbbe041619a85444497192301ab031 --config agentic.config.ts --json
 \`\`\`
 "
 `;

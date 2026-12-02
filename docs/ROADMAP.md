@@ -112,7 +112,7 @@ A linha de base do critério de sucesso é o A0 do piloto cycle-21 (Sonnet mediu
 | 5     | [#217](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/217) | Diferença entre duas versões do texto vira proposta de mudança                                                                                                                                                                    | 4          |
 | 6     | [#218](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/218) | Servidor MCP aceita o texto no lugar do JSON; suporte de editor se a medição pedir                                                                                                                                                | 3          |
 
-As etapas 1 e 2 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md)). As etapas 3 a 6 são direção: cada uma é reavaliada e ganha plano próprio quando chegar a vez dela, e a issue dela diz que o escopo é fechado nesse plano. Até a etapa 4, os decorators continuam sendo a fonte da verdade.
+As etapas 1 a 6 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md), a 3 no [ADR-0011](adr/ADR-0011.md), a 4 no [ADR-0012](adr/ADR-0012.md), a 5 no [ADR-0014](adr/ADR-0014.md), a 6 no [ADR-0013](adr/ADR-0013.md)). Num módulo sem `text`, os decorators continuam sendo a fonte da verdade. Suporte de editor não foi feito: nenhuma medição o pediu ainda (ADR-0013 D8 diz qual pediria).
 
 ## Ordem das próximas frentes
 

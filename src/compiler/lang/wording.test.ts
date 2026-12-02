@@ -48,6 +48,72 @@ const PASCAL_PT =
 type Row = readonly [ErrorCode, string, string | null, string];
 
 const ROWS: readonly Row[] = [
+  [
+    'lang.constraint-invalid',
+    '"min" is above 9007199254740991',
+    null,
+    '"mín" passa de 9007199254740991',
+  ],
+  [
+    'lang.syntax',
+    'expected a number, found "x"',
+    null,
+    'esperava um número, encontrou "x"',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"integer" applies only to number fields',
+    '"integer" applies only to number fields',
+    '"inteiro" só vale para campos numéricos',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"min" applies only to text, number and list fields',
+    '"min" applies only to text, number and list fields',
+    '"mín" só vale para campos de texto, numéricos e listas',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"values" applies only to text fields',
+    '"values" applies only to text fields',
+    '"valores" só vale para campos de texto',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"min" and "values" cannot be combined on a text field',
+    '"min" and "values" cannot be combined on a text field',
+    '"mín" e "valores" não podem ser usados juntos num campo de texto',
+  ],
+  [
+    'lang.constraint-invalid',
+    'values lists "a" twice',
+    'values lists "a" twice',
+    '"valores" lista "a" duas vezes',
+  ],
+  [
+    'lang.constraint-invalid',
+    'a field of a declared type cannot have constraints or a description',
+    'a field of a declared type cannot have constraints or a description',
+    'um campo de tipo declarado não pode ter restrições nem descrição',
+  ],
+  [
+    'lang.constraint-invalid',
+    '"values" lists more than 50 values',
+    null,
+    '"valores" lista mais de 50 valores',
+  ],
+  [
+    'lang.constraint-invalid',
+    'a value of "values" is blank or longer than 200 characters',
+    null,
+    'um valor de "valores" está em branco ou passa de 200 caracteres',
+  ],
+  [
+    'lang.constraint-invalid',
+    'a description is blank or longer than 10000 characters',
+    null,
+    'a descrição está em branco ou passa de 10000 caracteres',
+  ],
   ['lang.syntax', 'unknown character "@"', null, 'caractere desconhecido "@"'],
   [
     'lang.syntax',
@@ -183,6 +249,12 @@ const ROWS: readonly Row[] = [
     '"money" não é um tipo: use texto, número, booleano, data-hora, o nome de uma entidade ou de um valor declarado neste arquivo, ou "lista de" um deles',
   ],
   [
+    'delta.type-invalid',
+    '"text[][][][][][]" nests lists more than 5 levels deep',
+    '"text[][][][][][]" nests lists more than 5 levels deep',
+    '"text[][][][][][]" tem listas dentro de listas em mais de 5 níveis',
+  ],
+  [
     'delta.reference-unknown',
     'type "Money" is not declared',
     'type "Money" is not declared in this file: declare it as an entity or a value',
@@ -271,6 +343,18 @@ const ROWS: readonly Row[] = [
     'Too big: expected string to have <=200 characters',
     'this name or text is too long: the limit is 200 characters',
     'este nome ou texto é longo demais: o limite é de 200 caracteres',
+  ],
+  [
+    'delta.schema-invalid',
+    'too many items in the "can" list: the limit is 200',
+    null,
+    'há itens demais na lista "pode": o limite é 200',
+  ],
+  [
+    'delta.schema-invalid',
+    'too many items in the "parameter" list: the limit is 20',
+    null,
+    'há itens demais na lista "parâmetro": o limite é 20',
   ],
   [
     'delta.schema-invalid',
@@ -468,6 +552,42 @@ describe('localize: dictionaries of expected and found', () => {
     );
     expect(localize({ code: 'lang.syntax', message }, 'en')).toBe(message);
   });
+
+  test('a list named "constructor" keeps its name, not a function body', () => {
+    expect(
+      localize(
+        {
+          code: 'delta.schema-invalid',
+          message: 'too many items in the "constructor" list: the limit is 200',
+        },
+        'pt',
+      ),
+    ).toBe('há itens demais na lista "constructor": o limite é 200');
+  });
+
+  test.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])(
+    '%s is text, never a function from the prototype',
+    (word) => {
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `expected ${word}, found "x"` },
+          'pt',
+        ),
+      ).toBe(`esperava ${word}, encontrou "x"`);
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `expected a name, found ${word}` },
+          'pt',
+        ),
+      ).toBe(`esperava um nome, encontrou ${word}`);
+      expect(
+        localize(
+          { code: 'lang.syntax', message: `${word} is declared twice` },
+          'pt',
+        ),
+      ).toBe(`"${word}" aparece duas vezes`);
+    },
+  );
 
   test('a label outside the dictionary stays as it is', () => {
     expect(

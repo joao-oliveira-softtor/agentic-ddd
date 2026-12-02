@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { validateDelta } from '../delta/schema';
 import { PRIMITIVE_NAMES } from '../bundle/neutral';
 import { TYPE_WORDS } from './keywords';
+import type { FieldRules } from './fields';
 import { parseLang } from './parse';
 import { SHOP, SHOP_OPERATOR } from './__fixtures__/shop';
 
@@ -264,9 +265,9 @@ describe('parseLang: the Delta', () => {
     expect(parsed(ordersSource).delta).toEqual(ordersDelta);
   });
 
-  test('orders.agentic gives the expected extras: the operator and one entity without relations', () => {
+  test('orders.agentic gives the expected extras: the operator, one entity with the OrderItem relation and the field rules', () => {
     expect(parsed(ordersSource).extras).toEqual({
-      relations: [{ contains: [], references: [] }],
+      relations: [{ contains: ['OrderItem'], references: [] }],
       operators: [
         {
           name: 'order-operator',
@@ -278,6 +279,50 @@ describe('parseLang: the Delta', () => {
           requiresApproval: ['cancel_order'],
         },
       ],
+      fieldRules: new Map([
+        [
+          'valueobject:OrderItemInput/fields/sku',
+          { description: 'Código do produto', min: 1 },
+        ],
+        [
+          'valueobject:OrderItemInput/fields/quantity',
+          { description: 'Quantidade', integer: true, min: 1 },
+        ],
+        [
+          'valueobject:OrderItemInput/fields/unit_price',
+          { description: 'Preço unitário em reais', min: 0 },
+        ],
+        [
+          'usecase:create_order/input/order_id',
+          { description: 'Id do novo pedido', min: 1 },
+        ],
+        [
+          'usecase:create_order/input/customer_id',
+          { description: 'Id do cliente', min: 1 },
+        ],
+        [
+          'usecase:create_order/input/items',
+          { description: 'Itens do pedido', min: 1 },
+        ],
+        ['usecase:create_order/output/status', { values: ['pending'] }],
+        [
+          'usecase:confirm_order/input/order_id',
+          { description: 'Id do pedido a confirmar', min: 1 },
+        ],
+        ['usecase:confirm_order/output/status', { values: ['confirmed'] }],
+        [
+          'usecase:cancel_order/input/order_id',
+          { description: 'Id do pedido a cancelar', min: 1 },
+        ],
+        [
+          'usecase:cancel_order/input/reason',
+          {
+            description: 'Motivo do cancelamento informado pelo cliente',
+            min: 1,
+          },
+        ],
+        ['usecase:cancel_order/output/status', { values: ['cancelled'] }],
+      ]),
     });
   });
 
@@ -542,15 +587,15 @@ describe('parseLang: positions', () => {
     expect(at(E)).toEqual({ line: 15, column: 1 });
     expect(at(`${E}.states[1]`)).toEqual({ line: 16, column: 20 });
     expect(at(`${E}.methods[1].transition.to`)).toEqual({
-      line: 29,
+      line: 30,
       column: 16,
     });
     const then = '"o cancelamento é rejeitado"';
     expect(at(`${E}.methods[2].invariants[0].examples[0].then`)).toEqual({
-      line: 37,
-      column: (lines[36] as string).indexOf(then) + 1,
+      line: 38,
+      column: (lines[37] as string).indexOf(then) + 1,
     });
-    expect(at('events[0].payload[1].type')).toEqual({ line: 43, column: 15 });
+    expect(at('events[0].payload[1].type')).toEqual({ line: 44, column: 15 });
   });
 
   test('every path of the table is mapped', () => {
@@ -951,6 +996,7 @@ const SHOP_EXTRAS = {
       requiresApproval: ['create_product'],
     },
   ],
+  fieldRules: new Map(),
 };
 // An operator at line 2; `body` starts on line 3, column 1.
 const op = (body: string) => `module m\noperator O "d" {\n${body}\n}`;
@@ -971,6 +1017,7 @@ describe('parseLang: relations and operator', () => {
     expect(parsed(ent('')).extras).toEqual({
       relations: [{ contains: [], references: [] }],
       operators: [],
+      fieldRules: new Map(),
     });
   });
 
@@ -1058,8 +1105,8 @@ describe('parseLang: relations and operator', () => {
 
 describe('parseLang: friendly types', () => {
   const fieldType = (type: string) =>
-    deltaOf(`module m\nvalue V "d" {\n  f: ${type}\n}`).valueObjects[0].fields[0]
-      .type;
+    deltaOf(`module m\nvalue V "d" {\n  f: ${type}\n}`).valueObjects[0]
+      .fields[0].type;
 
   test('the five examples', () => {
     expect(fieldType('list of text')).toBe('string[]');
@@ -1073,9 +1120,8 @@ describe('parseLang: friendly types', () => {
     for (const [type, words] of Object.entries(TYPE_WORDS)) {
       for (const w of words) {
         expect(fieldType(w)).toBe(type);
-        const d = deltaOf(
-          `module m\nentity E "d" {\n  m(p: ${w}): ${w} "d"\n}`,
-        ).entities[0].methods[0];
+        const d = deltaOf(`module m\nentity E "d" {\n  m(p: ${w}): ${w} "d"\n}`)
+          .entities[0].methods[0];
         expect(d.params[0].type).toBe(type);
         expect(d.returns).toBe(type);
       }
@@ -1084,7 +1130,9 @@ describe('parseLang: friendly types', () => {
 
   test('the first spelling of each row is the one the spec prints', () => {
     for (const [type, words] of Object.entries(TYPE_WORDS)) {
-      expect(words[0]).toBe(PRIMITIVE_NAMES[type as keyof typeof PRIMITIVE_NAMES]);
+      expect(words[0]).toBe(
+        PRIMITIVE_NAMES[type as keyof typeof PRIMITIVE_NAMES],
+      );
     }
   });
 
@@ -1105,7 +1153,9 @@ describe('parseLang: friendly types', () => {
   });
 
   test('the position of a list type is the word list', () => {
-    const { positions } = parsed('module m\nvalue V "d" {\n  f: list of text\n}');
+    const { positions } = parsed(
+      'module m\nvalue V "d" {\n  f: list of text\n}',
+    );
     expect(positions.get('valueObjects[0].fields[0].type')).toEqual({
       line: 3,
       column: 6,
@@ -1123,12 +1173,120 @@ describe('parseLang: friendly types', () => {
   });
 
   test('R7: a name with combining marks is one name', () => {
-    const states = deltaOf(
-      ent('states e\u0323\u0301gbe\u0323\u0301 | x'),
-    ).entities[0].states;
+    const states = deltaOf(ent('states e\u0323\u0301gbe\u0323\u0301 | x'))
+      .entities[0].states;
     expect(states).toHaveLength(2);
     expect(errorOf(ent('states \u0301x'))).toMatchObject({
       message: 'unknown character "\u0301"',
     });
+  });
+});
+
+// A use case at line 2 with the field on line 5.
+const ucWith = (field: string) =>
+  `module m\nusecase c_o "d" {\n  when "w"\n  input {\n    ${field}\n  }\n}`;
+const rulesOf = (field: string) =>
+  parsed(ucWith(field)).extras.fieldRules.get('usecase:c_o/input/f');
+
+describe('parseLang: field constraints', () => {
+  test.each<[string, FieldRules]>([
+    ['f: string min 1 "Id"', { min: 1, description: 'Id' }],
+    [
+      'f: number integer min 1 "Quantidade"',
+      { integer: true, min: 1, description: 'Quantidade' },
+    ],
+    ['f: number min 0 "Preço"', { min: 0, description: 'Preço' }],
+    ['f: Item[] min 1 "Itens"', { min: 1, description: 'Itens' }],
+    [
+      'f: string values "pending" "Situação"',
+      { values: ['pending'], description: 'Situação' },
+    ],
+    [
+      'f: string values "pending" | "confirmed"',
+      { values: ['pending', 'confirmed'] },
+    ],
+    ['f?: string "d"', { description: 'd' }],
+  ])('%s', (field, rules) => {
+    expect(rulesOf(field)).toEqual(rules);
+  });
+
+  test('Portuguese words give the same rules', () => {
+    expect(rulesOf('f: número inteiro mín 1 "Q"')).toEqual({
+      integer: true,
+      min: 1,
+      description: 'Q',
+    });
+    expect(rulesOf('f: texto valores "a" | "b"')).toEqual({
+      values: ['a', 'b'],
+    });
+  });
+
+  test('a field without constraints has no entry', () => {
+    expect(parsed(ucWith('f: string')).extras.fieldRules.size).toBe(0);
+  });
+
+  test('keys follow the owner: output, event payload, value object', () => {
+    const src = `module m
+value Money "v" {
+  amount: number min 0
+}
+event Ev of E "d" {
+  q: number integer
+}
+usecase c_o "d" {
+  when "w"
+  output {
+    s: string min 2
+  }
+}`;
+    expect([...parsed(src).extras.fieldRules.keys()].sort()).toEqual([
+      'event:Ev/payload/q',
+      'usecase:c_o/output/s',
+      'valueobject:Money/fields/amount',
+    ]);
+  });
+
+  test('fields named like the words still parse', () => {
+    const src = ucWith(
+      'min: number\n    integer?: number\n    values: string min 1',
+    );
+    expect(
+      parsed(src).extras.fieldRules.get('usecase:c_o/input/values'),
+    ).toEqual({ min: 1 });
+  });
+
+  test('the fixed order: min before integer is a syntax error', () => {
+    const r = parseLang(ucWith('f: number min 1 integer'));
+    expect(r.ok).toBe(false);
+  });
+
+  test('min 1.5 is an error', () => {
+    expect(parseLang(ucWith('f: number min 1.5')).ok).toBe(false);
+  });
+
+  test('min needs a number', () => {
+    const e = errorOf(ucWith('f: number min "x"'));
+    expect(e.message).toBe('expected a number, found a text');
+  });
+
+  test('method parameters take no constraints', () => {
+    expect(parseLang(ent('m(a: number min 1) "d"')).ok).toBe(false);
+  });
+});
+
+describe('parseLang: names in messages', () => {
+  test('a no-break space shows as U+00A0', () => {
+    expect(errorOf('module shop\n')).toMatchObject({
+      code: 'lang.syntax',
+      message: 'unknown character "U+00A0"',
+      line: 1,
+      column: 7,
+    });
+  });
+
+  test('a token of 100000 characters is cut at 80', () => {
+    const e = errorOf(`module m\n\n${'x'.repeat(100000)}\n`);
+    expect(e.message.length).toBeLessThan(200);
+    expect(e.message.endsWith('..."')).toBe(true);
   });
 });

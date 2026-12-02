@@ -13,6 +13,7 @@ Receive the full packet, original hash, configuration, root, file/body limits an
 - Run the packet's **exact** `verify --item <item> --spec-hash <original-hash>` command (including `--config`). Never replace the hash. Record stdout/stderr, exit code, gates/findings and JUnit import/collection errors; missing collection does not mean success.
 - Pending dependency, hash mismatch or a need for imports/declarations/infra/config outside the contract return the item to the manager. After two consecutive corrections without progress on the findings, end this run and return a diagnosis. Do not work around failures by removing rules or coverage.
 - Only the result `done` completes the item. `needs-human` belongs to the change and is handled by the manager.
+- In a text module, change only bodies, hand-written members and tests; framework decorators, schema constants, declared signatures, props interfaces and the operator class are generated from the `.agentic` file, which you never edit.
 
 Return the item, original hash, command and exit code, status, changed files/diff and findings (including collection), with the blocker when there is one. Resume with the original packet/hash. A new hash requires the manager to review the specification. As executor, do not run compile to regenerate contracts.
 

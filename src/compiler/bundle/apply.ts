@@ -14,6 +14,7 @@ import {
   dirname,
   isAbsolute,
   join,
+  posix,
   relative,
   resolve,
   sep,
@@ -61,6 +62,7 @@ export interface ApplyResult {
 const CONFIG = 'agentic.config.ts';
 const DERIVED = new Set(['bundle.json', 'BUNDLE.md']);
 const SKELETON = 'target/skeleton/';
+const TEXT = 'target/text/';
 const CHANGES = 'target/changes/';
 const CHANGE_DIR = /^\d{4}-[a-z0-9]+(-[a-z0-9]+)*$/;
 const FORBIDDEN_SEGMENTS = new Set(['.git', '.github', 'node_modules', '.tmp']);
@@ -229,9 +231,39 @@ export interface Planned {
   readonly content: string;
 }
 
-/** Skeleton files, the change directory and its `examples.json`, as project-relative writes. */
+/** Only the one file the manifest declares as the module text; its project-relative path. */
+function textRel(
+  path: string,
+  manifest: {
+    readonly layers?: { readonly target?: { readonly text?: string } };
+  },
+): string {
+  const declared = manifest.layers?.target?.text;
+  if (declared === undefined || path !== `${TEXT}${declared}`)
+    throw new AgenticError(
+      'apply.path-forbidden',
+      `${quote(path)} is not the module text the manifest declares`,
+    );
+  return path.slice(TEXT.length);
+}
+
+/** Compared as one file would be on a disk that ignores case, `./` and `//` (Windows, macOS). */
+function assertNoDuplicate(planned: readonly Planned[]): void {
+  const same = (rel: string) => posix.normalize(rel).toLowerCase();
+  const rels = planned.map((p) => same(p.rel));
+  const at = rels.findIndex((rel, i) => rels.indexOf(rel) !== i);
+  if (at >= 0)
+    throw new AgenticError(
+      'apply.path-forbidden',
+      `the bundle writes ${quote(planned[at]!.rel)} twice`,
+    );
+}
+
+/** Skeleton files, the module text, the change directory and its `examples.json`, as project-relative writes. */
 export function plan(
-  manifest: Pick<BundleManifest, 'examples'>,
+  manifest: Pick<BundleManifest, 'examples'> & {
+    readonly layers?: { readonly target?: { readonly text?: string } };
+  },
   files: ReadonlyMap<string, string>,
   changesRel: string,
 ): { planned: Planned[]; change: string } {
@@ -241,12 +273,15 @@ export function plan(
     const content = files.get(path)!;
     if (path.startsWith(SKELETON))
       planned.push({ rel: path.slice(SKELETON.length), content });
+    else if (path.startsWith(TEXT))
+      planned.push({ rel: textRel(path, manifest), content });
     else if (path.startsWith(CHANGES)) {
       const sub = path.slice(CHANGES.length);
       changes.add(sub.split('/')[0]!);
       planned.push({ rel: `${changesRel}/${sub}`, content });
     }
   }
+  assertNoDuplicate(planned);
   const [change] = [...changes];
   if (changes.size !== 1 || !CHANGE_DIR.test(change!))
     throw new AgenticError(

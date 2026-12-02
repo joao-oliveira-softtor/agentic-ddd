@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { ERROR_CODES } from '../../contracts/codes';
 import { KEYWORDS, isKeyword, type Keyword } from './keywords';
-import { tokenize } from './tokens';
+import { shown, tokenize } from './tokens';
 
 const read = (source: string) => {
   const r = tokenize(source);
@@ -149,6 +149,10 @@ describe('tokenize', () => {
     expect(errorOf('a "\\😀"').message).toBe('unknown escape "\\😀"');
   });
 
+  test('unknown escape shows an invisible character as U+XXXX', () => {
+    expect(errorOf('a "\\\u00a0"').message).toBe('unknown escape "\\U+00A0"');
+  });
+
   test('unknown escape points at the backslash', () => {
     expect(errorOf('ab "x\\q"')).toMatchObject({
       code: 'lang.syntax',
@@ -179,23 +183,74 @@ describe('keywords', () => {
         seen.set(s, keyword);
       }
     }
-    expect(Object.keys(KEYWORDS)).toHaveLength(27);
+    expect(Object.keys(KEYWORDS)).toHaveLength(30);
   });
 
   test('declares the lang error codes', () => {
     expect(ERROR_CODES).toHaveProperty(['lang.syntax']);
     expect(ERROR_CODES).toHaveProperty(['lang.file-unreadable']);
+    expect(ERROR_CODES).toHaveProperty(['lang.not-proposable']);
+    expect(ERROR_CODES).toHaveProperty(['lang.brief-invalid']);
+    expect(ERROR_CODES).toHaveProperty(['lang.file-outside-root']);
+    expect(ERROR_CODES).toHaveProperty(['lang.constraint-invalid']);
+    expect(ERROR_CODES).toHaveProperty(['lang.module-mismatch']);
+    expect(ERROR_CODES).toHaveProperty(['lang.drift']);
+    expect(ERROR_CODES).toHaveProperty(['lang.text-outside-module']);
+    expect(ERROR_CODES).toHaveProperty(['lang.remove-implemented']);
+    expect(ERROR_CODES).toHaveProperty(['lang.not-expressible']);
+    expect(ERROR_CODES).toHaveProperty(['lang.rename-invalid']);
+  });
+
+  test('digits make a number token', () => {
+    expect(tokenize('min 12')).toMatchObject({
+      ok: true,
+      tokens: [
+        { kind: 'name', value: 'min' },
+        { kind: 'number', value: '12', line: 1, column: 5 },
+        { kind: 'end' },
+      ],
+    });
   });
 
   test('a combining mark continues a name and never starts one', () => {
     const name = 'e\u0323\u0301';
     expect(tokenize(`a${name}b`)).toMatchObject({
       ok: true,
-      tokens: [{ kind: 'name', value: `a${name}b`.normalize('NFC') }, { kind: 'end' }],
+      tokens: [
+        { kind: 'name', value: `a${name}b`.normalize('NFC') },
+        { kind: 'end' },
+      ],
     });
     expect(tokenize('\u0301x')).toMatchObject({
       ok: false,
       error: { message: 'unknown character "\u0301"' },
     });
+  });
+});
+
+describe('shown', () => {
+  test.each([
+    ['\u00a0', '"U+00A0"'],
+    ['\u200b', '"U+200B"'],
+    ['a b', '"a b"'],
+    ['\u{1f600}\u2028', '"😀U+2028"'],
+    ['\u{e0001}', '"U+E0001"'],
+  ])('%j becomes %s', (value, expected) => {
+    expect(shown(value)).toBe(expected);
+  });
+
+  test('a long token is cut at 80 characters inside the quotes', () => {
+    expect(shown('x'.repeat(100))).toBe(`"${'x'.repeat(80)}..."`);
+  });
+
+  test('an invisible character is named in the unknown character error', () => {
+    for (const [src, code] of [
+      ['m\u00a0', 'U+00A0'],
+      ['m\u200b', 'U+200B'],
+    ])
+      expect(tokenize(src)).toMatchObject({
+        ok: false,
+        error: { message: `unknown character "${code}"` },
+      });
   });
 });
