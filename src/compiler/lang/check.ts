@@ -4,7 +4,7 @@ import { validateDelta, type Delta } from '../delta/schema';
 import type { IR } from '../../contracts/ir';
 import { validate } from '../validate';
 import { langIR } from './build-ir';
-import { constraintErrors } from './constraints';
+import { constrainedFields, constraintErrors } from './constraints';
 import {
   parseLang,
   positionOf,
@@ -190,7 +190,13 @@ const forProposal = (source: string, errors: readonly LangError[]) =>
   );
 
 type ProposalRead =
-  | { ok: true; delta: unknown; positions: Positions; module: string }
+  | {
+      ok: true;
+      delta: unknown;
+      positions: Positions;
+      extras: LangExtras;
+      module: string;
+    }
   | { ok: false; errors: LangError[] };
 
 // F2: the text may cite items of the base but cannot carry operators or relations yet.
@@ -223,6 +229,7 @@ function readProposal(source: string): ProposalRead {
     ok: true,
     delta: parsed.delta,
     positions,
+    extras,
     module: (parsed.delta as { module: string }).module,
   };
 }
@@ -239,12 +246,34 @@ export function parseProposal(
     : { ok: false, errors: forProposal(source, read.errors) };
 }
 
+const NOT_PROPOSABLE_FIELDS =
+  'field constraints and descriptions (min, integer, values, a field description) cannot be proposed as text for a module written in decorators';
+
+// Decision G1: a module in decorators cannot carry a field constraint or description in text.
+const fieldRefusals = (
+  read: Extract<ProposalRead, { ok: true }>,
+): LangError[] =>
+  constrainedFields(read.delta as Delta, read.extras.fieldRules)
+    .map((f) => positionOf(read.positions, f.path))
+    .sort(compareErrors)
+    .map((p) => ({
+      code: 'lang.not-proposable',
+      message: NOT_PROPOSABLE_FIELDS,
+      line: p.line,
+      column: p.column,
+    }));
+
 export function checkProposal(
   source: string,
   base: IR | null,
+  options: { readonly textModule?: boolean } = {},
 ): { ok: true; delta: Delta } | { ok: false; errors: LangError[] } {
   const read = readProposal(source);
   if (!read.ok) return { ok: false, errors: forProposal(source, read.errors) };
+  // The text-module branch (a base that carries the module's text) is Task 6.
+  const refusals = options.textModule ? [] : fieldRefusals(read);
+  if (refusals.length > 0)
+    return { ok: false, errors: forProposal(source, refusals) };
   const checked = validateDelta(read.delta, { base });
   if (checked.ok) return { ok: true, delta: checked.delta };
   return {

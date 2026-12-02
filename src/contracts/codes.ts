@@ -185,7 +185,7 @@ export const ERROR_CODES = {
   'lang.rename-invalid':
     'A --rename pair is not two full ids of the same kind, or the old id is not in the code of the module, or the new id is not in its text.',
   'lang.not-proposable':
-    'A business language text sent to propose_change declares an operator or a relation, which a proposal cannot carry yet.',
+    'A business language text sent to propose_change declares an operator or a relation, which a proposal cannot carry yet, or a field constraint or description for a module written in decorators.',
   'lang.syntax':
     'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
 

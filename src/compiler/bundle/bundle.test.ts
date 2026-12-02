@@ -669,6 +669,21 @@ writeFileSync(out, JSON.stringify(base));`,
     expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
   }, 60_000);
 
+  test('refuses a field constraint in a module written in decorators (decision G1), on its line', async () => {
+    const error = await compileBundle({
+      baseRoot: input().baseRoot,
+      baseRef: input().baseRef,
+      proposal: input().proposal,
+      text: SETTLE_TEXT().replace(
+        '  when',
+        '  input {\n    quantity: number integer min 1\n  }\n  when',
+      ),
+    }).catch((e: Error) => e);
+    expect(error).toMatchObject({ code: 'lang.not-proposable' });
+    expect((error as Error).message).toStartWith('1 error(s) in the text:\n5:');
+    expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
+  }, 60_000);
+
   test('a time limit of zero expires at once', async () => {
     expect(await refusal(compileBundle({ ...input(), timeoutMs: 0 }))).toBe(
       'bundle.compile-timeout',

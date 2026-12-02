@@ -194,6 +194,12 @@ const ROWS: readonly Row[] = [
     'operators e relações (contém, referencia) ainda não podem ser propostos em texto: proponha só entidades, valores, eventos, portas e casos de uso novos',
   ),
   row(
+    'lang.not-proposable',
+    'field constraints and descriptions .*',
+    null,
+    'restrições e descrições de campo (mín, inteiro, valores, a descrição de um campo) não podem ser propostas em texto para um módulo escrito em decorators',
+  ),
+  row(
     'lang.syntax',
     String.raw`unknown character (".*")`,
     null,

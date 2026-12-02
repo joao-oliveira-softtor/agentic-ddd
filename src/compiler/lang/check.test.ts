@@ -1423,6 +1423,61 @@ describe('checkProposal', () => {
   });
 });
 
+describe('checkProposal: a module written in decorators (decision G1)', () => {
+  const refused = (text: string, options?: { textModule?: boolean }) =>
+    fails(checkProposal(text, baseIR(), options)).map((e) => [e.code, e.line]);
+  const withInput = (field: string) =>
+    `module shop\n\nusecase place_order "Places." {\n  when "w"\n  input { ${field} }\n}\n`;
+
+  test.each([
+    ['a number rule', 'quantity: number integer min 1'],
+    ['values', 'status: string values "a"'],
+    ['a description only', 'note: string "n"'],
+  ])('refuses %s on the line of the field', (_, field) => {
+    const text = withInput(field).replace(
+      '{ ' + field + ' }',
+      '{\n    ' + field + '\n  }',
+    );
+    expect(refused(text)).toEqual([['lang.not-proposable', 6]]);
+  });
+
+  test('says it in English and in Portuguese', () => {
+    const text = withInput('quantity: number integer min 1');
+    expect(fails(checkProposal(text, baseIR()))[0].message).toBe(
+      'field constraints and descriptions (min, integer, values, a field description) cannot be proposed as text for a module written in decorators',
+    );
+    const pt = `módulo shop\n\ncaso-de-uso place_order "Places." {\n  quando "w"\n  entrada {\n    quantity: number inteiro mín 1\n  }\n}\n`;
+    expect(fails(checkProposal(pt, baseIR()))[0].message).toBe(
+      'restrições e descrições de campo (mín, inteiro, valores, a descrição de um campo) não podem ser propostas em texto para um módulo escrito em decorators',
+    );
+  });
+
+  test('one error per field, in the order of the lines (value object before the use case)', () => {
+    const text = `module shop
+
+usecase place_order "Places." {
+  when "w"
+  input {
+    quantity: number min 1
+  }
+}
+
+value Qty "q." {
+  amount: number integer
+}
+`;
+    expect(refused(text)).toEqual([
+      ['lang.not-proposable', 6],
+      ['lang.not-proposable', 11],
+    ]);
+  });
+
+  test('a fragment without constraints passes, and the operator is still refused', () => {
+    expect(checkProposal(SETTLE, baseIR()).ok).toBe(true);
+    expect(refused(OPERATOR)).toEqual([['lang.not-proposable', 15]]);
+  });
+});
+
 describe('proposal edges', () => {
   const broken = 'module shop\n\nentity {';
   test('an unreadable text fails with a lang error in both entry points', () => {
