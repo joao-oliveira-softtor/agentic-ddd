@@ -115,3 +115,131 @@ Achados que o merge não mostra como conflito:
 - **Testes do MCP não usam o `orders`.** `test/mcp.test.ts` e `test/mcp-http.test.ts` usam `shopRepo` (projeto temporário, `test/helpers/shop-repo.ts`); a migração do `orders` para texto (fatia G) não os quebra (pela leitura). Os `evals` não foram conferidos.
 - **O `apply` já pode gravar o `.agentic`.** O `apply` só escreve sob as pastas dos módulos e a pasta da proposta (S6:`apply.ts:76-96`), e o `text` de um módulo fica preso à pasta dele (`lang.text-outside-module`, etapa 4); o arquivo de texto já está dentro do que o `apply` aceita.
 - **Não existe impressor de Delta para texto.** Nada em `src/compiler/lang/` ou `src/compiler/delta/` escreve `.agentic` a partir de um Delta; a etapa 4 só lê texto.
+
+## Decisões abertas (o Fable fecha antes da execução)
+
+Resposta esperada, por extenso: **"A0 B1 C1 C-ac1 D1 E1 G1 H1 I1"** (as recomendações), ou essa linha com as trocas. Para cada uma: as opções, o que muda para (a) quem escreve o domínio em texto e (b) um modelo menor ou agente que implementa ou propõe a partir disso, o custo de desfazer e a minha recomendação. As tarefas seguem as recomendações; cada decisão diz o que muda se a escolha for outra. Correspondência com as linhas do ADR-0014 (Apêndice A): A→D1, B→D2, C→D3, D→D4, E→D5, G→D6, H e I ficam só no plano.
+
+### A. De onde vêm as duas versões (R1)
+
+| Opção | (a) Quem escreve o texto | (b) Modelo menor ou agente | Desfazer |
+|---|---|---|---|
+| **A0. O lock (IR da última compilação) contra o texto da árvore de trabalho** | edita o `.agentic` e pede a proposta; não diz nada sobre versões | recebe a proposta que o `compile` vai aceitar | baixo |
+| A1. O `.agentic` commitado (`git show HEAD:<arquivo>`) contra o da árvore de trabalho | idem, mas precisa ter commitado a versão anterior | idem | baixo |
+| A2. Dois arquivos (`<antigo>.agentic <novo>.agentic`) | escolhe os dois arquivos | recebe uma proposta sem número nem conferência contra o lock | baixo |
+| A3. Duas revisões do git (`--from <rev> --to <rev>`) | escolhe as revisões | idem A1 | médio (opções novas de CLI) |
+
+Por que A0: o `compile` aceita a proposta só se o `delta:` dela for exatamente `semanticDiff(lock, IR do código)` (`reconcile.ts:256-261`). Depois do `generate`, a trava garante IR do código = IR do texto; então a única "versão antiga" que dá uma proposta que passa é a do lock. A1 e A3 divergem do lock quando a última compilação não foi commitada (a proposta cai em `proposal.delta-mismatch`) e trazem o git para o compilador, que hoje não o usa fora do bundle. A2 é uma comparação para leitura, sem número nem conferência; ninguém pediu. Limite de A0: a "versão antiga" é uma IR, não um texto, então exemplos e parâmetros não contam (Não objetivos). Se A1: a Task 4 lê o arquivo por `git show` (ajudante novo, com `execFile` e sem shell) e a proposta é conferida contra o lock como hoje. Se A2: a Task 4 vira uma opção de `spec` que imprime o `delta:` sem gravar.
+
+### B. A superfície (R1)
+
+| Opção | (a) | (b) | Desfazer |
+|---|---|---|---|
+| B0. Nada novo: o caminho é `generate` e depois `compile --draft-change` (já funciona) | dois comandos, nessa ordem; a proposta só depois do código | — | nenhum |
+| **B1. `compile --draft-change <slug>` lê o texto nos módulos em texto** | um comando antes ou depois do `generate`; a proposta pode ser revista antes de o código mudar | o fluxo e as instruções da etapa 4 continuam valendo | baixo |
+| B2. `generate --draft-change <slug>` | o `generate` escreve código e proposta juntos | idem | médio (opção nova) |
+| B3. Comando novo (`agentic-ddd propose <slug>`) | um comando a mais para lembrar | idem | médio (comando novo) |
+
+Por que B1: é o comando que a skill, o bloco do `AGENTS.md` e a saída do `generate` já mandam rodar (S4:`commands/generate.ts:119`); nada novo para lembrar. Comportamento (Task 4): erros do texto continuam fatais; a divergência código × texto não impede o rascunho; se o código está atrás do texto, o `compile` grava só a proposta, sai 0 e diz `next: bun run agentic generate`, sem gravar lock nem skills; senão segue como hoje. Se B0: some a Task 4; ficam a Task 5 (critérios, então no `draft.ts` sobre a IR do código) e a fatia C. Se B2 ou B3: a função da Task 4 é a mesma, chamada de outro comando.
+
+### C. O que a proposta contém e como diz remover e renomear (R2, R6)
+
+| Opção | (a) | (b) | Desfazer |
+|---|---|---|---|
+| **C1. O formato de hoje**: `delta:` com ids em `added`, `modified`, `removed`; itens afetados como hoje (`[...added, ...modified]`, `work-items.ts:13`); o Delta JSON não muda | lê a mesma proposta de sempre | recebe os itens por `next` e `packet`, como hoje | nenhum |
+| C2. Formato próprio para proposta vinda do texto (por exemplo, com o trecho do texto que mudou) | lê o texto que mudou dentro da proposta | dois formatos de proposta para entender | médio (formato novo, `parseProposal` e `reconcile` mudam) |
+| C3. O Delta JSON ganha `removals` e `renames` (a C-b da etapa 4) | — | agentes do MCP passam a poder apagar código de quem aplica o bundle | alto (contrato do MCP); ADR-0010 D1 e ADR-0012 D5 recusaram |
+
+Resposta a R6: **não**. O bloco `delta:` da proposta já diz `removed`; o Delta JSON é o contrato do MCP e continua só acrescentando.
+
+Critérios de aceite:
+
+| Opção | (a) | (b) | Desfazer |
+|---|---|---|---|
+| **C-ac1. Os exemplos das regras viram critérios**: para cada regra em `added` ou `modified`, cada `example given … when … then …` vira um critério `{ id: <slug da regra>-<n>, covers: [<id da regra>], given, when, then }` | escreve o exemplo uma vez, no texto; ele vira critério que o `verify` cobra | recebe na proposta o que testar, com um id para o `covers` | baixo (a proposta é um rascunho que a pessoa pode editar) |
+| C-ac2. `acceptance: []`, como hoje | escreve os critérios à mão na proposta, repetindo os exemplos | igual a hoje | nenhum |
+
+Por que C-ac1: é a leitura que faço de "a change in the text produces a living spec" (R3): o que o texto diz como exemplo passa a ser cobrado pelo `verify` (`verify.criterion-untested`, `gates.ts:182-193`). É interpretação minha, por isso também está em "Decisões que tomei sem pedido por trás". Custo: um teste a mais por exemplo, além da regra coberta (gate G4). Se C-ac2: some a Task 5.
+
+### D. Como um renomear aparece na diferença
+
+| Opção | (a) | (b) | Desfazer |
+|---|---|---|---|
+| **D1. Não é reconhecido**: sai `removed` do velho e `added` do novo; quando os dois são do mesmo tipo, o rascunho imprime a dica da etapa 4 (`hint: if this is a rename, run generate --rename <velho>=<novo> to keep the body`) | troca o nome no texto e, para guardar o corpo, usa `--rename` no `generate`, como na etapa 4 | o item novo é obrigação; testes com o id velho falham em `verify.covers-unknown`, como na etapa 4 | nenhum |
+| D2. `compile --draft-change --rename a=b` grava um `renamed:` na proposta | passa a opção em dois comandos | vê o renomear na proposta | médio: chave nova no formato e no `reconcile` |
+| D3. Adivinhar pela forma | nada | pode receber o corpo no item errado | — (recusada na etapa 4, ADR-0012 D5) |
+
+Por que D1: a diferença entre duas IRs não sabe de renomear, e o `reconcile` também verá `removed` mais `added` depois de `generate --rename` (a IR do código perde o id velho e ganha o novo); a proposta bate com ele sem mudar nada. Se D2: entra uma tarefa em `proposal.ts` e `reconcile.ts`.
+
+### E. Encaixe do MCP e do bundle com módulo em texto (R4)
+
+Hoje (Levantamento, pela leitura): tudo falha alto no servidor com `bundle.compile-failed` por `lang.drift`; nada é escrito; a porta está fechada para módulos em texto.
+
+| Opção | (a) Quem escreve o texto | (b) Agente pelo MCP | Desfazer |
+|---|---|---|---|
+| **E1. O trecho entra no `.agentic`**: num módulo em texto, o servidor acrescenta o trecho (sem a linha `module`) ao fim do `.agentic` da base, confere o texto inteiro, roda `generate` na worktree temporária no lugar de `renderChecked`, e o bundle leva o `.agentic` novo junto com o código; `apply` grava os dois. O `delta` JSON num módulo em texto é recusado (`bundle.text-module`) com a frase "send the change as `text`" | recebe o próprio arquivo com o trecho do agente no fim, e o código gerado dele; o texto continua a fonte | manda o mesmo trecho que hoje; num módulo em texto o JSON deixa de servir | médio: o bundle passa a carregar o `.agentic` |
+| E2. Recusar os dois com orientação (`bundle.text-module`: "edit `<arquivo>` and run `generate`") | edita o texto à mão | não consegue propor nada num módulo em texto (depois da fatia G, nem no `orders`) | baixo |
+| E3. Parâmetro novo com a versão nova do módulo inteiro (`module_text`); a diferença contra a base vira a proposta (o núcleo da fatia B) | idem E1, e o agente pode mudar e remover | precisa ler o texto atual antes (não conferi se `domain_source`, S6:`src/mcp/index.ts:423`, serve o `.agentic`); pode alterar e remover itens; remover código já escrito continua recusado (sem `--allow-remove` remoto) | alto depois de publicado (superfície do MCP) |
+| E1 com o JSON também (imprimir o Delta como texto) | igual E1 | o JSON continua servindo | médio; exige um impressor de Delta para texto, que não existe |
+
+Por que E1: fecha a porta sem superfície nova no MCP, mantém `text` como "trecho que só acrescenta" (ADR-0013 D1), e o trecho chega ao `.agentic`, que é a fonte (ADR-0012 D1). Acrescentar ao fim basta porque o trecho só traz itens novos; o `apply` já aceita gravar o `.agentic` (está na pasta do módulo). O servidor continua só compilando código que ele mesmo gera a partir de nomes validados (ADR-0007 D9): o `generate` usa o mesmo `literal` do render. Se E2: a fatia C vira uma recusa e um teste. Se E3: entra um parâmetro em `propose_change` e uma tarefa de leitura do texto, com revisão de segurança completa; ADR-0013 D1 já reserva "outro parâmetro" para isso.
+
+### F. Os fluxos completos (para as recomendações)
+
+Quem escreve o texto, num módulo em texto:
+
+1. Edita `examples/orders/orders.agentic` (por exemplo, acrescenta `reopen()` a `Order` com a regra `reabre-so-cancelado` e um exemplo).
+2. `bun run agentic compile --draft-change reabrir-pedido`: grava `changes/0004-reabrir-pedido/proposal.md` com `added: ["method:Order.reopen", "invariant:Order/reabre-so-cancelado"]`, o critério `reabre-so-cancelado-1` vindo do exemplo, e diz `next: bun run agentic generate` (o código está atrás do texto).
+3. Preenche `## Motivo` (e ajusta os critérios, se quiser).
+4. `bun run agentic generate`: escreve o esqueleto de `reopen`.
+5. `bun run agentic compile`: passa (a proposta diz o que o código mudou).
+6. O executor pega `bun run agentic next` e `bun run agentic packet method:Order.reopen`, implementa o corpo e os testes (`covers(['method:Order.reopen'])`, `covers(['criterion:0004/reabre-so-cancelado-1'])`).
+7. `bun run agentic verify 0004` dá `done`; o `compile` seguinte arquiva a proposta.
+
+A ordem 4 antes de 2 também funciona (é a da etapa 4).
+
+O agente pelo MCP, num módulo em texto:
+
+1. Lê o domínio (`domain_overview`, `domain_element`) e a sintaxe (`authoring_guide`, `references/business-language.md`).
+2. Chama `propose_change` com `text` (só itens novos; pode citar `Order.cancel`) e o markdown da proposta.
+3. O servidor confere tamanho e escopo, acrescenta o trecho ao `.agentic` da base numa worktree temporária, roda `generate` e `compile` ali e devolve o bundle (código, `.agentic` novo, proposta, briefs).
+4. Quem tem o repositório roda `agentic apply <bundle>`: grava código, `.agentic` e `changes/NNNN-<slug>/`, e o `compile` passa.
+5. Daí em diante, os passos 6 e 7 acima.
+
+### G. Restrições de campo num trecho (revelada pelo levantamento)
+
+| Opção | (a) | (b) | Desfazer |
+|---|---|---|---|
+| **G1. Num módulo em decorators, um trecho com restrição ou descrição de campo é recusado (`lang.not-proposable`, frase nova "field constraints …"); num módulo em texto (E1) elas vão no `.agentic` e o `generate` as escreve** | — | sabe na hora que a restrição não cabe ali | baixo |
+| G2. Aceitar e descartar com aviso na resposta | — | o código sai sem a validação pedida | baixo, mas perde intenção |
+| G3. Levar as restrições ao Delta JSON | — | o JSON também as aceita | alto; ADR-0012 D2 recusou |
+
+Por que G1: hoje elas somem em silêncio depois do merge; a recusa segue a regra da etapa 6 para operators e relações ("nunca descartar a intenção", ADR-0013 D2). Fica na fatia A porque nasce do merge.
+
+### H. A integração por merge: fatia própria ou passo da primeira
+
+| Opção | Revisão | Desfazer |
+|---|---|---|
+| **H1. Fatia própria (A)**: o merge de `feat/lang-mcp-text-247`, a resolução dos conflitos e a recusa da G1 | a PR mostra a etapa 6 inteira (já revisada nas #253 a #255); quem revisa lê só o commit de merge (`git show --remerge-diff <merge>`) e o commit da G1; as fatias seguintes mostram só o que é delas | baixo |
+| H2. Passo da fatia B | a PR da B mostraria a etapa 6 inteira junto com o núcleo desta etapa | baixo |
+
+Por que H1: diff limpo nas fatias B a D; o merge traz comportamento novo para revisar (a junção de `check.ts` e a G1), então não é uma PR vazia.
+
+### I. Pendências que a etapa 6 deixou com a 5
+
+Acrescentar a item existente por texto, módulo inteiro pelo MCP, remover e renomear pelo MCP, operators e relações pelo `propose_change`.
+
+| Opção | Desfazer |
+|---|---|
+| **I1. Fora desta etapa**, com uma issue nova cada uma se o Fable quiser; a #217 não as pede, e E1 já abre as adições em módulo em texto | nenhum |
+| I2. Entram (E3 e mais) | alto: superfície do MCP e apagar código remoto |
+
+## Decisões que tomei sem pedido por trás (para vetar)
+
+1. C-ac1 é a minha leitura de "living spec" (R3).
+2. Id do critério vindo de exemplo: `<slug da regra>-<n>`, `n` a partir de 1 na ordem do texto; o `id` passa pela regra de kebab-case de `proposal.ts` (`proposal.criterion-id-invalid`); se o slug da regra não passar, o critério sai `regra-<n>` com o `covers` certo.
+3. `origin` do rascunho continua `code-first` (nenhum código lê o campo além do parser, `proposal.ts:160-164`).
+4. No B1, com o código atrás do texto, o `compile --draft-change` sai 0 e não grava lock nem skills; a trava continua no `compile` seguinte.
+5. No E1, os erros do texto inteiro voltam com a linha do trecho (linha menos as linhas da base e da junção); a língua das mensagens é a do arquivo da base (primeira palavra dele), não a do trecho: ADR-0013 D7 passa a valer, num módulo em texto, pela língua do arquivo.
+6. Códigos novos: `bundle.text-module` (E1, JSON em módulo em texto). `lang.not-proposable` ganha uma frase (G1), sem código novo.
+7. A dica de renomear (D1) só aparece no rascunho, como texto; nada muda no formato.
