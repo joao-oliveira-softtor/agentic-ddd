@@ -32,6 +32,11 @@ const irOf = (text: string) => {
   if (!r.ok) throw new Error('expected a valid module');
   return r.ir;
 };
+const deltaOf = (text: string) => {
+  const r = checkLang(text, { file: 'shop/shop.agentic' });
+  if (!r.ok) throw new Error('expected a valid module');
+  return r.delta;
+};
 
 describe('textStatus and textWaves', () => {
   test('every item starts declared', () => {
@@ -59,6 +64,14 @@ describe('textStatus and textWaves', () => {
 });
 
 const ORDERS_FILE = 'examples/orders/orders.agentic';
+const ordersDelta = () => {
+  const r = checkLang(
+    readFileSync(join(import.meta.dir, '../../..', ORDERS_FILE), 'utf8'),
+    { file: ORDERS_FILE },
+  );
+  if (!r.ok) throw new Error('expected orders to be valid');
+  return r.delta;
+};
 const ordersIr = () => {
   const r = checkLang(
     readFileSync(join(import.meta.dir, '../../..', ORDERS_FILE), 'utf8'),
@@ -78,15 +91,39 @@ describe('textPacket and textBrief', () => {
   });
 
   test('the brief says the file is any *.ts under the module and forbids the text', () => {
-    const brief = textBrief(ordersIr(), 'method:Order.cancel');
+    const brief = textBrief(ordersIr(), 'method:Order.cancel', ordersDelta());
     expect(brief).toContain('May change: a `*.ts` file under `examples/orders` that declares `method:Order.cancel`');
     expect(brief).toContain('business language files (`*.agentic`)');
+  });
+
+  test('the brief of a method lists the examples of its rules, outside the specHash', () => {
+    const ir = ordersIr();
+    const brief = textBrief(ir, 'method:Order.cancel', ordersDelta());
+    expect(brief).toContain('### Rule examples (sha256:');
+    expect(brief).toContain(
+      '- cancelamento-exige-motivo: given "um pedido pendente" when "ele é cancelado com motivo vazio" then "o cancelamento é rejeitado"',
+    );
+    const item = textStatus(ir).items.find((i) => i.id === 'method:Order.cancel')!;
+    expect(brief).toContain(`--spec-hash ${item.specHash}`);
+    expect(textPacket(ir, 'method:Order.cancel')).toContain(item.specHash);
+  });
+
+  test('the brief of an entity lists the class-level rules', () => {
+    const delta = ordersDelta();
+    const classRule = delta.entities![0]!.invariants[0];
+    const brief = textBrief(ordersIr(), 'entity:Order', delta);
+    expect(brief).toContain(`- ${classRule!.id}: given "`);
+  });
+
+  test('an item without rules has no examples section', () => {
+    const brief = textBrief(irOf(SHOP), 'method:Cart.close', deltaOf(SHOP));
+    expect(brief).not.toContain('Rule examples');
   });
 
   test('an unknown item is state.item-not-found', () => {
     for (const fn of [textPacket, textBrief])
       try {
-        fn(ordersIr(), 'method:Order.nope');
+        fn(ordersIr(), 'method:Order.nope', ordersDelta());
         throw new Error('should have thrown');
       } catch (error) {
         expect(error).toBeInstanceOf(AgenticError);
@@ -112,7 +149,7 @@ describe('textPacket and textBrief', () => {
       .replace('"Feche carrinhos."', big)
       .replace('"Fecha um carrinho." {\n  when', `${big} {\n  when`);
     try {
-      textBrief(irOf(text), 'operator:cart-operator');
+      textBrief(irOf(text), 'operator:cart-operator', deltaOf(text));
       throw new Error('should have thrown');
     } catch (error) {
       expect(error).toBeInstanceOf(AgenticError);
