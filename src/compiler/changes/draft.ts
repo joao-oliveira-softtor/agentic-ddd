@@ -10,14 +10,12 @@ import {
   nextChangeId,
   parseProposal,
   renderDraft,
+  KEBAB,
   type AcceptanceCriterion,
   type Proposal,
 } from './proposal';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
-/** Same rule as `proposal.ts` for a criterion id; a rule id outside it falls back to `criterion-<k>`. */
-const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** One criterion per example of each rule (`invariant:`) added or modified in a module with text. */
 export function criteriaFromExamples(
@@ -26,6 +24,7 @@ export function criteriaFromExamples(
 ): AcceptanceCriterion[] {
   const criteria: AcceptanceCriterion[] = [];
   const counts = new Map<string, number>();
+  const used = new Set<string>();
   for (const [module, delta] of texts) {
     const wanted = new Set(
       items
@@ -44,9 +43,15 @@ export function criteriaFromExamples(
       const [entity, rule] = example.invariant
         .slice('invariant:'.length)
         .split('/');
-      const id = `${entity!.toLowerCase()}-${rule}-${n}`;
+      const named = `${entity!.toLowerCase()}-${rule}-${n}`;
+      // An id outside kebab-case, or already used (entities that differ only in case), becomes criterion-<k>.
+      const id =
+        KEBAB.test(named) && !used.has(named)
+          ? named
+          : `criterion-${criteria.length + 1}`;
+      used.add(id);
       criteria.push({
-        id: KEBAB.test(id) ? id : `criterion-${criteria.length + 1}`,
+        id,
         covers: [example.invariant],
         given: example.given,
         when: example.when,

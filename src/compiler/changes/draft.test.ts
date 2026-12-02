@@ -97,6 +97,24 @@ describe('criteriaFromExamples', () => {
     expect(new Set(got.map((c) => c.id)).size).toBe(3);
   });
 
+  test('entities that differ only in case give the same id once: the second falls back to criterion-<k>', () => {
+    const two = structuredClone(delta(TEXT));
+    two.entities[1]!.name = 'CART';
+    two.entities[1]!.invariants![0]!.id = 'has-lines';
+    const got = criteriaFromExamples(
+      [
+        item('invariant:Cart/has-lines', 'added'),
+        item('invariant:CART/has-lines', 'added'),
+      ],
+      new Map([['shop', two]]),
+    );
+    expect(got.map((c) => c.id)).toEqual([
+      'cart-has-lines-1',
+      'criterion-2',
+      'cart-has-lines-2',
+    ]);
+  });
+
   test('a rule id that is not kebab-case gives criterion-<k>, counted over the whole draft', () => {
     const bad = structuredClone(delta(TEXT));
     bad.entities[0]!.invariants![0]!.id = 'Not_Kebab';
@@ -117,8 +135,10 @@ describe('criteriaFromExamples', () => {
 
 describe('compile --draft-change from a text', () => {
   const ROOT = resolve(import.meta.dir, '../../..');
-  let dir: string;
-  afterAll(() => rm(dir, { recursive: true, force: true }));
+  let dir: string | undefined;
+  afterAll(() =>
+    dir === undefined ? undefined : rm(dir, { recursive: true, force: true }),
+  );
 
   // Each command is a new process: the compile imports the module files, and one process keeps the first copy.
   const run = (...args: string[]) => {

@@ -9,7 +9,7 @@ export const MOTIVO_PLACEHOLDER =
   '<!-- Write here why this change exists (required). The compiler only applies the proposal once the Motivo is filled in. -->';
 
 const CHANGE_DIR = /^(\d{4})-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
-const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
 
 const stripBom = (text: string): string =>
