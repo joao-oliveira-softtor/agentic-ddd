@@ -75,6 +75,20 @@ describe('publishBundle', () => {
     expect(fake.pulls[0]!.body).toContain('sha-base');
   });
 
+  test('publishes the business-language text of a module like a skeleton file', async () => {
+    const { fake, publish } = setup();
+    await publish(
+      bundleOf({
+        ...GOOD,
+        'target/text/src/shop/shop.agentic': 'module shop\n',
+      }),
+    );
+    const [tree] = [...fake.trees.values()] as {
+      tree: { path: string }[];
+    }[];
+    expect(tree!.tree.map((f) => f.path)).toContain('src/shop/shop.agentic');
+  });
+
   test('refuses with publish.base-mismatch when main changed a target since the bundle base, and creates nothing', async () => {
     const { fake, publish } = setup();
     fake.history.set('old', { 'src/shop/domain/refund.ts': 'v1' });

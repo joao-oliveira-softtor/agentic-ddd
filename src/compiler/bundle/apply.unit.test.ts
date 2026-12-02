@@ -322,6 +322,16 @@ describe('plan', () => {
     ]);
   });
 
+  test('maps the module text to the project path, like a skeleton file', () => {
+    const files = new Map([
+      ['target/text/src/shop/shop.agentic', 'text'],
+      ['target/changes/0001-x/proposal.md', 'p'],
+    ]);
+    expect(
+      plan(manifest, files, 'c').planned.map((p) => [p.rel, p.content]),
+    ).toContainEqual(['src/shop/shop.agentic', 'text']);
+  });
+
   test('sorts the same way whatever order the files come in', () => {
     const names = ['d', 'b', 'a', 'c', 'e'];
     for (const order of [names, [...names].reverse()]) {

@@ -61,6 +61,7 @@ export interface ApplyResult {
 const CONFIG = 'agentic.config.ts';
 const DERIVED = new Set(['bundle.json', 'BUNDLE.md']);
 const SKELETON = 'target/skeleton/';
+const TEXT = 'target/text/';
 const CHANGES = 'target/changes/';
 const CHANGE_DIR = /^\d{4}-[a-z0-9]+(-[a-z0-9]+)*$/;
 const FORBIDDEN_SEGMENTS = new Set(['.git', '.github', 'node_modules', '.tmp']);
@@ -229,7 +230,7 @@ export interface Planned {
   readonly content: string;
 }
 
-/** Skeleton files, the change directory and its `examples.json`, as project-relative writes. */
+/** Skeleton files, the module text, the change directory and its `examples.json`, as project-relative writes. */
 export function plan(
   manifest: Pick<BundleManifest, 'examples'>,
   files: ReadonlyMap<string, string>,
@@ -241,6 +242,8 @@ export function plan(
     const content = files.get(path)!;
     if (path.startsWith(SKELETON))
       planned.push({ rel: path.slice(SKELETON.length), content });
+    else if (path.startsWith(TEXT))
+      planned.push({ rel: path.slice(TEXT.length), content });
     else if (path.startsWith(CHANGES)) {
       const sub = path.slice(CHANGES.length);
       changes.add(sub.split('/')[0]!);

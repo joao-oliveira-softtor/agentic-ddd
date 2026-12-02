@@ -53,6 +53,8 @@ export const ERROR_CODES = {
   'bundle.path-escape':
     'A rendered or proposal path resolves outside the module or the changes directory.',
   'bundle.proposal-invalid': 'The proposal slug is not kebab-case.',
+  'bundle.text-module':
+    'The module is written in the business language: send the change as text, not as a Delta.',
 
   // cli
   'cli.argument-count':
