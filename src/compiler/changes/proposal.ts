@@ -355,10 +355,26 @@ export function nextChangeId(
   return String(max + 1).padStart(4, '0');
 }
 
+const acceptanceLines = (criteria: readonly AcceptanceCriterion[]): string[] =>
+  criteria.length === 0
+    ? ['acceptance: []']
+    : [
+        'acceptance:',
+        ...criteria.flatMap((c) => [
+          `  - id: ${JSON.stringify(c.id)}`,
+          `    covers: ${JSON.stringify(c.covers)}`,
+          `    given: ${JSON.stringify(c.given)}`,
+          `    when: ${JSON.stringify(c.when)}`,
+          // eslint-disable-next-line unicorn/no-thenable
+          `    then: ${JSON.stringify(c.then)}`,
+        ]),
+      ];
+
 export function renderDraft(input: {
   readonly id: string;
   readonly slug: string;
   readonly delta: Delta;
+  readonly acceptance?: readonly AcceptanceCriterion[];
 }): string {
   const list = (ids: readonly string[]): string =>
     ids.length === 0
@@ -374,7 +390,7 @@ export function renderDraft(input: {
     `  added:${list(input.delta.added)}`,
     `  modified:${list(input.delta.modified)}`,
     `  removed:${list(input.delta.removed)}`,
-    'acceptance: []',
+    ...acceptanceLines(input.acceptance ?? []),
     '---',
     '',
     '## Motivo',

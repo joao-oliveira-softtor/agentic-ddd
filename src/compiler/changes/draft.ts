@@ -1,17 +1,63 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ResolvedConfig } from '../config';
-import { EMPTY_IR, semanticDiff } from '../diff';
+import { collectExamples } from '../delta/render';
+import type { Delta as TextDelta } from '../delta/schema';
+import { EMPTY_IR, semanticDiff, type DiffItem } from '../diff';
 import { AgenticError, type IR } from '../ir';
 import type { DomainLock } from '../lock';
 import {
   nextChangeId,
   parseProposal,
   renderDraft,
+  type AcceptanceCriterion,
   type Proposal,
 } from './proposal';
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** Same rule as `proposal.ts` for a criterion id; a rule id outside it falls back to `criterion-<k>`. */
+const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** One criterion per example of each rule (`invariant:`) added or modified in a module with text. */
+export function criteriaFromExamples(
+  items: readonly DiffItem[],
+  texts: ReadonlyMap<string, TextDelta>,
+): AcceptanceCriterion[] {
+  const criteria: AcceptanceCriterion[] = [];
+  const counts = new Map<string, number>();
+  for (const [module, delta] of texts) {
+    const wanted = new Set(
+      items
+        .filter(
+          (i) =>
+            i.module === module &&
+            i.kind !== 'removed' &&
+            i.id.startsWith('invariant:'),
+        )
+        .map((i) => i.id),
+    );
+    for (const example of collectExamples(delta)) {
+      if (!wanted.has(example.invariant)) continue;
+      const n = (counts.get(example.invariant) ?? 0) + 1;
+      counts.set(example.invariant, n);
+      const [entity, rule] = example.invariant
+        .slice('invariant:'.length)
+        .split('/');
+      const id = `${entity!.toLowerCase()}-${rule}-${n}`;
+      criteria.push({
+        id: KEBAB.test(id) ? id : `criterion-${criteria.length + 1}`,
+        covers: [example.invariant],
+        given: example.given,
+        when: example.when,
+        // eslint-disable-next-line unicorn/no-thenable
+        then: example.then,
+        manual: false,
+      });
+    }
+  }
+  return criteria;
+}
 
 export async function writeDraft(
   config: ResolvedConfig,
@@ -19,6 +65,7 @@ export async function writeDraft(
   lock: DomainLock | null,
   proposals: readonly Proposal[],
   slug: string,
+  texts: ReadonlyMap<string, TextDelta> = new Map(),
 ): Promise<{ path: string; proposal: Proposal }> {
   if (!SLUG.test(slug))
     throw new AgenticError(
@@ -50,12 +97,19 @@ export async function writeDraft(
       modified: pick('modified'),
       removed: pick('removed'),
     },
+    acceptance: criteriaFromExamples(required, texts),
   });
   const dirName = `${id}-${slug}`;
   const path = `${config.changesDir}/${dirName}/proposal.md`;
+  const parsed = parseProposal(raw, dirName, path, false);
+  if (parsed.proposal === null || parsed.errors.length > 0)
+    throw new AgenticError(
+      parsed.errors[0]?.code ?? 'proposal.frontmatter-invalid',
+      `--draft-change: the draft is invalid: ${parsed.errors.map((e) => e.message).join('; ')}`,
+    );
   await mkdir(join(config.outRoot, config.changesDir, dirName), {
     recursive: true,
   });
   await writeFile(join(config.outRoot, path), raw);
-  return { path, proposal: parseProposal(raw, dirName, path, false).proposal! };
+  return { path, proposal: parsed.proposal };
 }
