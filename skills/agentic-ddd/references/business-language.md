@@ -64,7 +64,7 @@ Rules go inside an entity or a method: `rule id-kebab "The rule." example given 
 - New entities, values, events, ports and use cases. They may cite items that already exist in the project (checked against the committed project, HEAD).
 - It cannot change an existing item: reusing the name of an existing class is `delta.name-collision`.
 - No operators and no relations (see above).
-- A module whose source is the business language text is not updated by a proposal through the MCP yet: the `.agentic` file stays as it is. Fitting the two together is phase 5 (#217).
+- In a module that declares `text` in `agentic.config.ts`, a `propose_change` fragment is appended to the end of the module's `.agentic` file, and the bundle carries that file with the generated code. A JSON `delta` is refused there: send the change as `text`.
 
 Example proposal (it cites `Order.pay` and `OrderPaid` from the project; alone it fails with `delta.reference-unknown`, which is expected):
 

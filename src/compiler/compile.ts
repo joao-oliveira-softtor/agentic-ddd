@@ -135,7 +135,8 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
   };
   if (errors.length > 0) return { ...empty, ok: false, errors };
   const lang = await langErrors(config.root, config.modules, ir);
-  if (lang.length > 0) return { ...empty, ok: false, errors: lang };
+  if (lang.errors.length > 0)
+    return { ...empty, ok: false, errors: lang.errors };
 
   // Before --draft-change: an invalid rule must not leave a draft written without a warning.
   let rules: Rule[];
@@ -175,6 +176,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
       lock,
       proposals,
       options.draftChange,
+      lang.texts,
     );
     drafted = draft.path;
     proposals = [...proposals, draft.proposal];

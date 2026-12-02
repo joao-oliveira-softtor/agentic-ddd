@@ -2,6 +2,14 @@
 
 ## [Não lançado]
 
+- The README walks through a text change becoming a change proposal (edit the `.agentic`, `generate`, `compile --draft-change`), an end-to-end test proves the delta and the items the proposal affects, the `agentic-ddd` skill says that a draft lists rule examples as criteria and that a fragment is appended to a text module's `.agentic` file, and the README and roadmap say phases 1 to 6 of the business language are delivered (#265).
+
+- In a module with `text`, a `propose_change` fragment is appended to the module's `.agentic` file and the bundle carries it with the code the generator writes; a JSON `delta` for such a module is refused with `bundle.text-module` (#264).
+
+- `agentic compile --draft-change` turns the examples of the rules added or changed in a module with `text` into acceptance criteria of the proposal ([ADR-0014](docs/adr/ADR-0014.md)) (#263).
+
+- Phases 4 and 6 of the business language joined; a `propose_change` fragment with field constraints is refused for a module written in decorators (`lang.not-proposable`) (#262).
+
 - `examples/orders` declares `text: 'orders.agentic'`: the text is its source of truth, its decorators are generated, and the text and decorator packets have the same `specHash` for every item (#243).
 
 - The `agentic-ddd` skill, the `AGENTS.md` block of projects with text modules and the role cores say that rules change in the text and executors change bodies and tests; text briefs list the rule examples (#242).

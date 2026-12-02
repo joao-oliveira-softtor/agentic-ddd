@@ -572,7 +572,7 @@ export function createDomainServer(
     'propose_change',
     {
       title: 'Propose a change',
-      description: `${LANGUAGE_RULE} Renders a Delta (the domain change as JSON) onto the served project, compiles it in a temporary worktree and returns the compiled bundle: manifest, hash and files (BUNDLE.md first). Instead of delta, you may send text: the change written in the business language (.agentic), read and never executed. Text may add new items and cite items that already exist, but cannot change an existing item; operators and relations (contains, references) are refused, and so are field constraints and descriptions (lang.not-proposable) for a module written in decorators. Names cited from the project are checked against the committed project (HEAD). Read references/business-language.md through authoring_guide first. The proposal (a kebab-case slug and the proposal.md text) is required: the bundle carries it as changes/NNNN-slug/proposal.md. The base, conventions and limits are fixed by the server; nothing is stored.`,
+      description: `${LANGUAGE_RULE} Renders a Delta (the domain change as JSON) onto the served project, compiles it in a temporary worktree and returns the compiled bundle: manifest, hash and files (BUNDLE.md first). Instead of delta, you may send text: the change written in the business language (.agentic), read and never executed. Text may add new items and cite items that already exist, but cannot change an existing item; operators and relations (contains, references) are refused, and so are field constraints and descriptions (lang.not-proposable) for a module written in decorators. In a module that declares text, the fragment is appended to its .agentic file and the bundle carries it; a delta is refused there (bundle.text-module). Names cited from the project are checked against the committed project (HEAD). Read references/business-language.md through authoring_guide first. The proposal (a kebab-case slug and the proposal.md text) is required: the bundle carries it as changes/NNNN-slug/proposal.md. The base, conventions and limits are fixed by the server; nothing is stored.`,
       inputSchema: z.strictObject({
         delta: z.record(z.string(), z.unknown()).optional(),
         // No `.max`: the SDK would answer a generic error before the handler; the size cap is assertInputSize.
@@ -596,7 +596,7 @@ export function createDomainServer(
     'publish_change',
     {
       title: 'Publish a change',
-      description: `${LANGUAGE_RULE} Publishes a compiled bundle, exactly as propose_change returned it (hash and files), as a branch and pull request on the Git host the server is configured for. Only the skeleton files and the change directory that \`agentic apply\` would write go into the branch; it never targets the main branch. The repository and credentials are fixed by the server.`,
+      description: `${LANGUAGE_RULE} Publishes a compiled bundle, exactly as propose_change returned it (hash and files), as a branch and pull request on the Git host the server is configured for. Only the skeleton files, the .agentic file of a module with text, and the change directory that \`agentic apply\` would write go into the branch; it never targets the main branch. The repository and credentials are fixed by the server.`,
       inputSchema: z.strictObject({
         // Redundant with bundle.json in `files`, which is the one the hash is checked against.
         manifest: z.record(z.string(), z.unknown()).optional(),

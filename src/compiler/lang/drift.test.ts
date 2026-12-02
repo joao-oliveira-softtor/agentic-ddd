@@ -389,26 +389,35 @@ describe('langErrors', () => {
 
   test('no drift, no errors', async () => {
     await write(SHOP_MONEY);
-    expect(await langErrors(root, [shop], irOf(SHOP_MONEY))).toEqual([]);
+    expect((await langErrors(root, [shop], irOf(SHOP_MONEY))).errors).toEqual(
+      [],
+    );
+  });
+
+  test('the Delta of each text that checked comes back by module, even with drift', async () => {
+    await write(SHOP_MONEY);
+    const { texts } = await langErrors(root, [shop], EMPTY_IR);
+    expect([...texts.keys()]).toEqual(['shop']);
+    expect(texts.get('shop')?.entities.map((e) => e.name)).toContain('Cart');
   });
 
   test('a single drifted item is reported', async () => {
     await write(SHOP_MONEY);
     const code = loose(irOf(SHOP_MONEY));
     code.useCases[0].description += '!';
-    const [e] = await langErrors(root, [shop], code);
+    const [e] = (await langErrors(root, [shop], code)).errors;
     expect(e?.message).toContain('modified usecase:close_cart');
   });
 
   test('a module without text is not read or compared', async () => {
     expect(
       await langErrors(root, [{ name: 'shop', path: 'shop' }], EMPTY_IR),
-    ).toEqual([]);
+    ).toEqual({ errors: [], texts: new Map() });
   });
 
   test('drift is one problem: first line, one line per item, the generate phrase, source = the text file', async () => {
     await write(SHOP_MONEY);
-    expect(await langErrors(root, [shop], EMPTY_IR)).toEqual([
+    expect((await langErrors(root, [shop], EMPTY_IR)).errors).toEqual([
       {
         code: 'lang.drift',
         source: 'shop/shop.agentic',
@@ -425,7 +434,7 @@ describe('langErrors', () => {
 
   test('a text error carries file:line:column and the lang code', async () => {
     await write('module shop\nwat');
-    const [e, ...rest] = await langErrors(root, [shop], EMPTY_IR);
+    const [e, ...rest] = (await langErrors(root, [shop], EMPTY_IR)).errors;
     expect(rest).toEqual([]);
     expect(e).toMatchObject({
       code: 'lang.syntax',
@@ -435,14 +444,14 @@ describe('langErrors', () => {
 
   test('a text of another module is lang.module-mismatch and not compared', async () => {
     await write(SHOP_MONEY.replace('module shop', 'module loja'));
-    const errors = await langErrors(root, [shop], EMPTY_IR);
+    const { errors } = await langErrors(root, [shop], EMPTY_IR);
     expect(errors.map((e) => e.code)).toEqual(['lang.module-mismatch']);
   });
 
   test('every module is checked, in order', async () => {
     await write('module shop\nwat');
     const ghost = { name: 'ghost', path: 'shop', text: 'missing.agentic' };
-    const errors = await langErrors(root, [shop, ghost], EMPTY_IR);
+    const { errors } = await langErrors(root, [shop, ghost], EMPTY_IR);
     expect(errors.map((e) => e.code)).toEqual([
       'lang.syntax',
       'lang.file-unreadable',
