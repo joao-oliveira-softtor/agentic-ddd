@@ -1452,8 +1452,12 @@ describe('checkProposal: a module written in decorators (decision G1)', () => {
     );
   });
 
-  test('one error per field, in the order of the lines (value object before the use case)', () => {
+  test('one error per field, in the order of the lines (the value object is read after the use case)', () => {
     const text = `module shop
+
+value Qty "q." {
+  amount: number integer
+}
 
 usecase place_order "Places." {
   when "w"
@@ -1461,14 +1465,10 @@ usecase place_order "Places." {
     quantity: number min 1
   }
 }
-
-value Qty "q." {
-  amount: number integer
-}
 `;
     expect(refused(text)).toEqual([
-      ['lang.not-proposable', 6],
-      ['lang.not-proposable', 11],
+      ['lang.not-proposable', 4],
+      ['lang.not-proposable', 10],
     ]);
   });
 
