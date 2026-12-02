@@ -6,6 +6,40 @@ import { parseArgs } from '../args';
 import { USAGE } from '../usage';
 import { planModules } from './generate';
 
+const FLAGS = ['--config', '--module', '--out'] as const;
+
+/** The three flags' values, or why the arguments are not accepted. */
+function flagsOf(
+  args: readonly string[],
+): ReadonlyMap<string, string> | string {
+  const parsed = parseArgs(args, {
+    booleans: [],
+    values: [...FLAGS],
+    positionals: 0,
+  });
+  if (typeof parsed === 'string') return parsed;
+  const missing = FLAGS.find((flag) => !parsed.values.has(flag));
+  return missing ? `missing ${missing}` : parsed.values;
+}
+
+type Plan =
+  | { error: { code: string; message: string } }
+  | Exclude<Awaited<ReturnType<typeof planModules>>, number>;
+
+/** What goes to `--out`: the files `generate` plans, or the coded refusal. */
+function outcome(planned: Plan | undefined, name: string) {
+  if (!planned)
+    return {
+      error: {
+        code: 'bundle.module-unknown',
+        message: `module ${quote(name)} is not a module with text in the base project`,
+      },
+    };
+  if ('error' in planned) return planned;
+  const { write, remove, changed, removed } = planned[0]!.result;
+  return { write, remove, changed, removed };
+}
+
 /**
  * Internal: run by `compileBundle` in a child process, never documented in USAGE. Plans what
  * `generate` would write for the text of one module (nothing is written here, nothing removed) and
@@ -14,22 +48,12 @@ import { planModules } from './generate';
 export async function bundleGenerateCommand(
   args: readonly string[],
 ): Promise<number> {
-  const parsed = parseArgs(args, {
-    booleans: [],
-    values: ['--config', '--module', '--out'],
-    positionals: 0,
-  });
-  const error =
-    typeof parsed === 'string'
-      ? parsed
-      : (['--config', '--module', '--out'] as const)
-          .filter((flag) => !parsed.values.has(flag))
-          .map((flag) => `missing ${flag}`)[0];
-  if (typeof parsed === 'string' || error !== undefined) {
-    console.error(`${error}\n${USAGE}`);
+  const flags = flagsOf(args);
+  if (typeof flags === 'string') {
+    console.error(`${flags}\n${USAGE}`);
     return 2;
   }
-  const get = (flag: string) => parsed.values.get(flag)!;
+  const get = (flag: string) => flags.get(flag)!;
   const { config, ir, errors } = await analyzeProject({
     configPath: get('--config'),
   });
@@ -47,21 +71,7 @@ export async function bundleGenerateCommand(
       return { error: { code: e.code, message: e.message } };
     }));
   if (typeof planned === 'number') return planned;
-  const result = !planned
-    ? {
-        error: {
-          code: 'bundle.module-unknown',
-          message: `module ${quote(get('--module'))} is not a module with text in the base project`,
-        },
-      }
-    : 'error' in planned
-      ? planned
-      : (({ write, remove, changed, removed }) => ({
-          write,
-          remove,
-          changed,
-          removed,
-        }))(planned[0]!.result);
+  const result = outcome(planned, get('--module'));
   await writeFile(get('--out'), JSON.stringify(result), { flag: 'wx' });
   return 0;
 }
