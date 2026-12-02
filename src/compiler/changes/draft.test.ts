@@ -38,7 +38,7 @@ const item = (
 ): DiffItem => ({
   id,
   kind,
-  classification: 'behavior',
+  classification: 'behavioral',
   module,
 });
 
@@ -135,9 +135,9 @@ describe('criteriaFromExamples', () => {
 
 describe('compile --draft-change from a text', () => {
   const ROOT = resolve(import.meta.dir, '../../..');
-  let dir: string | undefined;
+  let dir = '';
   afterAll(() =>
-    dir === undefined ? undefined : rm(dir, { recursive: true, force: true }),
+    dir === '' ? undefined : rm(dir, { recursive: true, force: true }),
   );
 
   // Each command is a new process: the compile imports the module files, and one process keeps the first copy.
