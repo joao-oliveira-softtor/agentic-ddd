@@ -344,6 +344,25 @@ describe('plan', () => {
     });
 
     test.each([
+      ['the case only', 'src/shop/Shop.agentic'],
+      ['a ./ prefix', 'src/shop/./shop.agentic'],
+      ['a double slash', 'src/shop//shop.agentic'],
+    ])('the same destination with %s is refused (case-insensitive disks)', (_, other) => {
+      expect(
+        codeOf(withText, [
+          [text(), 't'],
+          [`target/skeleton/${other}`, 'x'],
+        ]),
+      ).toBe('apply.path-forbidden');
+    });
+
+    test('a file named undefined is not accepted when the manifest has no text', () => {
+      expect(codeOf({ examples: [], layers: { target: {} } }, [[text('undefined'), 't']])).toBe(
+        'apply.path-forbidden',
+      );
+    });
+
+    test.each([
       ['no text in the manifest', { examples: [] }, [[text(), 't']]],
       ['a path other than the declared one', withText, [[text('src/shop/other.agentic'), 't']]],
       ['two text files', withText, [[text(), 't'], [text('src/shop/other.agentic'), 'u']]],

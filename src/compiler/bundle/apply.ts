@@ -14,6 +14,7 @@ import {
   dirname,
   isAbsolute,
   join,
+  posix,
   relative,
   resolve,
   sep,
@@ -246,7 +247,8 @@ export function plan(
       planned.push({ rel: path.slice(SKELETON.length), content });
     else if (path.startsWith(TEXT)) {
       // Only the one file the manifest declares as the module text.
-      if (path !== `${TEXT}${manifest.layers?.target?.text}`)
+      const declared = manifest.layers?.target?.text;
+      if (declared === undefined || path !== `${TEXT}${declared}`)
         throw new AgenticError(
           'apply.path-forbidden',
           `${quote(path)} is not the module text the manifest declares`,
@@ -259,12 +261,14 @@ export function plan(
       planned.push({ rel: `${changesRel}/${sub}`, content });
     }
   }
-  const rels = planned.map((p) => p.rel);
-  const twice = rels.find((rel, i) => rels.indexOf(rel) !== i);
-  if (twice !== undefined)
+  // Compared as one file would be on a disk that ignores case, `./` and `//` (Windows, macOS).
+  const same = (rel: string) => posix.normalize(rel).toLowerCase();
+  const rels = planned.map((p) => same(p.rel));
+  const at = rels.findIndex((rel, i) => rels.indexOf(rel) !== i);
+  if (at >= 0)
     throw new AgenticError(
       'apply.path-forbidden',
-      `the bundle writes ${quote(twice)} twice`,
+      `the bundle writes ${quote(planned[at]!.rel)} twice`,
     );
   const [change] = [...changes];
   if (changes.size !== 1 || !CHANGE_DIR.test(change!))
