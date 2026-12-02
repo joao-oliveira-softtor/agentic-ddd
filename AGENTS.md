@@ -50,5 +50,5 @@ Este repositório é o framework `@agentic-ddd` (em `src/`) e o app de exemplo `
 - Tests declare what they cover with `covers([...ids], title)` from `@agentic-ddd/testing`.
 - Business rule change: first write the proposal in `changes/NNNN-<slug>/proposal.md` (delta, acceptance criteria and a `## Motivo` section), implement it and run `bun run agentic compile`; for a change already made in the code, `bun run agentic compile --draft-change <slug>` generates the draft.
 - A task is only complete when `bun run agentic verify <NNNN>` returns `done` or `needs-human`.
-- Generated (do not edit): `.agents/skills`, `.agentic/runtime`, the skill mirrors and this block. Change the decorated code and run `bun run agentic compile`; CI runs `bun run agentic compile --check`.
+- Generated (do not edit): `.agents/skills`, `.agentic/runtime`, the skill mirrors and this block. In a module with `text`, change the `.agentic` file and run `bun run agentic generate`; elsewhere change the decorated code; then run `bun run agentic compile`. CI runs `bun run agentic compile --check`.
 <!-- agentic-ddd:end -->

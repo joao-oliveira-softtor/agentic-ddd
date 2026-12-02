@@ -10,7 +10,7 @@ export const confirmOrderInput = z.object({
 });
 export const confirmOrderOutput = z.object({
   order_id: z.string(),
-  status: z.literal('confirmed'),
+  status: z.enum(['confirmed']),
 });
 export type ConfirmOrderInput = z.infer<typeof confirmOrderInput>;
 export type ConfirmOrderOutput = z.infer<typeof confirmOrderOutput>;

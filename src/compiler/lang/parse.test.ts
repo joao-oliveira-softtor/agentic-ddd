@@ -265,9 +265,9 @@ describe('parseLang: the Delta', () => {
     expect(parsed(ordersSource).delta).toEqual(ordersDelta);
   });
 
-  test('orders.agentic gives the expected extras: the operator and one entity without relations', () => {
+  test('orders.agentic gives the expected extras: the operator, one entity with the OrderItem relation and the field rules', () => {
     expect(parsed(ordersSource).extras).toEqual({
-      relations: [{ contains: [], references: [] }],
+      relations: [{ contains: ['OrderItem'], references: [] }],
       operators: [
         {
           name: 'order-operator',
@@ -279,7 +279,50 @@ describe('parseLang: the Delta', () => {
           requiresApproval: ['cancel_order'],
         },
       ],
-      fieldRules: new Map(),
+      fieldRules: new Map([
+        [
+          'valueobject:OrderItemInput/fields/sku',
+          { description: 'Código do produto', min: 1 },
+        ],
+        [
+          'valueobject:OrderItemInput/fields/quantity',
+          { description: 'Quantidade', integer: true, min: 1 },
+        ],
+        [
+          'valueobject:OrderItemInput/fields/unit_price',
+          { description: 'Preço unitário em reais', min: 0 },
+        ],
+        [
+          'usecase:create_order/input/order_id',
+          { description: 'Id do novo pedido', min: 1 },
+        ],
+        [
+          'usecase:create_order/input/customer_id',
+          { description: 'Id do cliente', min: 1 },
+        ],
+        [
+          'usecase:create_order/input/items',
+          { description: 'Itens do pedido', min: 1 },
+        ],
+        ['usecase:create_order/output/status', { values: ['pending'] }],
+        [
+          'usecase:confirm_order/input/order_id',
+          { description: 'Id do pedido a confirmar', min: 1 },
+        ],
+        ['usecase:confirm_order/output/status', { values: ['confirmed'] }],
+        [
+          'usecase:cancel_order/input/order_id',
+          { description: 'Id do pedido a cancelar', min: 1 },
+        ],
+        [
+          'usecase:cancel_order/input/reason',
+          {
+            description: 'Motivo do cancelamento informado pelo cliente',
+            min: 1,
+          },
+        ],
+        ['usecase:cancel_order/output/status', { values: ['cancelled'] }],
+      ]),
     });
   });
 
@@ -544,15 +587,15 @@ describe('parseLang: positions', () => {
     expect(at(E)).toEqual({ line: 15, column: 1 });
     expect(at(`${E}.states[1]`)).toEqual({ line: 16, column: 20 });
     expect(at(`${E}.methods[1].transition.to`)).toEqual({
-      line: 29,
+      line: 30,
       column: 16,
     });
     const then = '"o cancelamento é rejeitado"';
     expect(at(`${E}.methods[2].invariants[0].examples[0].then`)).toEqual({
-      line: 37,
-      column: (lines[36] as string).indexOf(then) + 1,
+      line: 38,
+      column: (lines[37] as string).indexOf(then) + 1,
     });
-    expect(at('events[0].payload[1].type')).toEqual({ line: 43, column: 15 });
+    expect(at('events[0].payload[1].type')).toEqual({ line: 44, column: 15 });
   });
 
   test('every path of the table is mapped', () => {

@@ -50,12 +50,9 @@ function strip(value: unknown): unknown {
 }
 
 const hashOf = (text: string) => /--spec-hash ([a-f0-9]{64})/.exec(text)![1];
-const VO = /^valueobject:/;
 type WorkItem = ReturnType<typeof workItems>[number];
 const withoutSource = (items: WorkItem[]) =>
   items.map(({ source: _source, ...rest }) => rest);
-const textOnly = (ws: string[][]) =>
-  ws.map((w) => w.filter((id) => !VO.test(id))).filter((w) => w.length > 0);
 const emptyWaves = (ir: IR) =>
   waves(
     evaluateStatus({
@@ -108,7 +105,7 @@ describe('orders.agentic', () => {
     ]);
   });
 
-  test('gives the same work items and waves as the decorators, value objects aside', async () => {
+  test('gives the same work items and waves as the decorators', async () => {
     const result = checkLang(
       readFileSync(join(ROOT, 'examples/orders/orders.agentic'), 'utf8'),
       { file: 'examples/orders/orders.agentic' },
@@ -117,37 +114,32 @@ describe('orders.agentic', () => {
     const { ir } = await analyzeProject({
       configPath: join(ROOT, 'agentic.config.ts'),
     });
-    expect(
-      withoutSource(workItems(result.ir).filter((i) => !VO.test(i.id))),
-    ).toEqual(withoutSource(workItems(ir)));
-    expect(textOnly(textWaves(result.ir))).toEqual(emptyWaves(ir));
+    expect(withoutSource(workItems(result.ir))).toEqual(
+      withoutSource(workItems(ir)),
+    );
+    expect(textWaves(result.ir)).toEqual(emptyWaves(ir));
   });
 
-  test('still differs from the decorators packet hash, entity, methods and the rest', async () => {
-    const result = checkLang(
-      readFileSync(join(ROOT, 'examples/orders/orders.agentic'), 'utf8'),
-      { file: 'examples/orders/orders.agentic' },
-    );
-    if (!result.ok) throw new Error(JSON.stringify(result.errors));
-    const configPath = join(ROOT, 'agentic.config.ts');
-    const hashes = async (id: string) => [
-      hashOf(textPacket(result.ir, id)),
-      hashOf(await packet({ configPath, item: id })),
-    ];
-    // Guard: these differ until #216 closes; when they coincide, replace this with toBe.
-    // The entity and its methods joined the list when the text IR began to list fields by name
-    // (decision B); the decorators keep declared order until slice G.
-    for (const id of [
-      'entity:Order',
-      'method:Order.cancel',
-      'method:Order.confirm',
-      'usecase:cancel_order',
-      'usecase:confirm_order',
-      'usecase:create_order',
-      'operator:order-operator',
-    ]) {
-      const [text, decorators] = await hashes(id);
-      expect(text).not.toBe(decorators!);
-    }
-  }, { timeout: 30_000 });
+  test(
+    'gives the same packet hash as the decorators for every item',
+    async () => {
+      const result = checkLang(
+        readFileSync(join(ROOT, 'examples/orders/orders.agentic'), 'utf8'),
+        { file: 'examples/orders/orders.agentic' },
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.errors));
+      const configPath = join(ROOT, 'agentic.config.ts');
+      const ids = workItems(result.ir).map((i) => i.id);
+      // Guard against a vacuous pass: the entity, a method and every kind are in the loop.
+      expect(ids).toContain('entity:Order');
+      expect(ids).toContain('method:Order.cancel');
+      expect(ids).toContain('operator:order-operator');
+      for (const id of ids) {
+        expect(hashOf(textPacket(result.ir, id)), id).toBe(
+          hashOf(await packet({ configPath, item: id })),
+        );
+      }
+    },
+    { timeout: 60_000 },
+  );
 });

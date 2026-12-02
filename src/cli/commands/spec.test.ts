@@ -95,9 +95,9 @@ describe('specCommand', () => {
     const io = capture();
     expect(await specCommand([ORDERS, '--next'])).toBe(0);
     const lines = io.out().trimEnd().split('\n');
-    expect(lines).toHaveLength(4);
+    expect(lines).toHaveLength(5);
     expect(lines[0]).toBe(
-      '1. entity:Order, valueobject:CreateOrderProps, valueobject:OrderItem, valueobject:OrderItemInput',
+      '1. valueobject:CreateOrderProps, valueobject:OrderItem, valueobject:OrderItemInput',
     );
   });
 
@@ -133,7 +133,9 @@ describe('specCommand', () => {
       process.chdir(dir);
       const io = capture();
       expect(await specCommand(['orders.agentic', '--next'])).toBe(0);
-      expect(io.out().split('\n')[0]).toStartWith('1. entity:Order');
+      expect(io.out().split('\n')[0]).toStartWith(
+        '1. valueobject:CreateOrderProps',
+      );
     } finally {
       process.chdir(cwd);
       rmSync(dir, { recursive: true, force: true });

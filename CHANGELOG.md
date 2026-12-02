@@ -2,6 +2,20 @@
 
 ## [Não lançado]
 
+- `examples/orders` declares `text: 'orders.agentic'`: the text is its source of truth, its decorators are generated, and the text and decorator packets have the same `specHash` for every item (#243).
+
+- The `agentic-ddd` skill, the `AGENTS.md` block of projects with text modules and the role cores say that rules change in the text and executors change bodies and tests; text briefs list the rule examples (#242).
+
+- `agentic-ddd generate` removes items that left the text (a declaration that is no longer the generated skeleton only with `--allow-remove`) and renames with `--rename <old-id>=<new-id>`, keeping the body and updating imports and references in the module folder (#241).
+
+- `agentic-ddd generate` updates the generated parts of a module that already has code, keeping hand-written bodies (#240).
+
+- `agentic compile` and `compile --check` fail with `lang.drift` when the decorators of a module with `text` differ from its business language text (#239).
+
+- `agentic-ddd generate` writes the decorated skeleton of a new module from its `.agentic` file, declared as `modules[].text`, including operators and relations (#238).
+
+- Business language fields accept a description, `min`, `integer` and `values`, and the IR built from the text lists fields by name ([ADR-0012](docs/adr/ADR-0012.md)) (#237).
+
 - Value objects in field schemas built from the business language are expanded inline, the shape the decorators write, so packets from the text show the fields of `items` and keep the same `specHash` as the decorators where both say the same; expansion stops at a cycle, after 5 nested value objects and after 100 expanded fields per schema (#234).
 
 - `agentic-ddd spec <file.agentic> --packet <item>` and `--brief <item>` print the packet and the executor brief of an item from the text, with no TypeScript loaded; the brief points the executor at a `*.ts` file under the module folder and forbids `*.agentic` files. Both refuse a file outside the current folder (`lang.file-outside-root`) (#233).

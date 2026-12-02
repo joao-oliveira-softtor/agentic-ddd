@@ -1,12 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { DomainError } from '@agentic-ddd/core';
 import { covers } from '@agentic-ddd/testing';
+import { CreateOrderProps } from '../domain/create-order-props';
 import { Order } from '../domain/order';
+import { OrderItem } from '../domain/order-item';
+import { OrderItemInput } from '../domain/order-item-input';
 
-const item = { sku: 'SKU-1', quantity: 2, unitPrice: 10 };
+const item = new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 });
+const create = (id: string, items: OrderItem[]) =>
+  Order.create(new CreateOrderProps({ id, customerId: 'c1', items }));
 
 function newOrder(): Order {
-  const order = Order.create({ id: 'o1', customerId: 'c1', items: [item] });
+  const order = create('o1', [item]);
   order.pullEvents();
   return order;
 }
@@ -22,6 +27,62 @@ function expectDomainError(fn: () => unknown, code: string): void {
   throw new Error(`esperava DomainError ${code}`);
 }
 
+describe('value objects de orders', () => {
+  test(
+    covers(
+      ['valueobject:OrderItem'],
+      'item de pedido: igualdade por valor e props imutáveis',
+    ),
+    () => {
+      const same = new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 });
+      expect(item.equals(same)).toBe(true);
+      expect(
+        item.equals(
+          new OrderItem({ sku: 'SKU-1', quantity: 3, unitPrice: 10 }),
+        ),
+      ).toBe(false);
+      expect(() => {
+        (item.props as { quantity: number }).quantity = 9;
+      }).toThrow(TypeError);
+    },
+  );
+
+  test(
+    covers(
+      ['valueobject:CreateOrderProps'],
+      'dados de criação: guarda id, cliente e itens',
+    ),
+    () => {
+      const props = new CreateOrderProps({
+        id: 'o1',
+        customerId: 'c1',
+        items: [item],
+      });
+      expect(props.props.id).toBe('o1');
+      expect(props.props.customerId).toBe('c1');
+      expect(props.props.items[0]!.equals(item)).toBe(true);
+    },
+  );
+
+  test(
+    covers(
+      ['valueobject:OrderItemInput'],
+      'item de entrada: igualdade por valor',
+    ),
+    () => {
+      const input = { sku: 'SKU-1', quantity: 2, unit_price: 10 };
+      expect(new OrderItemInput(input).equals(new OrderItemInput(input))).toBe(
+        true,
+      );
+      expect(
+        new OrderItemInput(input).equals(
+          new OrderItemInput({ ...input, quantity: 1 }),
+        ),
+      ).toBe(false);
+    },
+  );
+});
+
 describe('Order', () => {
   test(
     covers(
@@ -29,7 +90,7 @@ describe('Order', () => {
       'cria pedido pendente e emite OrderCreated',
     ),
     () => {
-      const order = Order.create({ id: 'o1', customerId: 'c1', items: [item] });
+      const order = create('o1', [item]);
       expect(order.status).toBe('pending');
       expect(order.total).toBe(20);
       const events = order.pullEvents();
@@ -49,23 +110,17 @@ describe('Order', () => {
     ),
     () => {
       const original = { sku: 'SKU-1', quantity: 2, unitPrice: 10 };
-      const order = Order.create({
-        id: 'o1',
-        customerId: 'c1',
-        items: [original],
-      });
+      const order = create('o1', [new OrderItem(original)]);
       original.unitPrice = -20;
       expect(order.total).toBe(20);
-      expect(order.items[0]!.unitPrice).toBe(10);
+      expect(order.items[0]!.props.unitPrice).toBe(10);
 
-      const returned = order.items[0] as { unitPrice: number };
+      const returned = order.items[0]!.props as { unitPrice: number };
       expect(() => {
         returned.unitPrice = -20;
       }).toThrow(TypeError);
       expect(() => {
-        (
-          order.items as { sku: string; quantity: number; unitPrice: number }[]
-        ).push({ sku: 'X', quantity: 1, unitPrice: 1 });
+        (order.items as OrderItem[]).push(item);
       }).toThrow(TypeError);
       expect(order.items).toHaveLength(1);
       expect(order.total).toBe(20);
@@ -73,12 +128,25 @@ describe('Order', () => {
   );
 
   test(
+    covers(
+      ['method:Order.create'],
+      'isola os itens do pedido do array passado a CreateOrderProps',
+    ),
+    () => {
+      const items = [new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 })];
+      const order = create('o1', items);
+      items.push(new OrderItem({ sku: 'SKU-2', quantity: 1, unitPrice: 5 }));
+      items.length = 0;
+      expect(order.items).toHaveLength(1);
+      expect(order.total).toBe(20);
+      expect(Object.isFrozen(order.items)).toBe(true);
+    },
+  );
+
+  test(
     covers(['invariant:Order/ao-menos-um-item'], 'rejeita pedido sem itens'),
     () => {
-      expectDomainError(
-        () => Order.create({ id: 'o1', customerId: 'c1', items: [] }),
-        'ORDER_WITHOUT_ITEMS',
-      );
+      expectDomainError(() => create('o1', []), 'ORDER_WITHOUT_ITEMS');
     },
   );
 
@@ -90,11 +158,9 @@ describe('Order', () => {
     () => {
       expectDomainError(
         () =>
-          Order.create({
-            id: 'o1',
-            customerId: 'c1',
-            items: [{ sku: 'X', quantity: 1, unitPrice: -5 }],
-          }),
+          create('o1', [
+            new OrderItem({ sku: 'X', quantity: 1, unitPrice: -5 }),
+          ]),
         'ORDER_NEGATIVE_TOTAL',
       );
     },
