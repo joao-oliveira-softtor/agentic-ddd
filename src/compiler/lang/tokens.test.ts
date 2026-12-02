@@ -189,6 +189,7 @@ describe('keywords', () => {
     expect(ERROR_CODES).toHaveProperty(['lang.file-outside-root']);
     expect(ERROR_CODES).toHaveProperty(['lang.constraint-invalid']);
     expect(ERROR_CODES).toHaveProperty(['lang.module-mismatch']);
+    expect(ERROR_CODES).toHaveProperty(['lang.drift']);
     expect(ERROR_CODES).toHaveProperty(['lang.text-outside-module']);
     expect(ERROR_CODES).toHaveProperty(['lang.generate-unsupported']);
   });
