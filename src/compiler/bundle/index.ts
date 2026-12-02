@@ -27,7 +27,7 @@ import {
   renderBrief,
 } from '../briefs';
 import { sha256, stableStringify } from '../canonical';
-import { ERROR_CODES, type ErrorCode } from '../../contracts/codes';
+import { ERROR_CODES, formatCoded, type ErrorCode } from '../../contracts/codes';
 import {
   DEFAULT_CONVENTIONS,
   isResolvedConventions,
@@ -454,7 +454,7 @@ async function generated(
   if (!whole.ok)
     throw new AgenticError(
       'bundle.compile-failed',
-      `the module text with the fragment does not check: ${proposalMessage(whole.errors)}`,
+      `the module text with the fragment does not check: ${whole.errors.slice(0, 10).map(formatCoded).join('; ')}`,
     );
   await replaceFile(textPath, joined);
   const out = join(run.dir, '.bundle-generate.json');

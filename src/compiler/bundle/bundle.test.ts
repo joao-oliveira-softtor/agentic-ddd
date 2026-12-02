@@ -1373,6 +1373,27 @@ describe('a refusal of the generator reaches the client with its code (#264)', (
   }, 180_000);
 });
 
+describe('an error of the joined text names the item, not a line the client cannot see (#264)', () => {
+  test('a base text with its own error is compile-failed without line numbers', async () => {
+    const broken = await shopRepo(async (root) => {
+      await writeFile(
+        join(root, 'src/shop/shop.agentic'),
+        `${SHOP_TEXT}\nevent Gone of Ghost "g." {\n  id: string\n}\n`,
+      );
+    }, SHOP_TEXT);
+    const error = (await compileBundle({
+      baseRoot: broken.root,
+      baseRef: broken.ref,
+      proposal: shopProposal(),
+      text: SETTLE_TEXT(),
+    }).catch((e: Error) => e)) as Error & { code?: string };
+    expect(error.code).toBe('bundle.compile-failed');
+    expect(error.message).toContain('delta.reference-unknown');
+    expect(error.message).toContain('Ghost');
+    expect(error.message).not.toMatch(/\d+:\d+/);
+  }, 180_000);
+});
+
 describe('attack 2: a link in the base does not let the server write outside the project (#264)', () => {
   test.each([
     [
