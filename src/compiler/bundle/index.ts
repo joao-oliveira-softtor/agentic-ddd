@@ -16,6 +16,7 @@ import {
   dirname,
   isAbsolute,
   join,
+  posix,
   relative,
   resolve,
 } from 'node:path';
@@ -26,7 +27,7 @@ import {
   renderBrief,
 } from '../briefs';
 import { sha256, stableStringify } from '../canonical';
-import { ERROR_CODES, type ErrorCode } from '../../contracts/codes';
+import { ERROR_CODES, formatCoded, type ErrorCode } from '../../contracts/codes';
 import {
   DEFAULT_CONVENTIONS,
   isResolvedConventions,
@@ -40,6 +41,8 @@ import { validateDelta, type Delta } from '../delta/schema';
 import { splice, type Fragment } from '../delta/splice';
 import { parseProposal, type AcceptanceCriterion } from '../changes/proposal';
 import {
+  appendFragment,
+  checkLang,
   checkProposal,
   parseProposal as parseTextProposal,
   proposalMessage,
@@ -243,15 +246,17 @@ function parseChild<T>(schema: z.ZodType<T>, text: string, what: string): T {
  * can rewrite it, so every field the server reads is checked here, with its type; a refusal's code
  * must be a known code.
  */
-const baseOutputSchema = z.union([
-  z.strictObject({
-    error: z.strictObject({
-      code: z
-        .string()
-        .refine((code): code is ErrorCode => Object.hasOwn(ERROR_CODES, code)),
-      message: z.string(),
-    }),
+const refusalOutput = z.strictObject({
+  error: z.strictObject({
+    code: z
+      .string()
+      .refine((code): code is ErrorCode => Object.hasOwn(ERROR_CODES, code)),
+    message: z.string(),
   }),
+});
+
+const baseOutputSchema = z.union([
+  refusalOutput,
   z.strictObject({
     config: z.object({
       root: z.string(),
@@ -271,8 +276,23 @@ const baseOutputSchema = z.union([
         body: z.string(),
       }),
     ),
-    module: z.object({ name: z.string(), path: z.string() }),
+    module: z.object({
+      name: z.string(),
+      path: z.string(),
+      text: z.string().optional(),
+    }),
     lockText: z.string(),
+  }),
+]);
+
+/** The `bundle-generate` child's output: what `generate` would write, or a refusal. */
+const generateOutputSchema = z.union([
+  refusalOutput,
+  z.strictObject({
+    write: z.array(z.strictObject({ path: z.string(), content: z.string() })),
+    remove: z.array(z.string()),
+    changed: z.array(z.string()),
+    removed: z.array(z.string()),
   }),
 ]);
 
@@ -352,20 +372,38 @@ function moduleOf(input: Pick<BundleInput, 'delta' | 'text'>): unknown {
   return parsed.module;
 }
 
+/** What the children need to run on the candidate tree. */
+interface Run {
+  readonly dir: string;
+  readonly cliEntry: string;
+  readonly remaining: () => number;
+  readonly configRel: string;
+  /** Server paths that must not reach the client. */
+  readonly hide: readonly string[];
+}
+
 /** One source of truth: the base commit (lock, conventions, `changes/`), never the working copy. */
 async function renderOnBase(
   input: Pick<BundleInput, 'delta' | 'text'>,
   base: Base,
+  run: Run,
 ): Promise<Rendered> {
+  const textModule = base.module.text !== undefined;
   if (input.text !== undefined) {
-    const checked = checkProposal(input.text, base.lock.ir);
+    const checked = checkProposal(input.text, base.lock.ir, { textModule });
     if (!checked.ok)
       throw new AgenticError(
         checked.errors[0]!.code,
         proposalMessage(checked.errors),
       );
-    return renderChecked(checked.delta, base);
+    const rendered = await renderChecked(checked.delta, base);
+    return textModule ? generated(input.text, base, rendered, run) : rendered;
   }
+  if (textModule)
+    throw new AgenticError(
+      'bundle.text-module',
+      `module ${quote(base.module.name)} is written in the business language (${quote(base.module.text!)}): send the change as \`text\``,
+    );
   const checked = validateDelta(input.delta, { base: base.lock.ir });
   if (!checked.ok)
     throw new AgenticError(
@@ -376,6 +414,96 @@ async function renderOnBase(
         .join('; '),
     );
   return renderChecked(checked.delta, base);
+}
+
+/** A path the child returned (project-relative) as a path inside the module folder; anything else is refused. */
+function moduleRel(base: Base, path: string): string {
+  const rel =
+    isAbsolute(path) || path.includes('\\')
+      ? '..'
+      : posix.relative(toPosix(base.module.path), posix.normalize(path));
+  if (rel === '' || climbsOut(rel)) throw escapes(quote(path));
+  return rel;
+}
+
+/**
+ * A module in text: the fragment joins its `.agentic` in the worktree and the code is what the
+ * `generate` of phase 4 plans for it, in a child. The files it returns replace the Delta's.
+ */
+async function generated(
+  fragment: string,
+  base: Base,
+  rendered: Rendered,
+  run: Run,
+): Promise<Rendered> {
+  const textPath = await realInside(
+    base.top,
+    inside(base.moduleRoot, base.module.text!),
+  );
+  const source = await readInside(base.top, textPath).catch(
+    (error: unknown) => {
+      if (error instanceof AgenticError) throw error;
+      throw new AgenticError(
+        'bundle.compile-failed',
+        `the text of the module, ${quote(base.module.text!)}, cannot be read in the base`,
+      );
+    },
+  );
+  const joined = appendFragment(source, fragment);
+  const whole = checkLang(joined);
+  if (!whole.ok)
+    throw new AgenticError(
+      'bundle.compile-failed',
+      `the module text with the fragment does not check: ${whole.errors.slice(0, 10).map(formatCoded).join('; ')}`,
+    );
+  await replaceFile(textPath, joined);
+  const out = join(run.dir, '.bundle-generate.json');
+  await runCandidateCli(
+    run.dir,
+    run.cliEntry,
+    [
+      'bundle-generate',
+      '--config',
+      run.configRel,
+      '--module',
+      base.module.name,
+      '--out',
+      out,
+    ],
+    run.remaining(),
+    'generation',
+    run.hide,
+  );
+  const text = await readFile(await realInside(base.top, out), 'utf8').catch(
+    () => {
+      throw new AgenticError(
+        'bundle.compile-failed',
+        'generation of the candidate tree produced no result',
+      );
+    },
+  );
+  const result = parseChild(generateOutputSchema, text, 'the generation');
+  if ('error' in result)
+    throw new AgenticError(
+      result.error.code,
+      redact(result.error.message, [
+        [run.dir, '<candidate>'],
+        ...run.hide.map((p): [string, string] => [p, '<base>']),
+      ]),
+    );
+  if (result.remove.length > 0 || result.removed.length > 0)
+    throw new AgenticError(
+      'bundle.compile-failed',
+      'the generation would remove files: a proposal only adds',
+    );
+  return {
+    ...rendered,
+    files: result.write.map((f) => ({
+      path: moduleRel(base, f.path),
+      content: f.content,
+    })),
+    fragments: [],
+  };
 }
 
 async function renderChecked(delta: Delta, base: Base): Promise<Rendered> {
@@ -554,6 +682,20 @@ async function skeletonFiles(
   return { skeleton, files };
 }
 
+/** The module text as the compile checked it (read after the children ran), with its project path; apart from the skeleton, so no brief asks anyone to implement it. */
+async function textFile(
+  base: Base,
+): Promise<{ path: string; content: string } | undefined> {
+  if (base.module.text === undefined) return undefined;
+  return {
+    path: posix.join(toPosix(base.module.path), toPosix(base.module.text)),
+    content: await readInside(
+      base.top,
+      inside(base.moduleRoot, base.module.text),
+    ),
+  };
+}
+
 /** Read after the candidate children ran: the folder and each file are checked at read time. */
 async function devSkillFiles(base: Base): Promise<BundleFile[]> {
   const dir = await realInside(
@@ -632,6 +774,7 @@ async function assemble(parts: {
 }): Promise<Bundle> {
   const { base, rendered, proposal, analysis } = parts;
   const skeleton = await skeletonFiles(base, rendered);
+  const text = await textFile(base);
   const entries = itemEntries(base, analysis);
   const neutral = buildNeutral({
     delta: rendered.delta,
@@ -641,6 +784,7 @@ async function assemble(parts: {
   });
   const files = [
     ...skeleton.files,
+    ...(text ? [lf(`target/text/${text.path}`, text.content)] : []),
     lf(
       `target/changes/${proposal.id}-${proposal.slug}/proposal.md`,
       proposal.markdown,
@@ -659,6 +803,7 @@ async function assemble(parts: {
           waves: analysis.waves,
           items: entries.items,
           skeleton: skeleton.skeleton,
+          ...(text && { text: text.path }),
         },
         neutral: neutral.layer,
       },
@@ -710,7 +855,13 @@ export async function compileBundle(input: BundleInput): Promise<Bundle> {
         remaining,
         hide,
       });
-      const rendered = await renderOnBase(input, base);
+      const rendered = await renderOnBase(input, base, {
+        dir,
+        cliEntry,
+        remaining,
+        configRel,
+        hide,
+      });
       await writeRendered(base, rendered);
       const numbered = await writeProposal(base, proposal);
       const analysis = await analyzeTree({

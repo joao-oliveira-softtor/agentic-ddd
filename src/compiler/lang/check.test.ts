@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { constraintProblem } from './constraints';
 import {
+  appendFragment,
   checkLang,
   checkProposal,
   parseProposal,
@@ -1528,5 +1529,60 @@ describe('proposalMessage', () => {
     expect(lines[0]).toBe('15 error(s) in the text, first 10:');
     expect(lines.length).toBe(11);
     expect(lines[1]).toMatch(/^3:\d+: .*\[delta\.reference-unknown\]$/);
+  });
+});
+
+describe('checkProposal: a module written in text keeps its field constraints (decision E1)', () => {
+  const field = (f: string) =>
+    `module shop\n\nusecase place_order "Places." {\n  when "w"\n  input {\n    ${f}\n  }\n}\n`;
+
+  test('accepts integer min 1 on a number field', () => {
+    expect(
+      checkProposal(field('quantity: number integer min 1'), baseIR(), {
+        textModule: true,
+      }).ok,
+    ).toBe(true);
+  });
+
+  test('a rule that does not fit the type is lang.constraint-invalid on the line of the fragment', () => {
+    const errors = fails(
+      checkProposal(field('flag: boolean min 1'), baseIR(), {
+        textModule: true,
+      }),
+    );
+    expect(errors.map((e) => [e.code, e.line])).toEqual([
+      ['lang.constraint-invalid', 6],
+    ]);
+  });
+
+  test('the Portuguese fragment gets the errors in Portuguese', () => {
+    const pt = `módulo shop\n\ncaso-de-uso place_order "Places." {\n  quando "w"\n  entrada {\n    flag: boolean mín 1\n  }\n}\n`;
+    const [error] = fails(checkProposal(pt, baseIR(), { textModule: true }));
+    expect([error.code, error.line]).toEqual(['lang.constraint-invalid', 6]);
+    expect(error.message).toContain('"mín"');
+  });
+});
+
+describe('appendFragment', () => {
+  const base = 'module shop\n\nentity A "a." {\n  states x | y\n}\n\n';
+  const tail = 'event E of A "e." {\n}\n';
+  test('puts the fragment after one blank line, without its module line, ending in a newline', () => {
+    expect(appendFragment(base, `module shop\n\n${tail}`)).toBe(
+      `module shop\n\nentity A "a." {\n  states x | y\n}\n\n${tail}`,
+    );
+  });
+  test.each([
+    ['a comment before the module line', `// note\nmodule shop\n// again\n${tail}`],
+    ['the Portuguese word', `// nota\nmódulo shop\n${tail}`],
+    ['a BOM', `\uFEFFmodule shop\n${tail}`],
+  ])('drops the module declaration even with %s', (_, fragment) => {
+    expect(appendFragment(base, fragment)).toBe(
+      `${base.trimEnd()}\n\n${tail}`,
+    );
+  });
+  test('a fragment the lexer refuses is appended whole (the caller checks the result)', () => {
+    expect(appendFragment(base, 'module shop\n"open')).toBe(
+      `${base.trimEnd()}\n\nmodule shop\n"open\n`,
+    );
   });
 });

@@ -11,7 +11,7 @@ import {
   type LangExtras,
   type Positions,
 } from './parse';
-import { shown, type LangError, type Position } from './tokens';
+import { shown, tokenize, type LangError, type Position } from './tokens';
 import { languageOf, localize } from './wording';
 
 export type CheckResult =
@@ -270,19 +270,45 @@ export function checkProposal(
 ): { ok: true; delta: Delta } | { ok: false; errors: LangError[] } {
   const read = readProposal(source);
   if (!read.ok) return { ok: false, errors: forProposal(source, read.errors) };
-  // The text-module branch (a base that carries the module's text) is Task 6.
   const refusals = options.textModule ? [] : fieldRefusals(read);
   if (refusals.length > 0)
     return { ok: false, errors: forProposal(source, refusals) };
   const checked = validateDelta(read.delta, { base });
-  if (checked.ok) return { ok: true, delta: checked.delta };
+  // A module in text keeps its constraints: the same check as the whole file, at the fragment's positions.
+  const errors = checked.ok
+    ? options.textModule
+      ? constraintErrors(checked.delta, read.extras.fieldRules).map((e) => ({
+          code: 'lang.constraint-invalid' as const,
+          message: e.message,
+          ...positionOf(read.positions, e.path),
+        }))
+      : []
+    : positionedErrors(checked.errors, read.positions);
+  if (checked.ok && errors.length === 0)
+    return { ok: true, delta: checked.delta };
   return {
     ok: false,
-    errors: forProposal(
-      source,
-      positionedErrors(checked.errors, read.positions).sort(compareErrors),
-    ),
+    errors: forProposal(source, errors.sort(compareErrors)),
   };
+}
+
+/**
+ * The text of the base with the fragment at the end, without the fragment's `module` line (found
+ * by the lexer, so a comment before it or either language does not matter). The fragment was
+ * checked alone and the result is checked again by the caller.
+ */
+export function appendFragment(base: string, fragment: string): string {
+  const src = fragment.normalize('NFC').replace(/^\uFEFF/, '');
+  const lexed = tokenize(src);
+  // tokens: the module word, its name, then the first declaration (or the end).
+  const first = lexed.ok ? lexed.tokens[2] : undefined;
+  const lines = src.split('\n');
+  const offset = first
+    ? lines.slice(0, first.line - 1).reduce((n, l) => n + l.length + 1, 0) +
+      first.column -
+      1
+    : 0;
+  return `${base.trimEnd()}\n\n${src.slice(offset).trim()}\n`;
 }
 
 export const proposalMessage = (errors: readonly LangError[]): string =>

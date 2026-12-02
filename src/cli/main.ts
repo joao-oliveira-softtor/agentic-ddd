@@ -12,6 +12,7 @@ import { mcpCommand } from './commands/mcp';
 import { publishLockCommand } from './commands/publishLock';
 import { bundleAnalysisCommand } from './commands/bundleAnalysis';
 import { bundleBaseCommand } from './commands/bundleBase';
+import { bundleGenerateCommand } from './commands/bundleGenerate';
 
 export { USAGE };
 
@@ -31,6 +32,7 @@ const COMMANDS: Readonly<
   'publish-lock': publishLockCommand,
   'bundle-analysis': bundleAnalysisCommand,
   'bundle-base': bundleBaseCommand,
+  'bundle-generate': bundleGenerateCommand,
 };
 
 export async function main(argv: readonly string[]): Promise<number> {

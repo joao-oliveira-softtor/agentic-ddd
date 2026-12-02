@@ -11,10 +11,12 @@ import {
   utimes,
   writeFile,
 } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import {
   cloneAt,
+  rewriteBundle,
   snapshot,
   writeBundle,
 } from '../../../test/helpers/apply-fixture';
@@ -22,8 +24,9 @@ import { analyzeProject } from '../compile';
 import { DEFAULT_CONVENTIONS } from '../conventions';
 import { additionDelta } from '../delta/additions-fixture';
 import { semanticDiff } from '../diff';
-import { checkLang } from '../lang/check';
+import { appendFragment, checkLang } from '../lang/check';
 import { generateModule } from '../lang/generate';
+import { planModules } from '../../cli/commands/generate';
 import { applyBundle } from './apply';
 import {
   git,
@@ -32,6 +35,8 @@ import {
   shopRepo as sharedShopRepo,
   SETTLE_TEXT,
   SHOP_TEXT,
+  COLISAO_PT,
+  ERRO_PT,
 } from '../../../test/helpers/shop-repo';
 import { compileBundle, type Bundle } from './index';
 import { neutralLeaks } from './__fixtures__/neutral-testkit';
@@ -981,33 +986,356 @@ describe('what the bundle lists', () => {
   }, 120_000);
 });
 
-describe('a module with text today (#262: what happens before the join is changed)', () => {
+describe('a module with text (#264: the fragment joins the .agentic and generate writes the code)', () => {
   let textRepo: Awaited<ReturnType<typeof shopRepo>>;
+  let settled: Bundle;
   beforeAll(async () => {
     textRepo = await shopRepo(undefined, SHOP_TEXT);
-  }, 60_000);
+    settled = await compileBundle({
+      baseRoot: textRepo.root,
+      baseRef: textRepo.ref,
+      proposal: shopProposal(),
+      text: SETTLE_TEXT(),
+    });
+  }, 180_000);
 
-  const fails = async (call: Promise<unknown>) => {
-    const error = (await call.catch((e: Error) => e)) as Error & {
-      code?: string;
-    };
-    expect(error.code).toBe('bundle.compile-failed');
-    expect(error.message).toContain('lang.drift');
-    expect(git(textRepo.root, 'status', '--short')).toBe('');
-    expect(await leftovers(textRepo)).toEqual({ dirs: [], worktrees: 1 });
-  };
   const base = () => ({
     baseRoot: textRepo.root,
     baseRef: textRepo.ref,
     proposal: shopProposal(),
   });
+  const file = (bundle: Bundle, path: string) =>
+    bundle.files.find((f) => f.path === path)?.content;
+  /** The error a fragment is refused with, after proving nothing was written or left over. */
+  const refused = async (call: Promise<unknown>) => {
+    const error = (await call.catch((e: Error) => e)) as Error & {
+      code?: string;
+    };
+    expect(git(textRepo.root, 'status', '--short')).toBe('');
+    expect(await leftovers(textRepo)).toEqual({ dirs: [], worktrees: 1 });
+    return error;
+  };
 
-  test('a text fragment is refused with lang.drift and nothing is written', async () => {
-    await fails(compileBundle({ ...base(), text: SETTLE_TEXT() }));
+  test('a fragment gives a bundle with the .agentic ending in it, apart from the skeleton, and the new use case file', () => {
+    expect(file(settled, 'target/text/src/shop/shop.agentic')).toBe(
+      appendFragment(SHOP_TEXT, SETTLE_TEXT()),
+    );
+    const target = settled.manifest.layers.target;
+    expect(target.text).toBe('src/shop/shop.agentic');
+    expect(target.skeleton).toContain('src/shop/application/settle-order.ts');
+    expect(target.skeleton.some((p) => p.endsWith('.agentic'))).toBe(false);
+    expect(
+      settled.files.some((f) => f.path.startsWith('target/skeleton/') && f.path.endsWith('.agentic')),
+    ).toBe(false);
+    expect(settled.manifest.files.map((f) => f.path)).toContain(
+      'target/text/src/shop/shop.agentic',
+    );
+  });
+
+  test('apply on a copy writes the .agentic and the code, compile passes, generate changes nothing, and the packet hash is the compile one', async () => {
+    const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
+    dirs.push(dir);
+    await writeBundle(dir, settled);
+    const target = await cloneAt(textRepo.root, textRepo.ref);
+    dirs.push(target);
+    await applyBundle({ bundleDir: dir, projectRoot: target, yes: true });
+    expect(await readFile(join(target, 'src/shop/shop.agentic'), 'utf8')).toBe(
+      appendFragment(SHOP_TEXT, SETTLE_TEXT()),
+    );
+    expect(
+      await readFile(join(target, 'src/shop/application/settle-order.ts'), 'utf8'),
+    ).toContain('settle_order');
+    const { config, ir } = await analyzeProject({
+      configPath: join(target, 'agentic.config.ts'),
+    });
+    const planned = await planModules(config, ir, config.modules, false);
+    if (typeof planned === 'number') throw new Error('text errors');
+    expect(planned.flatMap((p) => p.result.write)).toEqual([]);
+    // The packet of the new item is the one the compile of the applied repository gives.
+    const { items } = settled.manifest.layers.target;
+    expect(items.map((i) => i.id)).toContain('usecase:settle_order');
+    for (const item of items) {
+      const run = Bun.spawnSync(
+        [process.execPath, join(ROOT, 'src/cli/main.ts'), 'packet', item.id, '--static'],
+        { cwd: target, stdout: 'pipe', stderr: 'pipe' },
+      );
+      expect(run.stderr.toString()).toBe('');
+      const text = run.stdout.toString().replaceAll('\r\n', '\n');
+      expect(text).toContain(`specHash: \`${item.specHash}\``);
+      expect(text).toBe(file(settled, item.packet)!);
+    }
+  }, 240_000);
+
+  /** A fake CLI: `body` (JS; `step`, `out` and `forward()` in scope) runs first, then every step runs for real. */
+  const fakeCli = async (name: string, body: string) => {
+    // Outside the repository: a script there would show up in its `git status`.
+    const scripts = await mkdtemp(join(tmpdir(), 'fake-cli-'));
+    dirs.push(scripts);
+    const script = join(scripts, name);
+    await writeFile(
+      script,
+      `import { writeFileSync } from 'node:fs';
+const step = process.argv[2];
+const out = process.argv[process.argv.indexOf('--out') + 1];
+const forward = async () => {
+  const { main } = await import(${JSON.stringify(join(ROOT, 'src/cli/main.ts'))});
+  process.exit(await main(process.argv.slice(2)));
+};
+${body}
+await forward();
+`,
+    );
+    return script;
+  };
+
+  // Attack 2, last layer: the compile child (candidate code) swaps the .agentic for a link after the server checked it.
+  test('attack 2: a .agentic turned into a link to a file outside by the compile child is not bundled', async () => {
+    const outside = await mkdtemp(join(tmpdir(), 'link-late-'));
+    dirs.push(outside);
+    await writeFile(join(outside, 'secret.agentic'), 'SECRET-OUTSIDE');
+    const script = await fakeCli(
+      'late-link.ts',
+      `if (step === 'compile') {
+  const { main } = await import(${JSON.stringify(join(ROOT, 'src/cli/main.ts'))});
+  const code = await main(process.argv.slice(2));
+  const { rmSync, symlinkSync } = await import('node:fs');
+  rmSync('src/shop/shop.agentic');
+  symlinkSync(${JSON.stringify(join(outside, 'secret.agentic'))}, 'src/shop/shop.agentic');
+  process.exit(code);
+}`,
+    );
+    const error = await refused(
+      compileBundle({ ...base(), text: SETTLE_TEXT(), cliEntry: script }),
+    );
+    expect(error.code).toBe('bundle.path-escape');
+    expect(error.message).not.toContain('SECRET-OUTSIDE');
+  }, 180_000);
+
+  test('a child that hangs in the generation is stopped, and nothing is written', async () => {
+    const script = await fakeCli(
+      'hang-generate.ts',
+      "if (step === 'bundle-generate') await Bun.sleep(60_000);",
+    );
+    const error = await refused(
+      compileBundle({
+        ...base(),
+        text: SETTLE_TEXT(),
+        cliEntry: script,
+        timeoutMs: 15_000,
+      }),
+    );
+    expect(error.code).toBe('bundle.compile-timeout');
   }, 120_000);
 
-  test('a Delta is refused with lang.drift and nothing is written', async () => {
-    await fails(compileBundle({ ...base(), delta: additionDelta() }));
+  // Attack 1: the child returns a path that leaves the module folder.
+  test.each([
+    '../outside.ts',
+    'src/shop/../evil.ts',
+    'src/shopx/sibling.ts',
+    '/etc/evil.ts',
+    'src\\shop\\x.ts',
+  ])('attack 1: a generated path %p outside the module is refused and nothing is written', async (path) => {
+    const script = await fakeCli(
+      'escape-generate.ts',
+      `if (step === 'bundle-generate') {
+  writeFileSync(out, JSON.stringify({ write: [{ path: ${JSON.stringify(path)}, content: 'x' }], remove: [], changed: [], removed: [] }));
+  process.exit(0);
+}`,
+    );
+    const error = await refused(
+      compileBundle({ ...base(), text: SETTLE_TEXT(), cliEntry: script }),
+    );
+    expect(error.code).toBe('bundle.path-escape');
+    expect(existsSync(join(textRepo.work, 'outside.ts'))).toBe(false);
+    expect(existsSync(join(textRepo.root, 'src/evil.ts'))).toBe(false);
+  }, 120_000);
+
+  // Attack 4: the fragment tries to change an item that exists.
+  test.each([
+    ['redeclares the entity', COLISAO_PT],
+    [
+      'adds a method to the entity by redeclaring it',
+      `module shop\n\nentity Order "An order." {\n  states open | paid\n  refund() "Refunds." {\n    paid -> open\n  }\n}\n`,
+    ],
+    ['redeclares the event', `module shop\n\nevent OrderPaid of Order "Again." {\n}\n`],
+  ])('attack 4: a fragment that %s is refused and nothing is written', async (_, text) => {
+    const error = await refused(compileBundle({ ...base(), text }));
+    expect(error.code).toBe('delta.name-collision');
+  }, 120_000);
+
+  // Attack 5: a module name or slug cannot become an option of the child.
+  test.each(['--out', '--config', '-x', 'a b', 'x"; touch /tmp/pwned-264 #', "x'y"])(
+    'attack 5: the module name %p is a value, never an option or shell text',
+    async (name) => {
+      const error = await refused(
+        compileBundle({
+          ...base(),
+          delta: { ...additionDelta(), module: name },
+        }),
+      );
+      expect(['bundle.module-unknown', 'bundle.compile-failed']).toContain(
+        error.code ?? '',
+      );
+      expect(existsSync('/tmp/pwned-264')).toBe(false);
+    },
+    120_000,
+  );
+
+  test('attack 5: a slug that starts with a dash or holds a space is refused before any child runs', async () => {
+    for (const slug of ['--out', '-x', 'a b', 'a"b'])
+      expect(
+        await refusal(
+          compileBundle({ ...base(), text: SETTLE_TEXT(), proposal: shopProposal('0001', slug) }),
+        ),
+      ).toBe('bundle.proposal-invalid');
+  }, 120_000);
+
+  // Attack 6: a step fails after the .agentic was written.
+  test.each([
+    [
+      'the generation fails',
+      "if (step === 'bundle-generate') { console.error('boom'); process.exit(1); }",
+      'bundle.compile-failed',
+    ],
+    [
+      'the compile fails after the .agentic was written',
+      "if (step === 'compile') { console.error('boom'); process.exit(1); }",
+      'bundle.compile-failed',
+    ],
+    [
+      'the analysis writes garbage',
+      "if (step === 'bundle-analysis') { writeFileSync(out, '{x'); process.exit(0); }",
+      'bundle.compile-failed',
+    ],
+  ])('attack 6: when %s, no file of the repository changes and no worktree is left', async (_, body, code) => {
+    const script = await fakeCli(`partial-${code}-${body.length}.ts`, body);
+    const error = await refused(
+      compileBundle({ ...base(), text: SETTLE_TEXT(), cliEntry: script }),
+    );
+    expect(error.code).toBe(code);
+    expect(await readFile(join(textRepo.root, 'src/shop/shop.agentic'), 'utf8')).toBe(SHOP_TEXT);
+  }, 120_000);
+
+  test('a bundle whose text path was moved outside the module folder is refused by apply, and nothing is written', async () => {
+    const dir = await rewriteBundle({ bundle: settled }, (files) =>
+      files.map((f) =>
+        f.path === 'target/text/src/shop/shop.agentic'
+          ? { ...f, path: 'target/text/src/other/shop.agentic' }
+          : f,
+      ),
+    );
+    dirs.push(dir);
+    const target = await cloneAt(textRepo.root, textRepo.ref);
+    dirs.push(target);
+    const before = await snapshot(target);
+    const error = await applyBundle({
+      bundleDir: dir,
+      projectRoot: target,
+      yes: true,
+    }).catch((e: { code?: string }) => e);
+    expect((error as { code?: string }).code).toBe('apply.path-forbidden');
+    expect(await snapshot(target)).toEqual(before);
+  }, 180_000);
+
+  test.each([
+    [
+      'the text path also under skeleton (the rollback would lose the original)',
+      (files: { path: string; content: string }[]) => [
+        ...files,
+        { path: 'target/skeleton/src/shop/shop.agentic', content: 'x' },
+      ],
+      undefined,
+    ],
+    [
+      'a manifest text that points outside the module folder',
+      (files: { path: string; content: string }[]) =>
+        files.map((f) =>
+          f.path === 'target/text/src/shop/shop.agentic'
+            ? { ...f, path: 'target/text/src/other/shop.agentic' }
+            : f,
+        ),
+      () => ({ target: { ...settled.manifest.layers.target, text: 'src/other/shop.agentic' } }),
+    ],
+  ])('apply refuses %s, and the tree is unchanged', async (_, edit, layers) => {
+    const dir = await rewriteBundle(
+      { bundle: settled },
+      edit,
+      layers === undefined ? {} : ({ layers: { ...settled.manifest.layers, ...layers() } } as never),
+    );
+    dirs.push(dir);
+    const target = await cloneAt(textRepo.root, textRepo.ref);
+    dirs.push(target);
+    const before = await snapshot(target);
+    const error = await applyBundle({ bundleDir: dir, projectRoot: target, yes: true }).catch(
+      (e: { code?: string }) => e,
+    );
+    expect((error as { code?: string }).code).toBe('apply.path-forbidden');
+    expect(await snapshot(target)).toEqual(before);
+  }, 180_000);
+
+  test('a Delta is refused with bundle.text-module and nothing is written', async () => {
+    const error = await refused(
+      compileBundle({ ...base(), delta: additionDelta() }),
+    );
+    expect(error.code).toBe('bundle.text-module');
+    expect(error.message).toContain('shop.agentic');
+    expect(error.message).toContain('as `text`');
+  }, 120_000);
+
+  test('an error on line 3 of the fragment comes back with line 3', async () => {
+    const text = `module shop\n\nevent Gone of Ghost "g." {\n  id: string\n}\n`;
+    const error = await refused(compileBundle({ ...base(), text }));
+    expect(error.code).toBe('delta.reference-unknown');
+    expect(error.message).toContain('3:');
+  }, 120_000);
+
+  test('a rule that does not fit its type comes back as lang.constraint-invalid on the fragment line', async () => {
+    const text = `module shop\n\nusecase s "S." {\n  when "w"\n  input {\n    flag: boolean min 1\n  }\n}\n`;
+    const error = await refused(compileBundle({ ...base(), text }));
+    expect(error.code).toBe('lang.constraint-invalid');
+    expect(error.message).toContain('6:');
+  }, 120_000);
+
+  test('a fragment in Portuguese is accepted on an English .agentic and its errors come in Portuguese', async () => {
+    const ok = `módulo shop\n\ncaso-de-uso liquidar_pedido "Liquida." {\n  quando "q"\n  usa Order.pay\n  emite OrderPaid\n}\n`;
+    const bundle = await compileBundle({ ...base(), text: ok });
+    expect(file(bundle, 'target/text/src/shop/shop.agentic')).toContain(
+      'caso-de-uso liquidar_pedido',
+    );
+    const error = await refused(compileBundle({ ...base(), text: ERRO_PT }));
+    expect(error.message).toContain('não está declarada');
+  }, 240_000);
+
+  test('a fragment that redeclares an existing entity is refused', async () => {
+    const error = await refused(
+      compileBundle({ ...base(), text: COLISAO_PT }),
+    );
+    expect(error.code).toBe('delta.name-collision');
+  }, 120_000);
+
+  test('integer min 1 reaches the generated schema', async () => {
+    const text = `module shop\n\nusecase count_things "Counts." {\n  when "w"\n  input {\n    quantity: number integer min 1\n  }\n}\n`;
+    const bundle = await compileBundle({ ...base(), text });
+    const code = file(bundle, 'target/skeleton/src/shop/application/count-things.ts')!;
+    expect(code).toMatch(/int\(\)/);
+    expect(code).toMatch(/min\(1\)/);
+  }, 120_000);
+
+  test('an operator in the fragment is still lang.not-proposable', async () => {
+    const text = `module shop\n\noperator shop-bot "Bot." {\n  instructions "i"\n  can pay_order\n}\n`;
+    const error = await refused(compileBundle({ ...base(), text }));
+    expect(error.code).toBe('lang.not-proposable');
+  }, 120_000);
+
+  test('a value object as a field type is expanded in the schema, not z.unknown()', async () => {
+    const text = `module shop\n\nvalue Money "Money." {\n  amount: number\n}\n\nevent Charged of Order "Charged." {\n  total: Money\n}\n`;
+    const bundle = await compileBundle({ ...base(), text });
+    const events = bundle.files
+      .filter((f) => f.path.startsWith('target/skeleton/') && f.content.includes('Charged'))
+      .map((f) => f.content)
+      .join('\n');
+    expect(events).toContain('amount');
+    expect(events).not.toMatch(/total: z\.unknown\(\)/);
   }, 120_000);
 
   test('a bundle made before the module declared text is refused on apply, and the tree is unchanged', async () => {
@@ -1043,6 +1371,84 @@ describe('a module with text today (#262: what happens before the join is change
     );
     expect(await snapshot(target)).toEqual(before);
     expect(git(target, 'status', '--short')).toBe('');
+  }, 180_000);
+});
+
+describe('a refusal of the generator reaches the client with its code (#264)', () => {
+  test('written code that the text dropped is lang.remove-implemented, nothing is written', async () => {
+    const drifted = await shopRepo(async (root) => {
+      const file = join(root, 'src/shop/application/pay-order.ts');
+      await writeFile(file, (await readFile(file, 'utf8')).replace('notImplemented()', '({})'));
+      await writeFile(
+        join(root, 'src/shop/shop.agentic'),
+        SHOP_TEXT.slice(0, SHOP_TEXT.indexOf('usecase pay_order')),
+      );
+    }, SHOP_TEXT);
+    const error = (await compileBundle({
+      baseRoot: drifted.root,
+      baseRef: drifted.ref,
+      proposal: shopProposal(),
+      text: SETTLE_TEXT(),
+    }).catch((e: Error) => e)) as Error & { code?: string };
+    expect(error.code).toBe('lang.remove-implemented');
+    expect(git(drifted.root, 'status', '--short')).toBe('');
+    expect(await leftovers(drifted)).toEqual({ dirs: [], worktrees: 1 });
+  }, 180_000);
+});
+
+describe('an error of the joined text names the item, not a line the client cannot see (#264)', () => {
+  test('a base text with its own error is compile-failed without line numbers', async () => {
+    const broken = await shopRepo(async (root) => {
+      await writeFile(
+        join(root, 'src/shop/shop.agentic'),
+        `${SHOP_TEXT}\nevent Gone of Ghost "g." {\n  id: string\n}\n`,
+      );
+    }, SHOP_TEXT);
+    const error = (await compileBundle({
+      baseRoot: broken.root,
+      baseRef: broken.ref,
+      proposal: shopProposal(),
+      text: SETTLE_TEXT(),
+    }).catch((e: Error) => e)) as Error & { code?: string };
+    expect(error.code).toBe('bundle.compile-failed');
+    expect(error.message).toContain('delta.reference-unknown');
+    expect(error.message).toContain('Ghost');
+    expect(error.message).not.toMatch(/\d+:\d+/);
+  }, 180_000);
+});
+
+describe('attack 2: a link in the base does not let the server write outside the project (#264)', () => {
+  test.each([
+    [
+      'the .agentic is a link to a file outside',
+      async (root: string, outside: string) => {
+        await writeFile(join(outside, 'shop.agentic'), SHOP_TEXT);
+        await rm(join(root, 'src/shop/shop.agentic'));
+        await symlink(join(outside, 'shop.agentic'), join(root, 'src/shop/shop.agentic'));
+      },
+    ],
+    [
+      'the module folder is a link to a folder outside',
+      async (root: string, outside: string) => {
+        await cp(join(root, 'src/shop'), outside, { recursive: true });
+        await rm(join(root, 'src/shop'), { recursive: true });
+        await symlink(outside, join(root, 'src/shop'));
+      },
+    ],
+  ])('%s', async (_, plant) => {
+    const outside = await mkdtemp(join(tmpdir(), 'link-outside-'));
+    dirs.push(outside);
+    const linked = await shopRepo((root) => plant(root, outside), SHOP_TEXT);
+    const before = await snapshot(outside);
+    const error = (await compileBundle({
+      baseRoot: linked.root,
+      baseRef: linked.ref,
+      proposal: shopProposal(),
+      text: SETTLE_TEXT(),
+    }).catch((e: Error) => e)) as Error & { code?: string };
+    expect(error.code).toBe('bundle.path-escape');
+    expect(await snapshot(outside)).toEqual(before);
+    expect(await leftovers(linked)).toEqual({ dirs: [], worktrees: 1 });
   }, 180_000);
 });
 
@@ -1138,6 +1544,7 @@ describe('what the text path and generate write for the same fragment (#262 comp
     240_000,
   );
 
+  // #268: the module in decorators still gets `z.unknown()`; a module with text now gets the expanded schema (test above).
   // The bundle renders a named type in a field as `z.unknown()` (delta/render.ts:170), `generate` expands the value object (lang/build-ir.ts:255): the IR of the code lacks its schema.
   test.todo(
     'a rich fragment with a value object as a field type: the schemas of the code equal those of the text',

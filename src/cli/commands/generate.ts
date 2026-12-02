@@ -59,7 +59,7 @@ type Config = Awaited<ReturnType<typeof analyzeProject>>['config'];
 type Planned = { module: ModuleConfig; result: GenerateResult };
 
 /** The result of every module, or the exit code after printing the first text error: nothing is written yet. */
-async function planModules(
+export async function planModules(
   config: Config,
   ir: IR,
   modules: readonly ModuleConfig[],
