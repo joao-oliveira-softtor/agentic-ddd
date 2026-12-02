@@ -232,7 +232,9 @@ export interface Planned {
 
 /** Skeleton files, the module text, the change directory and its `examples.json`, as project-relative writes. */
 export function plan(
-  manifest: Pick<BundleManifest, 'examples'>,
+  manifest: Pick<BundleManifest, 'examples'> & {
+    readonly layers?: { readonly target?: { readonly text?: string } };
+  },
   files: ReadonlyMap<string, string>,
   changesRel: string,
 ): { planned: Planned[]; change: string } {
@@ -242,14 +244,28 @@ export function plan(
     const content = files.get(path)!;
     if (path.startsWith(SKELETON))
       planned.push({ rel: path.slice(SKELETON.length), content });
-    else if (path.startsWith(TEXT))
+    else if (path.startsWith(TEXT)) {
+      // Only the one file the manifest declares as the module text.
+      if (path !== `${TEXT}${manifest.layers?.target?.text}`)
+        throw new AgenticError(
+          'apply.path-forbidden',
+          `${quote(path)} is not the module text the manifest declares`,
+        );
       planned.push({ rel: path.slice(TEXT.length), content });
+    }
     else if (path.startsWith(CHANGES)) {
       const sub = path.slice(CHANGES.length);
       changes.add(sub.split('/')[0]!);
       planned.push({ rel: `${changesRel}/${sub}`, content });
     }
   }
+  const rels = planned.map((p) => p.rel);
+  const twice = rels.find((rel, i) => rels.indexOf(rel) !== i);
+  if (twice !== undefined)
+    throw new AgenticError(
+      'apply.path-forbidden',
+      `the bundle writes ${quote(twice)} twice`,
+    );
   const [change] = [...changes];
   if (changes.size !== 1 || !CHANGE_DIR.test(change!))
     throw new AgenticError(

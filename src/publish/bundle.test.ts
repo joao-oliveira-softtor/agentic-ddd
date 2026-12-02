@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createFakeGitHost } from '../../test/helpers/fake-git-host';
 import {
+  BASE_REF,
   CHANGE,
   GOOD,
   bundleOf,
@@ -78,10 +79,11 @@ describe('publishBundle', () => {
   test('publishes the business-language text of a module like a skeleton file', async () => {
     const { fake, publish } = setup();
     await publish(
-      bundleOf({
-        ...GOOD,
-        'target/text/src/shop/shop.agentic': 'module shop\n',
-      }),
+      bundleOf(
+        { ...GOOD, 'target/text/src/shop/shop.agentic': 'module shop\n' },
+        BASE_REF,
+        { target: { text: 'src/shop/shop.agentic' } },
+      ),
     );
     const [tree] = [...fake.trees.values()] as {
       tree: { path: string }[];

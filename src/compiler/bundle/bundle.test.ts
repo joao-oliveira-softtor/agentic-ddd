@@ -1214,6 +1214,42 @@ await forward();
     expect(await snapshot(target)).toEqual(before);
   }, 180_000);
 
+  test.each([
+    [
+      'the text path also under skeleton (the rollback would lose the original)',
+      (files: { path: string; content: string }[]) => [
+        ...files,
+        { path: 'target/skeleton/src/shop/shop.agentic', content: 'x' },
+      ],
+      undefined,
+    ],
+    [
+      'a manifest text that points outside the module folder',
+      (files: { path: string; content: string }[]) =>
+        files.map((f) =>
+          f.path === 'target/text/src/shop/shop.agentic'
+            ? { ...f, path: 'target/text/src/other/shop.agentic' }
+            : f,
+        ),
+      () => ({ target: { ...settled.manifest.layers.target, text: 'src/other/shop.agentic' } }),
+    ],
+  ])('apply refuses %s, and the tree is unchanged', async (_, edit, layers) => {
+    const dir = await rewriteBundle(
+      { bundle: settled },
+      edit,
+      layers === undefined ? {} : ({ layers: { ...settled.manifest.layers, ...layers() } } as never),
+    );
+    dirs.push(dir);
+    const target = await cloneAt(textRepo.root, textRepo.ref);
+    dirs.push(target);
+    const before = await snapshot(target);
+    const error = await applyBundle({ bundleDir: dir, projectRoot: target, yes: true }).catch(
+      (e: { code?: string }) => e,
+    );
+    expect((error as { code?: string }).code).toBe('apply.path-forbidden');
+    expect(await snapshot(target)).toEqual(before);
+  }, 180_000);
+
   test('a Delta is refused with bundle.text-module and nothing is written', async () => {
     const error = await refused(
       compileBundle({ ...base(), delta: additionDelta() }),
