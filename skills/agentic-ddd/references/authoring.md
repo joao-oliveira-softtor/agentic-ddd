@@ -13,7 +13,7 @@ Create entities, events, value objects and ports in `<module>/domain`, use-cases
 
 Business text (`text`, `description`, `instructions`, the proposal) is written in the author's language and never translated by the framework or by agents.
 
-Before changing a rule, write a proposal in the configured directory. The `## Motivo` heading is required by the compiler and the proposal is only applied when it is filled in:
+Before changing a rule, write a proposal in the configured directory (in a text module, through the `.agentic` file and `generate`). The `## Motivo` heading is required by the compiler and the proposal is only applied when it is filled in:
 
 ```yaml
 ---

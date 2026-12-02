@@ -128,6 +128,22 @@ describe('Order', () => {
   );
 
   test(
+    covers(
+      ['method:Order.create'],
+      'isola os itens do pedido do array passado a CreateOrderProps',
+    ),
+    () => {
+      const items = [new OrderItem({ sku: 'SKU-1', quantity: 2, unitPrice: 10 })];
+      const order = create('o1', items);
+      items.push(new OrderItem({ sku: 'SKU-2', quantity: 1, unitPrice: 5 }));
+      items.length = 0;
+      expect(order.items).toHaveLength(1);
+      expect(order.total).toBe(20);
+      expect(Object.isFrozen(order.items)).toBe(true);
+    },
+  );
+
+  test(
     covers(['invariant:Order/ao-menos-um-item'], 'rejeita pedido sem itens'),
     () => {
       expectDomainError(() => create('o1', []), 'ORDER_WITHOUT_ITEMS');

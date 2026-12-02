@@ -211,7 +211,7 @@ Todos os comandos, exceto `spec`, `apply` e `publish-lock`, aceitam `--config`. 
 
 ## Linguagem de negócio
 
-É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. As etapas 1 e 2, já entregues, leem esse texto, validam, transformam em spec e montam a IR, a mesma estrutura que os decorators produzem. Um trecho de `examples/orders/orders.agentic`:
+É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. As etapas já entregues leem esse texto, validam, transformam em spec e montam a IR, a mesma estrutura que os decorators produzem. Um trecho de `examples/orders/orders.agentic`:
 
 ```
 module orders
