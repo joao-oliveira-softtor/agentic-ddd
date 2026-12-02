@@ -271,7 +271,11 @@ const baseOutputSchema = z.union([
         body: z.string(),
       }),
     ),
-    module: z.object({ name: z.string(), path: z.string() }),
+    module: z.object({
+      name: z.string(),
+      path: z.string(),
+      text: z.string().optional(),
+    }),
     lockText: z.string(),
   }),
 ]);
