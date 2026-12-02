@@ -7,7 +7,7 @@ export interface Position {
 
 export interface LangError extends Coded, Position {}
 
-export type TokenKind = 'name' | 'text' | 'sign' | 'end';
+export type TokenKind = 'name' | 'text' | 'sign' | 'number' | 'end';
 
 export interface Token extends Position {
   readonly kind: TokenKind;
@@ -24,6 +24,7 @@ const NAME = new RegExp(
   String.raw`[\p{L}_]${LETTER_OR_DIGIT}*(?:-${LETTER_OR_DIGIT}+)*`,
   'uy',
 );
+const NUMBER = /\d+/y;
 const SIGN = /->|[{}():,|?.[\]]/y;
 const SKIPPED = /(?:[ \t\r]+|\/\/[^\n]*)+/y;
 const ESCAPES: Readonly<Record<string, string>> = {
@@ -74,9 +75,11 @@ function readText(src: string, start: number): Text {
 function readWord(
   src: string,
   i: number,
-): { kind: 'name' | 'sign'; value: string } | undefined {
+): { kind: 'name' | 'sign' | 'number'; value: string } | undefined {
   const name = matchAt(NAME, src, i);
   if (name !== undefined) return { kind: 'name', value: name };
+  const number = matchAt(NUMBER, src, i);
+  if (number !== undefined) return { kind: 'number', value: number };
   const sign = matchAt(SIGN, src, i);
   return sign === undefined ? undefined : { kind: 'sign', value: sign };
 }

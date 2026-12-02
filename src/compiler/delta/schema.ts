@@ -40,8 +40,10 @@ export const LIMITS = {
 // Business text must carry something, as validate.ts `required` demands (non-empty after trim).
 const notBlank = (s: string): boolean => s.trim() !== '';
 const blankMessage = 'must not be empty or whitespace only';
-const text = z.string().max(10_000).refine(notBlank, blankMessage);
-const name = z.string().min(1).max(200);
+export const TEXT_MAX = 10_000;
+export const NAME_MAX = 200;
+const text = z.string().max(TEXT_MAX).refine(notBlank, blankMessage);
+const name = z.string().min(1).max(NAME_MAX);
 // validate.ts refuses a blank state (transition-empty-state).
 const state = name.refine(notBlank, blankMessage);
 const list = <T extends z.ZodType>(item: T, max: number) =>

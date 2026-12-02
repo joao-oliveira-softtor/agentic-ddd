@@ -207,6 +207,38 @@ describe('langIR ports and use cases', () => {
     });
   });
 
+  test('schema fields come in raw-name order, `?` included, also in value objects', () => {
+    const ir = irOf(`module m
+entity A "a." {
+  go() "g."
+}
+value V "v." {
+  b: string
+  a1: number
+  a?: string
+}
+usecase do_it "Does it." {
+  when "Now."
+  input {
+    b: string
+    a: number
+    v: V
+  }
+  output {
+  }
+  uses A.go
+}`);
+    const input = ir.useCases[0]?.inputSchema as {
+      required: string[];
+      properties: Record<string, { required: string[]; properties: object }>;
+    };
+    expect(input.required).toEqual(['a', 'b', 'v']);
+    expect(Object.keys(input.properties)).toEqual(['a', 'b', 'v']);
+    const v = input.properties.v!;
+    expect(Object.keys(v.properties)).toEqual(['a1', 'a', 'b']);
+    expect(v.required).toEqual(['a1', 'b']);
+  });
+
   test('without unless, needs and port the optional parts are absent', () => {
     const small = irOf(`module m
 entity A "a." {
@@ -420,5 +452,55 @@ event Seen of Cart "Seen." {
   test('an entity-typed field stays {}', () => {
     const schema = inputOf(`module m\n${entity}${useCaseWith('    c: Cart')}`);
     expect(schema?.properties).toEqual({ c: {} });
+  });
+});
+
+describe('langIR: field constraints', () => {
+  const src = `module m
+usecase c_o "d" {
+  when "w"
+  input {
+    q: number integer min 1 "Quantidade"
+    s: string values "a" | "b"
+  }
+}`;
+
+  test('the rules reach the JSON Schema of the use case', () => {
+    const schema = irOf(src).useCases[0]!.inputSchema as any;
+    expect(schema.properties.q).toMatchObject({
+      type: 'integer',
+      minimum: 1,
+      description: 'Quantidade',
+    });
+    expect(schema.properties.s).toMatchObject({ enum: ['a', 'b'] });
+  });
+
+  test('a value object field takes the rules of its value object', () => {
+    const schema = irOf(`module m
+value Money "v" {
+  amount: number min 0
+}
+usecase c_o "d" {
+  when "w"
+  input {
+    price: Money
+  }
+}`).useCases[0]!.inputSchema as any;
+    expect(schema.properties.price.properties.amount.minimum).toBe(0);
+  });
+});
+
+describe('langIR without extras', () => {
+  test('builds the IR with no field rules', () => {
+    const parsed = parseLang(SOURCE);
+    if (!parsed.ok) throw new Error('parse failed');
+    const checked = validateDelta(parsed.delta);
+    if (!checked.ok) throw new Error('invalid');
+    const ir = langIR({
+      delta: checked.delta,
+      positions: parsed.positions,
+      file: 'a/b/x.agentic',
+    });
+    expect(ir.valueObjects!.map((v) => v.name)).toEqual(['Money']);
   });
 });

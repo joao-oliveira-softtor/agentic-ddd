@@ -26,7 +26,10 @@ export type Keyword =
   | 'instructions'
   | 'can'
   | 'approval'
-  | 'list';
+  | 'list'
+  | 'integer'
+  | 'min'
+  | 'values';
 
 // The first spelling of each row is the English one. Keywords are not reserved words: the parser
 // only asks for one where the grammar expects it.
@@ -59,6 +62,9 @@ export const KEYWORDS: Readonly<Record<Keyword, readonly string[]>> = {
   can: ['can', 'pode'],
   approval: ['approval', 'aprovação', 'aprovacao'],
   list: ['list', 'lista'],
+  integer: ['integer', 'inteiro'],
+  min: ['min', 'mín'],
+  values: ['values', 'valores'],
 };
 
 // Not grammar words: names the type position reads as the Delta's primitive types. The first

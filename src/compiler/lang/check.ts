@@ -3,6 +3,7 @@ import { validateDelta, type Delta } from '../delta/schema';
 import type { IR } from '../../contracts/ir';
 import { validate } from '../validate';
 import { langIR } from './build-ir';
+import { constraintErrors } from './constraints';
 import {
   parseLang,
   positionOf,
@@ -13,7 +14,8 @@ import type { LangError } from './tokens';
 import { languageOf, localize } from './wording';
 
 export type CheckResult =
-  { ok: true; delta: Delta; ir: IR } | { ok: false; errors: LangError[] };
+  | { ok: true; delta: Delta; ir: IR; extras: LangExtras }
+  | { ok: false; errors: LangError[] };
 
 // Same position keeps the production order: the sort is stable.
 const compareErrors = (a: LangError, b: LangError): number =>
@@ -67,6 +69,8 @@ function checkExtras(
     );
     list(o.requiresApproval, `operators[${j}].requiresApproval`, null, String);
   });
+  for (const { message, path } of constraintErrors(delta, extras.fieldRules))
+    add('lang.constraint-invalid', message, path);
   return errors;
 }
 
@@ -138,5 +142,5 @@ function checkCanonical(
   }));
   if (irErrors.length > 0)
     return { ok: false, errors: irErrors.sort(compareErrors) };
-  return { ok: true, delta: checked.delta, ir };
+  return { ok: true, delta: checked.delta, ir, extras };
 }

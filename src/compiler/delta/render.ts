@@ -1,6 +1,7 @@
 import { posix } from 'node:path';
 import type { ResolvedConventions } from '../conventions';
 import type { IR } from '../ir';
+import { fieldSteps, toSource } from '../lang/fields';
 import { RENDERER_IMPORTS } from './names';
 import type { Fragment, FragmentImport } from './splice';
 import {
@@ -15,7 +16,6 @@ import {
   validateDelta,
   type Delta,
   type DeltaError,
-  type TypeExpr,
 } from './schema';
 
 export interface RenderedFile {
@@ -147,34 +147,20 @@ class Imports {
   }
 }
 
-/** `name: z.T()` or `name: z.T().optional()`; the type text was validated, so it parses. */
-const zodField = (f: { name: string; type: string }): string => {
-  const { id, optional } = splitOptional(f.name);
-  const schema = zodOf(parseType(f.type)!);
-  return `${id}: ${optional ? `${schema}.optional()` : schema}`;
-};
-
 /** `name?: T` or `name: T`. */
 const tsField = (f: { name: string; type: string }): string => {
   const { id, optional } = splitOptional(f.name);
   return `${id}${optional ? '?' : ''}: ${f.type}`;
 };
 
-function zodOf(t: TypeExpr): string {
-  if (t.kind === 'array') return `z.array(${zodOf(t.of)})`;
-  if (t.kind === 'ref') return 'z.unknown()';
-  // JSON Schema cannot represent a Date, so schemas carry it as an ISO string.
-  return t.name === 'Date' ? 'z.iso.datetime()' : `z.${t.name}()`;
-}
-
+// Without rules or value objects: a named type is `z.unknown()`.
 const zodObject = (
   fields: readonly { name: string; type: string }[],
 ): string =>
   fields.length === 0
     ? 'z.object({})'
-    : `z.object({\n${[...fields]
-        .sort((a, b) => cmp(a.name, b.name))
-        .map((f) => `  ${zodField(f)},`)
+    : `z.object({\n${fieldSteps(fields, '', new Map())
+        .map((f) => `  ${f.name}: ${toSource(f.steps)},`)
         .join('\n')}\n})`;
 
 const leafRef = (source: string): string | null => {
