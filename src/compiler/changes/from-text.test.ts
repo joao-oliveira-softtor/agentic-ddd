@@ -35,12 +35,18 @@ const fill = async (path: string) => {
   await writeFile(file, raw.replace(MOTIVO_PLACEHOLDER, 'Because.'));
 };
 
-const EDITED = SHOP_MONEY.replace(
-  'Um carrinho só fecha com ao menos uma linha.',
-  'Um carrinho só fecha com ao menos uma linha de valor.',
-)
-  .replace('  static open(id: string): Cart "Abre um carrinho."\n', '')
-  .replace(
+// A replacement that finds nothing would leave the text unchanged and the test a silent no-op.
+const swap = (text: string, from: string, to: string): string => {
+  expect(text).toContain(from);
+  return text.replace(from, to);
+};
+const EDITED = [
+  [
+    'Um carrinho só fecha com ao menos uma linha.',
+    'Um carrinho só fecha com ao menos uma linha de valor.',
+  ],
+  ['  static open(id: string): Cart "Abre um carrinho."\n', ''],
+  [
     '    emits CartClosed\n  }',
     `    emits CartClosed
   }
@@ -49,7 +55,8 @@ const EDITED = SHOP_MONEY.replace(
   }
   rule reabre-so-fechado "Só um carrinho fechado reabre."
     example given "um carrinho aberto" when "ele é reaberto" then "a reabertura é rejeitada"`,
-  );
+  ],
+].reduce((text, [from, to]) => swap(text, from!, to!), SHOP_MONEY);
 
 test('a text edit (new method and rule, changed rule, removed skeleton) becomes a proposal with the delta and the example as a criterion, and next lists the affected items', async () => {
   await mkdir(join(ROOT, '.tmp'), { recursive: true });
@@ -112,10 +119,34 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
 
   await fill(file);
   expect(run('compile').code).toBe(0);
-  const next = run('next', '--json');
+  // The affected items are the proposal's obligations (added and modified), not every item of the project.
+  const everything = JSON.parse(run('next', '--json').out).waves.flat();
+  expect(everything).toContain('method:Cart.close');
+  const next = run('next', '--json', '--change', '0002');
   expect(next.code).toBe(0);
-  const listed = (JSON.parse(next.out).waves as string[][]).flat();
-  expect(listed).toContain('method:Cart.reopen');
-  expect(listed).toContain('entity:Cart');
-  expect(listed).not.toContain('method:Cart.open');
+  // Cart.close, close_cart and the removed Cart.open stay out; Line comes first because Cart contains it.
+  expect(JSON.parse(next.out).waves).toEqual([
+    ['entity:Line'],
+    ['entity:Cart'],
+    ['method:Cart.reopen'],
+  ]);
+  // The verify asks the two criteria, the added and modified rules and their owners, nothing more (the project has no test suite, so its own run messages are left out).
+  const verify = run('verify', '0002', '--json');
+  expect(verify.code).toBe(1);
+  const messages = JSON.parse(verify.out).gates.flatMap(
+    (g: { findings: { message: string }[] }) =>
+      g.findings.map((f) => f.message),
+  );
+  const asked = messages.filter(
+    (m: string) => !/^(JUnit|the test suite)/.test(m),
+  );
+  expect(asked.sort()).toEqual([
+    'criterion criterion:0002/cart-fechado-tem-itens-1 has no test',
+    'criterion criterion:0002/cart-reabre-so-fechado-1 has no test',
+    'entity:Cart is blocked(implemented)',
+    'invariant:Cart/fechado-tem-itens has no test with covers',
+    'invariant:Cart/reabre-so-fechado has no test with covers',
+    'method:Cart.reopen has no test with covers',
+    'method:Cart.reopen is blocked(declared)',
+  ]);
 }, 90_000);
