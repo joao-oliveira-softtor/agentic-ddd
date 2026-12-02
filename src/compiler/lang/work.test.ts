@@ -115,6 +115,24 @@ describe('textPacket and textBrief', () => {
     expect(brief).toContain(`- ${classRule!.id}: given "`);
   });
 
+  test('the entity brief does not list a method rule, nor the method brief a class rule', () => {
+    const delta = ordersDelta();
+    const methodRule = delta.entities![0]!.methods.find((m) => m.name === 'cancel')!.invariants![0]!;
+    const classRule = delta.entities![0]!.invariants[0]!;
+    expect(textBrief(ordersIr(), 'entity:Order', delta)).not.toContain(`- ${methodRule.id}:`);
+    expect(textBrief(ordersIr(), 'method:Order.cancel', delta)).not.toContain(`- ${classRule.id}:`);
+  });
+
+  test('quotes and newlines in an example are escaped: one line per example', () => {
+    const text = SHOP.replace(
+      '    open -> closed\n',
+      '    open -> closed\n    rule r1 "Regra."\n      example given "a \\"b\\"\\nc" when "x" then "y"\n',
+    );
+    const brief = textBrief(irOf(text), 'method:Cart.close', deltaOf(text));
+    const lines = brief.split('\n').filter((l) => l.startsWith('- r1:'));
+    expect(lines).toEqual(['- r1: given "a \\"b\\"\\nc" when "x" then "y"']);
+  });
+
   test('an item without rules has no examples section', () => {
     const brief = textBrief(irOf(SHOP), 'method:Cart.close', deltaOf(SHOP));
     expect(brief).not.toContain('Rule examples');

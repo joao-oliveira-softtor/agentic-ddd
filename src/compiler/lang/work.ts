@@ -44,7 +44,8 @@ function rulesOf(delta: Delta, id: string): Rules {
 function exampleLines(delta: Delta, id: string): string[] {
   return rulesOf(delta, id).flatMap((r) =>
     r.examples.map(
-      (e) => `- ${r.id}: given "${e.given}" when "${e.when}" then "${e.then}"`,
+      (e) =>
+        `- ${r.id}: given ${JSON.stringify(e.given)} when ${JSON.stringify(e.when)} then ${JSON.stringify(e.then)}`,
     ),
   );
 }
