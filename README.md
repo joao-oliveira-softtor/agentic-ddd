@@ -353,7 +353,7 @@ Limites conhecidos:
 - `source` e `modules[].path` da IR do texto são relativos à pasta em que o comando roda. A etapa 3 decide a raiz.
 - O tipo de retorno `void` é impresso como `nothing` na spec, e o texto não tem como escrevê-lo: basta omitir o tipo.
 
-Os decorators continuam sendo a fonte da verdade até que sejam gerados a partir do texto. Hoje o `.agentic` não gera código nem muda o `compile`. As etapas seguintes estão no [roadmap](docs/ROADMAP.md). A decisão está no [ADR-0009](docs/adr/ADR-0009.md).
+Num módulo sem `text` no `agentic.config.ts`, os decorators continuam sendo a fonte da verdade e o `.agentic` não gera código nem muda o `compile`; num módulo que declara o texto, ele é a fonte (veja abaixo). As etapas seguintes estão no [roadmap](docs/ROADMAP.md). A decisão está no [ADR-0009](docs/adr/ADR-0009.md).
 
 Num módulo que declara o seu texto no `agentic.config.ts`, o texto é a fonte da verdade:
 
