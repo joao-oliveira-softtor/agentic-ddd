@@ -1351,6 +1351,28 @@ await forward();
   }, 180_000);
 });
 
+describe('a refusal of the generator reaches the client with its code (#264)', () => {
+  test('written code that the text dropped is lang.remove-implemented, nothing is written', async () => {
+    const drifted = await shopRepo(async (root) => {
+      const file = join(root, 'src/shop/application/pay-order.ts');
+      await writeFile(file, (await readFile(file, 'utf8')).replace('notImplemented()', '({})'));
+      await writeFile(
+        join(root, 'src/shop/shop.agentic'),
+        SHOP_TEXT.slice(0, SHOP_TEXT.indexOf('usecase pay_order')),
+      );
+    }, SHOP_TEXT);
+    const error = (await compileBundle({
+      baseRoot: drifted.root,
+      baseRef: drifted.ref,
+      proposal: shopProposal(),
+      text: SETTLE_TEXT(),
+    }).catch((e: Error) => e)) as Error & { code?: string };
+    expect(error.code).toBe('lang.remove-implemented');
+    expect(git(drifted.root, 'status', '--short')).toBe('');
+    expect(await leftovers(drifted)).toEqual({ dirs: [], worktrees: 1 });
+  }, 180_000);
+});
+
 describe('attack 2: a link in the base does not let the server write outside the project (#264)', () => {
   test.each([
     [

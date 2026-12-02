@@ -7,6 +7,8 @@ import {
   SHOP_TEXT,
   shopRepo,
 } from '../../../test/helpers/shop-repo';
+import { runCandidateCli, defaultCliEntry } from '../../compiler/bundle/candidate';
+import { existsSync } from 'node:fs';
 import { appendFragment } from '../../compiler/lang/check';
 import { bundleGenerateCommand } from './bundleGenerate';
 
@@ -58,6 +60,67 @@ describe('bundleGenerateCommand', () => {
       'bundle.module-unknown',
     );
   }, 60_000);
+
+  test('a refusal of the generator is the coded error in --out, not a crash', async () => {
+    const repo = await shopRepo(undefined, 'gen-refuse-', SHOP_TEXT);
+    dirs.push(repo.root);
+    const scratch = await mkdtemp(join(tmpdir(), 'gen-refuse-out-'));
+    dirs.push(scratch);
+    // pay_order is implemented in the code and gone from the text: generate does not delete work.
+    const file = join(repo.root, 'src/shop/application/pay-order.ts');
+    await writeFile(
+      file,
+      (await readFile(file, 'utf8')).replace('notImplemented()', '({})'),
+    );
+    await writeFile(
+      join(repo.root, 'src/shop/shop.agentic'),
+      SHOP_TEXT.slice(0, SHOP_TEXT.indexOf('usecase pay_order')),
+    );
+    const out = join(scratch, 'refuse.json');
+    expect(
+      await bundleGenerateCommand([
+        '--config',
+        join(repo.root, 'agentic.config.ts'),
+        '--module',
+        'shop',
+        '--out',
+        out,
+      ]),
+    ).toBe(0);
+    expect(JSON.parse(await readFile(out, 'utf8')).error.code).toBe('lang.remove-implemented');
+  }, 60_000);
+
+  // Attack 5: the value goes in argv as one element, never to a shell and never as an option.
+  test.each(['--out', '-x', 'a b'])('attack 5: --module %p is a value, not an option or shell text', async (name) => {
+    const repo = await shopRepo(undefined, 'gen-inj-', SHOP_TEXT);
+    dirs.push(repo.root);
+    const scratch = await mkdtemp(join(tmpdir(), 'gen-inj-out-'));
+    dirs.push(scratch);
+    const out = join(scratch, 'out.json');
+    const pwned = join(scratch, 'pwned-264');
+    const value = name === 'a b' ? `a b; touch ${pwned}` : name;
+    const call = runCandidateCli(
+      repo.root,
+      defaultCliEntry(),
+      ['bundle-generate', '--config', join(repo.root, 'agentic.config.ts'), '--module', value, '--out', out],
+      60_000,
+      'generation',
+    ).then(
+      () => 'ran',
+      (e: { code: string; message: string }) => `${e.code}: ${e.message}`,
+    );
+    const outcome = await call;
+    expect(existsSync(pwned)).toBe(false);
+    if (name === '--out') {
+      // parseArgs refuses a value that looks like an option: nothing is written, nobody's --out is replaced.
+      expect(outcome).toContain('bundle.compile-failed');
+      expect(outcome).toContain('requires a value');
+      expect(existsSync(out)).toBe(false);
+    } else {
+      expect(outcome).toBe('ran');
+      expect(JSON.parse(await readFile(out, 'utf8')).error.code).toBe('bundle.module-unknown');
+    }
+  }, 120_000);
 
   test('exits 2 when an argument is missing', async () => {
     expect(await bundleGenerateCommand(['--config', 'a.ts'])).toBe(2);

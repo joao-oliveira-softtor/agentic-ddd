@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { analyzeProject } from '../../compiler/compile';
 import { quote } from '../../compiler/bundle/candidate';
-import { formatCoded } from '../../contracts/codes';
+import { AgenticError, formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
 import { planModules } from './generate';
@@ -39,21 +39,29 @@ export async function bundleGenerateCommand(
   const module = config.modules.find(
     (m) => m.name === get('--module') && m.text !== undefined,
   );
-  const planned = module && (await planModules(config, ir, [module], false));
+  // The generator refuses with coded errors (not expressible, removes written code): the server passes the code on.
+  const planned =
+    module &&
+    (await planModules(config, ir, [module], false).catch((e: unknown) => {
+      if (!(e instanceof AgenticError)) throw e;
+      return { error: { code: e.code, message: e.message } };
+    }));
   if (typeof planned === 'number') return planned;
-  const result = planned
-    ? (({ write, remove, changed, removed }) => ({
-        write,
-        remove,
-        changed,
-        removed,
-      }))(planned[0]!.result)
-    : {
+  const result = !planned
+    ? {
         error: {
           code: 'bundle.module-unknown',
           message: `module ${quote(get('--module'))} is not a module with text in the base project`,
         },
-      };
+      }
+    : 'error' in planned
+      ? planned
+      : (({ write, remove, changed, removed }) => ({
+          write,
+          remove,
+          changed,
+          removed,
+        }))(planned[0]!.result);
   await writeFile(get('--out'), JSON.stringify(result), { flag: 'wx' });
   return 0;
 }
