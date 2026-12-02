@@ -1,6 +1,7 @@
 import { AgenticError, formatCoded } from '../contracts/codes';
 import { applyCommand } from './commands/apply';
 import { compileCommand } from './commands/compile';
+import { generateCommand } from './commands/generate';
 import { irCommand } from './commands/ir';
 import { specCommand } from './commands/spec';
 import { verifyCommand } from './commands/verify';
@@ -19,6 +20,7 @@ const COMMANDS: Readonly<
 > = {
   apply: applyCommand,
   compile: compileCommand,
+  generate: generateCommand,
   ir: irCommand,
   spec: specCommand,
   verify: verifyCommand,

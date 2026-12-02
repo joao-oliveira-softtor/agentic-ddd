@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
 import { analyzeProject } from '../compile';
+import { semanticDiff } from '../diff';
+import { checkLang } from '../lang/check';
 import { DEFAULT_CONVENTIONS, type ResolvedConventions } from '../conventions';
 import {
   additionDelta,
@@ -10,8 +12,9 @@ import {
   baseIR,
   spliceScenario,
 } from './additions-fixture';
-import { literal, renderDelta } from './render';
+import { literal, renderDelta, renderText } from './render';
 import { sampleDelta } from './sample';
+import { SHOP_MONEY } from '../lang/__fixtures__/shop';
 import type { Delta } from './schema';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -357,7 +360,7 @@ describe('additions to existing items', () => {
     const order = spliced.find((f) => f.path === 'domain/order.ts')!.content;
     const before = base.find((f) => f.path === 'domain/order.ts')!.content;
     expect(order).toContain(
-      "pay(): void {\n    return notImplemented();\n  }\n\n  @AgentMethod",
+      'pay(): void {\n    return notImplemented();\n  }\n\n  @AgentMethod',
     );
     expect(order.length).toBeGreaterThan(before.length);
     expect(order).toContain('refund(reason?: string): void');
@@ -416,19 +419,28 @@ describe('additions to existing items', () => {
     const ir = baseIR();
     const base = {
       ...ir,
-      events: ir.events.map((ev) => ({ ...ev, source: 'src/shop/domain/order-events.ts:3' })),
+      events: ir.events.map((ev) => ({
+        ...ev,
+        source: 'src/shop/domain/order-events.ts:3',
+      })),
     };
     const r = renderDelta(additionDelta(), {
       conventions,
       base,
-      existingFiles: ['domain/order.ts', 'domain/order-events.ts', 'application/pay-order.ts'],
+      existingFiles: [
+        'domain/order.ts',
+        'domain/order-events.ts',
+        'application/pay-order.ts',
+      ],
     });
     if (!r.ok) throw new Error(JSON.stringify(r.errors));
     expect(r.files).toEqual([]);
     const paths = r.fragments.map((f) => f.path);
     expect(paths).toContain('domain/order-events.ts');
     expect(paths).not.toContain('domain/order.events.ts');
-    const useCase = r.fragments.find((f) => f.path === 'application/pay-order.ts');
+    const useCase = r.fragments.find(
+      (f) => f.path === 'application/pay-order.ts',
+    );
     expect(useCase?.imports).toContainEqual({
       spec: '../domain/order-events',
       name: 'OrderRefunded',
@@ -452,5 +464,119 @@ describe('additions to existing items', () => {
           path: 'entityAdditions[0].methods[0].name',
         }),
       );
+  });
+});
+
+describe('renderText round trip (shop-money)', () => {
+  let proj = '';
+  afterAll(async () => {
+    if (proj) await rm(proj, { recursive: true, force: true });
+  });
+
+  test('the generated decorators read back as the text IR, operator and rules included', async () => {
+    const checked = checkLang(SHOP_MONEY, { file: '.tmp/x/shop/shop.agentic' });
+    if (!checked.ok) throw new Error(JSON.stringify(checked.errors));
+    const files = renderText(checked.delta, checked.extras, { conventions });
+    await mkdir(join(ROOT, '.tmp'), { recursive: true });
+    proj = await mkdtemp(join(ROOT, '.tmp', 'text-'));
+    for (const f of files) {
+      const target = join(proj, 'shop', f.path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, f.content);
+    }
+    const configPath = join(proj, 'agentic.config.ts');
+    await writeFile(
+      configPath,
+      `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ root: '../..', modules: [{ name: 'shop', path: '.tmp/${basename(proj)}/shop' }] });
+`,
+    );
+    const { ir, errors } = await analyzeProject({ configPath });
+    expect(errors).toEqual([]);
+    expect(semanticDiff(ir, checked.ir)).toEqual([]);
+    const operator = files.find(
+      (f) => f.path === 'operators/cart.operator.ts',
+    )!;
+    expect(operator.content).toContain('requiresApproval: [CloseCart],');
+    expect(operator.content).toContain('export class CartOperator {}');
+    const useCase = ir.useCases.find((u) => u.id === 'usecase:close_cart')!;
+    expect(useCase.inputSchema).toEqual(
+      checked.ir.useCases.find((u) => u.id === 'usecase:close_cart')!
+        .inputSchema,
+    );
+    const input = JSON.stringify(useCase.inputSchema);
+    expect(input).toContain('"minItems":1');
+    expect(input).toContain('"amount"');
+    expect(input).toContain('"note"');
+  });
+});
+
+describe('renderText operator class and references', () => {
+  const TEXT = `module shop
+
+entity A "A." {
+  states on
+  references B
+
+  go() "Vai." {
+    on -> on
+  }
+}
+
+entity B "B." {
+  states on
+}
+
+usecase close_cart "Fecha." {
+  when "Quando."
+  uses A.go
+}
+
+operator close-cart "Opera." {
+  instructions "Feche."
+  can close_cart
+}
+`;
+  const c = checkLang(TEXT, { file: 'shop/shop.agentic' });
+  if (!c.ok) throw new Error(JSON.stringify(c.errors));
+  const files = renderText(c.delta, c.extras, { conventions });
+  const content = (path: string) => files.find((x) => x.path === path)!.content;
+
+  test('an operator named like a use case gets a class that does not collide', () => {
+    const op = content('operators/close-cart.operator.ts');
+    expect(op).toContain('export class CloseCartOperator {}');
+    expect(op).toContain('useCases: [CloseCart],');
+  });
+
+  test('references round trips through the decorators', async () => {
+    const dir = await mkdtemp(join(ROOT, '.tmp', 'refs-'));
+    try {
+      for (const f of files) {
+        const target = join(dir, 'shop', f.path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, f.content);
+      }
+      const configPath = join(dir, 'agentic.config.ts');
+      await writeFile(
+        configPath,
+        `import { defineConfig } from '@agentic-ddd/compiler';
+export default defineConfig({ root: '../..', modules: [{ name: 'shop', path: '.tmp/${basename(dir)}/shop' }] });
+`,
+      );
+      const { ir, errors } = await analyzeProject({ configPath });
+      expect(errors).toEqual([]);
+      expect(semanticDiff(ir, c.ir)).toEqual([]);
+      expect(ir.entities.find((e) => e.name === 'A')?.references).toEqual([
+        'entity:B',
+      ]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('references is written as a thunk with its import', () => {
+    const a = content('domain/a.ts');
+    expect(a).toContain('references: () => [B],');
+    expect(a).toContain("import { B } from './b';");
   });
 });
