@@ -31,6 +31,8 @@ export interface BriefInput {
   /** Regras do time já filtradas (briefRules). */
   readonly rules?: readonly Rule[];
   readonly rulesMaxTokens?: number;
+  /** Pasta do módulo vindo do texto `.agentic`: o executor escolhe o arquivo `*.ts` dentro dela. */
+  readonly textModulePath?: string;
 }
 
 export const DEFAULT_MAX_TOKENS = 6000;
@@ -133,7 +135,9 @@ export function parsePacket(packet: string): PacketFacts {
   const specHash = field(packet, 'specHash');
   const command = /--item (\S+) --spec-hash ([a-f0-9]{64})/.exec(packet);
   if (!command)
-    throw new Error('packet is missing the verification command with --spec-hash');
+    throw new Error(
+      'packet is missing the verification command with --spec-hash',
+    );
   if (command[2] !== specHash || command[1]!.replaceAll("'", '') !== id)
     throw new Error(
       'inconsistent packet: the verification command does not match the ID/specHash',
@@ -228,6 +232,19 @@ export function checkBudget(
   return brief;
 }
 
+/** Onde o executor pode mexer: o arquivo do decorator, ou, vindo do texto, um `*.ts` da pasta do módulo. */
+function filesScope(
+  textModulePath: string | undefined,
+  facts: { readonly id: string; readonly sourcePath: string },
+): { where: string; forbidden: readonly string[] } {
+  if (textModulePath === undefined)
+    return { where: `\`${facts.sourcePath}\``, forbidden: FORBIDDEN };
+  return {
+    where: `a \`*.ts\` file under \`${textModulePath}\` that declares \`${facts.id}\``,
+    forbidden: [...FORBIDDEN, 'business language files (`*.agentic`)'],
+  };
+}
+
 /** Brief de executor (domínio ou aplicação), determinístico a partir do packet. */
 export function renderBrief(input: BriefInput): string {
   const facts = parsePacket(input.packet);
@@ -237,6 +254,7 @@ export function renderBrief(input: BriefInput): string {
     );
   const role = roleForLayer(facts.layer);
   const classItem = isClassScopeItem(facts.id);
+  const { where, forbidden } = filesScope(input.textModulePath, facts);
   return checkBudget(
     [
       classItem && role === 'domain'
@@ -245,8 +263,8 @@ export function renderBrief(input: BriefInput): string {
       '',
       '## Files',
       '',
-      `- May change: \`${facts.sourcePath}\` (only ${classItem ? 'the class' : 'the inside of the body'} of \`${facts.id}\`, same line count) and \`*.test.ts\` files.`,
-      `- May not change: ${FORBIDDEN.join('; ')}.`,
+      `- May change: ${where} (only ${classItem ? 'the class' : 'the inside of the body'} of \`${facts.id}\`, same line count) and \`*.test.ts\` files.`,
+      `- May not change: ${forbidden.join('; ')}.`,
       '',
       '## Packet',
       '',
@@ -261,4 +279,3 @@ export function renderBrief(input: BriefInput): string {
     input.rules,
   );
 }
-

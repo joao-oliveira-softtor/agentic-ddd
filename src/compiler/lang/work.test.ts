@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { AgenticError } from '../ir';
+import { renderBrief } from '../briefs';
 import { checkLang } from './check';
-import { textStatus, textWaves } from './work';
+import { textBrief, textPacket, textStatus, textWaves } from './work';
 
 const SHOP = `module shop
 
@@ -51,5 +55,68 @@ describe('textStatus and textWaves', () => {
       ['entity:Cart'],
       ['method:Cart.close'],
     ]);
+  });
+});
+
+const ORDERS_FILE = 'examples/orders/orders.agentic';
+const ordersIr = () => {
+  const r = checkLang(
+    readFileSync(join(import.meta.dir, '../../..', ORDERS_FILE), 'utf8'),
+    { file: ORDERS_FILE },
+  );
+  if (!r.ok) throw new Error('expected orders to be valid');
+  return r.ir;
+};
+
+describe('textPacket and textBrief', () => {
+  test('the packet of a method is declared and carries the verify command', () => {
+    const ir = ordersIr();
+    const packet = textPacket(ir, 'method:Order.cancel');
+    const item = textStatus(ir).items.find((i) => i.id === 'method:Order.cancel')!;
+    expect(packet).toContain('- State: declared (static: tests not run; never certifies done)');
+    expect(packet).toContain(`verify --item method:Order.cancel --spec-hash ${item.specHash}`);
+  });
+
+  test('the brief says the file is any *.ts under the module and forbids the text', () => {
+    const brief = textBrief(ordersIr(), 'method:Order.cancel');
+    expect(brief).toContain('May change: a `*.ts` file under `examples/orders` that declares `method:Order.cancel`');
+    expect(brief).toContain('business language files (`*.agentic`)');
+  });
+
+  test('an unknown item is state.item-not-found', () => {
+    for (const fn of [textPacket, textBrief])
+      try {
+        fn(ordersIr(), 'method:Order.nope');
+        throw new Error('should have thrown');
+      } catch (error) {
+        expect(error).toBeInstanceOf(AgenticError);
+        expect((error as AgenticError).code).toBe('state.item-not-found');
+      }
+  });
+
+  test('renderBrief without textModulePath keeps the source path', () => {
+    const packet = textPacket(ordersIr(), 'method:Order.cancel');
+    const brief = renderBrief({ packet });
+    expect(brief).not.toContain('business language files');
+    expect(brief).toContain('May change: `');
+  });
+
+  test('textModulePath "." reads under `.`', () => {
+    const packet = textPacket(ordersIr(), 'method:Order.cancel');
+    expect(renderBrief({ packet, textModulePath: '.' })).toContain('under `.`');
+  });
+
+  test('texts at the Delta limit overflow the budget as lang.brief-invalid', () => {
+    const big = `"${'x'.repeat(9000)}"`;
+    const text = SHOP.replace('"Opera carrinhos."', big)
+      .replace('"Feche carrinhos."', big)
+      .replace('"Fecha um carrinho." {\n  when', `${big} {\n  when`);
+    try {
+      textBrief(irOf(text), 'operator:cart-operator');
+      throw new Error('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(AgenticError);
+      expect((error as AgenticError).code).toBe('lang.brief-invalid');
+    }
   });
 });
