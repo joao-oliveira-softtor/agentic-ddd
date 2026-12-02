@@ -1031,52 +1031,100 @@ describe('a module with text today (#262: what happens before the join is change
   }, 180_000);
 });
 
+/** A rich fragment without field constraints and without a named type in a field. */
+const RICH_TEXT = `module shop
+
+value Money "A money value." {
+  amount: number
+  note?: string
+}
+
+entity Invoice "An invoice." {
+  states draft | issued
+  issue(reference: string, total: number) "Issues the invoice." {
+    rule issued-has-total "An issued invoice has a total."
+      example given "a draft" when "it is issued" then "it has a total"
+    draft -> issued
+    emits InvoiceIssued
+  }
+}
+
+event InvoiceIssued of Invoice "An invoice was issued." {
+  reference: string
+  total: number
+}
+
+usecase bill_order "Bills a paid order." {
+  when "When the order is paid."
+  input {
+    order_id: string
+    total: number
+  }
+  uses Order.pay, Invoice.issue
+  emits OrderPaid, InvoiceIssued
+}
+`;
+
 describe('what the text path and generate write for the same fragment (#262 compatibility)', () => {
-  test('the code the bundle writes has the IR of the text, and generate then rewrites nothing', async () => {
-    const bundle = await compileBundle({
-      ...input(),
-      delta: undefined,
-      text: SETTLE_TEXT(),
-    });
-    const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
-    dirs.push(dir);
-    await writeBundle(dir, bundle);
-    const target = await cloneAt(repo.root, repo.ref);
-    dirs.push(target);
-    await applyBundle({ bundleDir: dir, projectRoot: target, yes: true });
+  test.each([
+    ['a simple fragment', SETTLE_TEXT()],
+    ['a rich fragment', RICH_TEXT],
+  ])(
+    '%s: the code the bundle writes has the IR of the text, and generate then rewrites nothing',
+    async (_name, fragment) => {
+      const bundle = await compileBundle({
+        ...input(),
+        delta: undefined,
+        text: fragment,
+      });
+      const dir = await mkdtemp(join(ROOT, '.tmp', 'bundle-dir-'));
+      dirs.push(dir);
+      await writeBundle(dir, bundle);
+      const target = await cloneAt(repo.root, repo.ref);
+      dirs.push(target);
+      await applyBundle({ bundleDir: dir, projectRoot: target, yes: true });
 
-    const { ir: codeIR } = await analyzeProject({
-      configPath: join(target, 'agentic.config.ts'),
-    });
-    const full = checkLang(
-      `${SHOP_TEXT}\n${SETTLE_TEXT().replace('module shop\n\n', '')}`,
-      { file: 'shop.agentic' },
-    );
-    if (!full.ok) throw new Error(JSON.stringify(full.errors));
-    const diff = semanticDiff(codeIR, full.ir).filter(
-      (d) => d.module === 'shop' && !d.id.startsWith('adapter:'),
-    );
-    expect(diff).toEqual([]);
-
-    const names = await readdir(join(target, 'src/shop'), { recursive: true });
-    const files = new Map<string, string>();
-    for (const n of names.filter((n) => n.endsWith('.ts')))
-      files.set(
-        `src/shop/${n.split('\\').join('/')}`,
-        await readFile(join(target, 'src/shop', n), 'utf8'),
+      const { ir: codeIR } = await analyzeProject({
+        configPath: join(target, 'agentic.config.ts'),
+      });
+      const full = checkLang(
+        `${SHOP_TEXT}\n${fragment.replace('module shop\n\n', '')}`,
+        { file: 'shop.agentic' },
       );
-    const result = generateModule({
-      module: { name: 'shop', path: 'src/shop', text: 'shop.agentic' },
-      text: full,
-      codeIR,
-      files,
-      allowRemove: false,
-      conventions: DEFAULT_CONVENTIONS,
-    });
-    expect({
-      write: result.write.map((f) => f.path),
-      changed: result.changed,
-      removed: result.removed,
-    }).toEqual({ write: [], changed: [], removed: [] });
-  }, 240_000);
+      if (!full.ok) throw new Error(JSON.stringify(full.errors));
+      const diff = semanticDiff(codeIR, full.ir).filter(
+        (d) => d.module === 'shop' && !d.id.startsWith('adapter:'),
+      );
+      expect(diff).toEqual([]);
+
+      const names = await readdir(join(target, 'src/shop'), {
+        recursive: true,
+      });
+      const files = new Map<string, string>();
+      for (const n of names.filter((n) => n.endsWith('.ts')))
+        files.set(
+          `src/shop/${n.split('\\').join('/')}`,
+          await readFile(join(target, 'src/shop', n), 'utf8'),
+        );
+      const result = generateModule({
+        module: { name: 'shop', path: 'src/shop', text: 'shop.agentic' },
+        text: full,
+        codeIR,
+        files,
+        allowRemove: false,
+        conventions: DEFAULT_CONVENTIONS,
+      });
+      expect({
+        write: result.write.map((f) => f.path),
+        changed: result.changed,
+        removed: result.removed,
+      }).toEqual({ write: [], changed: [], removed: [] });
+    },
+    240_000,
+  );
+
+  // The bundle renders a named type in a field as `z.unknown()` (delta/render.ts:170), `generate` expands the value object (lang/build-ir.ts:255): the IR of the code lacks its schema.
+  test.todo(
+    'a rich fragment with a value object as a field type: the schemas of the code equal those of the text',
+  );
 });
