@@ -287,4 +287,4 @@ Veja [demonstração e validação](docs/releases/0.1.0.md) e [roadmap](docs/ROA
 [0.5.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.5.0
 [0.6.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.6.0
 [0.7.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.7.0
-[0.8.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.8.0
+[0.8.0]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.0

@@ -69,7 +69,7 @@ A #69 (servidor MCP remoto) e o épico #70 não entram nesta versão e seguem ab
 
 ## v0.8.0 — Linguagem de negócio e Runtime MCP
 
-[Release](releases/0.8.0.md) e [changelog](../CHANGELOG.md). Entrega as etapas 1 a 6 do épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212) ([ADR-0009](adr/ADR-0009.md) a [ADR-0014](adr/ADR-0014.md)), o Runtime MCP para Nest (#123 e #124) e os achados #174 a #177 e #179. Os limites conhecidos estão na issue [#280](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/280).
+[Release](releases/0.8.0.md) e [changelog](../CHANGELOG.md). Entrega as etapas 1 a 6 do épico [#212](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/212) ([ADR-0009](adr/ADR-0009.md) a [ADR-0014](adr/ADR-0014.md)), o Runtime MCP para Nest (#123 e #124) e os achados #174 a #177 e #179. Os limites conhecidos estão na issue [#280](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/280).
 
 ## Frente encerrada — Orquestração de agentes por camada e modelo
 
