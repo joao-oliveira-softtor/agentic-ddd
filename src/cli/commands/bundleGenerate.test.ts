@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -121,6 +121,31 @@ describe('bundleGenerateCommand', () => {
       expect(JSON.parse(await readFile(out, 'utf8')).error.code).toBe('bundle.module-unknown');
     }
   }, 120_000);
+
+  test('exits 1 and names the one error of the project when it does not analyze, writing nothing', async () => {
+    const repo = await shopRepo(undefined, 'gen-bad-', SHOP_TEXT);
+    dirs.push(repo.root);
+    const scratch = await mkdtemp(join(tmpdir(), 'gen-bad-out-'));
+    dirs.push(scratch);
+    // The same use case declared twice: the project does not analyze (before any text is looked at).
+    const dup = join(repo.root, 'src/shop/application/pay-order.ts');
+    await writeFile(join(repo.root, 'src/shop/application/pay-order-copy.ts'), await readFile(dup, 'utf8'));
+    const out = join(scratch, 'bad.json');
+    const lines: string[] = [];
+    const spy = spyOn(console, 'error').mockImplementation((m: unknown) => {
+      lines.push(String(m));
+    });
+    try {
+      expect(
+        await bundleGenerateCommand(['--config', join(repo.root, 'agentic.config.ts'), '--module', 'shop', '--out', out]),
+      ).toBe(1);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toStartWith('src/shop/application/pay-order-copy.ts:11: duplicate ID usecase:pay_order');
+    expect(existsSync(out)).toBe(false);
+  }, 60_000);
 
   test('exits 2 when an argument is missing', async () => {
     expect(await bundleGenerateCommand(['--config', 'a.ts'])).toBe(2);

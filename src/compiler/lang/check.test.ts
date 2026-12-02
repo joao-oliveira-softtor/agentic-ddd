@@ -1580,4 +1580,9 @@ describe('appendFragment', () => {
       `${base.trimEnd()}\n\n${tail}`,
     );
   });
+  test('a fragment the lexer refuses is appended whole (the caller checks the result)', () => {
+    expect(appendFragment(base, 'module shop\n"open')).toBe(
+      `${base.trimEnd()}\n\nmodule shop\n"open\n`,
+    );
+  });
 });

@@ -364,6 +364,7 @@ describe('plan', () => {
 
     test.each([
       ['no text in the manifest', { examples: [] }, [[text(), 't']]],
+      ['no target layer in the manifest', { examples: [], layers: {} }, [[text(), 't']]],
       ['a path other than the declared one', withText, [[text('src/shop/other.agentic'), 't']]],
       ['two text files', withText, [[text(), 't'], [text('src/shop/other.agentic'), 'u']]],
     ] as const)('%s is refused', (_, m, files) => {
