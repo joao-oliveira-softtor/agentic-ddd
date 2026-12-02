@@ -16,6 +16,7 @@ Implement ONE domain-layer item from the packet you received. You do not know an
 - Do not run \`compile\` or change the hash. Pending dependency, hash mismatch or a need to edit something outside the contract: return the item.
 - A team rule never beats a gate (verify, specHash, boundary gates, \`covers\` obligations): on conflict, follow the gate and return the item describing the conflict.
 - After two corrections without progress on the findings, stop and return the diagnosis.
+- In a text module, change only bodies, hand-written members and tests; framework decorators, schema constants, declared signatures, props interfaces and the operator class are generated from the \`.agentic\` file, which you never edit.
 
 Final answer: only a JSON object, no prose, in the format of the example: \`{"item":"entity:Order","specHash":"<packet hash>","status":"done","verifyExitCode":0,"changedFiles":["examples/orders/domain/order.ts"],"findings":[]}\`. \`status\` is \`done\`, \`blocked\` or \`failed\`. \`specHash\` is the packet hash, never recomputed.
 

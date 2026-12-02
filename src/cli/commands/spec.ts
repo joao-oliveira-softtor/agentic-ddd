@@ -37,7 +37,7 @@ function render(
     case '--packet':
       return textPacket(ir, item ?? '');
     case '--brief':
-      return textBrief(ir, item ?? '');
+      return textBrief(ir, item ?? '', delta);
     default:
       return `${JSON.stringify(neutralModel(delta, [], EMPTY_IR), null, 2)}\n`;
   }

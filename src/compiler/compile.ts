@@ -200,6 +200,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     history: plan.nextLock?.changes ?? [],
     changesDir: config.changesDir,
     conventions: config.conventions,
+    textModules: config.modules.some((m) => m.text !== undefined),
   });
   const lint = lintRendered(rendered);
   const lintErrors: CompileError[] = lint
@@ -282,6 +283,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
                   devSkills: config.out.devSkills,
                   runtimeSkills: config.out.runtimeSkills,
                   layers: config.conventions?.layers,
+                  textModules: config.modules.some((m) => m.text !== undefined),
                 }),
               }
             : r,

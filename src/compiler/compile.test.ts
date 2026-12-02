@@ -718,6 +718,7 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     await edit('agentic.config.ts', (s) =>
       s.replace(", text: 'shop.agentic'", ''),
     );
+    cli(); // the AGENTS.md block differs without a text module: regenerate it first
     const r = check();
     expect(r.text).not.toContain('lang.');
     expect(r.code).toBe(0);

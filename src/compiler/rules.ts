@@ -70,9 +70,14 @@ export const CORE_RULES: readonly Rule[] = [
   ),
   core(
     'generated',
-    '- Generated (do not edit): `{{devSkills}}`, `{{runtimeSkills}}`, the skill mirrors and this block. Change the decorated code and run `bun run agentic compile`; CI runs `bun run agentic compile --check`.',
+    '- Generated (do not edit): `{{devSkills}}`, `{{runtimeSkills}}`, the skill mirrors and this block. {{generatedChange}} CI runs `bun run agentic compile --check`.',
   ),
 ];
+
+const GENERATED_CHANGE =
+  'Change the decorated code and run `bun run agentic compile`;';
+const GENERATED_TEXT_CHANGE =
+  'In a module with `text`, change the `.agentic` file and run `bun run agentic generate`; elsewhere change the decorated code; then run `bun run agentic compile`.';
 
 export function fillMarkers(
   body: string,
@@ -81,11 +86,16 @@ export function fillMarkers(
     devSkills: string;
     runtimeSkills: string;
     layers?: ResolvedConventions['layers'];
+    textModules?: boolean;
   },
 ): string {
   const layers = values.layers ?? DEFAULT_CONVENTIONS.layers;
   return body
     .replaceAll('{{changes}}', values.changes)
+    .replaceAll(
+      '{{generatedChange}}',
+      values.textModules ? GENERATED_TEXT_CHANGE : GENERATED_CHANGE,
+    )
     .replaceAll('{{devSkills}}', values.devSkills)
     .replaceAll('{{runtimeSkills}}', values.runtimeSkills)
     .replaceAll('{{layer.domain}}', layers.domain)

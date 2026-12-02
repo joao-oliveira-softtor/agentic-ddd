@@ -12,3 +12,5 @@ Read [authoring](authoring.md) and the real configuration before preparing the d
 If an executor returns a pending dependency, a hash mismatch, a need to edit outside the contract or two attempts without progress, investigate and prepare the contract before dispatching again. Resuming keeps the original packet/hash; a new hash requires the manager to explicitly review the specification, proposal/compile when applicable and a new handoff. Do not change the hash just to make verify green.
 
 Handoff format: item; full packet; original hash; config and root; file/body/test limits; automatic criteria; the packet's verify command. Result: status; command and exit code; gates/findings/collection; changed files and diff; blocker or next item.
+
+- In a text module, a rule change starts in the `.agentic` file: edit it, run `generate`, then draft the proposal with `compile --draft-change`.
