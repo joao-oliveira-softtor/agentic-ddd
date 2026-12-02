@@ -341,7 +341,7 @@ const exampleRows = (
   );
 
 /** The acceptance examples of every new invariant, ordered by invariant. */
-function collectExamples(delta: Delta): RenderedExample[] {
+export function collectExamples(delta: Delta): RenderedExample[] {
   const owners = [
     ...delta.entities,
     ...orEmpty(delta.entityAdditions).map((a) => ({ ...a, name: a.entity })),
