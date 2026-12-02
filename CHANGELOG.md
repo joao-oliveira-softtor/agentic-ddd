@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+## [0.8.0] — 2026-12-02
+
 - The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
 
 - The README walks through a text change becoming a change proposal (edit the `.agentic`, `generate`, `compile --draft-change`), an end-to-end test proves the delta and the items the proposal affects, the `agentic-ddd` skill says that a draft lists rule examples as criteria and that a fragment is appended to a text module's `.agentic` file, and the README and roadmap say phases 1 to 6 of the business language are delivered (#265).
@@ -70,6 +72,8 @@
 - **`propose_change` reads the base config in a child process (#177):** the MCP server imported the project's `agentic.config.ts` (and the domain it loads) on every `propose_change`, so each call left another copy of those modules in the long-lived server. The base config, module, lock and team rules are now read by an internal `bundle-base` CLI step in a child process, like the compile and analysis steps, under the same time limit and scrubbed environment. Refusals keep their codes; a crash of that step is reported as `bundle.compile-failed` and a hang as `bundle.compile-timeout`. Files the server reads or writes for the bundle must stay inside the worktree: a symlink or hard link that leads out, or a child output path that already exists, is refused (`bundle.path-escape` or `bundle.compile-failed`).
 
 - **Follow-ups from the Runtime MCP review (#141):** `isInModule` and `moduleOfPath` compare paths case-insensitively on Windows only; the MCP server types its request context with the SDK's `ServerContext`; the Windows `canonicalPath` cache is cleared when it passes 1000 entries.
+
+See [docs/releases/0.8.0.md](docs/releases/0.8.0.md).
 
 ## [0.7.0] — 2026-11-10
 
@@ -283,3 +287,4 @@ Veja [demonstração e validação](docs/releases/0.1.0.md) e [roadmap](docs/ROA
 [0.5.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.5.0
 [0.6.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.6.0
 [0.7.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.7.0
+[0.8.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.8.0
