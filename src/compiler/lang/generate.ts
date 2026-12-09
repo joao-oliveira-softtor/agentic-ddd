@@ -351,15 +351,26 @@ function apply(
   ctx.out.set(path, result.source);
 }
 
-/** Relative import specs point at the file the imported class lives in; a name already in scope there is skipped. */
+/**
+ * Relative import specs point at the file the imported class lives in; a name already in scope there is skipped.
+ * `texts` are the regions being written; `whole` is the file as it is, whose kept declarations may use a name
+ * whose import is gone (it only brings back a name the file neither imports nor declares).
+ */
 function importsFor(
   ctx: Context,
   r: Rendered,
   target: string,
   texts: readonly string[],
+  whole = '',
 ): FragmentImport[] {
+  const has = (t: string, name: string): boolean =>
+    new RegExp(`\\b${name}\\b`).test(t);
+  const inScope = (name: string): boolean =>
+    new RegExp(
+      `import\\b[^;]*\\b${name}\\b|\\b(class|interface|type|enum|function|const|let|var)\\s+${name}\\b`,
+    ).test(whole);
   const used = (name: string): boolean =>
-    texts.some((t) => new RegExp(`\\b${name}\\b`).test(t));
+    texts.some((t) => has(t, name)) || (has(whole, name) && !inScope(name));
   const here = target.replace(/\.ts$/, '');
   return r.imports.flatMap((i) => {
     if (!used(i.name)) return [];
@@ -453,7 +464,7 @@ function replaceAll(
     const texts = replace.map((x) => x.text);
     const imports = dedupe(
       items.flatMap((i) =>
-        importsFor(ctx, renderedOf(ctx, i.cls), file, texts),
+        importsFor(ctx, renderedOf(ctx, i.cls), file, texts, ctx.out.get(file)),
       ),
     );
     const effects = items.flatMap((i) =>
@@ -470,7 +481,7 @@ function addMember(ctx: Context, id: string): void {
   const r = renderedOf(ctx, cls);
   const text = r.members.get(nameOf(id))!;
   apply(ctx, file, {
-    imports: importsFor(ctx, r, file, [text]),
+    imports: importsFor(ctx, r, file, [text], ctx.out.get(file)),
     target: { kind: 'class', name: cls },
     members: [{ name: method, text }],
   });
@@ -517,7 +528,7 @@ function addClasses(
   for (const [cls] of mine) ctx.where.set(cls, target);
   const blocks = mine.map(([, text]) => text);
   apply(ctx, target, {
-    imports: importsFor(ctx, r, target, blocks),
+    imports: importsFor(ctx, r, target, blocks, ctx.out.get(target)),
     effects: effectsFor(ctx, r, target),
     target: null,
     appended: blocks,

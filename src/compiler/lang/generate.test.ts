@@ -1112,3 +1112,54 @@ describe('generateModule, value objects used only inside a schema', () => {
     expect(out).not.toContain("'../domain/money'");
   });
 });
+
+describe('generateModule over code, imports of names a kept declaration uses', () => {
+  const CART = 'shop/domain/cart.ts';
+  const OPEN = 'static open(id: string): Cart';
+  const WITH_MONEY = SHOP_MONEY.replace(OPEN, 'static open(id: string, price: Money): Cart');
+  const MONEY_IMPORT = /import \{[^}]*\bMoney\b[^}]*\} from '([^']+)';/g;
+  const DESCRIBED = WITH_MONEY.replace('"Um carrinho."', '"Outro."');
+  const code = codeOfText(WITH_MONEY);
+  const cart = (c: string) => c.replace(MONEY_IMPORT, '');
+  const edited = (edit: (s: string) => string) =>
+    new Map(code.files).set(CART, edit(code.files.get(CART)!));
+  const written = (r: ReturnType<typeof over>) =>
+    r.write.find((w) => w.path === CART)!.content;
+  const imports = (s: string) => [...s.matchAll(MONEY_IMPORT)].map((m) => m[0]);
+
+  test('the entity rendered from nothing imports the type its signature uses', () => {
+    expect(imports(code.files.get(CART)!)).toHaveLength(1);
+  });
+
+  test('updating an entity brings back the import of a type used by a kept declaration', () => {
+    const out = written(over(code, DESCRIBED, edited(cart)));
+    expect(out).toContain("description: 'Outro.'");
+    expect(imports(out)).toEqual(["import { type Money } from './money';"]);
+  });
+
+  test('a method added to an entity brings back the import of a type a kept declaration uses', () => {
+    const text = WITH_MONEY.replace(
+      '  close() "Fecha o carrinho."',
+      '  reopen() "Reabre." {\n    closed -> open\n  }\n  close() "Fecha o carrinho."',
+    );
+    const out = written(over(code, text, edited(cart)));
+    expect(out).toContain('reopen()');
+    expect(imports(out)).toHaveLength(1);
+  });
+
+  test('a name the file declares itself is not imported again', () => {
+    const files = edited((c) => cart(c) + '\ninterface Money { amount: number }\n');
+    const out = written(over(code, DESCRIBED, files));
+    expect(out).toContain("description: 'Outro.'");
+    expect(imports(out)).toEqual([]);
+  });
+
+  test('a name imported from another module is not imported from the convention file', () => {
+    const files = edited((c) =>
+      cart(c).replace('import', "import { Money } from '../other/money';\nimport"),
+    );
+    const out = written(over(code, DESCRIBED, files));
+    expect(out).toContain("description: 'Outro.'");
+    expect(imports(out)).toEqual(["import { Money } from '../other/money';"]);
+  });
+});
