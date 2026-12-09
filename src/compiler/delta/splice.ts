@@ -892,24 +892,15 @@ function dropDeclaration(
   return { start, end: decl.end + line.length, text: '' };
 }
 
-/** The edit that drops the gone names from one import declaration, if it has any. */
-function unimportOne(
+/** The edit that drops the gone names from one named import declaration, if it has any. */
+function unimportNames(
   file: ts.SourceFile,
   source: string,
-  fragment: Fragment,
   gone: ReadonlySet<string>,
   decl: ts.ImportDeclaration,
-  modules: ReadonlySet<string>,
+  from: string | undefined,
 ): Edit[] {
-  const spec = specOf(decl);
-  const from = spec.startsWith('.')
-    ? specKey(posix.join(posix.dirname(fragment.path), spec))
-    : undefined;
   const named = decl.importClause?.namedBindings;
-  if (!decl.importClause)
-    return from !== undefined && modules.has(from)
-      ? [dropDeclaration(file, source, decl)]
-      : [];
   if (!named || !ts.isNamedImports(named)) return [];
   const keep = named.elements.filter(
     (e) => !gone.has(`${from} ${(e.propertyName ?? e.name).text}`),
@@ -923,9 +914,28 @@ function unimportOne(
         text: `{ ${keep.map((e) => e.getText(file)).join(', ')} }`,
       },
     ];
-  const kept = decl.importClause.name;
+  const kept = decl.importClause!.name;
   if (kept) return [{ start: kept.end, end: named.end, text: '' }];
   return [dropDeclaration(file, source, decl)];
+}
+
+/** The edit for one import declaration: its gone names, or the whole line when it only loads a deleted module. */
+function unimportOne(
+  file: ts.SourceFile,
+  source: string,
+  fragment: Fragment,
+  gone: ReadonlySet<string>,
+  decl: ts.ImportDeclaration,
+  modules: ReadonlySet<string>,
+): Edit[] {
+  const spec = specOf(decl);
+  const from = spec.startsWith('.')
+    ? specKey(posix.join(posix.dirname(fragment.path), spec))
+    : undefined;
+  if (decl.importClause) return unimportNames(file, source, gone, decl, from);
+  return from !== undefined && modules.has(from)
+    ? [dropDeclaration(file, source, decl)]
+    : [];
 }
 
 function unimportEdits(
