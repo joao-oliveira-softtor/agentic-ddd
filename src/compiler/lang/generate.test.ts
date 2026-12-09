@@ -1287,6 +1287,27 @@ usecase reclose_cart "Fecha de novo." {
     expect(out).not.toContain("'../domain/money'");
   });
 
+  test('an events file does not import the file of a value object when that file imports the events', () => {
+    const base = codeOfText(SHOP_MONEY);
+    const money = base.files.get('shop/domain/money.ts')!;
+    const files = new Map(base.files);
+    files.delete('shop/domain/money.ts');
+    files.set(
+      'shop/domain/cart.ts',
+      base.files.get('shop/domain/cart.ts')! + money.slice(money.indexOf('export interface')),
+    );
+    const EVENTS = 'shop/domain/cart.events.ts';
+    files.set(EVENTS, files.get(EVENTS)!.replace("import './money';\n", ''));
+    const ir = {
+      ...base.ir,
+      valueObjects: base.ir.valueObjects?.map((v) => ({ ...v, source: 'shop/domain/cart.ts:1' })),
+    };
+    const text = SHOP_MONEY.replace('"Fechado."', '"Fechado já."');
+    const out = over({ files, ir }, text, files).write.find((w) => w.path === EVENTS)!.content;
+    expect(out).toContain('Fechado já.');
+    expect(out).not.toMatch(/import '\.\//);
+  });
+
   test('removing a value object leaves no side-effect import of its deleted file', () => {
     const plain = codeOfText(SHOP_MONEY);
     const text = SHOP_MONEY.replace(/value Money[^}]*\}\n\n/, '').replace(

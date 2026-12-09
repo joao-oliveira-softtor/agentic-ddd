@@ -439,6 +439,21 @@ const relativeTo = (target: string, there: string): string => {
   return rel.startsWith('.') ? rel : `./${rel}`;
 };
 
+/** True when the module `there` (no extension) has a relative import of `here`: a line back to it would be a cycle. */
+function importsBack(ctx: Context, there: string, here: string): boolean {
+  const source = ctx.out.get(`${there}.ts`);
+  if (source === undefined) return false;
+  return ts
+    .createSourceFile('t.ts', source, ts.ScriptTarget.Latest)
+    .statements.some(
+      (st) =>
+        ts.isImportDeclaration(st) &&
+        posix
+          .join(posix.dirname(there), (st.moduleSpecifier as ts.StringLiteral).text)
+          .replace(/\.[cm]?[jt]s$/, '') === here,
+    );
+}
+
 /** The spec of a side-effect import of `r`, pointed from `target` at where the value object really is (none: it is `target`). */
 function effectSpec(
   ctx: Context,
@@ -455,7 +470,9 @@ function effectSpec(
   const there =
     (cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '')) ??
     rendered;
-  return there === here ? undefined : relativeTo(target, there);
+  return there === here || importsBack(ctx, there, here)
+    ? undefined
+    : relativeTo(target, there);
 }
 
 /** The side-effect imports of a rendered file, pointed at where each value object really is. */
