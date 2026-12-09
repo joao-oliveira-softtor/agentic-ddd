@@ -114,6 +114,12 @@ const list = (items: readonly string[]): string => `[${items.join(', ')}]`;
 /** One file's imports: specifier -> names (true = type-only). */
 class Imports {
   readonly #specs = new Map<string, Map<string, boolean>>();
+  /** Modules imported only to be loaded (`import 'x';`), apart from the named imports. */
+  readonly #effects = new Set<string>();
+
+  effect(spec: string): void {
+    this.#effects.add(spec);
+  }
 
   add(spec: string, name: string, typeOnly = false): void {
     // Only names the schema reserves may be imported from a fixed module, so they cannot drift.
@@ -139,15 +145,18 @@ class Imports {
 
   render(): string {
     const rank = (spec: string): number => (spec.startsWith('.') ? 1 : 0);
-    return [...this.#specs.keys()]
+    const named = [...this.#specs.keys()]
       .sort((a, b) => rank(a) - rank(b) || cmp(a, b))
       .map((spec) => {
         const names = [...this.#specs.get(spec)!.entries()]
           .sort(([a], [b]) => cmp(a, b))
           .map(([n, typeOnly]) => (typeOnly ? `type ${n}` : n));
         return `import { ${names.join(', ')} } from ${literal(spec)};`;
-      })
-      .join('\n');
+      });
+    const effects = [...this.#effects]
+      .sort(cmp)
+      .map((spec) => `import ${literal(spec)};`);
+    return [...named, ...effects].join('\n');
   }
 }
 
@@ -476,6 +485,27 @@ class Renderer {
       imports.add(relativeSpec(from, to), name, typeOnly);
   }
 
+  /**
+   * Imports, for its registration, every value object the schema of `fields` expands (directly or
+   * nested): the expanded fields never name the class, so nothing else would load its file.
+   */
+  importValues(
+    imports: Imports,
+    from: string,
+    fields: readonly Field[],
+    path: string,
+    open: readonly string[] = [],
+  ): void {
+    for (const f of fields) {
+      const name = leafRef(f.type);
+      const inner = name === null ? undefined : this.#text?.values.get(name);
+      if (name === null || inner === undefined || open.includes(name)) continue;
+      const to = this.locate(name, path);
+      if (to !== null && to !== from) imports.effect(relativeSpec(from, to));
+      this.importValues(imports, from, inner, path, [...open, name]);
+    }
+  }
+
   /** Imports the declared type a type text refers to, except `self`. */
   importType(
     imports: Imports,
@@ -679,13 +709,14 @@ class Renderer {
     imports.add('zod', 'z');
     imports.add('@agentic-ddd/core', 'DomainEvent');
     imports.add('@agentic-ddd/decorators', 'AgentEvent');
+    const path = this.#where.get(group[0]!.item.name)!;
     const blocks = group
       .sort((a, b) => cmp(a.item.name, b.item.name) || a.i - b.i)
       .map(({ item: ev }) => {
         const payload = `${lcFirst(ev.name)}Payload`;
+        this.importValues(imports, path, ev.payload, `event:${ev.name}/payload`);
         return `const ${payload} = ${zodObject(ev.payload, `event:${ev.name}/payload`, this.#text)};\n\n@AgentEvent({\n  description: ${literal(ev.description)},\n  payload: ${payload},\n})\nexport class ${ev.name} extends DomainEvent<z.infer<typeof ${payload}>> {}`;
       });
-    const path = this.#where.get(group[0]!.item.name)!;
     // Events of an entity that already has an events file are appended to it.
     if (this.appendsToExisting(owner, path))
       this.#fragments.push({
@@ -725,6 +756,8 @@ class Renderer {
     emits.forEach((ev) => this.importName(imports, file, ev, `${at}.emits`));
     const ports = sorted(uc.ports);
     ports.forEach((p) => this.importName(imports, file, p, `${at}.ports`));
+    this.importValues(imports, file, uc.input, `${at}.input`);
+    this.importValues(imports, file, uc.output, `${at}.output`);
     const opts = useCaseOptions(uc, stem, emits, ports);
     const ctor = ports
       .map((p) => `private readonly ${lcFirst(p)}: ${p}`)

@@ -1050,3 +1050,65 @@ describe('loadModuleText', () => {
     }
   });
 });
+
+describe('generateModule, value objects used only inside a schema', () => {
+  const CLOSE = 'shop/application/close-cart.ts';
+  const LINE = "import '../domain/money';";
+  const TEXT = SHOP_MONEY.replace('"Fecha um carrinho."', '"Fecha já."');
+  const count = (s: string, part: string) => s.split(part).length - 1;
+  const without = (code: ReturnType<typeof codeOfText>, edit: (s: string) => string) =>
+    new Map(code.files).set(CLOSE, edit(code.files.get(CLOSE)!));
+  const dropLine = (s: string) => s.replace(`${LINE}\n`, '');
+  const written = (r: ReturnType<typeof over>) =>
+    r.write.find((w) => w.path === CLOSE)!.content;
+
+  test('a payload with a value object field imports it for its registration', () => {
+    const events = generate(EMPTY_IR).write.find(
+      (w) => w.path === 'shop/domain/cart.events.ts',
+    )!.content;
+    expect(count(events, "import './money';")).toBe(1);
+  });
+
+  test('updating a use case that lacks the value object import adds it once', () => {
+    const code = codeOfText(SHOP_MONEY);
+    expect(code.files.get(CLOSE)).toContain(LINE);
+    const files = without(code, dropLine);
+    const out = written(over(code, TEXT, files));
+    expect(count(out, LINE)).toBe(1);
+    expect(out).toContain("description: 'Fecha já.'");
+    // after the last import declaration
+    expect(out.indexOf(LINE)).toBeGreaterThan(
+      out.indexOf("from '../domain/cart.events'"),
+    );
+    expect(out.indexOf(LINE)).toBeLessThan(out.indexOf('export const'));
+    const next = { ...code, ir: codeOfText(TEXT).ir };
+    expect(over(next, TEXT, new Map(files).set(CLOSE, out)).write).toEqual([]);
+  });
+
+  test.each([
+    ['a type-only', "import type { Money } from '../domain/money';"],
+    ['a named', "import { Money } from '../domain/money';"],
+  ])('%s import of the same module does not count: the line is added', (_n, imp) => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = without(code, (s) => dropLine(s).replace('import', `${imp}\nimport`));
+    const out = written(over(code, TEXT, files));
+    expect(count(out, imp)).toBe(1);
+    expect(count(out, LINE)).toBe(1);
+  });
+
+  test('a side-effect import of the same module already in the file is not repeated', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const out = written(over(code, TEXT, code.files));
+    expect(count(out, LINE)).toBe(1);
+  });
+
+  test('a value object that lives outside its convention file is imported from where it is', () => {
+    const code = codeOfText(SHOP_MONEY, {
+      'shop/domain/money.ts': 'shop/domain/values.ts',
+    });
+    const files = without(code, dropLine);
+    const out = written(over(code, TEXT, files));
+    expect(count(out, "import '../domain/values';")).toBe(1);
+    expect(out).not.toContain("'../domain/money'");
+  });
+});

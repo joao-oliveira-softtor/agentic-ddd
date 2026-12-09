@@ -20,6 +20,8 @@ export interface Fragment {
   /** Module-relative path of the target file. */
   readonly path: string;
   readonly imports: readonly FragmentImport[];
+  /** Modules imported only to be loaded (`import 'x';`); one a file already has that way is not repeated. */
+  readonly effects?: readonly string[];
   /** The class (by name) or the use-case (by its `@AgentUseCase({ name })`) that receives the edits. */
   readonly target:
     | { readonly kind: 'class'; readonly name: string }
@@ -108,7 +110,7 @@ export function splice(source: string, fragment: Fragment): SpliceResult {
     const eol = dominantEol(source);
     const bound = importBindings(file);
     const edits = [
-      ...importEdits(file, fragment.imports, bound),
+      ...importEdits(file, fragment.imports, bound, fragment.effects ?? []),
       ...targetEdits(file, source, fragment),
       ...replaceEdits(file, source, fragment),
       ...removeEdits(file, source, fragment),
@@ -283,6 +285,7 @@ function importEdits(
   file: ts.SourceFile,
   wanted: readonly FragmentImport[],
   bound: ReadonlyMap<string, Binding>,
+  effects: readonly string[],
 ): Edit[] {
   const decls = file.statements.filter(ts.isImportDeclaration);
   const pending = pendingImports(file, wanted, bound);
@@ -297,9 +300,20 @@ function importEdits(
         `import { ${adds.map(importText).join(', ')} } from ${literal(spec)};`,
       );
   }
+  fresh.push(...effectLines(decls, effects));
   if (fresh.length > 0) edits.push(newImportsEdit(file, decls, fresh));
   return edits;
 }
+
+/** The `import 'x';` lines the file lacks; a named or type-only import of the module does not load it. */
+const effectLines = (
+  decls: readonly ts.ImportDeclaration[],
+  effects: readonly string[],
+): string[] =>
+  [...new Set(effects.map(specKey))]
+    .sort(cmp)
+    .filter((k) => !decls.some((d) => !d.importClause && specKey(specOf(d)) === k))
+    .map((k) => `import ${literal(effects.find((e) => specKey(e) === k)!)};`);
 
 const importText = (i: FragmentImport): string =>
   i.typeOnly ? `type ${i.name}` : i.name;

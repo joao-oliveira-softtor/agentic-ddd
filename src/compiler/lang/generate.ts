@@ -103,6 +103,8 @@ interface Rendered {
   /** `Class.method` -> the member text, from the start of its line. */
   readonly members: ReadonlyMap<string, string>;
   readonly imports: readonly FragmentImport[];
+  /** The modules it imports only to load them (`import 'x';`), as written. */
+  readonly effects: readonly string[];
 }
 
 function importsOf(st: ts.ImportDeclaration): FragmentImport[] {
@@ -142,10 +144,13 @@ function analyze(path: string, content: string): Rendered {
   const classes = new Map<string, string>();
   const members = new Map<string, string>();
   const imports: FragmentImport[] = [];
+  const effects: string[] = [];
   let from: number | undefined;
   for (const st of file.statements) {
     if (ts.isImportDeclaration(st)) {
       imports.push(...importsOf(st));
+      if (!st.importClause)
+        effects.push((st.moduleSpecifier as ts.StringLiteral).text);
       continue;
     }
     from ??= st.getStart(file);
@@ -161,6 +166,7 @@ function analyze(path: string, content: string): Rendered {
     classes,
     members,
     imports,
+    effects,
   };
 }
 
@@ -362,8 +368,28 @@ function importsFor(
       ctx.where.get(i.name)?.replace(/\.ts$/, '') ??
       posix.join(posix.dirname(r.path), i.spec);
     if (there === here) return [];
-    const rel = posix.relative(posix.dirname(target), there);
-    return [{ ...i, spec: rel.startsWith('.') ? rel : `./${rel}` }];
+    return [{ ...i, spec: relativeTo(target, there) }];
+  });
+}
+
+const relativeTo = (target: string, there: string): string => {
+  const rel = posix.relative(posix.dirname(target), there);
+  return rel.startsWith('.') ? rel : `./${rel}`;
+};
+
+/** The side-effect imports of a rendered file, pointed at where each value object really is. */
+function effectsFor(ctx: Context, r: Rendered, target: string): string[] {
+  const here = target.replace(/\.ts$/, '');
+  return r.effects.flatMap((spec) => {
+    const rendered = posix.join(posix.dirname(r.path), spec);
+    const cls = ctx.rendered
+      .find((o) => o.path.replace(/\.ts$/, '') === rendered)
+      ?.classes.keys()
+      .next().value;
+    const there =
+      (cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '')) ??
+      rendered;
+    return there === here ? [] : [relativeTo(target, there)];
   });
 }
 
@@ -430,7 +456,10 @@ function replaceAll(
         importsFor(ctx, renderedOf(ctx, i.cls), file, texts),
       ),
     );
-    apply(ctx, file, { imports, target: null, replace });
+    const effects = items.flatMap((i) =>
+      effectsFor(ctx, renderedOf(ctx, i.cls), file),
+    );
+    apply(ctx, file, { imports, effects, target: null, replace });
   }
 }
 
@@ -489,6 +518,7 @@ function addClasses(
   const blocks = mine.map(([, text]) => text);
   apply(ctx, target, {
     imports: importsFor(ctx, r, target, blocks),
+    effects: effectsFor(ctx, r, target),
     target: null,
     appended: blocks,
   });
