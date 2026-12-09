@@ -1216,6 +1216,19 @@ describe('generateModule over code, imports of names a kept declaration uses', (
     ]);
   });
 
+  test('a kept value use wins over a written signature that only needs the type', () => {
+    const text = WITH_MONEY.replace(
+      '  close() "Fecha o carrinho."',
+      '  reopen(price: Money) "Reabre." {\n    closed -> open\n  }\n  close() "Fecha o carrinho."',
+    );
+    const files = edited((c) =>
+      cart(c).replace('    return notImplemented();', '    new Money();\n    return notImplemented();'),
+    );
+    expect(imports(written(over(code, text, files)))).toEqual([
+      "import { Money } from './money';",
+    ]);
+  });
+
   test('a name reached through a namespace import is not imported', () => {
     const files = edited((c) =>
       c

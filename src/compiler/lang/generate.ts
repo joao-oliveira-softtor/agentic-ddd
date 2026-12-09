@@ -416,10 +416,10 @@ function importsFor(
   const { scope, used: kept } = scanFile(whole);
   // a name only the kept code uses may be used there as a value, which a type-only import breaks
   const wanted = (i: FragmentImport): FragmentImport | undefined =>
-    texts.some((t) => has(t, i.name))
-      ? i
-      : kept.has(i.name) && !scope.has(i.name)
-        ? { ...i, typeOnly: false }
+    kept.has(i.name) && !scope.has(i.name)
+      ? { ...i, typeOnly: false }
+      : texts.some((t) => has(t, i.name))
+        ? i
         : undefined;
   const here = target.replace(/\.ts$/, '');
   return r.imports.flatMap((rendered) => {
