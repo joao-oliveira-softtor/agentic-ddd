@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- `agentic-ddd generate` writes the imports a text module needs: a value object used only inside a use-case or event schema is imported for its registration (`import '../domain/order-item-input';`), and updating a file that already has code brings back the imports of the names its declarations use (#270).
+
 ## [0.8.0] — 2026-12-02
 
 - The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
