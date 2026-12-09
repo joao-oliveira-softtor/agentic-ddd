@@ -44,6 +44,29 @@ export class Order extends AggregateRoot<string> {
 
 O exemplo completo está em [`examples/orders`](examples/orders); as skills geradas a partir dele estão em [`.agentic/runtime/order-operator`](.agentic/runtime/order-operator/SKILL.md) e [`.agents/skills/orders-dev`](.agents/skills/orders-dev/SKILL.md).
 
+## O que o framework não descreve
+
+O framework descreve o domínio, a camada de aplicação e os operators. Estas partes de uma aplicação NestJS real não têm declaração, item de trabalho nem verificação:
+
+- controllers e rotas HTTP (DTOs, status codes, guards);
+- a ligação de módulos e providers do NestJS;
+- o schema de persistência e as migrations;
+- quem escuta um evento: o evento é declarado com o payload, mas o assinante não é item de trabalho (operators reativos são a [#10](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/10)).
+
+A spec termina aí: o time planeja a revisão e os testes dessas partes por conta própria.
+
+## Onde mora cada coisa
+
+| O quê | Onde (padrão) | Configurável em `agentic.config.ts` |
+|---|---|---|
+| Texto do domínio | o arquivo `.agentic` de `modules[].text`, relativo à pasta do módulo | `modules[].text` |
+| Código gerado | num módulo em texto, os decorators e esqueletos que o `generate` escreve na pasta do módulo | `modules[].path` |
+| Lock | `.agentic/domain.lock.json` | `out.lock` |
+| Skills geradas | `.agents/skills/<módulo>-dev` (dev) e `.agentic/runtime/<operator>` (runtime); as de dev ganham um link simbólico em `.claude/skills` | `out.devSkills`, `out.runtimeSkills`, `mirrors` |
+| Propostas | `changes/NNNN-<slug>/` | `changes` |
+
+`agentic-ddd spec <arquivo.agentic>` imprime a spec na saída padrão; nada grava a spec compilada no projeto. O packet e o brief de um item também são calculados na hora, a cada chamada.
+
 ## Quickstart
 
 Requer [Bun](https://bun.sh) 1.4.4.
