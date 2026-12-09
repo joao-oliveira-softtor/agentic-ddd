@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- The README and the `agentic-ddd` skill say what the framework does not describe (HTTP controllers and routes, NestJS module wiring, the persistence schema, event subscribers), and the README says where each artifact lives and that `spec` prints the spec without storing it (#277, #279).
+
 ## [0.8.0] — 2026-12-02
 
 - The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
