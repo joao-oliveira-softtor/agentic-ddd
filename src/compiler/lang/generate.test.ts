@@ -1134,7 +1134,7 @@ describe('generateModule over code, imports of names a kept declaration uses', (
   test('updating an entity brings back the import of a type used by a kept declaration', () => {
     const out = written(over(code, DESCRIBED, edited(cart)));
     expect(out).toContain("description: 'Outro.'");
-    expect(imports(out)).toEqual(["import { Money } from './money';"]);
+    expect(imports(out)).toEqual(["import { type Money } from './money';"]);
   });
 
   test('a method added to an entity brings back the import of a type a kept declaration uses', () => {
@@ -1161,7 +1161,7 @@ describe('generateModule over code, imports of names a kept declaration uses', (
     const out = written(
       over(code, DESCRIBED, edited((c) => `// import Money later\n${cart(c)}`)),
     );
-    expect(imports(out)).toEqual(["import { Money } from './money';"]);
+    expect(imports(out)).toEqual(["import { type Money } from './money';"]);
   });
 
   test('a file without semicolons that imports the name is left alone', () => {
@@ -1227,6 +1227,20 @@ describe('generateModule over code, imports of names a kept declaration uses', (
     expect(imports(written(over(code, text, files)))).toEqual([
       "import { Money } from './money';",
     ]);
+  });
+
+  test('interfaces the kept code only uses as types come back type-only', () => {
+    const CLOSE = 'shop/application/close-cart.ts';
+    const plain = codeOfText(SHOP_MONEY);
+    const files = new Map(plain.files).set(
+      CLOSE,
+      plain.files.get(CLOSE)!.replace('type UseCase, type UseCaseContext, ', ''),
+    );
+    const text = SHOP_MONEY.replace('"Fecha um carrinho."', '"Fecha já."');
+    const out = over(plain, text, files).write.find((w) => w.path === CLOSE)!.content;
+    expect(out).toContain("description: 'Fecha já.'");
+    expect(out).toMatch(/type UseCase\b/);
+    expect(out).toMatch(/type UseCaseContext\b/);
   });
 
   test('a name reached through a namespace import is not imported', () => {
@@ -1332,6 +1346,24 @@ usecase reclose_cart "Fecha de novo." {
     const out = eventsOf(over(code, SHOP_MONEY, code.files));
     expect(out).toContain('class CartClosed');
     expect(out).not.toMatch(/import '\.\//);
+  });
+
+  test('an event added in the same run does not make the events file import a file that will import it', () => {
+    const code = moneyInCart(codeOfText(SHOP_MONEY), (c) =>
+      c.replace("import { CartClosed } from './cart.events';\n", '').replace('    emits: [CartClosed],\n', ''),
+    );
+    code.files.set(EVENTS, code.files.get(EVENTS)!.replace("import './money';\n", ''));
+    const text =
+      SHOP_MONEY.replace(
+        '  static open(id',
+        '  reopen() "Reabre." {\n    closed -> open\n    emits CartReopened\n  }\n  static open(id',
+      ) + '\nevent CartReopened of Cart "Reaberto." {\n  items: Money[]\n}\n';
+    const r = over(code, text, code.files);
+    expect(r.write.find((w) => w.path === 'shop/domain/cart.ts')!.content).toContain(
+      "from './cart.events'",
+    );
+    expect(eventsOf(r)).toContain('class CartReopened');
+    expect(eventsOf(r)).not.toMatch(/import '\.\//);
   });
 
   test('removing a value object leaves no side-effect import of its deleted file', () => {

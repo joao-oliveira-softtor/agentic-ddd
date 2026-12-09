@@ -386,17 +386,56 @@ const isMemberName = (id: ts.Identifier): boolean => {
   );
 };
 
-/** The names a file imports or declares at its top level, and those its code refers to (comments and strings are not code). */
-function scanFile(source: string): { scope: Set<string>; used: Set<string> } {
+/** A node under which a name is only a type (the extends of a class is a value, so it does not count). */
+const isTypePosition = (n: ts.Node): boolean =>
+  (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n)) ||
+  (ts.isHeritageClause(n) && n.token === ts.SyntaxKind.ImplementsKeyword) ||
+  ts.isInterfaceDeclaration(n) ||
+  ts.isTypeAliasDeclaration(n);
+
+const inTypePosition = (id: ts.Identifier): boolean => {
+  for (let n: ts.Node | undefined = id.parent; n; n = n.parent)
+    if (isTypePosition(n)) return true;
+  return false;
+};
+
+/**
+ * The names a file imports or declares at its top level, those its code refers to, and those it uses
+ * as values (comments and strings are not code).
+ */
+function scanFile(source: string): {
+  scope: Set<string>;
+  used: Set<string>;
+  values: Set<string>;
+} {
   const file = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
   const scope = new Set(
     file.statements.flatMap((st) =>
       ts.isImportDeclaration(st) ? importedNames(st.importClause) : declaredNames(st),
     ),
   );
+  const code = file.statements.filter(usesNames);
   const used = new Set<string>();
-  file.statements.filter(usesNames).forEach((st) => identifiersOf(st, used, isMemberName));
-  return { scope, used };
+  const values = new Set<string>();
+  code.forEach((st) => identifiersOf(st, used, isMemberName));
+  code.forEach((st) =>
+    identifiersOf(st, values, (id) => isMemberName(id) || inTypePosition(id)),
+  );
+  return { scope, used, values };
+}
+
+const mentions = (text: string, name: string): boolean =>
+  new RegExp(`\\b${name}\\b`).test(text);
+
+/** The import to write for a rendered one: used by a written region, or by kept code whose import is gone (a value use cannot be type-only). */
+function wantedImport(
+  i: FragmentImport,
+  texts: readonly string[],
+  file: ReturnType<typeof scanFile>,
+): FragmentImport | undefined {
+  if (file.used.has(i.name) && !file.scope.has(i.name))
+    return { ...i, typeOnly: i.typeOnly && !file.values.has(i.name) };
+  return texts.some((t) => mentions(t, i.name)) ? i : undefined;
 }
 
 /**
@@ -411,19 +450,10 @@ function importsFor(
   texts: readonly string[],
   whole = '',
 ): FragmentImport[] {
-  const has = (t: string, name: string): boolean =>
-    new RegExp(`\\b${name}\\b`).test(t);
-  const { scope, used: kept } = scanFile(whole);
-  // a name only the kept code uses may be used there as a value, which a type-only import breaks
-  const wanted = (i: FragmentImport): FragmentImport | undefined =>
-    kept.has(i.name) && !scope.has(i.name)
-      ? { ...i, typeOnly: false }
-      : texts.some((t) => has(t, i.name))
-        ? i
-        : undefined;
+  const file = scanFile(whole);
   const here = target.replace(/\.ts$/, '');
   return r.imports.flatMap((rendered) => {
-    const i = wanted(rendered);
+    const i = wantedImport(rendered, texts, file);
     if (!i) return [];
     if (!i.spec.startsWith('.')) return [i];
     const there =
@@ -485,9 +515,33 @@ function effectSpec(
   const there =
     (cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '')) ??
     rendered;
-  return there === here || importsBack(ctx, there, here)
-    ? undefined
-    : relativeTo(target, there);
+  return there === here ? undefined : relativeTo(target, there);
+}
+
+/** The relative specs of the `import '<spec>';` lines of a file. */
+const effectImports = (source: string): string[] =>
+  ts
+    .createSourceFile('t.ts', source, ts.ScriptTarget.Latest)
+    .statements.filter(ts.isImportDeclaration)
+    .filter((st) => !st.importClause)
+    .map((st) => (st.moduleSpecifier as ts.StringLiteral).text)
+    .filter((spec) => spec.startsWith('.'));
+
+/**
+ * Last pass: a side-effect import this run wrote is dropped when its module loads the file back, because the
+ * run may have added that import after writing the line. A line that was already there is never touched.
+ */
+function dropCycles(ctx: Context): void {
+  for (const [path, content] of ctx.out) {
+    const before = effectImports(ctx.files.get(path) ?? '');
+    const here = path.replace(/\.ts$/, '');
+    const cyclic = effectImports(content)
+      .filter((spec) => !before.includes(spec))
+      .map((spec) => posix.join(posix.dirname(path), spec).replace(/\.[cm]?[jt]s$/, ''))
+      .filter((there) => importsBack(ctx, there, here));
+    if (cyclic.length > 0)
+      apply(ctx, path, { imports: [], target: null, unimportFiles: cyclic });
+  }
 }
 
 /** The side-effect imports of a rendered file, pointed at where each value object really is. */
@@ -891,6 +945,7 @@ export function generateModule(input: {
   addAll(ctx, added);
   replaceAll(ctx, modified);
   const remove = removeAll(ctx, dropped);
+  dropCycles(ctx);
   const hints = [...renameHints(gone, added), ...followParams(ctx, text.ir)];
   return {
     write: [...out]
