@@ -469,86 +469,30 @@ const relativeTo = (target: string, there: string): string => {
   return rel.startsWith('.') ? rel : `./${rel}`;
 };
 
-/** An import with no value in it (`import type`, or only `type` names) is erased at run time. */
-const isErased = (st: ts.ImportDeclaration): boolean => {
-  const c = st.importClause;
-  const named = c?.namedBindings;
-  return (
-    !!c &&
-    (c.isTypeOnly ||
-      (!c.name &&
-        !!named &&
-        ts.isNamedImports(named) &&
-        named.elements.every((e) => e.isTypeOnly)))
-  );
-};
-
-/** True when the module `there` (no extension) loads `here` at run time: a line back to it would be a cycle. */
-function importsBack(ctx: Context, there: string, here: string): boolean {
-  const source = ctx.out.get(`${there}.ts`);
-  if (source === undefined) return false;
-  return ts
-    .createSourceFile('t.ts', source, ts.ScriptTarget.Latest)
-    .statements.some(
-      (st) =>
-        ts.isImportDeclaration(st) &&
-        !isErased(st) &&
-        posix
-          .join(posix.dirname(there), (st.moduleSpecifier as ts.StringLiteral).text)
-          .replace(/\.[cm]?[jt]s$/, '') === here,
-    );
-}
-
-/** The spec of a side-effect import of `r`, pointed from `target` at where the value object really is (none: it is `target`). */
+/** The spec of a side-effect import of `r` from `target`, to the file the renderer gives the value object (none: a value object that lives elsewhere in the code, or in `target` itself). */
 function effectSpec(
   ctx: Context,
   r: Rendered,
   target: string,
   spec: string,
 ): string | undefined {
-  const here = target.replace(/\.ts$/, '');
   const rendered = posix.join(posix.dirname(r.path), spec);
   const cls = ctx.rendered
     .find((o) => o.path.replace(/\.ts$/, '') === rendered)
     ?.classes.keys()
     .next().value;
-  const there =
-    (cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '')) ??
-    rendered;
-  return there === here ? undefined : relativeTo(target, there);
+  const there = cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '');
+  if (there !== undefined && there !== rendered) return undefined;
+  return rendered === target.replace(/\.ts$/, '')
+    ? undefined
+    : relativeTo(target, rendered);
 }
 
-/** The relative specs of the `import '<spec>';` lines of a file. */
-const effectImports = (source: string): string[] =>
-  ts
-    .createSourceFile('t.ts', source, ts.ScriptTarget.Latest)
-    .statements.filter(ts.isImportDeclaration)
-    .filter((st) => !st.importClause)
-    .map((st) => (st.moduleSpecifier as ts.StringLiteral).text)
-    .filter((spec) => spec.startsWith('.'));
-
-/**
- * Last pass: a side-effect import this run wrote is dropped when its module loads the file back, because the
- * run may have added that import after writing the line. A line that was already there is never touched.
- */
-function dropCycles(ctx: Context): void {
-  for (const [path, content] of ctx.out) {
-    const before = effectImports(ctx.files.get(path) ?? '');
-    const here = path.replace(/\.ts$/, '');
-    const cyclic = effectImports(content)
-      .filter((spec) => !before.includes(spec))
-      .map((spec) => posix.join(posix.dirname(path), spec).replace(/\.[cm]?[jt]s$/, ''))
-      .filter((there) => importsBack(ctx, there, here));
-    if (cyclic.length > 0)
-      apply(ctx, path, { imports: [], target: null, unimportFiles: cyclic });
-  }
-}
-
-/** The side-effect imports of a rendered file, pointed at where each value object really is. */
+/** The side-effect imports of a rendered file, relative to the file written. */
 const effectsFor = (ctx: Context, r: Rendered, target: string): string[] =>
   r.effects.flatMap((spec) => effectSpec(ctx, r, target, spec) ?? []);
 
-/** A whole new file as rendered, with its side-effect imports pointed at where the value objects really are. */
+/** A whole new file as rendered, without the side-effect imports that point nowhere. */
 const withEffects = (ctx: Context, r: Rendered): string =>
   r.effects.reduce((content, spec) => {
     const to = effectSpec(ctx, r, r.path, spec);
@@ -945,7 +889,6 @@ export function generateModule(input: {
   addAll(ctx, added);
   replaceAll(ctx, modified);
   const remove = removeAll(ctx, dropped);
-  dropCycles(ctx);
   const hints = [...renameHints(gone, added), ...followParams(ctx, text.ir)];
   return {
     write: [...out]
