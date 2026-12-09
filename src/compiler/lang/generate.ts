@@ -352,21 +352,23 @@ function apply(
   ctx.out.set(path, result.source);
 }
 
+const importedNames = (c: ts.ImportClause | undefined): string[] => {
+  const named = c?.namedBindings;
+  return [
+    ...(c?.name ? [c.name.text] : []),
+    ...(named && ts.isNamespaceImport(named) ? [named.name.text] : []),
+    ...(named && ts.isNamedImports(named) ? named.elements.map((e) => e.name.text) : []),
+  ];
+};
+
 /** The names a file imports or declares at its top level. */
 function namesInScope(source: string): Set<string> {
   if (source === '') return new Set();
   const file = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
   return new Set(
-    file.statements.flatMap((st) => {
-      if (!ts.isImportDeclaration(st)) return declaredNames(st);
-      const c = st.importClause;
-      const named = c?.namedBindings;
-      return [
-        ...(c?.name ? [c.name.text] : []),
-        ...(named && ts.isNamespaceImport(named) ? [named.name.text] : []),
-        ...(named && ts.isNamedImports(named) ? named.elements.map((e) => e.name.text) : []),
-      ];
-    }),
+    file.statements.flatMap((st) =>
+      ts.isImportDeclaration(st) ? importedNames(st.importClause) : declaredNames(st),
+    ),
   );
 }
 
