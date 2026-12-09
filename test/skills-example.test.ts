@@ -108,7 +108,7 @@ test('example cria tutorial completo sob ancestral simbólico', async () => {
   );
   expect(tasksSkill).toContain('## Team rules');
   expect(tasksSkill).toContain('.ai/rules/testes.md');
-});
+}, 120_000);
 
 test('example recusa destino existente e opções inválidas sem alterar arquivos', async () => {
   const root = await create();

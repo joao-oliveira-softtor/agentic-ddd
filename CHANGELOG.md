@@ -3,6 +3,7 @@
 ## [Não lançado]
 
 - The README and the `agentic-ddd` skill say what the framework does not describe (HTTP controllers and routes, NestJS module wiring, the persistence schema, event subscribers), and the README says where each artifact lives and that `spec` prints the spec without storing it (#277, #279).
+- Four tests that could pass bun's default 5 s limit on the Windows CI job have an explicit 120 s timeout, like the slow tests already in `test/orchestrate.test.ts` and `test/skills-example.test.ts`: `gates reais: valueobject…`, `example cria tutorial completo sob ancestral simbólico`, `an oversized file fails with malformed` and `instala <scope>: formatos nativos…` (#231).
 
 ## [0.8.0] — 2026-12-02
 
