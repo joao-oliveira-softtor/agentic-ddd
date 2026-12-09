@@ -90,7 +90,7 @@ for (const scope of ['project', 'user'])
     expect(
       await lstat(join(root, '.codex/config.toml')).catch(() => null),
     ).toBeNull();
-  }, 120000);
+  }, 120_000);
 
 for (const target of ['cursor', 'codex', 'claude'])
   test(`target ${target} instala somente adaptadores pedidos`, async () => {
