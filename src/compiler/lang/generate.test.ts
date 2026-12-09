@@ -1147,6 +1147,46 @@ describe('generateModule over code, imports of names a kept declaration uses', (
     expect(imports(out)).toHaveLength(1);
   });
 
+  test('a method added with a type its own signature uses brings the import', () => {
+    const text = WITH_MONEY.replace(
+      '  close() "Fecha o carrinho."',
+      '  reopen(price: Money) "Reabre." {\n    closed -> open\n  }\n  close() "Fecha o carrinho."',
+    );
+    const out = written(over(code, text, edited(cart)));
+    expect(out).toContain('reopen(price: Money)');
+    expect(imports(out)).toHaveLength(1);
+  });
+
+  test('the word import in a comment does not make a name look imported', () => {
+    const out = written(
+      over(code, DESCRIBED, edited((c) => `// import Money later\n${cart(c)}`)),
+    );
+    expect(imports(out)).toEqual(["import { type Money } from './money';"]);
+  });
+
+  test('a file without semicolons that imports the name is left alone', () => {
+    const files = edited((c) =>
+      cart(c).replace('import', "import { Money } from './money'\nimport"),
+    );
+    const out = written(over(code, DESCRIBED, files));
+    expect(out.match(/\bMoney\b[^\n]*from/g)).toHaveLength(1);
+  });
+
+  test('an event changed in an existing events file gets the value object import once', () => {
+    const EVENTS = 'shop/domain/cart.events.ts';
+    const line = "import './money';";
+    const events = codeOfText(SHOP_MONEY);
+    expect(events.files.get(EVENTS)).toContain(line);
+    const files = new Map(events.files).set(
+      EVENTS,
+      events.files.get(EVENTS)!.replace(`${line}\n`, ''),
+    );
+    const text = SHOP_MONEY.replace('"Fechado."', '"Fechado já."');
+    const out = over(events, text, files).write.find((w) => w.path === EVENTS)!.content;
+    expect(out).toContain('Fechado já.');
+    expect(out.split(line).length - 1).toBe(1);
+  });
+
   test('a name the file declares itself is not imported again', () => {
     const files = edited((c) => cart(c) + '\ninterface Money { amount: number }\n');
     const out = written(over(code, DESCRIBED, files));

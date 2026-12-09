@@ -10,6 +10,7 @@ import { renderText } from '../delta/render';
 import { semanticDiff, type DiffItem } from '../diff';
 import { pascalOfSnake, lcFirst } from '../delta/schema';
 import {
+  declaredNames,
   regionsOf,
   splice,
   type Fragment,
@@ -351,6 +352,24 @@ function apply(
   ctx.out.set(path, result.source);
 }
 
+/** The names a file imports or declares at its top level. */
+function namesInScope(source: string): Set<string> {
+  if (source === '') return new Set();
+  const file = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
+  return new Set(
+    file.statements.flatMap((st) => {
+      if (!ts.isImportDeclaration(st)) return declaredNames(st);
+      const c = st.importClause;
+      const named = c?.namedBindings;
+      return [
+        ...(c?.name ? [c.name.text] : []),
+        ...(named && ts.isNamespaceImport(named) ? [named.name.text] : []),
+        ...(named && ts.isNamedImports(named) ? named.elements.map((e) => e.name.text) : []),
+      ];
+    }),
+  );
+}
+
 /**
  * Relative import specs point at the file the imported class lives in; a name already in scope there is skipped.
  * `texts` are the regions being written; `whole` is the file as it is, whose kept declarations may use a name
@@ -365,12 +384,9 @@ function importsFor(
 ): FragmentImport[] {
   const has = (t: string, name: string): boolean =>
     new RegExp(`\\b${name}\\b`).test(t);
-  const inScope = (name: string): boolean =>
-    new RegExp(
-      `import\\b[^;]*\\b${name}\\b|\\b(class|interface|type|enum|function|const|let|var)\\s+${name}\\b`,
-    ).test(whole);
+  const scope = namesInScope(whole);
   const used = (name: string): boolean =>
-    texts.some((t) => has(t, name)) || (has(whole, name) && !inScope(name));
+    texts.some((t) => has(t, name)) || (has(whole, name) && !scope.has(name));
   const here = target.replace(/\.ts$/, '');
   return r.imports.flatMap((i) => {
     if (!used(i.name)) return [];
