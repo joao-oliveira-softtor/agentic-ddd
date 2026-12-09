@@ -367,19 +367,22 @@ const usesNames = (st: ts.Statement): boolean =>
   !(ts.isExportDeclaration(st) && st.moduleSpecifier);
 
 /** A member name (`x.Name`, `A.Name`, a key, a method name) is not a reference to a name in scope. */
+const NAMED_MEMBERS: readonly ((n: ts.Node) => boolean)[] = [
+  ts.isPropertyAssignment,
+  ts.isPropertyDeclaration,
+  ts.isPropertySignature,
+  ts.isMethodDeclaration,
+  ts.isMethodSignature,
+  ts.isGetAccessorDeclaration,
+  ts.isSetAccessorDeclaration,
+];
+
 const isMemberName = (id: ts.Identifier): boolean => {
   const p = id.parent;
   return (
     (ts.isPropertyAccessExpression(p) && p.name === id) ||
     (ts.isQualifiedName(p) && p.right === id) ||
-    ((ts.isPropertyAssignment(p) ||
-      ts.isPropertyDeclaration(p) ||
-      ts.isPropertySignature(p) ||
-      ts.isMethodDeclaration(p) ||
-      ts.isMethodSignature(p) ||
-      ts.isGetAccessorDeclaration(p) ||
-      ts.isSetAccessorDeclaration(p)) &&
-      p.name === id)
+    (NAMED_MEMBERS.some((is) => is(p)) && (p as ts.NamedDeclaration).name === id)
   );
 };
 
