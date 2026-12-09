@@ -12,6 +12,10 @@ _Avoid_: Contract repo, model repo
 A requested change to business rules: a `proposal.md` plus a structured delta, before it is compiled.
 _Avoid_: Spec request, change request
 
+**Business language**:
+The text language, in `.agentic` files, that declares business rules and is compiled into specifications.
+_Avoid_: DSL, schema file
+
 **Delta**:
 The structured description of what a proposal adds or changes (entities, invariants, methods, events, use-cases).
 _Avoid_: Patch, diff

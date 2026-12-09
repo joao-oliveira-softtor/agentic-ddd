@@ -58,25 +58,28 @@ exports[`element devolve entity:Order 1`] = `
 {
   "ok": true,
   "value": {
+    "contains": [
+      "valueobject:OrderItem",
+    ],
     "description": "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado.",
     "id": "entity:Order",
     "invariants": [
       {
         "id": "invariant:Order/ao-menos-um-item",
         "on": null,
-        "source": "examples/orders/domain/order.ts:24",
+        "source": "examples/orders/domain/order.ts:15",
         "text": "Um pedido precisa ter ao menos um item.",
       },
       {
         "id": "invariant:Order/cancelamento-exige-motivo",
         "on": "method:Order.cancel",
-        "source": "examples/orders/domain/order.ts:108",
+        "source": "examples/orders/domain/order.ts:102",
         "text": "Todo cancelamento precisa de um motivo não vazio.",
       },
       {
         "id": "invariant:Order/total-nao-negativo",
         "on": null,
-        "source": "examples/orders/domain/order.ts:28",
+        "source": "examples/orders/domain/order.ts:19",
         "text": "O total do pedido (soma de quantidade × preço unitário) nunca pode ser negativo.",
       },
     ],
@@ -88,7 +91,7 @@ exports[`element devolve entity:Order 1`] = `
         ],
         "id": "method:Order.cancel",
         "name": "cancel",
-        "source": "examples/orders/domain/order.ts:103",
+        "source": "examples/orders/domain/order.ts:97",
         "static": false,
         "transition": {
           "from": [
@@ -108,7 +111,7 @@ exports[`element devolve entity:Order 1`] = `
         ],
         "id": "method:Order.confirm",
         "name": "confirm",
-        "source": "examples/orders/domain/order.ts:92",
+        "source": "examples/orders/domain/order.ts:86",
         "static": false,
         "transition": {
           "from": [
@@ -127,7 +130,7 @@ exports[`element devolve entity:Order 1`] = `
         ],
         "id": "method:Order.create",
         "name": "create",
-        "source": "examples/orders/domain/order.ts:64",
+        "source": "examples/orders/domain/order.ts:53",
         "static": true,
         "transition": null,
         "usedBy": [
@@ -137,7 +140,7 @@ exports[`element devolve entity:Order 1`] = `
     ],
     "module": "orders",
     "name": "Order",
-    "source": "examples/orders/domain/order.ts:19",
+    "source": "examples/orders/domain/order.ts:9",
     "states": [
       "pending",
       "confirmed",
@@ -161,12 +164,12 @@ exports[`element devolve method:Order.cancel 1`] = `
       {
         "id": "invariant:Order/cancelamento-exige-motivo",
         "on": "method:Order.cancel",
-        "source": "examples/orders/domain/order.ts:108",
+        "source": "examples/orders/domain/order.ts:102",
         "text": "Todo cancelamento precisa de um motivo não vazio.",
       },
     ],
     "name": "cancel",
-    "source": "examples/orders/domain/order.ts:103",
+    "source": "examples/orders/domain/order.ts:97",
     "static": false,
     "transition": {
       "from": [
@@ -189,7 +192,7 @@ exports[`element devolve invariant:Order/cancelamento-exige-motivo 1`] = `
     "entity": "entity:Order",
     "id": "invariant:Order/cancelamento-exige-motivo",
     "on": "method:Order.cancel",
-    "source": "examples/orders/domain/order.ts:108",
+    "source": "examples/orders/domain/order.ts:102",
     "text": "Todo cancelamento precisa de um motivo não vazio.",
   },
 }
@@ -219,7 +222,7 @@ exports[`element devolve event:OrderCancelled 1`] = `
       ],
       "type": "object",
     },
-    "source": "examples/orders/domain/order.events.ts:27",
+    "source": "examples/orders/domain/order.events.ts:25",
   },
 }
 `;
@@ -264,7 +267,9 @@ exports[`element devolve usecase:cancel_order 1`] = `
           "type": "string",
         },
         "status": {
-          "const": "cancelled",
+          "enum": [
+            "cancelled",
+          ],
           "type": "string",
         },
       },
@@ -425,6 +430,63 @@ exports[`changes sem id devolve todas as changes 1`] = `
       "summary": "O atendimento precisa saber por que cada pedido foi cancelado para tratar reclamações e medir desistências. Hoje \`cancel_order\` aceita cancelar sem nenhuma justificativa.",
       "title": "Cancelamento exige motivo",
     },
+    {
+      "hash": "ca6e4894893dfb520c2e0d340e318ad5e2cce202c61aba1e2462b9031308a6da",
+      "id": "0003",
+      "items": [
+        {
+          "classification": "behavioral",
+          "id": "entity:Order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "event:OrderCreated",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:cancel_order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:confirm_order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:create_order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:CreateOrderProps",
+          "kind": "added",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:OrderItem",
+          "kind": "added",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:OrderItemInput",
+          "kind": "added",
+          "module": "orders",
+        },
+      ],
+      "path": "changes/archive/0003-orders-from-text/proposal.md",
+      "summary": "O texto \`orders.agentic\` passa a ser a fonte do módulo; decorators e esquemas gerados a partir dele (#216).",
+      "title": "orders from text",
+    },
   ],
 }
 `;
@@ -518,6 +580,63 @@ exports[`changes com id devolve só as changes que tocam o id 1`] = `
       "path": "changes/archive/0001-estado-inicial/proposal.md",
       "summary": "Registra o estado inicial do domínio \`orders\` — pedido com criação, confirmação e cancelamento, três use-cases e o \`order-operator\` — como base do histórico. A partir daqui, toda mudança de regra de negócio passa por uma proposta em \`changes/\`.",
       "title": "Estado inicial do domínio orders",
+    },
+    {
+      "hash": "ca6e4894893dfb520c2e0d340e318ad5e2cce202c61aba1e2462b9031308a6da",
+      "id": "0003",
+      "items": [
+        {
+          "classification": "behavioral",
+          "id": "entity:Order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "event:OrderCreated",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:cancel_order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:confirm_order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "breaking",
+          "id": "usecase:create_order",
+          "kind": "modified",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:CreateOrderProps",
+          "kind": "added",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:OrderItem",
+          "kind": "added",
+          "module": "orders",
+        },
+        {
+          "classification": "behavioral",
+          "id": "valueobject:OrderItemInput",
+          "kind": "added",
+          "module": "orders",
+        },
+      ],
+      "path": "changes/archive/0003-orders-from-text/proposal.md",
+      "summary": "O texto \`orders.agentic\` passa a ser a fonte do módulo; decorators e esquemas gerados a partir dele (#216).",
+      "title": "orders from text",
     },
   ],
 }

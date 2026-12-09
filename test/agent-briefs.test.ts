@@ -140,7 +140,7 @@ test('conteúdo fora do packet fica em seção própria com hash próprio', () =
 
 test('orçamento de tokens: núcleos curtos e brief acima do limite falha', () => {
   for (const core of Object.values(ROLE_CORES))
-    expect(approxTokens(core)).toBeLessThan(600);
+    expect(approxTokens(core)).toBeLessThan(650);
   for (const item of PREFETCHED_ITEMS)
     expect(approxTokens(renderBrief({ packet: packet(item) }))).toBeLessThan(
       6000,

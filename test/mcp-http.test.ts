@@ -14,7 +14,14 @@ import {
 } from './helpers/auth-server';
 import { DEFAULT_CONVENTIONS } from '../src/compiler/conventions';
 import { additionDelta } from '../src/compiler/delta/additions-fixture';
-import { leftovers, shopProposal, shopRepo } from './helpers/shop-repo';
+import {
+  leftovers,
+  REFUND_TEXT,
+  SETTLE_TEXT,
+  SHOP_TEXT,
+  shopProposal,
+  shopRepo,
+} from './helpers/shop-repo';
 
 const REPO = resolve(import.meta.dir, '..');
 const LOCK = '.agentic/domain.lock.json';
@@ -326,8 +333,13 @@ describe('agentic mcp --http propose_change', () => {
       .setExpirationTime(now + 300)
       .sign(signer.privateKey);
   };
-  const raw = async (scope: string, args: unknown, path = '/mcp') =>
-    fetch(`http://127.0.0.1:${handle.port}${path}`, {
+  const raw = async (
+    scope: string,
+    args: unknown,
+    path = '/mcp',
+    port = handle.port,
+  ) =>
+    fetch(`http://127.0.0.1:${port}${path}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -341,8 +353,8 @@ describe('agentic mcp --http propose_change', () => {
         params: { name: 'propose_change', arguments: args },
       }),
     });
-  const propose = async (scope: string, args: unknown) => {
-    const response = await raw(scope, args);
+  const propose = async (scope: string, args: unknown, port = handle.port) => {
+    const response = await raw(scope, args, '/mcp', port);
     expect(response.status).toBe(200);
     const body = await response.text();
     const line = body.split('\n').find((l) => l.startsWith('data:'));
@@ -352,24 +364,96 @@ describe('agentic mcp --http propose_change', () => {
     };
   };
 
+  let textRepo: Awaited<ReturnType<typeof shopRepo>>;
+  let textHandle: Awaited<ReturnType<typeof startMcpHttpServer>>;
+  let brokenRepo: Awaited<ReturnType<typeof shopRepo>>;
+  let brokenHandle: Awaited<ReturnType<typeof startMcpHttpServer>>;
+
   beforeAll(async () => {
     repo = await shopRepo();
+    textRepo = await shopRepo(undefined, 'mcp-shop-text-', SHOP_TEXT);
     signer = await makeSigner('RS256', 'k1');
     auth = startAuthServer('oauth');
     auth.published.push(signer.jwk);
-    handle = await startMcpHttpServer({
-      root: repo.root,
-      port: 0,
-      host: '127.0.0.1',
-      mcp: { issuer: auth.issuer, resource: RESOURCE },
-    });
-  }, 120_000);
+    const serve = (root: string) =>
+      startMcpHttpServer({
+        root,
+        port: 0,
+        host: '127.0.0.1',
+        mcp: { issuer: auth.issuer, resource: RESOURCE },
+      });
+    handle = await serve(repo.root);
+    textHandle = await serve(textRepo.root);
+    // The base the server would read cannot be read: its committed config throws.
+    brokenRepo = await shopRepo(
+      (root) =>
+        writeFile(join(root, 'agentic.config.ts'), "throw new Error('unreadable base');\n"),
+      'mcp-shop-broken-',
+    );
+    brokenHandle = await serve(brokenRepo.root);
+  }, 240_000);
 
   afterAll(async () => {
     await handle?.close();
+    await textHandle?.close();
+    await brokenHandle?.close();
+    await rm(brokenRepo.root, { recursive: true, force: true });
     auth?.stop();
     await rm(repo.root, { recursive: true, force: true });
+    await rm(textRepo.root, { recursive: true, force: true });
   });
+
+  test('attack 3: a client without the scope gets auth.scope-missing even when the base cannot be read', async () => {
+    const args = { text: SETTLE_TEXT(), proposal: shopProposal() };
+    const denied = await propose('change:propose:other', args, brokenHandle.port);
+    expect(denied.isError).toBe(true);
+    expect(denied.content[0]!.text).toEndWith('[auth.scope-missing]');
+    // With the scope the same call does reach the base, and that is what fails: the base is really unreadable.
+    const allowed = await propose('change:propose:shop', args, brokenHandle.port);
+    expect(allowed.isError).toBe(true);
+    expect(allowed.content[0]!.text).not.toContain('auth.scope-missing');
+    expect(allowed.content[0]!.text).toContain('[bundle.');
+  }, 180_000);
+
+  test('a module with text: text returns the bundle with the .agentic, a Delta is bundle.text-module, and a scope for another module is refused before the base is read', async () => {
+    const before = await leftovers(textRepo);
+    const proposal = shopProposal();
+    const ok = await propose(
+      'change:propose:shop',
+      { text: SETTLE_TEXT(), proposal },
+      textHandle.port,
+    );
+    expect(ok.isError).toBeUndefined();
+    const bundle = JSON.parse(ok.content[0]!.text);
+    const text = bundle.files.find(
+      (f: { path: string }) => f.path === 'target/text/src/shop/shop.agentic',
+    );
+    expect(text.content).toContain('usecase settle_order');
+    expect(bundle.manifest.layers.target.text).toBe('src/shop/shop.agentic');
+
+    const delta = await propose(
+      'change:propose',
+      { delta: additionDelta(), proposal },
+      textHandle.port,
+    );
+    expect(delta.isError).toBe(true);
+    expect(delta.content[0]!.text).toEndWith('[bundle.text-module]');
+
+    // Attack 3: another module's grant gets the same answer whatever the base holds.
+    for (const args of [
+      { text: SETTLE_TEXT() },
+      { text: SETTLE_TEXT('Order.refund') },
+    ]) {
+      const refused = await propose(
+        'change:propose:other',
+        { ...args, proposal },
+        textHandle.port,
+      );
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0]!.text).toEndWith('[auth.scope-missing]');
+    }
+    expect(await leftovers(textRepo)).toEqual(before);
+  }, 300_000);
 
   test('change:propose returns the bundle, the same one twice, and leaves nothing behind', async () => {
     const before = await leftovers(repo);
@@ -422,6 +506,35 @@ describe('agentic mcp --http propose_change', () => {
     expect(r.content[0]!.text).toEndWith('[mcp.input-too-large]');
     expect(r.content[0]!.text).not.toContain('SECRET-MARKER');
     expect(await leftovers(repo)).toEqual(before);
+  });
+
+  test('the scope is checked before the text is read or the base consulted', async () => {
+    const proposal = shopProposal();
+    const refused = async (scope: string, args: object) => {
+      const r = await propose(scope, { ...args, proposal });
+      expect(r.isError).toBe(true);
+      return r.content[0]!.text;
+    };
+    expect(
+      await refused('change:propose:other', { text: REFUND_TEXT }),
+    ).toEndWith('[auth.scope-missing]');
+    // Exists in the base (Order.pay) vs not (Order.refund): the caller cannot tell them apart.
+    const exists = await refused('change:propose:other', {
+      text: SETTLE_TEXT('Order.pay'),
+    });
+    const missing = await refused('change:propose:other', {
+      text: SETTLE_TEXT('Order.refund'),
+    });
+    expect(missing).toEndWith('[auth.scope-missing]');
+    expect(missing).not.toContain('reference-unknown');
+    expect(exists).toBe(missing);
+    expect(
+      await refused('domain:read', { text: 'this is not a proposal' }),
+    ).toEndWith('[auth.scope-missing]');
+    const big = { ...additionDelta(), description: 'x'.repeat(300 * 1024) };
+    expect(await refused('change:propose:other', { delta: big })).toEndWith(
+      '[mcp.input-too-large]',
+    );
   });
 
   test('an input of exactly 256 KiB serialized is still accepted', async () => {

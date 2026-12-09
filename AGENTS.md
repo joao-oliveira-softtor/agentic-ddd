@@ -12,6 +12,8 @@ Este repositório é o framework `@agentic-ddd` (em `src/`) e o app de exemplo `
 - Testes com `bun:test`; snapshots em `__snapshots__/` são revisados como código.
 - Teste novo em `test/` fora de `evals-*` entra em `verify.test` do `agentic.config.ts` (o `evals-verification-scope` confere); teste que roda `verify --item` aninhado vai como `test/evals-*`.
 - `ts-pattern` é só devDependency: não importar em `src/` (quebra `test:package`); lá vale `switch`/narrowing manual.
+- Import de pasta em `src/` (`'../../compiler/lang'`) quebra o `test:package`: o pacote acrescenta `.js` ao caminho. Importe o arquivo (`'../../compiler/lang/index'`).
+- ADR novo: atualizar "the next one is `ADR-NNNN.md`" em `docs/agents/domain.md` na mesma PR.
 - Teste que simula falha com link simbólico (link quebrado, link de pasta) muda de comportamento no `ci-windows`; simule a falha com `spyOn` no export do módulo.
 - A sessão principal deve planejar com o ecc:plan e coordenar o trabalho separando em tasks identificando dependências entre as tasks e direcionando-as para subagents
 - Modelo de cada subagent pelo trabalho, sempre explícito no dispatch (um fork herda o modelo da sessão): haiku para tarefa mecânica com brief completo (resolver conflito de `CHANGELOG.md`); sonnet como padrão de implementação, correção, revisão de escopo claro e medição ub-mode (julgar mutante equivalente pede critério); opus para arquitetura, segurança, revisão final e causa raiz difícil. Escreva o brief para que o modelo mais barato que dá conta da tarefa a conclua sem perguntar. Isso vale para desenvolver este repo; o padrão do framework para os adaptadores continua `model: inherit` (ADR-0003).
@@ -48,5 +50,5 @@ Este repositório é o framework `@agentic-ddd` (em `src/`) e o app de exemplo `
 - Tests declare what they cover with `covers([...ids], title)` from `@agentic-ddd/testing`.
 - Business rule change: first write the proposal in `changes/NNNN-<slug>/proposal.md` (delta, acceptance criteria and a `## Motivo` section), implement it and run `bun run agentic compile`; for a change already made in the code, `bun run agentic compile --draft-change <slug>` generates the draft.
 - A task is only complete when `bun run agentic verify <NNNN>` returns `done` or `needs-human`.
-- Generated (do not edit): `.agents/skills`, `.agentic/runtime`, the skill mirrors and this block. Change the decorated code and run `bun run agentic compile`; CI runs `bun run agentic compile --check`.
+- Generated (do not edit): `.agents/skills`, `.agentic/runtime`, the skill mirrors and this block. In a module with `text`, change the `.agentic` file and run `bun run agentic generate`; elsewhere change the decorated code; then run `bun run agentic compile`. CI runs `bun run agentic compile --check`.
 <!-- agentic-ddd:end -->

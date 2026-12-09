@@ -3,6 +3,8 @@ export const USAGE = [
   '  agentic-ddd compile [--check] [--report] [--draft-change <slug>] [--config <file>] [--out-root <dir>]',
   '  agentic-ddd apply <bundle-dir> [--yes] [--root <dir>]   (without --yes: lists the files, writes nothing; the bundle hash proves integrity, not authenticity; applying runs the code of the bundle during compile, so apply only trusted bundles; writes only under module paths and one changes/NNNN-slug)',
   '  agentic-ddd ir [--config <file>]',
+  '  agentic-ddd spec <file.agentic> [--ir | --graph | --next | --packet <item> | --brief <item>]',
+  '  agentic-ddd generate [--module <name>] [--rename <old-id>=<new-id>]... [--allow-remove] [--config <file>]   (makes the code of a module declared with `text` in agentic.config.ts follow its text; an item that left the text is removed only while it is still a skeleton, unless --allow-remove)',
   '  agentic-ddd status [--json] [--static] [--change NNNN] [--config <file>]',
   '  agentic-ddd next [--json] [--change NNNN] [--config <file>]',
   '  agentic-ddd packet <item> [--config <file>]',

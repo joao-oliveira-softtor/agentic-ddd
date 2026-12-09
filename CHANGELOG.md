@@ -4,6 +4,54 @@
 
 - **A timed-out or aborted command no longer leaves its descendants running (#205):** `verify` commands and the bundle's child steps killed only the direct process, so the `tsc` that `bun run typecheck` starts kept running. On Linux and macOS the command now runs in a process group of its own, and a timeout or an abort kills the whole group; on Windows the process tree is killed with `taskkill /T`. Because a command in its own group no longer gets the signals sent to the terminal's group, `SIGINT` (Ctrl-C), `SIGHUP` and `SIGTERM` are handed on to every running command; with no other listener for that signal the process then ends by it as before, and an application that listens for it itself (the MCP server) still decides. Limits: the kill is `SIGKILL`, so the command's own cleanup does not run; a descendant that starts its own session escapes; on Windows a descendant whose parent already exited is not reached. A command in its own session has no controlling terminal, so one that asks for a password on `/dev/tty` now fails instead of asking.
 
+## [0.8.0] — 2026-12-02
+
+- The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
+
+- The README walks through a text change becoming a change proposal (edit the `.agentic`, `generate`, `compile --draft-change`), an end-to-end test proves the delta and the items the proposal affects, the `agentic-ddd` skill says that a draft lists rule examples as criteria and that a fragment is appended to a text module's `.agentic` file, and the README and roadmap say phases 1 to 6 of the business language are delivered (#265).
+
+- In a module with `text`, a `propose_change` fragment is appended to the module's `.agentic` file and the bundle carries it with the code the generator writes; a JSON `delta` for such a module is refused with `bundle.text-module` (#264).
+
+- `agentic compile --draft-change` turns the examples of the rules added or changed in a module with `text` into acceptance criteria of the proposal ([ADR-0014](docs/adr/ADR-0014.md)) (#263).
+
+- Phases 4 and 6 of the business language joined; a `propose_change` fragment with field constraints is refused for a module written in decorators (`lang.not-proposable`) (#262).
+
+- `examples/orders` declares `text: 'orders.agentic'`: the text is its source of truth, its decorators are generated, and the text and decorator packets have the same `specHash` for every item (#243).
+
+- The `agentic-ddd` skill, the `AGENTS.md` block of projects with text modules and the role cores say that rules change in the text and executors change bodies and tests; text briefs list the rule examples (#242).
+
+- `agentic-ddd generate` removes items that left the text (a declaration that is no longer the generated skeleton only with `--allow-remove`) and renames with `--rename <old-id>=<new-id>`, keeping the body and updating imports and references in the module folder (#241).
+
+- `agentic-ddd generate` updates the generated parts of a module that already has code, keeping hand-written bodies (#240).
+
+- `agentic compile` and `compile --check` fail with `lang.drift` when the decorators of a module with `text` differ from its business language text (#239).
+
+- `agentic-ddd generate` writes the decorated skeleton of a new module from its `.agentic` file, declared as `modules[].text`, including operators and relations (#238).
+
+- Business language fields accept a description, `min`, `integer` and `values`, and the IR built from the text lists fields by name ([ADR-0012](docs/adr/ADR-0012.md)) (#237).
+
+- `propose_change` takes `text`, the change written in the business language, in place of `delta` (exactly one of them); the text is read, never executed, adds new items that may cite existing ones, and cannot change an existing item; operators and relations are refused (`lang.not-proposable`). Input over 256 KiB is refused before the scope check; the first 10 text errors are returned. New reference `references/business-language.md` in the authoring skill ([ADR-0013](docs/adr/ADR-0013.md)) (#247).
+
+- Business language messages cut names at 80 characters and show invisible characters as `U+XXXX`; names can no longer carry default-ignorable code points such as U+FE0F (#246).
+
+- A list nested more than 5 levels deep is refused in any Delta, JSON or text (`delta.type-invalid`); the operator, `can`, `approval`, `contains` and `references` lists of the business language are capped at 200, and an overflow names the list; operator and relation errors show only once the rest of the text is valid (#245).
+
+- Value objects in field schemas built from the business language are expanded inline, the shape the decorators write, so packets from the text show the fields of `items` and keep the same `specHash` as the decorators where both say the same; expansion stops at a cycle, after 5 nested value objects and after 100 expanded fields per schema (#234).
+
+- `agentic-ddd spec <file.agentic> --packet <item>` and `--brief <item>` print the packet and the executor brief of an item from the text, with no TypeScript loaded; the brief points the executor at a `*.ts` file under the module folder and forbids `*.agentic` files. Both refuse a file outside the current folder (`lang.file-outside-root`) (#233).
+
+- `agentic-ddd spec <file.agentic> --graph` and `--next` print the work items and the waves of a module written in the business language, without loading `agentic.config.ts` or the domain code; every item is `declared` ([ADR-0011](docs/adr/ADR-0011.md)) (#232).
+
+- Error messages of the business language now come out in the business wording, in English or Portuguese by the first word of the file (`módulo` gives Portuguese); `list of` / `lista de` and the type words `texto`, `número`, `booleano`, `data-hora` are accepted, and names may carry combining marks. The code in brackets and the `<file>:<line>:<column>` format do not change (#225).
+
+- The business language declares relations (`contains`, `references`) and the `operator` (`instructions`, `can`, `approval`); the IR built from the text now carries them, `orders.agentic` declares `order-operator`, and the `orders` equivalence test compares the whole normalized IR except value objects (#224).
+
+- The business language declares `port` and `usecase` (`when`, `unless`, `input`, `output`, `uses`, `emits`, `needs`); the IR built from the text now carries `ports` and `useCases`, `orders.agentic` declares its three use cases, and the `orders` equivalence test compares `useCases` too (#223).
+
+- `agentic-ddd spec <file.agentic> --ir` prints the IR built from the text, the same structure `agentic-ddd ir` prints from the decorators, and `checkLang` now returns it as `ir`. The `orders` equivalence test compares IR against IR (#222).
+
+- New command `agentic-ddd spec <file.agentic>` reads a module written in the business language (Portuguese or English fixed words, see [ADR-0009](docs/adr/ADR-0009.md)) and prints the neutral model as JSON. Syntax and validation errors print `<file>:<line>:<column>: <message> [<code>]` and exit 1. The decorators stay the source of truth: `compile` does not read the text yet (#213).
+
 - On Windows, the MCP hides another module's rule globs whatever their case (`Examples/Billing/**`), with the same case rule as `isInModule` (#195).
 
 - Internal: the operator loop and `runUseCase` now share one step executor (`executeStep`) for the emits guard, the drain and the outcome of a use-case execution. No behaviour change (#187).
@@ -18,7 +66,7 @@
 
 - **Robustness fixes from an audit (#176):**
   - `compile` writes the lock before it archives the applied proposal, and `archiveProposal` accepts a proposal that was already moved, so a crash in between no longer leaves `proposal.archived-not-in-lock` with a lock that git cannot restore, and the next `compile` finishes the interrupted archive instead of failing with `proposal.applied-not-archived`; the hint of that finding now says where to restore the lock from.
-  - `verify` runs each configured command (and the item typecheck) through one `runCommand` helper: a failing command now shows the last 20 lines of its output (stdout, then stderr), and a command that runs longer than 10 minutes is killed with its descendants (#205) and reported as the new `verify.command-timeout` instead of hanging `verify`.
+  - `verify` runs each configured command (and the item typecheck) through one `runCommand` helper: a failing command now shows the last 20 lines of its output (stdout, then stderr), and a command that runs longer than 10 minutes is killed (the direct process only, #205) and reported as the new `verify.command-timeout` instead of hanging `verify`.
   - The skills installer says which path to remove, and to run again, when it refuses to replace a file or link.
   - A `ValueObject` built from props with an own `__proto__` key (for example from `JSON.parse`) keeps its prototype.
   - The `ci` and `ci-windows` jobs are one matrix (same check names), and `CompileResult.ir` is no longer typed as nullable.
@@ -26,6 +74,8 @@
 - **`propose_change` reads the base config in a child process (#177):** the MCP server imported the project's `agentic.config.ts` (and the domain it loads) on every `propose_change`, so each call left another copy of those modules in the long-lived server. The base config, module, lock and team rules are now read by an internal `bundle-base` CLI step in a child process, like the compile and analysis steps, under the same time limit and scrubbed environment. Refusals keep their codes; a crash of that step is reported as `bundle.compile-failed` and a hang as `bundle.compile-timeout`. Files the server reads or writes for the bundle must stay inside the worktree: a symlink or hard link that leads out, or a child output path that already exists, is refused (`bundle.path-escape` or `bundle.compile-failed`).
 
 - **Follow-ups from the Runtime MCP review (#141):** `isInModule` and `moduleOfPath` compare paths case-insensitively on Windows only; the MCP server types its request context with the SDK's `ServerContext`; the Windows `canonicalPath` cache is cleared when it passes 1000 entries.
+
+See [docs/releases/0.8.0.md](docs/releases/0.8.0.md).
 
 ## [0.7.0] — 2026-11-10
 
@@ -239,3 +289,4 @@ Veja [demonstração e validação](docs/releases/0.1.0.md) e [roadmap](docs/ROA
 [0.5.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.5.0
 [0.6.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.6.0
 [0.7.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.7.0
+[0.8.0]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.0

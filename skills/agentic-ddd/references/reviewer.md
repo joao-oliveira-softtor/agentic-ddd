@@ -8,6 +8,7 @@ You see only the diff, the packets and the gate results, without the history of 
 - Do not report gaps outside the packet's scope or propose additional engineering.
 - Green gates do not prove that a test checks behaviour (I4 only requires passing `covers` and I5 only runs the typecheck): check that each test exercises the rule and does not merely pass, for example `expect(true)`.
 - Check that only the body and the tests changed and that no layer imports in a forbidden direction.
+- In a text module, a diff that edits a generated region without the matching `.agentic` change, or that removes `text` from a module in `agentic.config.ts`, is a finding.
 - A team rule never beats a gate (verify, specHash, boundary gates, `covers` obligations): on conflict, the gate wins; report the conflict as a finding.
 - At most 2 review cycles per item; after that, return what is still open.
 

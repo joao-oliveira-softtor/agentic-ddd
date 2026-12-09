@@ -53,6 +53,8 @@ export const ERROR_CODES = {
   'bundle.path-escape':
     'A rendered or proposal path resolves outside the module or the changes directory.',
   'bundle.proposal-invalid': 'The proposal slug is not kebab-case.',
+  'bundle.text-module':
+    'The module is written in the business language: send the change as text, not as a Delta.',
 
   // cli
   'cli.argument-count':
@@ -163,6 +165,32 @@ export const ERROR_CODES = {
   'ir.usecase-missing':
     'A class referenced as a use-case has no @AgentUseCase.',
 
+  // lang
+  'lang.brief-invalid':
+    'A brief built from the business language cannot be rendered (for example, it is over the token budget).',
+  'lang.constraint-invalid':
+    'A field constraint (integer, min, values or a description) does not fit the type of its field.',
+  'lang.drift':
+    'The decorated code of a module with text differs from that text (an item added, modified or removed).',
+  'lang.file-outside-root':
+    'A business language file given to --packet or --brief is outside the current folder.',
+  'lang.file-unreadable':
+    'The business language file is missing or cannot be read.',
+  'lang.text-outside-module':
+    'The text of a module in agentic.config.ts points outside the module folder.',
+  'lang.module-mismatch':
+    'The module declared in the business language file is not the name of its module in agentic.config.ts.',
+  'lang.not-expressible':
+    'The code has something the business language cannot say (a use-case or value-object rule, an operator with limits or model other than the defaults), so generate would lose it.',
+  'lang.remove-implemented':
+    'An item left the text but its code has more than the generated skeleton (a written body or an extra member), or has no source file to find it in; generate removes it only with --allow-remove.',
+  'lang.rename-invalid':
+    'A --rename pair is not two full ids of the same kind, or the old id is not in the code of the module, or the new id is not in its text.',
+  'lang.not-proposable':
+    'A business language text sent to propose_change declares an operator or a relation, which a proposal cannot carry yet, or a field constraint or description for a module written in decorators.',
+  'lang.syntax':
+    'The business language file does not parse: unexpected word or sign, unknown character or unterminated text.',
+
   // lint
   'lint.body-tokens': 'A generated skill body exceeds the token budget.',
   'lint.description-invalid':
@@ -194,6 +222,8 @@ export const ERROR_CODES = {
   'mcp.origin-denied': 'The request Origin header is not allowed.',
   'mcp.propose-busy':
     'Another propose_change is running on this server; retry shortly.',
+  'mcp.propose-input-invalid':
+    'propose_change needs exactly one of delta or text.',
   'mcp.propose-unavailable':
     'propose_change needs a working copy with a git history; this server serves a published lock.',
   'mcp.publish-busy':

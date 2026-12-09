@@ -67,6 +67,10 @@ A #69 (servidor MCP remoto) e o épico #70 não entram nesta versão e seguem ab
 
 [Release](releases/0.7.0.md) e [changelog](../CHANGELOG.md). Entrega 18 issues da auditoria da 0.6.0 e das revisões seguintes: runtime (#160 a #164, #183, #184, #186), compilador e skills (#167 a #170, #173, #178), Domain MCP (#165, #166) e CI (#171, #172). Há mudanças de comportamento e duas quebras de contrato (`UseCaseContext.signal` obrigatório e, no MCP, token sem `domain:read` recusado pelas tools de domínio), listadas na nota da release. O Runtime MCP (#123 e #124) passa para a versão seguinte, e os achados #174 a #177, #179 e #187 seguem abertos.
 
+## v0.8.0 — Linguagem de negócio e Runtime MCP
+
+[Release](releases/0.8.0.md) e [changelog](../CHANGELOG.md). Entrega as etapas 1 a 6 do épico [#212](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/212) ([ADR-0009](adr/ADR-0009.md) a [ADR-0014](adr/ADR-0014.md)), o Runtime MCP para Nest (#123 e #124) e os achados #174 a #177 e #179. Os limites conhecidos estão na issue [#280](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/280).
+
 ## Frente encerrada — Orquestração de agentes por camada e modelo
 
 Épico [#26](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/26) (sub-issues #27–#39). Objetivo: reduzir tokens e custo com briefs determinísticos por tarefa e distribuição do trabalho por camada entre Haiku, Sonnet e Opus. [Spec](superpowers/specs/2026-10-12-orquestracao-agentes-por-modelo.md), [ADR-0003](adr/ADR-0003.md), [plano](superpowers/plans/2026-10-13-orquestracao-agentes-por-modelo.md) e [pesquisa](research/2026-10-12-orquestracao-agentes-por-modelo/relatorio.md). **Entregue:** `packet --static`, gerador de briefs, executor de domínio isolado, gates de fronteira, papel de revisor, adapter Claude no harness, driver de orquestração com escalação, benchmark de revisão e a medição de custo de sessão (`evals:session-cost`). **Resultado:** o piloto cycle-21 ([#36](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/36), [resultado](superpowers/validation/2026-10-22-cycle-21/RESULTADO.md)) classificou S: Sonnet medium sozinho aceitou tanto quanto o roteamento, com custo um pouco menor. O padrão é o modelo `inherit` com brief e gates; o roteamento fica como experimento; #33 e #38 não serão feitas.
@@ -98,6 +102,21 @@ A linha de base do critério de sucesso é o A0 do piloto cycle-21 (Sonnet mediu
 | 4 | #123, #124 | MCP de runtime com operators como tools |
 
 À parte: [#106](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/106) (implementador sem supervisão), [#107](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/107) (migração do repositório para inglês) e [#108](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/108) (protocolo de verificação neutro).
+
+## Frente proposta — Linguagem de negócio
+
+Épico [#212](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/212), decidido no [ADR-0009](adr/ADR-0009.md). Objetivo: escrever o domínio em texto, em português ou inglês, e fazer desse texto a fonte do que hoje vem dos decorators.
+
+| Etapa | Issue                                                                                       | Entrega pretendida                                                                                                                                                                                                                | Depende de |
+| ----- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| 1     | [#213](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/213) | Texto vira spec: parser, validação, comando `spec`, prova com `orders`, ADR                                                                                                                                                       | —          |
+| 2     | [#214](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/214) | Vocabulário completo: casos de uso, ports, operators, relações; nomes de tipo e mensagens na língua do negócio                                                                                                                    | 1          |
+| 3     | [#215](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/215) | Grafo, ondas, pacotes e briefs a partir do texto. A IR já vem do texto desde a etapa 2 ([ADR-0010](adr/ADR-0010.md))                                                                                                              | 2          |
+| 4     | [#216](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/216) | Decorators e esqueletos gerados a partir do texto, com trava no CI contra divergência; a D11 deixa de valer. Exige resolver remover e renomear                                                                                    | 3          |
+| 5     | [#217](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/217) | Diferença entre duas versões do texto vira proposta de mudança                                                                                                                                                                    | 4          |
+| 6     | [#218](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/218) | Servidor MCP aceita o texto no lugar do JSON; suporte de editor se a medição pedir                                                                                                                                                | 3          |
+
+As etapas 1 a 6 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md), a 3 no [ADR-0011](adr/ADR-0011.md), a 4 no [ADR-0012](adr/ADR-0012.md), a 5 no [ADR-0014](adr/ADR-0014.md), a 6 no [ADR-0013](adr/ADR-0013.md)). Num módulo sem `text`, os decorators continuam sendo a fonte da verdade. Suporte de editor não foi feito: nenhuma medição o pediu ainda (ADR-0013 D8 diz qual pediria).
 
 ## Ordem das próximas frentes
 

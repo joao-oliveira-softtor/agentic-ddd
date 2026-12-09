@@ -37,16 +37,20 @@ describe('saída sem elemento tático', () => {
       root: ROOT,
       modules: [SHOP_MODULE],
     }).ir;
-    for (const ir of [orders, shop]) {
+    const keys: string[] = [
+      'entities',
+      'events',
+      'irVersion',
+      'modules',
+      'operators',
+      'useCases',
+    ];
+    for (const [ir, expected] of [
+      [orders, [...keys, 'valueObjects']],
+      [shop, keys],
+    ] as [typeof orders, string[]][]) {
       expect(ir).toStrictEqual(JSON.parse(JSON.stringify(ir)));
-      expect(Object.keys(ir).sort()).toEqual([
-        'entities',
-        'events',
-        'irVersion',
-        'modules',
-        'operators',
-        'useCases',
-      ]);
+      expect(Object.keys(ir).sort()).toEqual(expected);
     }
   });
 

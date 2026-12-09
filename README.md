@@ -1,6 +1,6 @@
 # @agentic-ddd
 
-Release atual: [v0.7.0](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.7.0), no npm como [`agentic-ddd`](https://www.npmjs.com/package/agentic-ddd). [Notas da release](docs/releases/0.7.0.md) · [Changelog](CHANGELOG.md) · [Próximos planos e issues](docs/ROADMAP.md).
+Release atual: [v0.8.0](https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.0), no npm como [`agentic-ddd`](https://www.npmjs.com/package/agentic-ddd). [Notas da release](docs/releases/0.8.0.md) · [Changelog](CHANGELOG.md) · [Próximos planos e issues](docs/ROADMAP.md).
 
 Uso em aplicações externas: `npm install agentic-ddd`; [instalação, exports públicos e compatibilidade](docs/distribution.md).
 
@@ -106,7 +106,7 @@ try {
 }
 ```
 
-`forRoot` exporta `LLM_PORT`, `APPROVAL_PORT`, `EVENT_BUS` e `OperatorRuntime`. `forFeature` recebe `operators`, `useCases` (classes ou providers com token da classe decorada), `providers` auxiliares e `imports` opcionais. Use-cases da allowlist precisam ter instâncias injetadas. Sem ApprovalPort, tools protegidas são negadas; o bus default é `InMemoryEventBus`, com publicação e handlers aguardados em ordem. Ele só alcança assinantes do mesmo processo e não guarda os eventos (`new InMemoryEventBus({ record: true })` guarda, para testes). Um handler que lança não interrompe os demais nem faz o `publish` falhar: o erro vai para a opção `onError(error, event)` ou, sem ela, para o `console.error`. Publicação reentrante no mesmo bus durante um handler é rejeitada explicitamente para evitar deadlock; reações enfileiradas estão no [backlog](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/10). `FakeLlm.requests` e `FakeApproval.requests` guardam o histórico para assertions; roteiro esgotado é erro explícito.
+`forRoot` exporta `LLM_PORT`, `APPROVAL_PORT`, `EVENT_BUS` e `OperatorRuntime`. `forFeature` recebe `operators`, `useCases` (classes ou providers com token da classe decorada), `providers` auxiliares e `imports` opcionais. Use-cases da allowlist precisam ter instâncias injetadas. Sem ApprovalPort, tools protegidas são negadas; o bus default é `InMemoryEventBus`, com publicação e handlers aguardados em ordem. Ele só alcança assinantes do mesmo processo e não guarda os eventos (`new InMemoryEventBus({ record: true })` guarda, para testes). Um handler que lança não interrompe os demais nem faz o `publish` falhar: o erro vai para a opção `onError(error, event)` ou, sem ela, para o `console.error`. Publicação reentrante no mesmo bus durante um handler é rejeitada explicitamente para evitar deadlock; reações enfileiradas estão no [backlog](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/10). `FakeLlm.requests` e `FakeApproval.requests` guardam o histórico para assertions; roteiro esgotado é erro explícito.
 
 O system combina instructions com o corpo da skill; tools incluem propósito, quando usar/não usar e JSON Schema. `context` vira uma mensagem user adicional em JSON. Se a serialização lançar erro ou não produzir JSON (por exemplo bigint, referência circular, função ou símbolo no nível superior), o run retorna `failed / invalid_context` com steps/eventos vazios, antes de chamar o LLM. `providerPayload` do assistant volta intacto no turno seguinte. Cada turno executa tools sequencialmente, valida entrada/saída Zod e devolve todos os resultados em uma única mensagem tool. Sucessos contêm `{ output, events: [{ name, payload }] }`; `unknown_tool`, `invalid_input` (issues Zod), `approval_denied` (motivo) e DomainError são recuperáveis. Aprovação negada nunca chama execute.
 
@@ -207,7 +207,181 @@ O pacote protege item, regras, contratos referenciados e critérios aplicáveis 
 
 Projetos ainda sem testes podem consultar `status`, `next` e `packet` para iniciar a implementação. A ausência de testes não certifica `done`; erros de importação ou coleta JUnit incompleta continuam impedindo consultas dinâmicas e verificação.
 
-Todos os comandos aceitam `--config`. Consultas retornam 0 mesmo com trabalho pendente; uso inválido retorna 2, análise/verificação falha retorna 1. A cobertura do operator executa os use-cases via `FakeLlm` e a composição Nest, incluindo aprovação negada e concedida.
+Todos os comandos, exceto `spec`, `apply` e `publish-lock`, aceitam `--config`. Consultas retornam 0 mesmo com trabalho pendente; uso inválido retorna 2, análise/verificação falha retorna 1. A cobertura do operator executa os use-cases via `FakeLlm` e a composição Nest, incluindo aprovação negada e concedida.
+
+## Linguagem de negócio
+
+É um jeito de escrever o domínio em texto simples, em português ou inglês, num arquivo `.agentic`. As etapas já entregues leem esse texto, validam, transformam em spec e montam a IR, a mesma estrutura que os decorators produzem. Um trecho de `examples/orders/orders.agentic`:
+
+```
+module orders
+
+value OrderItem "Item de um pedido." {
+  sku: string
+  quantity: number
+  unitPrice: number
+}
+
+entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado." {
+  states pending | confirmed | cancelled
+
+  rule ao-menos-um-item "Um pedido precisa ter ao menos um item."
+    example given "um pedido sem itens" when "ele é criado" then "a criação é rejeitada"
+
+  confirm() "Confirma um pedido pendente." {
+    pending -> confirmed
+    emits OrderConfirmed
+  }
+}
+
+usecase confirm_order "Confirma um pedido pendente." {
+  when "Quando o cliente ou o atendente confirmar um pedido pendente."
+  unless "Para pedidos já confirmados ou cancelados."
+  input {
+    order_id: string
+  }
+  output {
+    order_id: string
+    status: string
+  }
+  uses Order.confirm
+  emits OrderConfirmed
+}
+```
+
+Uma entidade contém outra (ou um objeto de valor) com `contains`, e cita outra com `references`; a entidade contida deixa de ser raiz:
+
+```
+entity Cart "Carrinho de compras." {
+  contains CartLine
+  references Customer
+}
+```
+
+O operator é o agente de IA do módulo: tem instruções, os casos de uso que pode executar (`can`) e os que pedem aprovação humana (`approval`):
+
+```
+operator order-operator "Opera o ciclo de vida de pedidos de compra: criar, confirmar e cancelar. Use quando a mensagem pedir uma ação sobre um pedido." {
+  instructions "Você opera pedidos de compra. Use apenas as tools disponíveis. Identifique o pedido pelo id antes de agir e responda em português."
+  can create_order, confirm_order, cancel_order
+  approval cancel_order
+}
+```
+
+Para ler o arquivo e ver a spec:
+
+```bash
+bun run agentic spec examples/orders/orders.agentic
+```
+
+Sem erro, o comando imprime a spec em JSON e devolve 0. Com erro de sintaxe ou de validação, imprime `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` e devolve 1. Arquivo ausente ou ilegível sai como `<arquivo>: cannot read the file [lang.file-unreadable]`, sem linha nem coluna, também com 1. O comando `spec` não lê `agentic.config.ts`.
+
+Com `--ir`, o comando imprime a IR, a mesma estrutura que `bun run agentic ir` imprime a partir dos decorators (por enquanto sem adapters nem regras de caso de uso, que o texto ainda não declara). Relações (`contains`, `references`) e operators aparecem na IR (`--ir`), não na spec; o `limits` e o `model` do operator saem sempre com os padrões do framework:
+
+```bash
+bun run agentic spec examples/orders/orders.agentic --ir
+```
+
+O mesmo arquivo dá o trabalho que o texto cria, sem ler código TypeScript do domínio:
+
+```bash
+bun run agentic spec examples/orders/orders.agentic --graph      # itens de trabalho e dependências (JSON)
+bun run agentic spec examples/orders/orders.agentic --next       # ondas: a ordem do trabalho
+bun run agentic spec examples/orders/orders.agentic --packet method:Order.cancel
+bun run agentic spec examples/orders/orders.agentic --brief method:Order.cancel
+```
+
+Todo item sai como `declared`: o texto não diz o que já foi implementado. Quando o código já existe e diz o mesmo que o texto, e nem uma proposta aberta nem uma mudança já aplicada (registrada no lock) acrescenta obrigação ao item, o pacote tem o mesmo `specHash` do pacote dos decorators, e o `verify` impresso nele aceita o código. Num módulo sem código, pacote e brief são uma prévia. `--packet` e `--brief` recusam arquivo fora da pasta atual. Ver [ADR-0011](docs/adr/ADR-0011.md).
+
+O Domain MCP aceita o texto no lugar do JSON: `propose_change` recebe `text` ou `delta`, um dos dois. O texto é lido, nunca executado, e segue o mesmo caminho do Delta. Ele só acrescenta itens novos, que podem citar o que já existe no projeto (um caso de uso novo que usa `Order.cancel`); um nome que já existe é recusado (`delta.name-collision`), operators e relações também, e mudar um item existente continua pelo JSON ou, num módulo em texto, editando o `.agentic`. Num módulo cuja fonte é o texto, o trecho é acrescentado ao fim do `.agentic` e o código sai do gerador; ali o `delta` em JSON é recusado (`bundle.text-module`). Limites para o texto de fora: 256 KiB, listas aninhadas em até 5 níveis, até 200 nomes nas listas de operator e de relação, os 10 primeiros erros. Ver [ADR-0013](docs/adr/ADR-0013.md).
+
+As palavras fixas valem nas duas línguas e podem ser misturadas no mesmo arquivo. Elas só valem onde a gramática espera uma: não são palavras reservadas.
+
+| Palavra     | Inglês         | Português                  |
+| ----------- | -------------- | -------------------------- |
+| módulo      | `module`       | `módulo`, `modulo`         |
+| entidade    | `entity`       | `entidade`                 |
+| valor       | `value`        | `valor`                    |
+| evento      | `event`        | `evento`                   |
+| "de"        | `of`           | `de`                       |
+| estados     | `states`       | `estados`                  |
+| regra       | `rule`         | `regra`                    |
+| exemplo     | `example`      | `exemplo`                  |
+| dado        | `given`        | `dado`                     |
+| quando      | `when`         | `quando`                   |
+| então       | `then`         | `então`, `entao`           |
+| estático    | `static`       | `estático`, `estatico`     |
+| emite       | `emits`        | `emite`                    |
+| porta       | `port`         | `porta`                    |
+| caso de uso | `usecase`      | `caso-de-uso`              |
+| exceto      | `unless`       | `exceto`                   |
+| entrada     | `input`        | `entrada`                  |
+| saída       | `output`       | `saída`, `saida`           |
+| usa         | `uses`         | `usa`                      |
+| precisa     | `needs`        | `precisa`                  |
+| contém      | `contains`     | `contém`, `contem`         |
+| referencia  | `references`   | `referencia`               |
+| operador    | `operator`     | `operador`                 |
+| instruções  | `instructions` | `instruções`, `instrucoes` |
+| pode        | `can`          | `pode`                     |
+| aprovação   | `approval`     | `aprovação`, `aprovacao`   |
+| lista       | `list`         | `lista`                    |
+
+Os tipos de campo e de parâmetro aceitam as grafias abaixo (as duas línguas, misturadas se quiser), ou o nome de uma entidade ou de um objeto de valor declarado no arquivo, ou `list of` / `lista de` seguido de um deles ou de um tipo da tabela:
+
+| Tipo      | Inglês      | Português          |
+| --------- | ----------- | ------------------ |
+| texto     | `text`      | `texto`            |
+| número    | `number`    | `número`, `numero` |
+| booleano  | `boolean`   | `booleano`         |
+| data-hora | `timestamp` | `data-hora`        |
+
+`string`, `number`, `boolean` e `Date` também são aceitos.
+
+As mensagens de erro saem na língua da primeira palavra do arquivo: se for uma grafia portuguesa (`módulo`, `entidade`...), em português; qualquer outro caso, inclusive arquivo vazio, em inglês. O código entre colchetes e o formato `<arquivo>:<linha>:<coluna>: <mensagem> [<código>]` não mudam. Só `cannot read the file` (arquivo ilegível) fica sempre em inglês, porque sem conteúdo não há língua para escolher. O mesmo erro (estado `shipped` que a entidade não tem):
+
+```
+orders.agentic:5:16: state "shipped" is not in the states of this entity [delta.reference-unknown]
+orders.agentic:5:16: o estado "shipped" não está nos estados desta entidade [delta.reference-unknown]
+```
+
+Limites conhecidos:
+
+- **Regras de entrada não cabem no texto.** Um campo tem só nome, tipo e se é opcional. `min(1)`, valor fixo e descrição de campo, que o `orders` tem hoje, ficam de fora (anotado na [#216](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/216)).
+- **A IR do texto tem objetos de valor que a dos decorators não tem.** `OrderItem`, `CreateOrderProps` e `OrderItemInput` são `interface` sem decorator no código; o texto precisa declará-los como `value`. A prova tira essa chave antes de comparar (ADR-0010).
+- **Tipo que é nome de entidade ou de objeto de valor vira "qualquer valor" no esquema da IR** (`{}`), como o gerador de código já faz. `Date` vira texto no formato de data e hora.
+- O Delta só acrescenta e os nomes são ASCII. Um estado pode ter marca combinante; nome de entidade, método e campo continua ASCII. Nomes seguem as regras do Delta: módulo em `kebab-case`; entidade, objeto de valor, evento e porta em `PascalCase`; caso de uso em `snake_case`; método e parâmetro em `camelCase`; campo começa com minúscula e aceita letras, dígitos e `_`; id de regra em `kebab-case`.
+- Erros das regras da IR apontam para a linha da declaração (a palavra `operator`, `entity` ou `port`); com duas declarações na mesma linha, para a primeira palavra da linha.
+- `source` e `modules[].path` da IR do texto são relativos à pasta em que o comando roda. A etapa 3 decide a raiz.
+- O tipo de retorno `void` é impresso como `nothing` na spec, e o texto não tem como escrevê-lo: basta omitir o tipo.
+
+Num módulo sem `text` no `agentic.config.ts`, os decorators continuam sendo a fonte da verdade e o `.agentic` não gera código nem muda o `compile`; num módulo que declara o texto, ele é a fonte (veja abaixo). As etapas seguintes estão no [roadmap](docs/ROADMAP.md). A decisão está no [ADR-0009](docs/adr/ADR-0009.md).
+
+Num módulo que declara o seu texto no `agentic.config.ts`, o texto é a fonte da verdade:
+
+```ts
+modules: [{ name: 'orders', path: 'examples/orders', text: 'orders.agentic' }],
+```
+
+```bash
+bun run agentic generate                                      # escreve decorators e esqueletos a partir do texto
+bun run agentic generate --rename method:Order.cancel=method:Order.void
+bun run agentic compile --draft-change <slug>                 # a proposta da mudança, como sempre
+```
+
+O gerador escreve os decorators, os esquemas e as assinaturas, e guarda os corpos escritos à mão. Um item que sai do texto sai do código; se a declaração já não é o esqueleto gerado, só com `--allow-remove`. O `compile` (e o `compile --check` do CI) falha com `lang.drift` quando um decorator editado à mão deixa de dizer o que o texto diz. Campos aceitam descrição, `min`, `integer` e `values`. Módulo sem `text` continua com os decorators como fonte. Ver [ADR-0012](docs/adr/ADR-0012.md).
+
+Uma mudança no texto vira a proposta de mudança: depois do `generate`, `bun run agentic compile --draft-change <slug>` compara a última compilação (o lock) com o código gerado do texto e grava `changes/NNNN-<slug>/proposal.md` com o que entra, muda e sai, e com os exemplos das regras como critérios de aceite. Um `propose_change` pelo MCP num módulo em texto acrescenta o trecho ao `.agentic` e devolve o código gerado dele. Ver [ADR-0014](docs/adr/ADR-0014.md).
+
+```bash
+# 1. edite o .agentic do módulo (por exemplo, uma regra nova com um exemplo)
+bun run agentic generate                         # escreve o código do que mudou
+bun run agentic compile --draft-change <slug>    # grava changes/NNNN-<slug>/proposal.md: o que entra, muda e sai, e os critérios
+# 2. preencha "## Motivo" na proposta (e ajuste os critérios, se quiser)
+bun run agentic compile                          # aceita a proposta
+bun run agentic next                             # o trabalho pendente do projeto, em ondas
+bun run agentic verify NNNN                      # os itens que a proposta afeta: done quando corpos e testes cobrem regras e critérios
+```
 
 ## Skill e agentes de desenvolvimento
 
@@ -294,7 +468,7 @@ bun run ci:docker --build                  # rebuild the image
 | `src/nestjs`      | `AgenticModule.forRoot/forFeature` e tokens de DI                                      |
 | `src/elysia`      | plugin `agentic()` e rotas de use-case tipadas para o Eden                             |
 | `src/testing`     | `covers()`, `createTestContext()`, `FakeLlm`, `FakeApproval` e bus in-memory           |
-| `src/cli`         | `agentic-ddd compile`, `ir`, `status`, `next`, `packet` e `verify`                     |
+| `src/cli`         | `agentic-ddd compile`, `ir`, `spec`, `status`, `next`, `packet` e `verify`             |
 | `examples/orders` | domínio de exemplo                                                                     |
 
 ## Roadmap
@@ -306,7 +480,9 @@ bun run ci:docker --build                  # rebuild the image
 - **v0.5.0**: modelo tático do domínio (value objects, relações entre agregados, ports, adapters e gates T1 a T3), regras do time, servidor MCP local e tutorial `matriculas` com braço de controle pré-registrado.
 - **v0.6.0**: primeira publicação no npm, como `agentic-ddd`. Mensagens e texto gerado em inglês com códigos de erro estáveis, Domain MCP por HTTP com OAuth e acesso por módulo, `propose_change` e `agentic apply` com bundle compilado, adaptador Elysia e suporte nativo a Windows.
 - **v0.7.0**: robustez. O runtime passa a expor o erro de um run que falha, valida o payload dos eventos, não perde `publish` sem `await`, dá `ctx.signal` ao use-case e aceita um prazo para use-case fora de operator (504 nas rotas Elysia). O compilador aguenta checkout com CRLF ou BOM, falha antes de sobrescrever um `AGENTS.md` ilegível e não apaga as skills antes de regravá-las. O `agentic apply` roda o código do bundle que aplica: só aplique bundle de origem confiável ([ADR-0007](docs/adr/ADR-0007.md), D15).
+- **v0.8.0**: linguagem de negócio. O domínio pode ser escrito em texto (`.agentic`, em português ou inglês), com o comando `spec`, o `generate` que escreve os decorators e esqueletos a partir do texto, o `compile --draft-change` que transforma a mudança do texto em proposta com critérios de aceite, e o `propose_change` do Domain MCP aceitando `text`. Também sai o Runtime MCP para aplicações Nest (`AgenticHttpModule`), a correção da saída cortada do CLI em pipe (#219) e as correções de #174 a #179. Mudanças que quebram: `propose_change` com `delta` JSON é recusado em módulo com `text`, e `verify` passa a exigir teste para o `uses` e o `emits` que uma proposta acrescenta ([ADR-0009](docs/adr/ADR-0009.md) a [ADR-0014](docs/adr/ADR-0014.md)).
 - **Foco atual**: medir se o modelo tático e o framework melhoram o aceite dos agentes, com o ciclo 22 (C0 contra F, pré-registrado e ainda sem execução real; [ADR-0006](docs/adr/ADR-0006.md), D10). O épico #26 está encerrado ([ADR-0003](docs/adr/ADR-0003.md)). O adapter real de LlmPort (#7) e a demonstração CLI com aprovação (#8) estão **em pausa** ([ADR-0004](docs/adr/ADR-0004.md)).
+- **Linguagem de negócio** (etapas 1 a 6 entregues): escrever o domínio em texto, em português ou inglês, e transformá-lo em spec. Veja o [ADR-0009](docs/adr/ADR-0009.md), o [ADR-0010](docs/adr/ADR-0010.md), o [ADR-0011](docs/adr/ADR-0011.md), o [ADR-0012](docs/adr/ADR-0012.md), o [ADR-0013](docs/adr/ADR-0013.md), o [ADR-0014](docs/adr/ADR-0014.md) e o épico [#212](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/212).
 - **Backlog**: `reactsTo`, contratos gerados e propostas paralelas. Veja [issues, dependências e critérios de aceite](docs/ROADMAP.md).
 
 Design: [`docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md`](docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md) · Decisões: [`docs/adr/ADR-0001.md`](docs/adr/ADR-0001.md)

@@ -21,6 +21,7 @@ export const RENDERER_IMPORTS = {
     'AgentUseCase',
     'AgentValueObject',
     'Invariant',
+    'Operator',
   ],
   zod: ['z'],
 } as const;
