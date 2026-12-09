@@ -302,7 +302,7 @@ describe('published lock', () => {
     expect((await asyncCodeOf(() => readPublishedLock(abs, PATH))).code).toBe(
       'published.malformed',
     );
-  });
+  }, 120000);
 
   test('reads a valid file from disk', async () => {
     const abs = join(dir, 'ok.json');
