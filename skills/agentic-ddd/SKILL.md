@@ -26,3 +26,7 @@ When implementing bodies, keep the lines of the following declarations by using 
 An item requires `verify --item` with the original hash and the result `done`. A change ends with `verify NNNN`: `done` completes it, `needs-human` exposes pending manual acceptance. A static query never certifies `done`. Do not confuse a successful `compile` (applies/archives declarations) with finished implementation.
 
 Language: reply to the user in the user's language. Never translate identifiers, invariant IDs or business text (`text`, `description`, `instructions`, proposals); keep them exactly as written.
+
+**What the framework does not describe.** The framework describes the domain, the application layer and the operators. These parts of a NestJS application have no declaration, no work item and no verification: HTTP controllers and routes (DTOs, status codes, guards); the wiring of NestJS modules and providers; the persistence schema and migrations; who listens to an event (an event is declared with its payload, but a subscriber is not a work item; reactive operators are issue #10 of the agentic-ddd repository).
+
+The spec ends there: plan review and tests for these parts on their own.
