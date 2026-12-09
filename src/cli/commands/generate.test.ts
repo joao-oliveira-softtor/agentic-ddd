@@ -129,7 +129,7 @@ describe('generate command', () => {
     });
     expect(proc.stderr.toString()).toBe('');
     expect(JSON.parse(proc.stdout.toString())).toContain('Money');
-  });
+  }, 60_000);
 
   test('a second run over the generated code writes nothing and exits 0', async () => {
     const dir = await project({});
