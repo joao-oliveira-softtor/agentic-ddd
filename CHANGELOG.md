@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- Four tests that could pass bun's default 5 s limit on the Windows CI job have an explicit 120 s timeout, like the slow tests already in `test/orchestrate.test.ts` and `test/skills-example.test.ts`: `gates reais: valueobject…`, `example cria tutorial completo sob ancestral simbólico`, `an oversized file fails with malformed` and `instala <scope>: formatos nativos…` (#231).
+
 ## [0.8.0] — 2026-12-02
 
 - The CLI output is no longer cut when stdout is a pipe and the result is larger than the pipe buffer (for example `agentic-ddd ir | wc -c` on a big project); the process now exits only after stdout drains (#219).
