@@ -366,6 +366,23 @@ const usesNames = (st: ts.Statement): boolean =>
   !ts.isImportDeclaration(st) &&
   !(ts.isExportDeclaration(st) && st.moduleSpecifier);
 
+/** A member name (`x.Name`, `A.Name`, a key, a method name) is not a reference to a name in scope. */
+const isMemberName = (id: ts.Identifier): boolean => {
+  const p = id.parent;
+  return (
+    (ts.isPropertyAccessExpression(p) && p.name === id) ||
+    (ts.isQualifiedName(p) && p.right === id) ||
+    ((ts.isPropertyAssignment(p) ||
+      ts.isPropertyDeclaration(p) ||
+      ts.isPropertySignature(p) ||
+      ts.isMethodDeclaration(p) ||
+      ts.isMethodSignature(p) ||
+      ts.isGetAccessorDeclaration(p) ||
+      ts.isSetAccessorDeclaration(p)) &&
+      p.name === id)
+  );
+};
+
 /** The names a file imports or declares at its top level, and those its code refers to (comments and strings are not code). */
 function scanFile(source: string): { scope: Set<string>; used: Set<string> } {
   const file = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
@@ -375,7 +392,7 @@ function scanFile(source: string): { scope: Set<string>; used: Set<string> } {
     ),
   );
   const used = new Set<string>();
-  file.statements.filter(usesNames).forEach((st) => identifiersOf(st, used));
+  file.statements.filter(usesNames).forEach((st) => identifiersOf(st, used, isMemberName));
   return { scope, used };
 }
 
@@ -394,11 +411,17 @@ function importsFor(
   const has = (t: string, name: string): boolean =>
     new RegExp(`\\b${name}\\b`).test(t);
   const { scope, used: kept } = scanFile(whole);
-  const used = (name: string): boolean =>
-    texts.some((t) => has(t, name)) || (kept.has(name) && !scope.has(name));
+  // a name only the kept code uses may be used there as a value, which a type-only import breaks
+  const wanted = (i: FragmentImport): FragmentImport | undefined =>
+    texts.some((t) => has(t, i.name))
+      ? i
+      : kept.has(i.name) && !scope.has(i.name)
+        ? { ...i, typeOnly: false }
+        : undefined;
   const here = target.replace(/\.ts$/, '');
-  return r.imports.flatMap((i) => {
-    if (!used(i.name)) return [];
+  return r.imports.flatMap((rendered) => {
+    const i = wanted(rendered);
+    if (!i) return [];
     if (!i.spec.startsWith('.')) return [i];
     const there =
       ctx.where.get(i.name)?.replace(/\.ts$/, '') ??
@@ -737,9 +760,13 @@ function methodOf(content: string, id: string): ts.MethodDeclaration {
   )!;
 }
 
-const identifiersOf = (node: ts.Node, out = new Set<string>()): Set<string> => {
-  if (ts.isIdentifier(node)) out.add(node.text);
-  node.forEachChild((c) => void identifiersOf(c, out)); // a truthy return would stop the walk
+const identifiersOf = (
+  node: ts.Node,
+  out = new Set<string>(),
+  skip?: (id: ts.Identifier) => boolean,
+): Set<string> => {
+  if (ts.isIdentifier(node) && !skip?.(node)) out.add(node.text);
+  node.forEachChild((c) => void identifiersOf(c, out, skip)); // a truthy return would stop the walk
   return out;
 };
 

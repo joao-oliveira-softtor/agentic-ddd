@@ -1134,7 +1134,7 @@ describe('generateModule over code, imports of names a kept declaration uses', (
   test('updating an entity brings back the import of a type used by a kept declaration', () => {
     const out = written(over(code, DESCRIBED, edited(cart)));
     expect(out).toContain("description: 'Outro.'");
-    expect(imports(out)).toEqual(["import { type Money } from './money';"]);
+    expect(imports(out)).toEqual(["import { Money } from './money';"]);
   });
 
   test('a method added to an entity brings back the import of a type a kept declaration uses', () => {
@@ -1161,7 +1161,7 @@ describe('generateModule over code, imports of names a kept declaration uses', (
     const out = written(
       over(code, DESCRIBED, edited((c) => `// import Money later\n${cart(c)}`)),
     );
-    expect(imports(out)).toEqual(["import { type Money } from './money';"]);
+    expect(imports(out)).toEqual(["import { Money } from './money';"]);
   });
 
   test('a file without semicolons that imports the name is left alone', () => {
@@ -1205,6 +1205,31 @@ describe('generateModule over code, imports of names a kept declaration uses', (
     );
     const out = written(over(code, DESCRIBED, files));
     expect(closed(out)).toEqual(["CartClosed as Closed } from"]);
+  });
+
+  test('a name only a kept body uses as a value comes back as a value import', () => {
+    const files = edited((c) =>
+      cart(c).replace('    return notImplemented();', '    new Money();\n    return notImplemented();'),
+    );
+    expect(imports(written(over(code, DESCRIBED, files)))).toEqual([
+      "import { Money } from './money';",
+    ]);
+  });
+
+  test('a name reached through a namespace import is not imported', () => {
+    const files = edited((c) =>
+      c
+        .replace(EMITS, '    emits: [events.CartClosed],\n')
+        .replace(IMPORT, "import * as events from './cart.events';"),
+    );
+    expect(closed(written(over(code, DESCRIBED, files)))).toEqual([]);
+  });
+
+  test('a name that is only an object key is not imported', () => {
+    const files = edited((c) =>
+      c.replace(EMITS, '').replace(IMPORT, '') + '\nconst keys = { CartClosed: 1 };\n',
+    );
+    expect(closed(written(over(code, DESCRIBED, files)))).toEqual([]);
   });
 
   test('a name the file declares itself is not imported again', () => {
