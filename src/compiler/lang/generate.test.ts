@@ -1287,24 +1287,50 @@ usecase reclose_cart "Fecha de novo." {
     expect(out).not.toContain("'../domain/money'");
   });
 
-  test('an events file does not import the file of a value object when that file imports the events', () => {
-    const base = codeOfText(SHOP_MONEY);
+  const EVENTS = 'shop/domain/cart.events.ts';
+  /** The code of a text with `Money` declared inside `cart.ts`, whose `CartClosed` import `edit` may change. */
+  function moneyInCart(base: ReturnType<typeof codeOfText>, edit = (c: string) => c) {
     const money = base.files.get('shop/domain/money.ts')!;
     const files = new Map(base.files);
     files.delete('shop/domain/money.ts');
     files.set(
       'shop/domain/cart.ts',
-      base.files.get('shop/domain/cart.ts')! + money.slice(money.indexOf('export interface')),
+      edit(base.files.get('shop/domain/cart.ts')!) + money.slice(money.indexOf('export interface')),
     );
-    const EVENTS = 'shop/domain/cart.events.ts';
-    files.set(EVENTS, files.get(EVENTS)!.replace("import './money';\n", ''));
-    const ir = {
-      ...base.ir,
-      valueObjects: base.ir.valueObjects?.map((v) => ({ ...v, source: 'shop/domain/cart.ts:1' })),
-    };
-    const text = SHOP_MONEY.replace('"Fechado."', '"Fechado já."');
-    const out = over({ files, ir }, text, files).write.find((w) => w.path === EVENTS)!.content;
+    const valueObjects = base.ir.valueObjects?.map((v) => ({ ...v, source: 'shop/domain/cart.ts:1' }));
+    return { files, ir: { ...base.ir, valueObjects } };
+  }
+  const eventsOf = (r: ReturnType<typeof over>) => r.write.find((w) => w.path === EVENTS)!.content;
+  const FECHADO = SHOP_MONEY.replace('"Fechado."', '"Fechado já."');
+
+  test('an events file does not import the file of a value object when that file imports the events', () => {
+    const code = moneyInCart(codeOfText(SHOP_MONEY));
+    code.files.set(EVENTS, code.files.get(EVENTS)!.replace("import './money';\n", ''));
+    const out = eventsOf(over(code, FECHADO, code.files));
     expect(out).toContain('Fechado já.');
+    expect(out).not.toMatch(/import '\.\//);
+  });
+
+  test.each([
+    ['import type { CartClosed }'],
+    ['import { type CartClosed }'],
+  ])('a type-only import (%s) of the events does not make a cycle: the line stays', (imp) => {
+    const code = moneyInCart(codeOfText(SHOP_MONEY), (c) =>
+      c.replace('import { CartClosed }', imp),
+    );
+    code.files.set(EVENTS, code.files.get(EVENTS)!.replace("import './money';\n", ''));
+    expect(eventsOf(over(code, FECHADO, code.files))).toContain("import './cart';");
+  });
+
+  test('a new events file leaves out the line of a value object that cannot be imported from it', () => {
+    const NO_EVENT = SHOP_MONEY.replace(/event CartClosed[^}]*\}\n\n/, '').replace(
+      /\s+emits CartClosed/g,
+      '',
+    );
+    const base = codeOfText(NO_EVENT);
+    const code = moneyInCart(base, (c) => `import { CartClosed } from './cart.events';\n${c}`);
+    const out = eventsOf(over(code, SHOP_MONEY, code.files));
+    expect(out).toContain('class CartClosed');
     expect(out).not.toMatch(/import '\.\//);
   });
 

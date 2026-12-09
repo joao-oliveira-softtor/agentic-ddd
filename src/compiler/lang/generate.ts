@@ -439,7 +439,21 @@ const relativeTo = (target: string, there: string): string => {
   return rel.startsWith('.') ? rel : `./${rel}`;
 };
 
-/** True when the module `there` (no extension) has a relative import of `here`: a line back to it would be a cycle. */
+/** An import with no value in it (`import type`, or only `type` names) is erased at run time. */
+const isErased = (st: ts.ImportDeclaration): boolean => {
+  const c = st.importClause;
+  const named = c?.namedBindings;
+  return (
+    !!c &&
+    (c.isTypeOnly ||
+      (!c.name &&
+        !!named &&
+        ts.isNamedImports(named) &&
+        named.elements.every((e) => e.isTypeOnly)))
+  );
+};
+
+/** True when the module `there` (no extension) loads `here` at run time: a line back to it would be a cycle. */
 function importsBack(ctx: Context, there: string, here: string): boolean {
   const source = ctx.out.get(`${there}.ts`);
   if (source === undefined) return false;
@@ -448,6 +462,7 @@ function importsBack(ctx: Context, there: string, here: string): boolean {
     .statements.some(
       (st) =>
         ts.isImportDeclaration(st) &&
+        !isErased(st) &&
         posix
           .join(posix.dirname(there), (st.moduleSpecifier as ts.StringLiteral).text)
           .replace(/\.[cm]?[jt]s$/, '') === here,
@@ -483,9 +498,10 @@ const effectsFor = (ctx: Context, r: Rendered, target: string): string[] =>
 const withEffects = (ctx: Context, r: Rendered): string =>
   r.effects.reduce((content, spec) => {
     const to = effectSpec(ctx, r, r.path, spec);
-    return to === undefined
-      ? content
-      : content.replace(`import '${spec}';`, `import '${to}';`);
+    return content.replace(
+      `import '${spec}';${to === undefined ? '\n' : ''}`,
+      to === undefined ? '' : `import '${to}';`,
+    );
   }, r.content);
 
 const dedupe = (imports: readonly FragmentImport[]): FragmentImport[] => [
