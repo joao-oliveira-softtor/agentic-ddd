@@ -57,6 +57,8 @@ export interface Fragment {
    * `path`, without extension; a package import never matches). Others are ignored; the declaration goes when none is left.
    */
   readonly unimport?: readonly { readonly name: string; readonly from: string }[];
+  /** Modules deleted (paths like `path`, without extension): the `import '<spec>';` lines that load them go. */
+  readonly unimportFiles?: readonly string[];
 }
 
 export type RegionKey =
@@ -879,6 +881,17 @@ function wholeLines(source: string, node: ts.Node, file: ts.SourceFile): Edit {
   return { start, end, text: '' };
 }
 
+/** The edit that removes a whole import declaration with its line. */
+function dropDeclaration(
+  file: ts.SourceFile,
+  source: string,
+  decl: ts.ImportDeclaration,
+): Edit {
+  const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
+  const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
+  return { start, end: decl.end + line.length, text: '' };
+}
+
 /** The edit that drops the gone names from one import declaration, if it has any. */
 function unimportOne(
   file: ts.SourceFile,
@@ -886,13 +899,18 @@ function unimportOne(
   fragment: Fragment,
   gone: ReadonlySet<string>,
   decl: ts.ImportDeclaration,
+  modules: ReadonlySet<string>,
 ): Edit[] {
-  const named = decl.importClause?.namedBindings;
-  if (!named || !ts.isNamedImports(named)) return [];
   const spec = specOf(decl);
   const from = spec.startsWith('.')
     ? specKey(posix.join(posix.dirname(fragment.path), spec))
     : undefined;
+  const named = decl.importClause?.namedBindings;
+  if (!decl.importClause)
+    return from !== undefined && modules.has(from)
+      ? [dropDeclaration(file, source, decl)]
+      : [];
+  if (!named || !ts.isNamedImports(named)) return [];
   const keep = named.elements.filter(
     (e) => !gone.has(`${from} ${(e.propertyName ?? e.name).text}`),
   );
@@ -905,11 +923,9 @@ function unimportOne(
         text: `{ ${keep.map((e) => e.getText(file)).join(', ')} }`,
       },
     ];
-  const kept = decl.importClause!.name;
+  const kept = decl.importClause.name;
   if (kept) return [{ start: kept.end, end: named.end, text: '' }];
-  const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
-  const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
-  return [{ start, end: decl.end + line.length, text: '' }];
+  return [dropDeclaration(file, source, decl)];
 }
 
 function unimportEdits(
@@ -920,7 +936,10 @@ function unimportEdits(
   const gone = new Set(
     (fragment.unimport ?? []).map((u) => `${u.from} ${u.name}`),
   );
+  const modules = new Set((fragment.unimportFiles ?? []).map(specKey));
   return file.statements
     .filter(ts.isImportDeclaration)
-    .flatMap((decl) => unimportOne(file, source, fragment, gone, decl));
+    .flatMap((decl) =>
+      unimportOne(file, source, fragment, gone, decl, modules),
+    );
 }

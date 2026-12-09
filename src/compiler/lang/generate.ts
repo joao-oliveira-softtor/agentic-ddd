@@ -361,15 +361,22 @@ const importedNames = (c: ts.ImportClause | undefined): string[] => {
   ];
 };
 
-/** The names a file imports or declares at its top level. */
-function namesInScope(source: string): Set<string> {
-  if (source === '') return new Set();
+/** An import, or a re-export from another module, does not use a name; the rest of the file does. */
+const usesNames = (st: ts.Statement): boolean =>
+  !ts.isImportDeclaration(st) &&
+  !(ts.isExportDeclaration(st) && st.moduleSpecifier);
+
+/** The names a file imports or declares at its top level, and those its code refers to (comments and strings are not code). */
+function scanFile(source: string): { scope: Set<string>; used: Set<string> } {
   const file = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
-  return new Set(
+  const scope = new Set(
     file.statements.flatMap((st) =>
       ts.isImportDeclaration(st) ? importedNames(st.importClause) : declaredNames(st),
     ),
   );
+  const used = new Set<string>();
+  file.statements.filter(usesNames).forEach((st) => identifiersOf(st, used));
+  return { scope, used };
 }
 
 /**
@@ -386,9 +393,9 @@ function importsFor(
 ): FragmentImport[] {
   const has = (t: string, name: string): boolean =>
     new RegExp(`\\b${name}\\b`).test(t);
-  const scope = namesInScope(whole);
+  const { scope, used: kept } = scanFile(whole);
   const used = (name: string): boolean =>
-    texts.some((t) => has(t, name)) || (has(whole, name) && !scope.has(name));
+    texts.some((t) => has(t, name)) || (kept.has(name) && !scope.has(name));
   const here = target.replace(/\.ts$/, '');
   return r.imports.flatMap((i) => {
     if (!used(i.name)) return [];
@@ -406,21 +413,37 @@ const relativeTo = (target: string, there: string): string => {
   return rel.startsWith('.') ? rel : `./${rel}`;
 };
 
-/** The side-effect imports of a rendered file, pointed at where each value object really is. */
-function effectsFor(ctx: Context, r: Rendered, target: string): string[] {
+/** The spec of a side-effect import of `r`, pointed from `target` at where the value object really is (none: it is `target`). */
+function effectSpec(
+  ctx: Context,
+  r: Rendered,
+  target: string,
+  spec: string,
+): string | undefined {
   const here = target.replace(/\.ts$/, '');
-  return r.effects.flatMap((spec) => {
-    const rendered = posix.join(posix.dirname(r.path), spec);
-    const cls = ctx.rendered
-      .find((o) => o.path.replace(/\.ts$/, '') === rendered)
-      ?.classes.keys()
-      .next().value;
-    const there =
-      (cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '')) ??
-      rendered;
-    return there === here ? [] : [relativeTo(target, there)];
-  });
+  const rendered = posix.join(posix.dirname(r.path), spec);
+  const cls = ctx.rendered
+    .find((o) => o.path.replace(/\.ts$/, '') === rendered)
+    ?.classes.keys()
+    .next().value;
+  const there =
+    (cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '')) ??
+    rendered;
+  return there === here ? undefined : relativeTo(target, there);
 }
+
+/** The side-effect imports of a rendered file, pointed at where each value object really is. */
+const effectsFor = (ctx: Context, r: Rendered, target: string): string[] =>
+  r.effects.flatMap((spec) => effectSpec(ctx, r, target, spec) ?? []);
+
+/** A whole new file as rendered, with its side-effect imports pointed at where the value objects really are. */
+const withEffects = (ctx: Context, r: Rendered): string =>
+  r.effects.reduce((content, spec) => {
+    const to = effectSpec(ctx, r, r.path, spec);
+    return to === undefined
+      ? content
+      : content.replace(`import '${spec}';`, `import '${to}';`);
+  }, r.content);
 
 const dedupe = (imports: readonly FragmentImport[]): FragmentImport[] => [
   ...new Map(imports.map((i) => [`${i.spec} ${i.name}`, i])).values(),
@@ -538,7 +561,7 @@ function addClasses(
   const mine = [...r.classes].filter(([cls]) => added.has(cls));
   const present = findKey(ctx.files, r.path);
   if (present === undefined && mine.length === r.classes.size) {
-    ctx.out.set(r.path, r.content);
+    ctx.out.set(r.path, withEffects(ctx, r));
     for (const [cls] of mine) ctx.where.set(cls, r.path);
     return;
   }
@@ -640,7 +663,7 @@ function removeAll(ctx: Context, ids: readonly string[]): string[] {
     ctx.out.delete(file);
     deleted.push(file);
   }
-  dropImports(ctx, gone);
+  dropImports(ctx, gone, deleted);
   return deleted.sort();
 }
 
@@ -648,11 +671,21 @@ function removeAll(ctx: Context, ids: readonly string[]): string[] {
 function dropImports(
   ctx: Context,
   gone: readonly { name: string; from: string }[],
+  deleted: readonly string[],
 ): void {
   if (gone.length === 0) return;
+  const unimportFiles = deleted.map((f) => f.replace(/\.ts$/, ''));
   for (const [file, content] of ctx.out)
-    if (gone.some((g) => content.includes(g.name)))
-      apply(ctx, file, { imports: [], target: null, unimport: gone });
+    if (
+      gone.some((g) => content.includes(g.name)) ||
+      unimportFiles.some((f) => content.includes(posix.basename(f)))
+    )
+      apply(ctx, file, {
+        imports: [],
+        target: null,
+        unimport: gone,
+        unimportFiles,
+      });
 }
 
 const kindOfId = (id: string): string => id.slice(0, id.indexOf(':'));
