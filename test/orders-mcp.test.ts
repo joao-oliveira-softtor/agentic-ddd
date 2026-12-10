@@ -136,6 +136,10 @@ test('bun scripts/orders-mcp.ts prints exactly one JSON line on stdout', async (
       child.exited.then(() => true),
       Bun.sleep(20_000).then(() => false),
     ]);
+    if (!exited) {
+      child.kill('SIGKILL');
+      await child.exited;
+    }
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
