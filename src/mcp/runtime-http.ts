@@ -356,12 +356,14 @@ async function callTool(
   args: unknown,
 ) {
   const { runtime, allowlist, options, toolList } = deps;
+  // A misconfigured tool list fails every call, including the one by message.
+  const tools = options.useCaseTools === true ? toolList() : [];
   const visible = visibleOperators(runtime, allowlist, info?.scopes ?? []);
   const target = visible.find((operator) => operator.name === name);
   if (target) return callOperator(deps, server, target.name, info, args);
   if (options.useCaseTools !== true) throw unknownTool();
   const names = new Set(visible.map((operator) => operator.name));
-  const direct = toolList().find(
+  const direct = tools.find(
     (entry) => entry.name === name && names.has(entry.operator),
   );
   if (!direct) throw unknownTool();
@@ -383,11 +385,12 @@ export function createRuntimeMcpHandler(
   });
   const metadataPath = new URL(getOAuthProtectedResourceMetadataUrl(resource))
     .pathname;
-  // A misconfiguration fails loudly: nothing is listed or run, and the cause stays server-side.
+  // A misconfiguration fails loudly: nothing is listed or run, and the cause goes to the server log only.
   const toolList = () => {
     try {
       return useCaseToolsOf(runtime, allowlist);
-    } catch {
+    } catch (error) {
+      console.error(error);
       throw internalError();
     }
   };

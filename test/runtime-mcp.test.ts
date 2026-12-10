@@ -6,6 +6,7 @@ import { OperatorRuntime } from '@agentic-ddd/runtime';
 import { BunAdapter } from '@nestbun/platform';
 import { SignJWT } from 'jose';
 import { z } from 'zod';
+import { spyOn } from 'bun:test';
 import type { UseCaseContext } from '@agentic-ddd/core';
 import { DomainError } from '@agentic-ddd/core';
 import { AgenticModule, AgenticHttpModule } from '@agentic-ddd/nestjs';
@@ -696,4 +697,82 @@ test('an operator registered after startup with a bad input fails every request 
   expect((await rpc('tools/list', {}, bearer)).error).toEqual(generic);
   expect((await callTool(bearer, { value: 'ok' })).error).toEqual(generic);
   expect(calls).toEqual([]);
+});
+
+// Same scenario as the test above, as a helper for the tests below.
+async function startWithBadInputOperator(useCaseTools = true) {
+  const f = fixture();
+  const calls: unknown[] = [];
+  const module = await Test.createTestingModule({
+    imports: [
+      AgenticModule.forRoot({ ...f, llm: new FakeLlm([]) }),
+      AgenticHttpModule.forRoot({
+        issuer: auth.issuer,
+        resource,
+        operatorAllowlist: ['agent'],
+        useCaseTools,
+      }),
+    ],
+  }).compile();
+  app = module.createNestApplication(new BunAdapter({ bodyLimit: '8kb' }));
+  app.setGlobalPrefix('api', {
+    exclude: ['mcp', '.well-known/oauth-protected-resource/mcp'],
+  });
+  await app.listen(0, '127.0.0.1');
+  base = await app.getUrl();
+  (f.registry.useCases[0] as { input: unknown }).input = z.string();
+  f.compileSkill();
+  await app.get(OperatorRuntime).register(
+    f.Agent,
+    new Map([
+      [
+        f.Tool,
+        {
+          async execute(input: unknown) {
+            calls.push(input);
+            return input;
+          },
+        },
+      ],
+    ]) as never,
+  );
+  return calls;
+}
+
+test('with a bad use-case tool the operator-by-message call also fails and does not run', async () => {
+  const calls = await startWithBadInputOperator();
+  const reply = await call(await token());
+  expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+  expect(calls).toEqual([]);
+});
+
+test('the cause of a bad use-case tool list goes to the server log, not to the caller', async () => {
+  await startWithBadInputOperator();
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const reply = await rpc('tools/list', {}, await token());
+    expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+    expect(log.mock.calls[0]?.[0]).toMatchObject({
+      code: 'config.mcp-tool-invalid',
+    });
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test('a failing context resolver wins over an invalid input on a use-case tool', async () => {
+  await start([], {
+    ...toolOn,
+    resolverError: new Error('private diagnostic'),
+  });
+  const reply = await callTool(await token(), { value: 1 });
+  expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+});
+
+test('without the option a bad use-case tool is never computed and the call is unknown', async () => {
+  await startWithBadInputOperator(false);
+  expect((await callTool(await token())).error).toEqual({
+    code: -32602,
+    message: 'Unknown tool',
+  });
 });

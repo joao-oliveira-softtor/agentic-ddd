@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { AgenticError } from '../contracts/codes';
 import { OperatorRuntime } from '@agentic-ddd/runtime';
 import { FakeLlm } from '@agentic-ddd/testing';
 import { createRuntimeMcpHandler, useCaseToolProblem } from './runtime-http';
@@ -55,4 +56,27 @@ test('useCaseToolProblem quotes at most the first 40 characters of a bad name', 
   expect(
     useCaseToolProblem([{ name, inputSchema: { type: 'object' } }], []),
   ).toBe(`tool name "${'a'.repeat(40)}" must match [A-Za-z0-9_-]{1,128}`);
+});
+
+test('checkTools fails startup when a use-case tool name collides with an allowlisted operator', () => {
+  const stub = {
+    listOperators: () => [
+      { name: 'a', module: 'm' },
+      { name: 'a__b', module: 'm' },
+    ],
+    useCaseTools: (operator: string) =>
+      operator === 'a'
+        ? [{ name: 'b', description: '', inputSchema: { type: 'object' } }]
+        : [],
+  } as unknown as OperatorRuntime;
+  const handler = createRuntimeMcpHandler(stub, {
+    issuer: 'https://auth.example',
+    resource: 'https://runtime.example/mcp',
+    operatorAllowlist: ['a', 'a__b'],
+    useCaseTools: true,
+  });
+  expect(() => handler.checkTools()).toThrow(AgenticError);
+  expect(() => handler.checkTools()).toThrow(
+    expect.objectContaining({ code: 'config.mcp-tool-invalid' }),
+  );
 });
