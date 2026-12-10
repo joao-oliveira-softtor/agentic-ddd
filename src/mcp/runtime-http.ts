@@ -253,6 +253,122 @@ function project(result: OperatorRunResult, includeEvents: boolean) {
   ) as Record<string, unknown>;
 }
 
+interface Deps {
+  runtime: OperatorRuntime;
+  allowlist: ReadonlySet<string>;
+  options: RuntimeMcpOptions;
+  toolList: () => UseCaseToolEntry[];
+}
+
+type CallInfo = AuthInfo | undefined;
+
+function reply(server: Server, body: unknown, isError: boolean) {
+  const structuredContent = JSON.parse(JSON.stringify(body));
+  return server.projectCallToolResult(
+    {
+      content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
+      structuredContent,
+      ...(isError ? { isError } : {}),
+    },
+    undefined,
+  );
+}
+
+function listTools(
+  { runtime, allowlist, options, toolList }: Deps,
+  info: CallInfo,
+) {
+  const visible = visibleOperators(runtime, allowlist, info?.scopes ?? []);
+  const byMessage = visible.map(({ name, description }) => ({
+    name,
+    description,
+    inputSchema: INPUT_SCHEMA,
+  }));
+  if (options.useCaseTools !== true) return { tools: byMessage };
+  const names = new Set(visible.map(({ name }) => name));
+  const direct = toolList()
+    .filter(({ operator }) => names.has(operator))
+    .map(({ name, description, inputSchema }) => ({
+      name,
+      description,
+      // useCaseToolProblem checked `type === 'object'`.
+      inputSchema: inputSchema as { type: 'object' },
+    }));
+  return { tools: [...byMessage, ...direct] };
+}
+
+async function callUseCaseDirect(
+  { runtime, options }: Deps,
+  server: Server,
+  direct: UseCaseToolEntry,
+  info: CallInfo,
+  args: unknown,
+) {
+  try {
+    if (options.resolveContext) await options.resolveContext(claimsOf(info));
+    const call = await runtime.callUseCase(
+      direct.operator,
+      direct.useCase,
+      args ?? {},
+    );
+    const { isError, body } = useCaseEnvelope(
+      call,
+      options.includeEvents === true,
+    );
+    return reply(server, body, isError);
+  } catch {
+    throw internalError();
+  }
+}
+
+async function callOperator(
+  { runtime, options }: Deps,
+  server: Server,
+  target: string,
+  info: CallInfo,
+  args: unknown,
+) {
+  const input = callInput.safeParse(args);
+  if (!input.success) throw invalidInput();
+  try {
+    const context = options.resolveContext
+      ? await options.resolveContext(claimsOf(info))
+      : undefined;
+    const result = await runtime.run(target, {
+      message: input.data.message,
+      ...(context === undefined ? {} : { context }),
+    });
+    return reply(
+      server,
+      project(result, options.includeEvents === true),
+      false,
+    );
+  } catch {
+    // Never echo a resolver, provider or runtime error to the caller.
+    throw internalError();
+  }
+}
+
+async function callTool(
+  deps: Deps,
+  server: Server,
+  info: CallInfo,
+  name: string,
+  args: unknown,
+) {
+  const { runtime, allowlist, options, toolList } = deps;
+  const visible = visibleOperators(runtime, allowlist, info?.scopes ?? []);
+  const target = visible.find((operator) => operator.name === name);
+  if (target) return callOperator(deps, server, target.name, info, args);
+  if (options.useCaseTools !== true) throw unknownTool();
+  const names = new Set(visible.map((operator) => operator.name));
+  const direct = toolList().find(
+    (entry) => entry.name === name && names.has(entry.operator),
+  );
+  if (!direct) throw unknownTool();
+  return callUseCaseDirect(deps, server, direct, info, args);
+}
+
 export function createRuntimeMcpHandler(
   runtime: OperatorRuntime,
   options: RuntimeMcpOptions,
@@ -268,7 +384,6 @@ export function createRuntimeMcpHandler(
   });
   const metadataPath = new URL(getOAuthProtectedResourceMetadataUrl(resource))
     .pathname;
-  const useCaseTools = options.useCaseTools === true;
   // A misconfiguration fails loudly: nothing is listed or run, and the cause stays server-side.
   const toolList = () => {
     try {
@@ -277,6 +392,7 @@ export function createRuntimeMcpHandler(
       throw internalError();
     }
   };
+  const deps: Deps = { runtime, allowlist, options, toolList };
   const allowed = {
     hosts: new Set([resource.host]),
     origins: new Set([resource.origin]),
@@ -289,103 +405,18 @@ export function createRuntimeMcpHandler(
         { name: 'agentic-ddd-runtime', version: MCP_SERVER_VERSION },
         { capabilities: { tools: {} } },
       );
-      server.setRequestHandler('tools/list', (_request, ctx) => {
-        const visible = visibleOperators(
-          runtime,
-          allowlist,
-          ctx.http?.authInfo?.scopes ?? [],
-        );
-        const byMessage = visible.map(({ name, description }) => ({
-          name,
-          description,
-          inputSchema: INPUT_SCHEMA,
-        }));
-        if (!useCaseTools) return { tools: byMessage };
-        const names = new Set(visible.map(({ name }) => name));
-        const direct = toolList()
-          .filter(({ operator }) => names.has(operator))
-          .map(({ name, description, inputSchema }) => ({
-            name,
-            description,
-            // useCaseToolProblem checked `type === 'object'`.
-            inputSchema: inputSchema as { type: 'object' },
-          }));
-        return { tools: [...byMessage, ...direct] };
-      });
-      server.setRequestHandler('tools/call', async (request, ctx) => {
-        const info = ctx.http?.authInfo;
-        const target = visibleOperators(
-          runtime,
-          allowlist,
-          info?.scopes ?? [],
-        ).find(({ name }) => name === request.params.name);
-        if (!target && useCaseTools) {
-          const names = new Set(
-            visibleOperators(runtime, allowlist, info?.scopes ?? []).map(
-              ({ name }) => name,
-            ),
-          );
-          const direct = toolList().find(
-            ({ name, operator }) =>
-              name === request.params.name && names.has(operator),
-          );
-          if (!direct) throw unknownTool();
-          try {
-            if (options.resolveContext)
-              await options.resolveContext(claimsOf(info));
-            const call = await runtime.callUseCase(
-              direct.operator,
-              direct.useCase,
-              request.params.arguments ?? {},
-            );
-            const { isError, body } = useCaseEnvelope(
-              call,
-              options.includeEvents === true,
-            );
-            const structuredContent = JSON.parse(JSON.stringify(body));
-            return server.projectCallToolResult(
-              {
-                content: [
-                  { type: 'text', text: JSON.stringify(structuredContent) },
-                ],
-                structuredContent,
-                ...(isError ? { isError } : {}),
-              },
-              undefined,
-            );
-          } catch {
-            throw internalError();
-          }
-        }
-        if (!target) throw unknownTool();
-        const input = callInput.safeParse(request.params.arguments);
-        if (!input.success) throw invalidInput();
-        try {
-          const context = options.resolveContext
-            ? await options.resolveContext(claimsOf(info))
-            : undefined;
-          const result = await runtime.run(target.name, {
-            message: input.data.message,
-            ...(context === undefined ? {} : { context }),
-          });
-          const structuredContent = project(
-            result,
-            options.includeEvents === true,
-          );
-          return server.projectCallToolResult(
-            {
-              content: [
-                { type: 'text', text: JSON.stringify(structuredContent) },
-              ],
-              structuredContent,
-            },
-            undefined,
-          );
-        } catch {
-          // Never echo a resolver, provider or runtime error to the caller.
-          throw internalError();
-        }
-      });
+      server.setRequestHandler('tools/list', (_request, ctx) =>
+        listTools(deps, ctx.http?.authInfo),
+      );
+      server.setRequestHandler('tools/call', (request, ctx) =>
+        callTool(
+          deps,
+          server,
+          ctx.http?.authInfo,
+          request.params.name,
+          request.params.arguments,
+        ),
+      );
       return server;
     },
     // Operators return their events in the call result; there is no subscription feed.
@@ -418,7 +449,7 @@ export function createRuntimeMcpHandler(
     },
     close: () => handler.close(),
     checkTools() {
-      if (useCaseTools) useCaseToolsOf(runtime, allowlist);
+      if (options.useCaseTools === true) useCaseToolsOf(runtime, allowlist);
     },
   };
 }

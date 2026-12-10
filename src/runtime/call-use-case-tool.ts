@@ -17,6 +17,33 @@ export interface ToolCallScope {
   isExpiry: (error: unknown) => boolean;
 }
 
+/** Fills `trace.approval` and returns the decision; a port failure is a StepFailure, the caller's own expiry passes through. */
+async function decideApproval(
+  operator: MountedOperator,
+  useCase: string,
+  input: unknown,
+  scope: ToolCallScope,
+  trace: ToolStep,
+): Promise<boolean> {
+  try {
+    trace.approval = scope.approval
+      ? await scope.deadline.wait(() =>
+          scope.approval!.request({
+            operator: operator.record.name,
+            runId: scope.runId,
+            useCase,
+            input,
+          }),
+        )
+      : { approved: false, reason: 'ApprovalPort is not configured' };
+    return trace.approval.approved;
+  } catch (error) {
+    // A port that resolves with no decision is still the port's failure.
+    if (scope.isExpiry(error)) throw error;
+    throw new StepFailure('approval_error', error);
+  }
+}
+
 /** One use-case tool call for the loop and the Runtime MCP: lookup, input schema, approval, executeStep. */
 export async function callUseCaseTool(
   operator: MountedOperator,
@@ -41,31 +68,20 @@ export async function callUseCaseTool(
     ? 'require_approval'
     : 'allow';
   if (trace.policy === 'require_approval') {
-    let approved: boolean;
-    try {
-      trace.approval = scope.approval
-        ? await deadline.wait(() =>
-            scope.approval!.request({
-              operator: operator.record.name,
-              runId: scope.runId,
-              useCase: tool.record.name,
-              input: parsed.data,
-            }),
-          )
-        : { approved: false, reason: 'ApprovalPort is not configured' };
-      approved = trace.approval.approved;
-    } catch (error) {
-      // A port that resolves with no decision is still the port's failure.
-      if (scope.isExpiry(error)) throw error;
-      throw new StepFailure('approval_error', error);
-    }
+    const approved = await decideApproval(
+      operator,
+      tool.record.name,
+      parsed.data,
+      scope,
+      trace,
+    );
     if (!approved)
       return {
         content: {
           code: 'approval_denied',
-          ...(trace.approval.reason === undefined
+          ...(trace.approval!.reason === undefined
             ? {}
-            : { reason: trace.approval.reason }),
+            : { reason: trace.approval!.reason }),
         },
         isError: true,
       };
