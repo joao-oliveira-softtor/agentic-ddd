@@ -13,7 +13,6 @@ import { createResourceServer } from '../auth/resource-server';
 import { moduleAccess } from '../auth/scopes';
 import { AgenticError } from '../contracts/codes';
 import { isSecureOrLoopbackUrl } from '../contracts/url';
-import type { DomainEvent } from '@agentic-ddd/core';
 import type {
   OperatorRunResult,
   OperatorRuntime,
@@ -177,7 +176,7 @@ function useCaseToolsOf(
   return entries;
 }
 
-function projectEvents(events: readonly DomainEvent[]) {
+function projectEvents(events: UseCaseCallResult['events']) {
   return events.map((event) => ({
     name: event.name,
     payload: event.payload,
