@@ -20,6 +20,8 @@ export interface Fragment {
   /** Module-relative path of the target file. */
   readonly path: string;
   readonly imports: readonly FragmentImport[];
+  /** Modules imported only to be loaded (`import 'x';`); one a file already has that way is not repeated. */
+  readonly effects?: readonly string[];
   /** The class (by name) or the use-case (by its `@AgentUseCase({ name })`) that receives the edits. */
   readonly target:
     | { readonly kind: 'class'; readonly name: string }
@@ -55,6 +57,8 @@ export interface Fragment {
    * `path`, without extension; a package import never matches). Others are ignored; the declaration goes when none is left.
    */
   readonly unimport?: readonly { readonly name: string; readonly from: string }[];
+  /** Modules deleted (paths like `path`, without extension): the `import '<spec>';` lines that load them go. */
+  readonly unimportFiles?: readonly string[];
 }
 
 export type RegionKey =
@@ -108,7 +112,7 @@ export function splice(source: string, fragment: Fragment): SpliceResult {
     const eol = dominantEol(source);
     const bound = importBindings(file);
     const edits = [
-      ...importEdits(file, fragment.imports, bound),
+      ...importEdits(file, fragment.imports, bound, fragment.effects ?? []),
       ...targetEdits(file, source, fragment),
       ...replaceEdits(file, source, fragment),
       ...removeEdits(file, source, fragment),
@@ -283,6 +287,7 @@ function importEdits(
   file: ts.SourceFile,
   wanted: readonly FragmentImport[],
   bound: ReadonlyMap<string, Binding>,
+  effects: readonly string[],
 ): Edit[] {
   const decls = file.statements.filter(ts.isImportDeclaration);
   const pending = pendingImports(file, wanted, bound);
@@ -297,9 +302,20 @@ function importEdits(
         `import { ${adds.map(importText).join(', ')} } from ${literal(spec)};`,
       );
   }
+  fresh.push(...effectLines(decls, effects));
   if (fresh.length > 0) edits.push(newImportsEdit(file, decls, fresh));
   return edits;
 }
+
+/** The `import 'x';` lines the file lacks; a named or type-only import of the module does not load it. */
+const effectLines = (
+  decls: readonly ts.ImportDeclaration[],
+  effects: readonly string[],
+): string[] =>
+  [...new Set(effects.map(specKey))]
+    .sort(cmp)
+    .filter((k) => !decls.some((d) => !d.importClause && specKey(specOf(d)) === k))
+    .map((k) => `import ${literal(effects.find((e) => specKey(e) === k)!)};`);
 
 const importText = (i: FragmentImport): string =>
   i.typeOnly ? `type ${i.name}` : i.name;
@@ -865,20 +881,27 @@ function wholeLines(source: string, node: ts.Node, file: ts.SourceFile): Edit {
   return { start, end, text: '' };
 }
 
-/** The edit that drops the gone names from one import declaration, if it has any. */
-function unimportOne(
+/** The edit that removes a whole import declaration with its line. */
+function dropDeclaration(
   file: ts.SourceFile,
   source: string,
-  fragment: Fragment,
+  decl: ts.ImportDeclaration,
+): Edit {
+  const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
+  const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
+  return { start, end: decl.end + line.length, text: '' };
+}
+
+/** The edit that drops the gone names from one named import declaration, if it has any. */
+function unimportNames(
+  file: ts.SourceFile,
+  source: string,
   gone: ReadonlySet<string>,
   decl: ts.ImportDeclaration,
+  from: string | undefined,
 ): Edit[] {
   const named = decl.importClause?.namedBindings;
   if (!named || !ts.isNamedImports(named)) return [];
-  const spec = specOf(decl);
-  const from = spec.startsWith('.')
-    ? specKey(posix.join(posix.dirname(fragment.path), spec))
-    : undefined;
   const keep = named.elements.filter(
     (e) => !gone.has(`${from} ${(e.propertyName ?? e.name).text}`),
   );
@@ -893,9 +916,26 @@ function unimportOne(
     ];
   const kept = decl.importClause!.name;
   if (kept) return [{ start: kept.end, end: named.end, text: '' }];
-  const start = source.lastIndexOf('\n', decl.getStart(file) - 1) + 1;
-  const line = /^[ \t]*\r?\n?/.exec(source.slice(decl.end))![0];
-  return [{ start, end: decl.end + line.length, text: '' }];
+  return [dropDeclaration(file, source, decl)];
+}
+
+/** The edit for one import declaration: its gone names, or the whole line when it only loads a deleted module. */
+function unimportOne(
+  file: ts.SourceFile,
+  source: string,
+  fragment: Fragment,
+  gone: ReadonlySet<string>,
+  decl: ts.ImportDeclaration,
+  modules: ReadonlySet<string>,
+): Edit[] {
+  const spec = specOf(decl);
+  const from = spec.startsWith('.')
+    ? specKey(posix.join(posix.dirname(fragment.path), spec))
+    : undefined;
+  if (decl.importClause) return unimportNames(file, source, gone, decl, from);
+  return from !== undefined && modules.has(from)
+    ? [dropDeclaration(file, source, decl)]
+    : [];
 }
 
 function unimportEdits(
@@ -906,7 +946,10 @@ function unimportEdits(
   const gone = new Set(
     (fragment.unimport ?? []).map((u) => `${u.from} ${u.name}`),
   );
+  const modules = new Set((fragment.unimportFiles ?? []).map(specKey));
   return file.statements
     .filter(ts.isImportDeclaration)
-    .flatMap((decl) => unimportOne(file, source, fragment, gone, decl));
+    .flatMap((decl) =>
+      unimportOne(file, source, fragment, gone, decl, modules),
+    );
 }
