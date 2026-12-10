@@ -86,7 +86,11 @@ test('a token without the operator permission sees no tools and gets the uniform
   const denied = await call(
     server.tokenWithoutPermission,
     'order-operator__create_order',
-    { order_id: 'o-2', customer_id: 'c', items: [] },
+    {
+      order_id: 'd-1',
+      customer_id: 'c-1',
+      items: [{ sku: 'ABC', quantity: 1, unit_price: 1 }],
+    },
   );
   expect(denied.status).toBe(200);
   expect(denied.body.error).toMatchObject({

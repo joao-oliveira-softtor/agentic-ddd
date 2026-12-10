@@ -1,6 +1,6 @@
 // Serves the orders example over the Runtime MCP on 127.0.0.1, with a local token issuer. Used by the tests and the demo.
 import 'reflect-metadata';
-import { Module } from '@nestjs/common';
+import { type INestApplication, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AgenticHttpModule } from '@agentic-ddd/nestjs';
 import { BunAdapter } from '@nestbun/platform';
@@ -14,40 +14,48 @@ export async function startOrdersMcp(): Promise<{
   stop(): Promise<void>;
 }> {
   const issuer = await startLocalIssuer();
-  const port = await freePort();
-  const url = `http://${LOOPBACK}:${port}/mcp`;
-  @Module({
-    imports: [
-      AppModule,
-      AgenticHttpModule.forRoot({
-        issuer: issuer.issuer,
-        resource: url,
-        jwksUri: issuer.jwksUri,
-        operatorAllowlist: ['order-operator'],
-        useCaseTools: true,
+  let app: INestApplication | undefined;
+  try {
+    const port = await freePort();
+    const url = `http://${LOOPBACK}:${port}/mcp`;
+    @Module({
+      imports: [
+        AppModule,
+        AgenticHttpModule.forRoot({
+          issuer: issuer.issuer,
+          resource: url,
+          jwksUri: issuer.jwksUri,
+          operatorAllowlist: ['order-operator'],
+          useCaseTools: true,
+        }),
+      ],
+    })
+    class OrdersMcpModule {}
+    app = await NestFactory.create(
+      OrdersMcpModule,
+      new BunAdapter({
+        bodyLimit: '100kb',
+        serve: { maxRequestBodySize: 102400, idleTimeout: 180 },
       }),
-    ],
-  })
-  class OrdersMcpModule {}
-  const app = await NestFactory.create(
-    OrdersMcpModule,
-    new BunAdapter({
-      bodyLimit: '100kb',
-      serve: { maxRequestBodySize: 102400, idleTimeout: 180 },
-    }),
-    { logger: false },
-  );
-  await app.listen(port, LOOPBACK);
-  return {
-    url,
-    // 10 minutes, the same as mcp:demo --keep-alive.
-    token: await issuer.mint('operator:run:order-operator', url, '10m'),
-    tokenWithoutPermission: await issuer.mint('domain:read', url, '10m'),
-    stop: async () => {
-      await app.close();
-      await issuer.stop();
-    },
-  };
+      { logger: false },
+    );
+    await app.listen(port, LOOPBACK);
+    const started = app;
+    return {
+      url,
+      // 10 minutes, the same as mcp:demo --keep-alive.
+      token: await issuer.mint('operator:run:order-operator', url, '10m'),
+      tokenWithoutPermission: await issuer.mint('domain:read', url, '10m'),
+      stop: async () => {
+        await started.close();
+        await issuer.stop();
+      },
+    };
+  } catch (error) {
+    await app?.close();
+    await issuer.stop();
+    throw error;
+  }
 }
 
 if (import.meta.main) {
