@@ -24,9 +24,7 @@ export type LocalIssuer = {
 };
 
 export async function startLocalIssuer(): Promise<LocalIssuer> {
-  const { privateKey, publicKey } = await generateKeyPair('ES256', {
-    extractable: true,
-  });
+  const { privateKey, publicKey } = await generateKeyPair('ES256');
   const kid = 'demo-key';
   const jwk = {
     ...(await exportJWK(publicKey)),
