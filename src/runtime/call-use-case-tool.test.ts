@@ -131,6 +131,25 @@ describe('callUseCaseTool', () => {
     expect(published[0]![0]!.causationId).toBe('cause-1');
   });
 
+  test("only a literal true approves: approved 'false' is denied", async () => {
+    const approval: ApprovalPort = {
+      request: async () => ({ approved: 'false' as unknown as boolean }),
+    };
+    let ran = false;
+    const { call } = setup(
+      async (input) => {
+        ran = true;
+        return input;
+      },
+      true,
+      approval,
+    );
+    const out = await call('tool', { value: 'a' }).run();
+    expect(out.isError).toBe(true);
+    expect((out.content as { code: string }).code).toBe('approval_denied');
+    expect(ran).toBe(false);
+  });
+
   test('a DomainError of the use-case is the code and message, isError true', async () => {
     const { call } = setup(async () => {
       throw new DomainError('nope', 'not allowed');

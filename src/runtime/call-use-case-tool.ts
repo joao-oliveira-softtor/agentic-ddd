@@ -36,7 +36,7 @@ async function decideApproval(
           }),
         )
       : { approved: false, reason: 'ApprovalPort is not configured' };
-    return trace.approval.approved;
+    return trace.approval.approved === true;
   } catch (error) {
     // A port that resolves with no decision is still the port's failure.
     if (scope.isExpiry(error)) throw error;
