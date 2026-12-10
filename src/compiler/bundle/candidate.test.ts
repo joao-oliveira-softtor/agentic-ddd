@@ -307,7 +307,7 @@ describe('run', () => {
           expect(await proc.exited).toBe(0);
           expect(proc.signalCode).toBeNull();
           expect(existsSync(join(dir, 'done'))).toBe(true);
-          expect(await Bun.file(join(dir, 'code')).text()).toContain('0');
+          expect(await Bun.file(join(dir, 'code')).text()).toBe('0');
         },
         30_000,
       );
@@ -385,7 +385,7 @@ async function descendants(): Promise<{ dir: string; parent: string }> {
     [
       "import { writeFileSync } from 'node:fs';",
       `const child = Bun.spawn([process.execPath, ${JSON.stringify(beat)}, process.argv[2]!], { stdout: 'inherit', stderr: 'inherit' });`,
-      'writeFileSync(`${process.argv[2]}.pid`, String(child.pid));',
+      "writeFileSync(`${process.argv[2]}.pid`, String(child.pid));",
       'await Bun.sleep(60_000);',
       '',
     ].join('\n'),
