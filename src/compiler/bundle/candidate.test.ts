@@ -368,7 +368,7 @@ describe('run', () => {
         ]);
       }, 30_000);
 
-      test('reads a SigIgn mask in this process, and finds no ignored signal where none is (#287)', async () => {
+      test('reads a SigIgn mask in this process, and the C library agrees with /proc about this process (#287)', async () => {
         const dir = await mkdtemp(join(tmpdir(), 'run-ignored-'));
         dirs.push(dir);
         await writeFile(join(dir, 'fake'), 'SigIgn:\t0000000000004003\n');
@@ -377,7 +377,10 @@ describe('run', () => {
           'SIGINT',
           'SIGTERM',
         ]);
-        expect([...ignoredSignals(join(dir, 'missing'))]).toEqual([]);
+        // Whatever this test process ignores (it may run under nohup), both readings must agree.
+        expect([...ignoredSignals(join(dir, 'missing'))].sort()).toEqual(
+          [...ignoredSignals()].sort(),
+        );
       });
     },
   );
