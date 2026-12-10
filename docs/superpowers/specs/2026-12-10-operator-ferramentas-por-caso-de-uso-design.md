@@ -98,15 +98,20 @@ Quando o prazo estoura, o sinal de cancelamento (`ctx.signal`) é disparado como
 
 No orders, repetir `create_order` com o mesmo `order_id` devolve o erro de domínio `ORDER_ALREADY_EXISTS`: a conferência é barata.
 
-### Validação na subida
+### Validação das ferramentas
 
-Com a opção ligada, a aplicação não sobe (erro `AgenticError` com mensagem clara) quando (D1, D9):
+Com a opção ligada, uma ferramenta por caso de uso é inválida quando (D1, D9):
 
 - um nome gerado sai de `^[A-Za-z0-9_-]{1,128}$` (origem: regra de nome de ferramenta da API da Anthropic e limite de 128 caracteres da especificação MCP 2025-11-25);
 - dois nomes coincidem, inclusive o de uma ferramenta por caso de uso com o de uma ferramenta por mensagem;
 - o esquema de entrada de um caso de uso não é de objeto (`type: "object"`), que o MCP exige.
 
-A checagem roda depois que todos os operators foram registrados. No Nest, os operators são registrados por providers do `forFeature`, sem ordem garantida em relação ao handler; por isso ela roda no `onApplicationBootstrap` do `AgenticHttpModule`.
+A validação mora na mesma função que monta a lista das ferramentas por caso de uso, e essa função é chamada em dois lugares (D15):
+
+- na subida, no `onApplicationBootstrap` do `AgenticHttpModule` (depois que os providers do `forFeature` registraram os operators), para a aplicação não subir (erro `AgenticError` `config.mcp-tool-invalid` com mensagem clara);
+- a cada `tools/list` e `tools/call`, para que nenhuma ferramenta inválida seja listada ou executada. Um operator registrado depois da subida (por `runtime.register`) com ferramenta inválida faz o pedido responder o erro genérico `-32603`: a porta falha alto, nunca omite a ferramenta em silêncio nem a executa.
+
+A validação cobre todos os operators montados que estão na allowlist, não só os que o token vê, para que o resultado não dependa de quem pergunta.
 
 ### Modelo de confiança
 
@@ -149,7 +154,6 @@ Feita pelo gestor depois do merge das fatias 1 e 2, com o CI da `main` verde. An
 - O erro genérico pode vir depois de uma gravação; o cliente que repete sem conferir pode duplicar o efeito, se o caso de uso não for idempotente.
 - O pedido de aprovação não leva quem chamou: o valor do `resolveContext` é descartado e o `ApprovalRequest` não tem campo para ele. Uma porta de aprovação que precise saber quem pede não tem esse dado nesta porta.
 - Chamadas simultâneas não têm limite: cada uma pode ocupar até `timeoutMs` (30 s por padrão). Limitar fica com a aplicação ou o proxy.
-- Um operator registrado depois da subida, por `runtime.register`, não passa pela checagem de nomes.
 - O token de 10 minutos limita a prova; se acabar, o servidor sobe de novo e a prova recomeça (os pedidos ficam em memória).
 
 ## Escolhas do gestor (sem pedido por trás; registradas na #294)
