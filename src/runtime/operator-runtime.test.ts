@@ -308,6 +308,21 @@ test('limits.timeoutMs bounds the call: status timeout and the signal is aborted
   expect(signal?.aborted).toBe(true);
 });
 
+test('a call that ends before its deadline leaves the signal unaborted', async () => {
+  let signal: AbortSignal | undefined;
+  const runtime = await mountTool(
+    async (input, ctx) => {
+      signal = ctx.signal;
+      return input;
+    },
+    { timeoutMs: 30 },
+  );
+  const r = await runtime.callUseCase('agent', 'tool', { value: 'x' });
+  expect(r.status).toBe('completed');
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  expect(signal?.aborted).toBe(false);
+});
+
 test('an ApprovalPort that throws rejects with StepFailure approval_error', async () => {
   const runtime = await mountTool(async (input) => input, {
     protectedTool: true,
