@@ -108,6 +108,50 @@ claude mcp add --transport http agentic-demo http://127.0.0.1:<port>/mcp --heade
 
 That is the Claude Code syntax. Other clients take the URL plus a bearer header in the same way, but I have not verified any of them. The token expires after 10 minutes; rerun the demo for a new one.
 
+## Orders over the Runtime MCP (`orders:mcp`)
+
+`bun run orders:mcp` serves the orders example over the Runtime MCP on `127.0.0.1`, with a local token issuer. Both doors are on: the message tool `order-operator` and one tool per use-case (`order-operator__create_order`, `order-operator__confirm_order`, `order-operator__cancel_order`).
+
+It prints one JSON line on stdout, `{ "url", "token", "tokenWithoutPermission" }`, and runs until `Ctrl+C`. The tokens are bearer credentials: never paste them anywhere public. Both last 10 minutes; restart the process to get new ones. `tokenWithoutPermission` (scope `domain:read`) sees no tool.
+
+Point Claude Code at it without echoing the values (do not name the variables `ANTHROPIC_*`: Claude Code reads credential-named variables as empty in remote headers):
+
+```sh
+bun run orders:mcp > /tmp/orders-mcp.json &   # keep it running
+export ORDERS_MCP_URL=$(jq -r .url /tmp/orders-mcp.json)
+export ORDERS_MCP_TOKEN=$(jq -r .token /tmp/orders-mcp.json)
+```
+
+`mcp.json` (Claude Code expands `${VAR}` in `url` and `headers` of a `--mcp-config` file):
+
+```json
+{
+  "mcpServers": {
+    "orders": {
+      "type": "http",
+      "url": "${ORDERS_MCP_URL}",
+      "headers": { "Authorization": "Bearer ${ORDERS_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+From an empty folder outside the repo:
+
+```sh
+claude -p "<request>" --setting-sources "" --strict-mcp-config --mcp-config mcp.json \
+  --tools "" --allowedTools "mcp__orders__*" --permission-mode dontAsk \
+  --output-format stream-json --verbose
+```
+
+`--tools ""` removes the built-in tools, so only the server's tools exist; they appear as `mcp__orders__order-operator__create_order` and so on. (`stream-json` needs `--verbose`. Checked with Claude Code 2.1.341.)
+
+What to expect:
+
+- The message tool `order-operator` only returns a failure (`status: failed`, `reason: provider_error`), because the app uses `FakeLlm([])`. Use the use-case tools.
+- `cancel_order` is refused with `approval_denied`: the default approval port denies.
+- Orders live in memory and vanish when the process stops.
+
 ## Connecting a real remote client
 
 Configure the external authorization server in `agentic.config.ts`:
