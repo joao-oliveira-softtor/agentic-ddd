@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
 import { NestFactory } from '@nestjs/core';
 import { decodeJwt } from 'jose';
+import * as issuerModule from '../scripts/local-issuer';
 import { LOOPBACK } from '../scripts/local-issuer';
 import { startOrdersMcp } from '../scripts/orders-mcp';
 import { parseSseData } from '../scripts/sse-data';
@@ -162,9 +163,24 @@ test('bun scripts/orders-mcp.ts prints exactly one JSON line on stdout', async (
 test('a startup failure rejects with the original error', async () => {
   const failure = new Error('boom');
   const spy = spyOn(NestFactory, 'create').mockRejectedValue(failure);
+  const realStart = issuerModule.startLocalIssuer;
+  let stops = 0;
+  const issuerSpy = spyOn(issuerModule, 'startLocalIssuer').mockImplementation(
+    async () => {
+      const real = await realStart();
+      const stop = real.stop;
+      real.stop = () => {
+        stops++;
+        return stop();
+      };
+      return real;
+    },
+  );
   try {
     await expect(startOrdersMcp()).rejects.toBe(failure);
+    expect(stops).toBe(1);
   } finally {
+    issuerSpy.mockRestore();
     spy.mockRestore();
   }
 });
