@@ -2,6 +2,7 @@ import {
   Inject,
   Module,
   type DynamicModule,
+  type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { OperatorRuntime } from '@agentic-ddd/runtime';
@@ -13,7 +14,9 @@ import {
 
 /** Expose the application’s mounted Operators over Streamable HTTP. */
 @Module({})
-export class AgenticHttpModule implements OnModuleDestroy {
+export class AgenticHttpModule
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   constructor(
     @Inject(RUNTIME_MCP_HANDLER) private readonly handler: RuntimeMcpHandler,
   ) {}
@@ -37,6 +40,11 @@ export class AgenticHttpModule implements OnModuleDestroy {
         },
       ],
     };
+  }
+
+  // Feature modules have registered their Operators by now: a bad use-case tool stops the boot.
+  onApplicationBootstrap(): void {
+    this.handler.checkTools();
   }
 
   onModuleDestroy(): Promise<void> {

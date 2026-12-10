@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { OperatorRuntime } from '@agentic-ddd/runtime';
 import { FakeLlm } from '@agentic-ddd/testing';
-import { createRuntimeMcpHandler } from './runtime-http';
+import { createRuntimeMcpHandler, useCaseToolProblem } from './runtime-http';
 
 test('refuses insecure URLs, credentials in the public URL and ambiguous scope names at startup', () => {
   const runtime = new OperatorRuntime({ modules: [], llm: new FakeLlm([]) });
@@ -30,4 +30,17 @@ test('refuses insecure URLs, credentials in the public URL and ambiguous scope n
       createRuntimeMcpHandler(runtime, { ...options, ...invalid }),
     ).toThrow();
   }
+});
+
+test('useCaseToolProblem reports the first invalid, repeated or non-object tool', () => {
+  const ok = { name: 'agent__tool', inputSchema: { type: 'object' } };
+  expect(useCaseToolProblem([ok], ['agent'])).toBeNull();
+  const long = { ...ok, name: 'a'.repeat(129) };
+  expect(useCaseToolProblem([long], [])).toContain('name');
+  expect(useCaseToolProblem([{ ...ok, name: 'a b' }], [])).toContain('name');
+  expect(useCaseToolProblem([ok, ok], [])).toContain('duplicate');
+  expect(useCaseToolProblem([ok], ['agent__tool'])).toContain('duplicate');
+  expect(
+    useCaseToolProblem([{ ...ok, inputSchema: { type: 'string' } }], []),
+  ).toContain('object');
 });

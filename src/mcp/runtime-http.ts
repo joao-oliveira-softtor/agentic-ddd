@@ -13,7 +13,12 @@ import { createResourceServer } from '../auth/resource-server';
 import { moduleAccess } from '../auth/scopes';
 import { AgenticError } from '../contracts/codes';
 import { isSecureOrLoopbackUrl } from '../contracts/url';
-import type { OperatorRunResult, OperatorRuntime } from '@agentic-ddd/runtime';
+import type { DomainEvent } from '@agentic-ddd/core';
+import type {
+  OperatorRunResult,
+  OperatorRuntime,
+  UseCaseCallResult,
+} from '@agentic-ddd/runtime';
 import { rejectHostOrigin } from './host-origin';
 import { MCP_SERVER_VERSION } from './version';
 
@@ -32,11 +37,15 @@ export interface RuntimeMcpOptions {
   ) => unknown;
   /** Adds the run's domain events to the tool result (default: off). */
   readonly includeEvents?: boolean;
+  /** Also exposes each use-case of an allowlisted Operator as the tool `<operator>__<use_case>`: a direct path to the use-cases; see `docs/distribution.md`. */
+  readonly useCaseTools?: boolean;
 }
 
 export interface RuntimeMcpHandler {
   fetch(request: Request, parsedBody?: unknown): Promise<Response>;
   close(): Promise<void>;
+  /** Throws when the use-case tools are misconfigured; a no-op without `useCaseTools`. */
+  checkTools(): void;
 }
 
 const MCP_PATH = '/mcp';
@@ -112,6 +121,124 @@ function claimsOf(info: AuthInfo | undefined): Record<string, unknown> {
   return claims as Record<string, unknown>;
 }
 
+const TIMEOUT_TEXT =
+  'Outcome unknown: the use-case may have completed. Check before retrying.';
+const toolName = (operator: string, useCase: string) =>
+  `${operator}__${useCase}`;
+
+interface UseCaseToolEntry {
+  name: string;
+  operator: string;
+  useCase: string;
+  description: string;
+  inputSchema: { type?: unknown };
+}
+
+/** First problem in the use-case tool names or schemas, or null. Names are never split back on `__`. */
+export function useCaseToolProblem(
+  entries: readonly { name: string; inputSchema: { type?: unknown } }[],
+  messageToolNames: readonly string[],
+): string | null {
+  const seen = new Set(messageToolNames);
+  for (const { name, inputSchema } of entries) {
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(name))
+      return `tool name "${name.slice(0, 40)}" must match [A-Za-z0-9_-]{1,128}`;
+    if (seen.has(name)) return `duplicate tool name "${name}"`;
+    seen.add(name);
+    if (inputSchema.type !== 'object')
+      return `tool "${name}" input is not an object`;
+  }
+  return null;
+}
+
+// The only place that builds the list: every mounted allowlisted Operator is checked, visible to the token or not.
+function useCaseToolsOf(
+  runtime: OperatorRuntime,
+  allowlist: ReadonlySet<string>,
+): UseCaseToolEntry[] {
+  const mounted = runtime
+    .listOperators()
+    .filter(({ name }) => allowlist.has(name));
+  const entries = mounted.flatMap(({ name: operator }) =>
+    runtime.useCaseTools(operator).map((tool) => ({
+      name: toolName(operator, tool.name),
+      operator,
+      useCase: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+    })),
+  );
+  const problem = useCaseToolProblem(
+    entries,
+    mounted.map(({ name }) => name),
+  );
+  if (problem !== null)
+    throw new AgenticError('config.mcp-tool-invalid', problem);
+  return entries;
+}
+
+function projectEvents(events: readonly DomainEvent[]) {
+  return events.map((event) => ({
+    name: event.name,
+    payload: event.payload,
+    eventId: event.eventId,
+    occurredAt: event.occurredAt,
+    correlationId: event.correlationId,
+    causationId: event.causationId,
+  }));
+}
+
+// Never spreads `content` (it always carries events) and never passes an approval `reason`.
+function useCaseEnvelope(call: UseCaseCallResult, includeEvents: boolean) {
+  const { runId, operator, useCase } = call;
+  const head = { runId, operator, useCase };
+  const events = includeEvents ? { events: projectEvents(call.events) } : {};
+  if (call.status === 'timeout' || !call.result)
+    return {
+      isError: true,
+      body: {
+        ...head,
+        status: 'timeout',
+        code: 'timeout',
+        message: TIMEOUT_TEXT,
+        ...events,
+      },
+    };
+  const content = call.result.content as Record<string, unknown>;
+  if (!call.result.isError)
+    return {
+      isError: false,
+      body: {
+        ...head,
+        status: 'completed',
+        output: content.output,
+        ...events,
+      },
+    };
+  return {
+    isError: true,
+    body: {
+      ...head,
+      status: 'failed',
+      code: content.code,
+      ...(content.code === 'invalid_input' && Array.isArray(content.issues)
+        ? {
+            issues: content.issues.map(
+              ({ path, message }: { path: unknown; message: unknown }) => ({
+                path,
+                message,
+              }),
+            ),
+          }
+        : {}),
+      ...(typeof content.message === 'string'
+        ? { message: content.message }
+        : {}),
+      ...events,
+    },
+  };
+}
+
 // JSON round-trip: the result is plain data, never a live domain object.
 function project(result: OperatorRunResult, includeEvents: boolean) {
   return JSON.parse(
@@ -121,18 +248,7 @@ function project(result: OperatorRunResult, includeEvents: boolean) {
       status: result.status,
       reason: result.reason,
       output: result.output,
-      ...(includeEvents
-        ? {
-            events: result.events.map((event) => ({
-              name: event.name,
-              payload: event.payload,
-              eventId: event.eventId,
-              occurredAt: event.occurredAt,
-              correlationId: event.correlationId,
-              causationId: event.causationId,
-            })),
-          }
-        : {}),
+      ...(includeEvents ? { events: projectEvents(result.events) } : {}),
     }),
   ) as Record<string, unknown>;
 }
@@ -152,6 +268,15 @@ export function createRuntimeMcpHandler(
   });
   const metadataPath = new URL(getOAuthProtectedResourceMetadataUrl(resource))
     .pathname;
+  const useCaseTools = options.useCaseTools === true;
+  // A misconfiguration fails loudly: nothing is listed or run, and the cause stays server-side.
+  const toolList = () => {
+    try {
+      return useCaseToolsOf(runtime, allowlist);
+    } catch {
+      throw internalError();
+    }
+  };
   const allowed = {
     hosts: new Set([resource.host]),
     origins: new Set([resource.origin]),
@@ -164,17 +289,29 @@ export function createRuntimeMcpHandler(
         { name: 'agentic-ddd-runtime', version: MCP_SERVER_VERSION },
         { capabilities: { tools: {} } },
       );
-      server.setRequestHandler('tools/list', (_request, ctx) => ({
-        tools: visibleOperators(
+      server.setRequestHandler('tools/list', (_request, ctx) => {
+        const visible = visibleOperators(
           runtime,
           allowlist,
           ctx.http?.authInfo?.scopes ?? [],
-        ).map(({ name, description }) => ({
+        );
+        const byMessage = visible.map(({ name, description }) => ({
           name,
           description,
           inputSchema: INPUT_SCHEMA,
-        })),
-      }));
+        }));
+        if (!useCaseTools) return { tools: byMessage };
+        const names = new Set(visible.map(({ name }) => name));
+        const direct = toolList()
+          .filter(({ operator }) => names.has(operator))
+          .map(({ name, description, inputSchema }) => ({
+            name,
+            description,
+            // useCaseToolProblem checked `type === 'object'`.
+            inputSchema: inputSchema as { type: 'object' },
+          }));
+        return { tools: [...byMessage, ...direct] };
+      });
       server.setRequestHandler('tools/call', async (request, ctx) => {
         const info = ctx.http?.authInfo;
         const target = visibleOperators(
@@ -182,6 +319,44 @@ export function createRuntimeMcpHandler(
           allowlist,
           info?.scopes ?? [],
         ).find(({ name }) => name === request.params.name);
+        if (!target && useCaseTools) {
+          const names = new Set(
+            visibleOperators(runtime, allowlist, info?.scopes ?? []).map(
+              ({ name }) => name,
+            ),
+          );
+          const direct = toolList().find(
+            ({ name, operator }) =>
+              name === request.params.name && names.has(operator),
+          );
+          if (!direct) throw unknownTool();
+          try {
+            if (options.resolveContext)
+              await options.resolveContext(claimsOf(info));
+            const call = await runtime.callUseCase(
+              direct.operator,
+              direct.useCase,
+              request.params.arguments ?? {},
+            );
+            const { isError, body } = useCaseEnvelope(
+              call,
+              options.includeEvents === true,
+            );
+            const structuredContent = JSON.parse(JSON.stringify(body));
+            return server.projectCallToolResult(
+              {
+                content: [
+                  { type: 'text', text: JSON.stringify(structuredContent) },
+                ],
+                structuredContent,
+                ...(isError ? { isError } : {}),
+              },
+              undefined,
+            );
+          } catch {
+            throw internalError();
+          }
+        }
         if (!target) throw unknownTool();
         const input = callInput.safeParse(request.params.arguments);
         if (!input.success) throw invalidInput();
@@ -242,5 +417,8 @@ export function createRuntimeMcpHandler(
       return handler.fetch(request, { authInfo: gated, parsedBody });
     },
     close: () => handler.close(),
+    checkTools() {
+      if (useCaseTools) useCaseToolsOf(runtime, allowlist);
+    },
   };
 }

@@ -102,6 +102,8 @@ export const ERROR_CODES = {
   'config.mcp-field-missing': 'mcp is configured without issuer or resource.',
   'config.mcp-url-invalid':
     'An mcp issuer, resource or jwksUri is not an acceptable absolute URL.',
+  'config.mcp-tool-invalid':
+    'A Runtime MCP use-case tool has an invalid or duplicate name, or an input that is not an object.',
   'config.module-duplicate': 'Two modules have the same name.',
   'config.module-name-invalid': 'A module name is not kebab-case.',
   'config.module-outside': 'A module path points outside the project root.',
