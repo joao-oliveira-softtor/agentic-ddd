@@ -4,7 +4,7 @@
 
 ## [0.8.2] — 2026-12-10
 
-- **A process that ignores `SIGHUP`, `SIGINT` or `SIGTERM` keeps running when that signal arrives while `verify` or the bundle runs a command, as before 0.8.1 (#287):** the signal is no longer handed on to the command's group, so the command finishes; a signal that is not ignored is still handed on as in 0.8.1 (#205). This covers a process started under `nohup` or as a background job of a non-interactive shell.
+- **A process that ignores `SIGHUP`, `SIGINT` or `SIGTERM` keeps running when that signal arrives while `verify` or the bundle runs a command, as before 0.8.1 (#287):** the signal is no longer handed on to the command's group, so the command finishes; a signal that is not ignored is still handed on as in 0.8.1 (#205). This covers a process started under `nohup` or as a background job of a non-interactive shell. `apply` and the `mcp` server still react to `SIGINT` and `SIGTERM` through their own listeners, as before.
 
 See [docs/releases/0.8.2.md](docs/releases/0.8.2.md).
 
