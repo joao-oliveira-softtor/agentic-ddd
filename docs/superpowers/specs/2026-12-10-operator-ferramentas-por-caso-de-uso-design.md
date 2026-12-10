@@ -81,7 +81,7 @@ O mesmo envelope da ferramenta por mensagem (D11): `content` com o JSON em texto
 | erro de domínio | sim | `{ runId, operator, useCase, status: "failed", code: <código do DomainError>, message }` |
 | tempo esgotado | sim | `{ runId, operator, useCase, status: "timeout", code: "timeout", message: "Outcome unknown: the use-case may have completed. Check before retrying." }` |
 
-- Com `includeEvents`, todos os casos que rodaram o caso de uso levam `events`, na mesma projeção da ferramenta por mensagem.
+- Com `includeEvents`, só a resposta `completed` leva `events`, na mesma projeção da ferramenta por mensagem.
 - Qualquer outro erro (resolvedor, porta de aprovação que falha, falha do barramento de eventos, evento não declarado, saída inválida, exceção do caso de uso que não é `DomainError`) vira o erro genérico `-32603` de hoje, sem texto do erro original. Alguns desses acontecem depois de o caso de uso gravar (saída inválida, evento não declarado, barramento que falha depois do `save`), então o erro genérico também quer dizer "resultado desconhecido". A doc diz isso.
 - `issues` leva só `path` e `message` de cada erro do zod 4. O zod 4 não põe o valor de entrada nos erros (conferido em 2026-12-10 com `zod` 4.6.5). Uma exceção conhecida: num esquema estrito, a mensagem de `unrecognized_keys` repete o nome da chave que o próprio chamador mandou. É dado do chamador, não do servidor. Os esquemas do orders não são estritos.
 - A recusa de aprovação não leva `reason` (D5). O código do erro de domínio e a mensagem são os que a aplicação escreveu (D6).
