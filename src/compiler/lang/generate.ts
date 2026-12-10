@@ -10,6 +10,7 @@ import { renderText } from '../delta/render';
 import { semanticDiff, type DiffItem } from '../diff';
 import { pascalOfSnake, lcFirst } from '../delta/schema';
 import {
+  declaredNames,
   regionsOf,
   splice,
   type Fragment,
@@ -103,6 +104,8 @@ interface Rendered {
   /** `Class.method` -> the member text, from the start of its line. */
   readonly members: ReadonlyMap<string, string>;
   readonly imports: readonly FragmentImport[];
+  /** The modules it imports only to load them (`import 'x';`), as written. */
+  readonly effects: readonly string[];
 }
 
 function importsOf(st: ts.ImportDeclaration): FragmentImport[] {
@@ -142,10 +145,13 @@ function analyze(path: string, content: string): Rendered {
   const classes = new Map<string, string>();
   const members = new Map<string, string>();
   const imports: FragmentImport[] = [];
+  const effects: string[] = [];
   let from: number | undefined;
   for (const st of file.statements) {
     if (ts.isImportDeclaration(st)) {
       imports.push(...importsOf(st));
+      if (!st.importClause)
+        effects.push((st.moduleSpecifier as ts.StringLiteral).text);
       continue;
     }
     from ??= st.getStart(file);
@@ -161,6 +167,7 @@ function analyze(path: string, content: string): Rendered {
     classes,
     members,
     imports,
+    effects,
   };
 }
 
@@ -345,27 +352,155 @@ function apply(
   ctx.out.set(path, result.source);
 }
 
-/** Relative import specs point at the file the imported class lives in; a name already in scope there is skipped. */
+const importedNames = (c: ts.ImportClause | undefined): string[] => {
+  const named = c?.namedBindings;
+  return [
+    ...(c?.name ? [c.name.text] : []),
+    ...(named && ts.isNamespaceImport(named) ? [named.name.text] : []),
+    ...(named && ts.isNamedImports(named) ? named.elements.map((e) => e.name.text) : []),
+  ];
+};
+
+/** An import, or a re-export from another module, does not use a name; the rest of the file does. */
+const usesNames = (st: ts.Statement): boolean =>
+  !ts.isImportDeclaration(st) &&
+  !(ts.isExportDeclaration(st) && st.moduleSpecifier);
+
+/** A member name (`x.Name`, `A.Name`, a key, a method name) is not a reference to a name in scope. */
+const NAMED_MEMBERS: readonly ((n: ts.Node) => boolean)[] = [
+  ts.isPropertyAssignment,
+  ts.isPropertyDeclaration,
+  ts.isPropertySignature,
+  ts.isMethodDeclaration,
+  ts.isMethodSignature,
+  ts.isGetAccessorDeclaration,
+  ts.isSetAccessorDeclaration,
+];
+
+const isMemberName = (id: ts.Identifier): boolean => {
+  const p = id.parent;
+  return (
+    (ts.isPropertyAccessExpression(p) && p.name === id) ||
+    (ts.isQualifiedName(p) && p.right === id) ||
+    (NAMED_MEMBERS.some((is) => is(p)) && (p as ts.NamedDeclaration).name === id)
+  );
+};
+
+/** A node under which a name is only a type (the extends of a class is a value, so it does not count). */
+const isTypePosition = (n: ts.Node): boolean =>
+  (ts.isTypeNode(n) && !ts.isExpressionWithTypeArguments(n)) ||
+  (ts.isHeritageClause(n) && n.token === ts.SyntaxKind.ImplementsKeyword) ||
+  ts.isInterfaceDeclaration(n) ||
+  ts.isTypeAliasDeclaration(n);
+
+const inTypePosition = (id: ts.Identifier): boolean => {
+  for (let n: ts.Node | undefined = id.parent; n; n = n.parent)
+    if (isTypePosition(n)) return true;
+  return false;
+};
+
+/**
+ * The names a file imports or declares at its top level, those its code refers to, and those it uses
+ * as values (comments and strings are not code).
+ */
+function scanFile(source: string): {
+  scope: Set<string>;
+  used: Set<string>;
+  values: Set<string>;
+} {
+  const file = ts.createSourceFile('t.ts', source, ts.ScriptTarget.Latest, true);
+  const scope = new Set(
+    file.statements.flatMap((st) =>
+      ts.isImportDeclaration(st) ? importedNames(st.importClause) : declaredNames(st),
+    ),
+  );
+  const code = file.statements.filter(usesNames);
+  const used = new Set<string>();
+  const values = new Set<string>();
+  code.forEach((st) => identifiersOf(st, used, isMemberName));
+  code.forEach((st) =>
+    identifiersOf(st, values, (id) => isMemberName(id) || inTypePosition(id)),
+  );
+  return { scope, used, values };
+}
+
+const mentions = (text: string, name: string): boolean =>
+  new RegExp(`\\b${name}\\b`).test(text);
+
+/** The import to write for a rendered one: used by a written region, or by kept code whose import is gone (a value use cannot be type-only). */
+function wantedImport(
+  i: FragmentImport,
+  texts: readonly string[],
+  file: ReturnType<typeof scanFile>,
+): FragmentImport | undefined {
+  if (file.used.has(i.name) && !file.scope.has(i.name))
+    return { ...i, typeOnly: i.typeOnly && !file.values.has(i.name) };
+  return texts.some((t) => mentions(t, i.name)) ? i : undefined;
+}
+
+/**
+ * Relative import specs point at the file the imported class lives in; a name already in scope there is skipped.
+ * `texts` are the regions being written; `whole` is the file as it is, whose kept declarations may use a name
+ * whose import is gone (it only brings back a name the file neither imports nor declares).
+ */
 function importsFor(
   ctx: Context,
   r: Rendered,
   target: string,
   texts: readonly string[],
+  whole = '',
 ): FragmentImport[] {
-  const used = (name: string): boolean =>
-    texts.some((t) => new RegExp(`\\b${name}\\b`).test(t));
+  const file = scanFile(whole);
   const here = target.replace(/\.ts$/, '');
-  return r.imports.flatMap((i) => {
-    if (!used(i.name)) return [];
+  return r.imports.flatMap((rendered) => {
+    const i = wantedImport(rendered, texts, file);
+    if (!i) return [];
     if (!i.spec.startsWith('.')) return [i];
     const there =
       ctx.where.get(i.name)?.replace(/\.ts$/, '') ??
       posix.join(posix.dirname(r.path), i.spec);
     if (there === here) return [];
-    const rel = posix.relative(posix.dirname(target), there);
-    return [{ ...i, spec: rel.startsWith('.') ? rel : `./${rel}` }];
+    return [{ ...i, spec: relativeTo(target, there) }];
   });
 }
+
+const relativeTo = (target: string, there: string): string => {
+  const rel = posix.relative(posix.dirname(target), there);
+  return rel.startsWith('.') ? rel : `./${rel}`;
+};
+
+/** The spec of a side-effect import of `r` from `target`, to the file the renderer gives the value object (none: a value object that lives elsewhere in the code, or in `target` itself). */
+function effectSpec(
+  ctx: Context,
+  r: Rendered,
+  target: string,
+  spec: string,
+): string | undefined {
+  const rendered = posix.join(posix.dirname(r.path), spec);
+  const cls = ctx.rendered
+    .find((o) => o.path.replace(/\.ts$/, '') === rendered)
+    ?.classes.keys()
+    .next().value;
+  const there = cls === undefined ? undefined : ctx.where.get(cls)?.replace(/\.ts$/, '');
+  if (there !== undefined && there !== rendered) return undefined;
+  return rendered === target.replace(/\.ts$/, '')
+    ? undefined
+    : relativeTo(target, rendered);
+}
+
+/** The side-effect imports of a rendered file, relative to the file written. */
+const effectsFor = (ctx: Context, r: Rendered, target: string): string[] =>
+  r.effects.flatMap((spec) => effectSpec(ctx, r, target, spec) ?? []);
+
+/** A whole new file as rendered, without the side-effect imports that point nowhere. */
+const withEffects = (ctx: Context, r: Rendered): string =>
+  r.effects.reduce((content, spec) => {
+    const to = effectSpec(ctx, r, r.path, spec);
+    return content.replace(
+      `import '${spec}';${to === undefined ? '\n' : ''}`,
+      to === undefined ? '' : `import '${to}';`,
+    );
+  }, r.content);
 
 const dedupe = (imports: readonly FragmentImport[]): FragmentImport[] => [
   ...new Map(imports.map((i) => [`${i.spec} ${i.name}`, i])).values(),
@@ -427,10 +562,13 @@ function replaceAll(
     const texts = replace.map((x) => x.text);
     const imports = dedupe(
       items.flatMap((i) =>
-        importsFor(ctx, renderedOf(ctx, i.cls), file, texts),
+        importsFor(ctx, renderedOf(ctx, i.cls), file, texts, ctx.out.get(file)),
       ),
     );
-    apply(ctx, file, { imports, target: null, replace });
+    const effects = items.flatMap((i) =>
+      effectsFor(ctx, renderedOf(ctx, i.cls), file),
+    );
+    apply(ctx, file, { imports, effects, target: null, replace });
   }
 }
 
@@ -441,7 +579,7 @@ function addMember(ctx: Context, id: string): void {
   const r = renderedOf(ctx, cls);
   const text = r.members.get(nameOf(id))!;
   apply(ctx, file, {
-    imports: importsFor(ctx, r, file, [text]),
+    imports: importsFor(ctx, r, file, [text], ctx.out.get(file)),
     target: { kind: 'class', name: cls },
     members: [{ name: method, text }],
   });
@@ -480,7 +618,7 @@ function addClasses(
   const mine = [...r.classes].filter(([cls]) => added.has(cls));
   const present = findKey(ctx.files, r.path);
   if (present === undefined && mine.length === r.classes.size) {
-    ctx.out.set(r.path, r.content);
+    ctx.out.set(r.path, withEffects(ctx, r));
     for (const [cls] of mine) ctx.where.set(cls, r.path);
     return;
   }
@@ -488,7 +626,8 @@ function addClasses(
   for (const [cls] of mine) ctx.where.set(cls, target);
   const blocks = mine.map(([, text]) => text);
   apply(ctx, target, {
-    imports: importsFor(ctx, r, target, blocks),
+    imports: importsFor(ctx, r, target, blocks, ctx.out.get(target)),
+    effects: effectsFor(ctx, r, target),
     target: null,
     appended: blocks,
   });
@@ -581,7 +720,7 @@ function removeAll(ctx: Context, ids: readonly string[]): string[] {
     ctx.out.delete(file);
     deleted.push(file);
   }
-  dropImports(ctx, gone);
+  dropImports(ctx, gone, deleted);
   return deleted.sort();
 }
 
@@ -589,11 +728,21 @@ function removeAll(ctx: Context, ids: readonly string[]): string[] {
 function dropImports(
   ctx: Context,
   gone: readonly { name: string; from: string }[],
+  deleted: readonly string[],
 ): void {
   if (gone.length === 0) return;
+  const unimportFiles = deleted.map((f) => f.replace(/\.ts$/, ''));
   for (const [file, content] of ctx.out)
-    if (gone.some((g) => content.includes(g.name)))
-      apply(ctx, file, { imports: [], target: null, unimport: gone });
+    if (
+      gone.some((g) => content.includes(g.name)) ||
+      unimportFiles.some((f) => content.includes(posix.basename(f)))
+    )
+      apply(ctx, file, {
+        imports: [],
+        target: null,
+        unimport: gone,
+        unimportFiles,
+      });
 }
 
 const kindOfId = (id: string): string => id.slice(0, id.indexOf(':'));
@@ -645,9 +794,13 @@ function methodOf(content: string, id: string): ts.MethodDeclaration {
   )!;
 }
 
-const identifiersOf = (node: ts.Node, out = new Set<string>()): Set<string> => {
-  if (ts.isIdentifier(node)) out.add(node.text);
-  node.forEachChild((c) => void identifiersOf(c, out)); // a truthy return would stop the walk
+const identifiersOf = (
+  node: ts.Node,
+  out = new Set<string>(),
+  skip?: (id: ts.Identifier) => boolean,
+): Set<string> => {
+  if (ts.isIdentifier(node) && !skip?.(node)) out.add(node.text);
+  node.forEachChild((c) => void identifiersOf(c, out, skip)); // a truthy return would stop the walk
   return out;
 };
 

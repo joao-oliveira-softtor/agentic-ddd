@@ -109,6 +109,28 @@ describe('generate command', () => {
     );
   });
 
+  test('a value object used only inside a schema is imported for its registration', async () => {
+    const dir = await project({});
+    capture();
+    expect(await generate(dir)).toBe(0);
+    const useCase = join(dir, 'shop/application/close-cart.ts');
+    const code = await readFile(useCase, 'utf8');
+    expect(code.split("import '../domain/money';").length - 1).toBe(1);
+    // A new process: loading the file here would dirty the registry of the test run.
+    const script = `
+      import ${JSON.stringify(useCase)};
+      import { defaultRegistry } from '@agentic-ddd/decorators';
+      console.log(JSON.stringify(defaultRegistry.valueObjects.map((v) => v.target.name)));
+    `;
+    const proc = Bun.spawnSync(['bun', '-e', script], {
+      cwd: dir,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    expect(proc.stderr.toString()).toBe('');
+    expect(JSON.parse(proc.stdout.toString())).toContain('Money');
+  }, 60_000);
+
   test('a second run over the generated code writes nothing and exits 0', async () => {
     const dir = await project({});
     capture();
