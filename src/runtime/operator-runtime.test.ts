@@ -3,7 +3,10 @@ import { expect, test } from 'bun:test';
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeLlm } from '@agentic-ddd/testing';
+import { DomainError, type UseCase } from '@agentic-ddd/core';
+import type { ApprovalPort } from './ports';
 import { OperatorRuntime, createRuntime } from './index';
+import { StepFailure } from './execute-step';
 
 test('registration loads matching skill; request uses instructions, allowlist, schema and model', async () => {
   const f = fixture();
@@ -185,4 +188,151 @@ test('an operator may require approval for its own use-cases, never for one outs
       (error: Error) => error.message,
     ),
   ).toBe('Approval target outside allowlist');
+});
+
+async function mountTool(
+  execute: UseCase<unknown, unknown>['execute'],
+  opts: {
+    protectedTool?: boolean;
+    approval?: ApprovalPort;
+    timeoutMs?: number;
+  } = {},
+) {
+  const f = fixture();
+  f.registry.operators[0] = {
+    ...f.registry.operators[0]!,
+    requiresApproval: opts.protectedTool ? [f.Tool] : [],
+    limits: { maxSteps: 8, timeoutMs: opts.timeoutMs ?? 1000 },
+  };
+  f.compileSkill();
+  const runtime = new OperatorRuntime({
+    ...f,
+    llm: new FakeLlm([]),
+    ...(opts.approval ? { approval: opts.approval } : {}),
+  });
+  await runtime.register(f.Agent, new Map([[f.Tool, { execute }]]));
+  return runtime;
+}
+
+test('a completed call carries the output and the ids of the call', async () => {
+  const runtime = await mountTool(async (input) => input);
+  const r = await runtime.callUseCase('agent', 'tool', { value: 'x' });
+  expect(r).toMatchObject({
+    operator: 'agent',
+    useCase: 'tool',
+    status: 'completed',
+    result: { isError: false, content: { output: { value: 'x' } } },
+    events: [],
+  });
+  expect(r.runId).toBeString();
+});
+
+test('an invalid input is refused without running the use-case', async () => {
+  let ran = false;
+  const runtime = await mountTool(async (input) => {
+    ran = true;
+    return input;
+  });
+  const r = await runtime.callUseCase('agent', 'tool', { value: 1 });
+  expect(r.status).toBe('completed');
+  expect(r.result).toMatchObject({
+    isError: true,
+    content: { code: 'invalid_input' },
+  });
+  expect(ran).toBe(false);
+});
+
+test('a protected use-case without an ApprovalPort is denied and does not run', async () => {
+  let ran = false;
+  const runtime = await mountTool(
+    async (input) => {
+      ran = true;
+      return input;
+    },
+    { protectedTool: true },
+  );
+  const r = await runtime.callUseCase('agent', 'tool', { value: 'x' });
+  expect(r.result).toMatchObject({
+    isError: true,
+    content: { code: 'approval_denied' },
+  });
+  expect(ran).toBe(false);
+});
+
+test('an approving ApprovalPort lets it run and receives the runId of the result', async () => {
+  const requests: unknown[] = [];
+  const runtime = await mountTool(async (input) => input, {
+    protectedTool: true,
+    approval: {
+      request: async (req) => {
+        requests.push(req);
+        return { approved: true };
+      },
+    },
+  });
+  const r = await runtime.callUseCase('agent', 'tool', { value: 'x' });
+  expect(r.result?.isError).toBe(false);
+  expect(requests).toEqual([
+    {
+      operator: 'agent',
+      runId: r.runId,
+      useCase: 'tool',
+      input: { value: 'x' },
+    },
+  ]);
+});
+
+test('a DomainError is the code and message of the result', async () => {
+  const runtime = await mountTool(async () => {
+    throw new DomainError('nope', 'not allowed');
+  });
+  const r = await runtime.callUseCase('agent', 'tool', { value: 'x' });
+  expect(r.result).toEqual({
+    isError: true,
+    content: { code: 'nope', message: 'not allowed' },
+  });
+});
+
+test('limits.timeoutMs bounds the call: status timeout and the signal is aborted', async () => {
+  let signal: AbortSignal | undefined;
+  const runtime = await mountTool(
+    (_input, ctx) => {
+      signal = ctx.signal;
+      return new Promise(() => {});
+    },
+    { timeoutMs: 30 },
+  );
+  const r = await runtime.callUseCase('agent', 'tool', { value: 'x' });
+  expect(r.status).toBe('timeout');
+  expect(r.result).toBeUndefined();
+  expect(signal?.aborted).toBe(true);
+});
+
+test('an ApprovalPort that throws rejects with StepFailure approval_error', async () => {
+  const runtime = await mountTool(async (input) => input, {
+    protectedTool: true,
+    approval: {
+      request: async () => {
+        throw new Error('port down');
+      },
+    },
+  });
+  const error = await runtime
+    .callUseCase('agent', 'tool', { value: 'x' })
+    .catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(StepFailure);
+  expect((error as StepFailure).reason).toBe('approval_error');
+});
+
+test('an unknown operator throws, like run', async () => {
+  const runtime = await mountTool(async (input) => input);
+  expect(runtime.callUseCase('missing', 'tool', {})).rejects.toThrow(
+    'Unknown operator',
+  );
+  expect(() => runtime.useCaseTools('missing')).toThrow('Unknown operator');
+});
+
+test('useCaseTools lists the use-cases of the operator', async () => {
+  const runtime = await mountTool(async (input) => input);
+  expect(runtime.useCaseTools('agent').map((t) => t.name)).toEqual(['tool']);
 });
