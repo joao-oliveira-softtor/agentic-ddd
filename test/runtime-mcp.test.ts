@@ -700,7 +700,7 @@ test('an operator registered after startup with a bad input fails every request 
 });
 
 // Same scenario as the test above, as a helper for the tests below.
-async function startWithBadInputOperator() {
+async function startWithBadInputOperator(useCaseTools = true) {
   const f = fixture();
   const calls: unknown[] = [];
   const module = await Test.createTestingModule({
@@ -710,7 +710,7 @@ async function startWithBadInputOperator() {
         issuer: auth.issuer,
         resource,
         operatorAllowlist: ['agent'],
-        useCaseTools: true,
+        useCaseTools,
       }),
     ],
   }).compile();
@@ -767,4 +767,12 @@ test('a failing context resolver wins over an invalid input on a use-case tool',
   });
   const reply = await callTool(await token(), { value: 1 });
   expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+});
+
+test('without the option a bad use-case tool is never computed and the call is unknown', async () => {
+  await startWithBadInputOperator(false);
+  expect((await callTool(await token())).error).toEqual({
+    code: -32602,
+    message: 'Unknown tool',
+  });
 });
