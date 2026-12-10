@@ -21,6 +21,11 @@ test('refuses insecure URLs, credentials in the public URL and ambiguous scope n
       jwksUri: 'https://auth.example/keys',
     },
     { issuer: 'https://user:password@auth.example' },
+    { issuer: 'https://user@auth.example' },
+    { issuer: 'https://:secret@auth.example' },
+    { issuer: 'https://auth.example#section' },
+    // A URL object parses as an absolute URL but is not the text a configuration must hold.
+    { issuer: new URL('https://auth.example') as unknown as string },
     { issuer: 'https://auth.example?tenant=A' },
     { issuer: 'http://auth.example' },
     { jwksUri: 'http://auth.example/keys' },
