@@ -494,15 +494,16 @@ class Renderer {
     from: string,
     fields: readonly Field[],
     path: string,
-    open: readonly string[] = [],
+    seen = new Set<string>(),
   ): void {
     for (const f of fields) {
       const name = leafRef(f.type);
       const inner = name === null ? undefined : this.#text?.values.get(name);
-      if (name === null || inner === undefined || open.includes(name)) continue;
+      if (name === null || inner === undefined || seen.has(name)) continue;
+      seen.add(name);
       const to = this.locate(name, path);
       if (to !== null && to !== from) imports.effect(relativeSpec(from, to));
-      this.importValues(imports, from, inner, path, [...open, name]);
+      this.importValues(imports, from, inner, path, seen);
     }
   }
 

@@ -1069,6 +1069,42 @@ describe('generateModule, value objects used only inside a schema', () => {
     expect(count(events, "import './money';")).toBe(1);
   });
 
+  test('value objects nested through many fields are walked once each', () => {
+    const levels = 9;
+    const vo = (n: number) =>
+      `value A${n} "Nivel ${n}." {\n${[0, 1, 2, 3, 4, 5].map((i) => `  f${i}: ${n < levels ? `A${n + 1}` : 'string'}`).join('\n')}\n}\n`;
+    const text = `module shop
+
+entity Cart "C." {
+  states open | closed
+
+  close() "Fecha." {
+    open -> closed
+  }
+}
+
+${Array.from({ length: levels }, (_, i) => vo(i + 1)).join('\n')}
+usecase go "Go." {
+  when "w"
+  input {
+    a: A1
+  }
+  output {
+    ok: string
+  }
+  uses Cart.close
+}
+`;
+    const t = checked(text);
+    const start = Date.now();
+    const files = renderText(t.delta, t.extras, { conventions: DEFAULT_CONVENTIONS });
+    // before the fix this walk took about 2 s: every path through the fields was followed
+    expect(Date.now() - start).toBeLessThan(500);
+    const useCase = files.find((f) => f.path.endsWith('go.ts'))!.content;
+    for (let n = 1; n <= levels; n++)
+      expect(count(useCase, `import '../domain/a${n}';`)).toBe(1);
+  });
+
   test('updating a use case that lacks the value object import adds it once', () => {
     const code = codeOfText(SHOP_MONEY);
     expect(code.files.get(CLOSE)).toContain(LINE);
