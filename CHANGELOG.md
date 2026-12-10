@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- **A process that ignores `SIGHUP`, `SIGINT` or `SIGTERM` keeps running when that signal arrives while `verify` or the bundle runs a command, as before 0.8.1 (#287):** the signal is no longer handed on to the command's group, so the command finishes; a signal that is not ignored is still handed on as in 0.8.1 (#205). This covers a process started under `nohup` or as a background job of a non-interactive shell.
+
 ## [0.8.1] — 2026-12-09
 
 - The README and the `agentic-ddd` skill say what the framework does not describe (HTTP controllers and routes, NestJS module wiring, the persistence schema, event subscribers), and the README says where each artifact lives and that `spec` prints the spec without storing it (#277, #279).
