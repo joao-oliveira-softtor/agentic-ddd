@@ -117,10 +117,12 @@ It prints one JSON line on stdout, `{ "url", "token", "tokenWithoutPermission" }
 Point Claude Code at it without echoing the values (do not name the variables `ANTHROPIC_*`: Claude Code reads credential-named variables as empty in remote headers):
 
 ```sh
-bun run orders:mcp > /tmp/orders-mcp.json &   # keep it running; stop it later with: kill %1
-until [ -s /tmp/orders-mcp.json ]; do sleep 0.2; done
-export ORDERS_MCP_URL=$(jq -r .url /tmp/orders-mcp.json)
-export ORDERS_MCP_TOKEN=$(jq -r .token /tmp/orders-mcp.json)
+F=$(mktemp)   # private (0600) file with a unique name
+bun run orders:mcp > "$F" &   # keep it running; stop it later with: kill %1
+until [ -s "$F" ] || ! kill -0 $! 2>/dev/null; do sleep 0.2; done
+export ORDERS_MCP_URL=$(jq -r .url "$F")
+export ORDERS_MCP_TOKEN=$(jq -r .token "$F")
+rm "$F"
 ```
 
 `mcp.json` (Claude Code expands `${VAR}` in `url` and `headers` of a `--mcp-config` file):
