@@ -2,6 +2,8 @@
 
 ## [Não lançado]
 
+- **The Runtime MCP can expose each operator use-case as its own tool (#295, ADR-0015):** `useCaseTools: true` in `AgenticHttpModule.forRoot` lists a tool `<operator>__<use_case>` per use-case, with the same allowlist and the same `operator:run:<name>[:<module>]` permission as the message tool. The limit is the operator's `limits.timeoutMs` per call (`maxSteps` does not apply); a timeout answers "outcome unknown", so check before retrying. A tool name outside `^[A-Za-z0-9_-]{1,128}$`, a name collision or a non-object input stops the app at startup with `config.mcp-tool-invalid`, and fails the request with the generic error afterwards. Nothing changes with the option off.
+
 ## [0.8.2] — 2026-12-10
 
 - **A process that ignores `SIGHUP`, `SIGINT` or `SIGTERM` keeps running when that signal arrives while `verify` or the bundle runs a command, as before 0.8.1 (#287):** the signal is no longer handed on to the command's group, so the command finishes; a signal that is not ignored is still handed on as in 0.8.1 (#205). This covers a process started under `nohup` or as a background job of a non-interactive shell. `apply` and the `mcp` server still react to `SIGINT` and `SIGTERM` through their own listeners, as before.
