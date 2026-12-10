@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git } from '../../../test/helpers/shop-repo';
 import {
+  ignoredSignals,
   minimalEnv,
   pruneStale,
   quote,
@@ -366,6 +367,18 @@ describe('run', () => {
           ['SIGHUP', 'SIGINT'],
         ]);
       }, 30_000);
+
+      test('reads a SigIgn mask in this process, and finds no ignored signal where none is (#287)', async () => {
+        const dir = await mkdtemp(join(tmpdir(), 'run-ignored-'));
+        dirs.push(dir);
+        await writeFile(join(dir, 'fake'), 'SigIgn:\t0000000000004003\n');
+        expect([...ignoredSignals(join(dir, 'fake'))].sort()).toEqual([
+          'SIGHUP',
+          'SIGINT',
+          'SIGTERM',
+        ]);
+        expect([...ignoredSignals(join(dir, 'missing'))]).toEqual([]);
+      });
     },
   );
 });
