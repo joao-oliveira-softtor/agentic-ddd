@@ -2,11 +2,15 @@
 
 ## [Não lançado]
 
+## [0.8.1] — 2026-12-09
+
 - The README and the `agentic-ddd` skill say what the framework does not describe (HTTP controllers and routes, NestJS module wiring, the persistence schema, event subscribers), and the README says where each artifact lives and that `spec` prints the spec without storing it (#277, #279).
 - **A timed-out or aborted command no longer leaves its descendants running (#205):** `verify` commands and the bundle's child steps killed only the direct process, so the `tsc` that `bun run typecheck` starts kept running. On Linux and macOS the command now runs in a process group of its own, and a timeout or an abort kills the whole group; on Windows the process tree is killed with `taskkill /T`. Because a command in its own group no longer gets the signals sent to the terminal's group, `SIGINT` (Ctrl-C), `SIGHUP` and `SIGTERM` are handed on to every running command; with no other listener for that signal the process then ends by it as before, and an application that listens for it itself (the MCP server) still decides. Limits: the kill is `SIGKILL`, so the command's own cleanup does not run; a descendant that starts its own session escapes; on Windows a descendant whose parent already exited is not reached; a process that ignored `SIGHUP` or `SIGINT` (started under `nohup`, or as a background job of a script) now ends by that signal when it arrives while a command runs. A command in its own session has no controlling terminal, so one that asks for a password on `/dev/tty` now fails instead of asking.
 - Four tests that could pass bun's default 5 s limit on the Windows CI job have an explicit 120 s timeout, like the slow tests already in `test/orchestrate.test.ts` and `test/skills-example.test.ts`: `gates reais: valueobject…`, `example cria tutorial completo sob ancestral simbólico`, `an oversized file fails with malformed` and `instala <scope>: formatos nativos…` (#231).
 
 - `agentic-ddd generate` writes the imports a text module needs (#270): a value object used only inside a use-case or event schema is imported for its registration (`import '../domain/order-item-input';`) when it lives in the file `generate` gives it (one kept elsewhere gets no line, as before); updating a file that already has code brings back the imports of the names its kept declarations use, type-only unless the code uses the name as a value; and when `generate` deletes a value object's file it also drops the `import '<that file>';` lines that loaded it.
+
+See [docs/releases/0.8.1.md](docs/releases/0.8.1.md).
 
 ## [0.8.0] — 2026-12-02
 
@@ -294,3 +298,4 @@ Veja [demonstração e validação](docs/releases/0.1.0.md) e [roadmap](docs/ROA
 [0.6.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.6.0
 [0.7.0]: https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/releases/tag/v0.7.0
 [0.8.0]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.0
+[0.8.1]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.1
