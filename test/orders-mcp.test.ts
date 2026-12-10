@@ -1,5 +1,6 @@
 import 'reflect-metadata';
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test';
+import { NestFactory } from '@nestjs/core';
 import { decodeJwt } from 'jose';
 import { LOOPBACK } from '../scripts/local-issuer';
 import { startOrdersMcp } from '../scripts/orders-mcp';
@@ -106,4 +107,60 @@ test('the message tool fails with provider_error: the proof does not go through 
   const out = body.result.structuredContent;
   expect(out.status).toBe('failed');
   expect(out.reason).toBe('provider_error');
+});
+
+test('bun scripts/orders-mcp.ts prints exactly one JSON line on stdout', async () => {
+  const child = Bun.spawn(['bun', 'scripts/orders-mcp.ts'], {
+    cwd: `${import.meta.dir}/..`,
+    stdout: 'pipe',
+    stderr: 'ignore',
+  });
+  try {
+    const reader = child.stdout.getReader();
+    const decoder = new TextDecoder();
+    let out = '';
+    const deadline = Date.now() + 20_000;
+    while (!out.includes('\n') && Date.now() < deadline) {
+      const { value, done } = await Promise.race([
+        reader.read(),
+        Bun.sleep(deadline - Date.now()).then(() => ({
+          value: undefined,
+          done: true,
+        })),
+      ]);
+      if (done) break;
+      out += decoder.decode(value);
+    }
+    child.kill('SIGTERM');
+    const exited = await Promise.race([
+      child.exited.then(() => true),
+      Bun.sleep(20_000).then(() => false),
+    ]);
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      out += decoder.decode(value);
+    }
+    expect(exited).toBe(true);
+    const lines = out.split('\n');
+    expect(lines.length).toBe(2);
+    expect(lines[1]).toBe('');
+    expect(Object.keys(JSON.parse(lines[0] as string)).sort()).toEqual([
+      'token',
+      'tokenWithoutPermission',
+      'url',
+    ]);
+  } finally {
+    child.kill('SIGKILL');
+  }
+}, 60_000);
+
+test('a startup failure rejects with the original error', async () => {
+  const failure = new Error('boom');
+  const spy = spyOn(NestFactory, 'create').mockRejectedValue(failure);
+  try {
+    await expect(startOrdersMcp()).rejects.toBe(failure);
+  } finally {
+    spy.mockRestore();
+  }
 });
