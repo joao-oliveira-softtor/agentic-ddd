@@ -1,5 +1,6 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { constants } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Subprocess } from 'bun';
 import { AgenticError } from '../ir';
@@ -59,11 +60,59 @@ function forward(signal: (typeof FORWARDED)[number]): void {
   process.kill(process.pid, signal);
 }
 
+/**
+ * The forwarded signals this process ignores (SIG_IGN, as under `nohup`). A listener would replace
+ * that disposition, so these are left alone (#287). Reads `SigIgn` of /proc, else `sigaction` of the
+ * C library; a failed read counts as "not ignored", which keeps the forwarding.
+ */
+export function ignoredSignals(
+  status = '/proc/self/status',
+): Set<(typeof FORWARDED)[number]> {
+  const number = (s: (typeof FORWARDED)[number]) => constants.signals[s];
+  try {
+    const hex = /^SigIgn:\s*([0-9a-f]+)$/m.exec(
+      readFileSync(status, 'utf8'),
+    )?.[1];
+    if (hex) {
+      const mask = BigInt(`0x${hex}`);
+      return new Set(
+        FORWARDED.filter((s) => (mask >> BigInt(number(s) - 1)) & 1n),
+      );
+    }
+  } catch {}
+  try {
+    // Loaded only here: the module is read on every start of the CLI, and on Windows.
+    const { dlopen, ptr } = require('bun:ffi') as typeof import('bun:ffi');
+    const lib = dlopen(
+      process.platform === 'darwin' ? 'libc.dylib' : 'libc.so.6',
+      { sigaction: { args: ['i32', 'ptr', 'ptr'], returns: 'i32' } },
+    );
+    try {
+      return new Set(
+        FORWARDED.filter((s) => {
+          const old = new BigUint64Array(32);
+          // The handler is the first field of `struct sigaction`; SIG_IGN is 1.
+          return (
+            lib.symbols.sigaction(number(s), null, ptr(old)) === 0 &&
+            old[0] === 1n
+          );
+        }),
+      );
+    } finally {
+      lib.close();
+    }
+  } catch {
+    return new Set();
+  }
+}
+
 /** Adds `kill` to the forwarded commands; the returned function removes it. */
 function track(kill: () => void): () => void {
-  if (running.size === 0)
+  if (running.size === 0) {
+    const ignored = ignoredSignals();
     for (const [signal, listener] of forwarders)
-      process.prependListener(signal, listener);
+      if (!ignored.has(signal)) process.prependListener(signal, listener);
+  }
   running.add(kill);
   return () => {
     running.delete(kill);
