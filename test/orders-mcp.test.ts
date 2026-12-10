@@ -168,7 +168,7 @@ test('a startup failure rejects with the original error', async () => {
   const issuerSpy = spyOn(issuerModule, 'startLocalIssuer').mockImplementation(
     async () => {
       const real = await realStart();
-      const stop = real.stop;
+      const stop = real.stop.bind(real);
       real.stop = () => {
         stops++;
         return stop();
