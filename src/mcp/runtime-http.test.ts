@@ -44,3 +44,10 @@ test('useCaseToolProblem reports the first invalid, repeated or non-object tool'
     useCaseToolProblem([{ ...ok, inputSchema: { type: 'string' } }], []),
   ).toContain('object');
 });
+
+test('useCaseToolProblem quotes at most the first 40 characters of a bad name', () => {
+  const name = `${'a'.repeat(40)}!tail`;
+  expect(
+    useCaseToolProblem([{ name, inputSchema: { type: 'object' } }], []),
+  ).toBe(`tool name "${'a'.repeat(40)}" must match [A-Za-z0-9_-]{1,128}`);
+});

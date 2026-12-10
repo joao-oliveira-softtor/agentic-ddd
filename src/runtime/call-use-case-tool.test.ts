@@ -55,7 +55,7 @@ function setup(
       run: () => callUseCaseTool(operator, { name, input }, scope, trace),
     };
   };
-  return { call, published, onEvents, deadline };
+  return { call, published, onEvents, deadline, scope };
 }
 
 describe('callUseCaseTool', () => {
@@ -166,5 +166,16 @@ describe('callUseCaseTool', () => {
       .run()
       .catch((e: unknown) => e);
     expect(error).toBeInstanceOf(Expired);
+  });
+
+  test('a scope without onEvents still publishes the events of the call', async () => {
+    const { call, published, scope } = setup(async (input, ctx) => {
+      await ctx.publish([new Changed('x')]);
+      return input;
+    });
+    delete scope.onEvents;
+    const out = await call('tool', { value: 'a' }).run();
+    expect(out.isError).toBe(false);
+    expect(published).toHaveLength(1);
   });
 });
