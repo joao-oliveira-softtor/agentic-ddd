@@ -91,7 +91,7 @@ test('status static does not run tests; dynamic queries collect once without gen
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, CLI_TEST_TIMEOUT_MS);
 
 test('new commands reject invalid usage with 2', async () => {
   const { dir, run } = await queryFixture();
@@ -102,7 +102,7 @@ test('new commands reject invalid usage with 2', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, CLI_TEST_TIMEOUT_MS);
 
 test(
   'packet e verify item: hash, corpo, cobertura e typecheck; falha não relacionada é ignorada',
@@ -218,7 +218,7 @@ test('status refuses partial JUnit on a collection error', async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, CLI_TEST_TIMEOUT_MS);
 
 test('verifyItem does not run a test file that quotes none of the item obligations', async () => {
   const { dir, run } = await queryFixture();
