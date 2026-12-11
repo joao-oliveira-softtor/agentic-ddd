@@ -17,7 +17,7 @@ A spec histórica chamou as extensões futuras de v0.1. Para evitar confusão co
 | Plano 7 — Primeiro adapter real de LlmPort              | [#7](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/7) | Base v0.1.0 |
 | Plano 8 — Demonstração CLI com LLM real e aprovação     | [#8](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/8) | #7          |
 
-O Plano 5 tem [spec](superpowers/specs/2026-10-08-v0-05-agent-skills-design.md) e [plano de execução](superpowers/plans/2026-10-08-v0-05-agent-skills.md) versionados. O Plano 6 tem [spec](superpowers/specs/2026-10-08-v0-06-agent-evals-design.md), [plano](superpowers/plans/2026-10-08-v0-06-agent-evals.md) e [referência real com limitações de orçamento e protocolo](superpowers/validation/2026-10-09-plan6.md); sua implementação é integrada pela [PR #16](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/pull/16). Os Planos 7–8 formam outra frente: primeiro o adapter, depois a experiência de operação por CLI. O Plano 7 esteve em pausa durante o épico #26 ([ADR-0004](adr/ADR-0004.md)); com o épico encerrado, volta à fila, dependendo da decisão de provider no ADR-0004.
+O Plano 5 tem [spec](superpowers/specs/2026-10-08-v0-05-agent-skills-design.md) e [plano de execução](superpowers/plans/2026-10-08-v0-05-agent-skills.md) versionados. O Plano 6 tem [spec](superpowers/specs/2026-10-08-v0-06-agent-evals-design.md), [plano](superpowers/plans/2026-10-08-v0-06-agent-evals.md) e [referência real com limitações de orçamento e protocolo](superpowers/validation/2026-10-09-plan6.md); sua implementação é integrada pela [PR #16](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/pull/16). Os Planos 7–8 formam outra frente: primeiro o adapter, depois a experiência de operação por CLI. O Plano 7 esteve em pausa durante o épico #26 ([ADR-0004](adr/ADR-0004.md)); com o épico encerrado, fica para mais tarde (ver Ordem das próximas frentes), dependendo da decisão de provider no ADR-0004.
 
 ## Ciclo de avaliações #17–#20
 
@@ -79,6 +79,12 @@ A #69 (servidor MCP remoto) e o épico #70 não entram nesta versão e seguem ab
 
 [Release](releases/0.8.2.md) e [changelog](../CHANGELOG.md). Corrige o processo que ignora `SIGHUP`, `SIGINT` ou `SIGTERM` (como sob `nohup`) e passava a morrer por esse sinal com um comando do `verify` ou do bundle rodando ([#287](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/287)). Medido só no Linux; o macOS não foi medido.
 
+## Na `main`, sem versão — Operator como caixa de ferramentas
+
+Frente [#294](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/294) ([#295](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/295) e [#296](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/296)), ainda sem versão, tag ou publicação no npm. Com `useCaseTools: true` em `AgenticHttpModule.forRoot`, o Runtime MCP lista uma ferramenta `<operator>__<use_case>` por caso de uso, ao lado da ferramenta que recebe mensagem, que não muda ([ADR-0015](adr/ADR-0015.md)). O modelo do chat escolhe o caso de uso; a aplicação confere a permissão do token por operator, a lista de operators permitidos, a aprovação e o prazo `timeoutMs` de cada chamada. `bun run orders:mcp` serve o Runtime MCP de `examples/orders` em loopback, com um emissor de token local que só existe enquanto o script roda ([demo](mcp-remote-demo.md#orders-over-the-runtime-mcp-ordersmcp)).
+
+Prova do chat na `main` em 2026-12-10: o Claude Code criou e confirmou um pedido pelas ferramentas por caso de uso, e o cancelamento foi recusado pela porta de aprovação padrão. A prova não mostra um login real, só que o servidor aceita o token com a permissão e recusa o que não a tem.
+
 ## Frente encerrada — Orquestração de agentes por camada e modelo
 
 Épico [#26](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/26) (sub-issues #27–#39). Objetivo: reduzir tokens e custo com briefs determinísticos por tarefa e distribuição do trabalho por camada entre Haiku, Sonnet e Opus. [Spec](superpowers/specs/2026-10-12-orquestracao-agentes-por-modelo.md), [ADR-0003](adr/ADR-0003.md), [plano](superpowers/plans/2026-10-13-orquestracao-agentes-por-modelo.md) e [pesquisa](research/2026-10-12-orquestracao-agentes-por-modelo/relatorio.md). **Entregue:** `packet --static`, gerador de briefs, executor de domínio isolado, gates de fronteira, papel de revisor, adapter Claude no harness, driver de orquestração com escalação, benchmark de revisão e a medição de custo de sessão (`evals:session-cost`). **Resultado:** o piloto cycle-21 ([#36](https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture/issues/36), [resultado](superpowers/validation/2026-10-22-cycle-21/RESULTADO.md)) classificou S: Sonnet medium sozinho aceitou tanto quanto o roteamento, com custo um pouco menor. O padrão é o modelo `inherit` com brief e gates; o roteamento fica como experimento; #33 e #38 não serão feitas.
@@ -128,10 +134,13 @@ As etapas 1 a 6 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md), a 3 no [AD
 
 ## Ordem das próximas frentes
 
-1. Épico #105: começam em paralelo #109, #110, #111, #112, #115, #117 e #123; as dependências estão nas próprias issues.
-2. Em paralelo, a frente de runtime: decidir o provider no [ADR-0004](adr/ADR-0004.md), depois #7 (com os requisitos F8 do runtime) e #8. A parte offline da #8 (CLI, aprovação e `FakeLlm`) não depende da #7.
-3. O ciclo 22 (pré-registrado em `evals/campaigns/cycle-22-control/`) aguarda orçamento autorizado.
-4. A medição do bundle (#122, ADR-0007 D14) tem pré-registro proposto em `evals/campaigns/cycle-23-bundle/PREREGISTRATION.md`; os limites e o orçamento aguardam aprovação do dono.
+A régua, decidida em 2026-12-09, é provar antes de ampliar.
+
+1. Medir se um modelo barato (Haiku) implementa a partir das specs: primeiro num contexto ([#207](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/207); o pré-registro aguarda a aprovação do dono para os limites e o orçamento), depois num projeto complexo de benchmark, que ainda não tem issue.
+2. `verify` conferir que o teste checa a regra, e não só que a declara ([#274](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/274)).
+3. Concluir a PR [#211](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/211).
+
+Depois: ligar contextos e pôr o grafo no pacote, e medir de novo para ver o que o grafo acrescenta; as falhas da linguagem; o operator como skill e como agente. Mais tarde: o operator com LLM próprio (os Planos 7 e 8, [#7](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/7) e [#8](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/8), e [#10](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/10)), que deixam de ser a próxima frente.
 
 ## Backlog — Extensões e distribuição
 
