@@ -269,6 +269,32 @@ describe('callUseCaseTool', () => {
     expect(trace.approval).toBe(decision);
   });
 
+  test('approved is read once: a getter that answers true and then false is approved', async () => {
+    let reads = 0;
+    const decision = {
+      get approved() {
+        reads += 1;
+        return reads === 1;
+      },
+    };
+    const approval: ApprovalPort = { request: async () => decision };
+    let ran = false;
+    const { call } = setup(
+      async (input) => {
+        ran = true;
+        return input;
+      },
+      true,
+      approval,
+    );
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    expect(reads).toBe(1);
+    expect(out.isError).toBe(false);
+    expect(ran).toBe(true);
+    expect(trace.approval).toBe(decision);
+  });
+
   test('approved is read once outside the type too: the copy skips it', async () => {
     let reads = 0;
     const decision = {
@@ -292,6 +318,20 @@ describe('callUseCaseTool', () => {
       extra: 1,
       approved: false,
     } as ApprovalDecision);
+  });
+
+  test('the copy of a decision outside the type keeps its symbol-keyed fields', async () => {
+    const tag = Symbol('tag');
+    const decision = { approved: 'yes', [tag]: 1 };
+    const approval: ApprovalPort = {
+      request: async () => decision as unknown as ApprovalDecision,
+    };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    expect(out.content).toMatchObject({ code: 'approval_denied' });
+    expect((trace.approval as unknown as Record<PropertyKey, unknown>)[tag]).toBe(1);
+    expect(trace.approval?.approved).toBe(false);
   });
 
   test('a DomainError of the use-case is the code and message, isError true', async () => {

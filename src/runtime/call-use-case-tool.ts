@@ -36,9 +36,9 @@ async function decideApproval(
           }),
         )
       : { approved: false, reason: 'ApprovalPort is not configured' };
-    // The only read of approved; undefined/null throw here: approval_error.
+    // The only read of approved; an undefined or null decision throws here: approval_error.
     const approved: unknown = decision.approved;
-    // A decision that follows the type is kept as returned; outside it, a copy with approved false. Only a literal true approves.
+    // A decision that follows the type is kept by reference, as returned; outside it, a copy with approved false. Only a literal true approves.
     trace.approval =
       typeof approved === 'boolean'
         ? decision
@@ -46,11 +46,20 @@ async function decideApproval(
             // The other fields, without reading approved again; text is not spread.
             ...(typeof decision === 'object'
               ? Object.fromEntries(
-                  Object.keys(decision)
-                    .filter((key) => key !== 'approved')
+                  Reflect.ownKeys(decision)
+                    .filter(
+                      (key) =>
+                        key !== 'approved' &&
+                        Object.prototype.propertyIsEnumerable.call(
+                          decision,
+                          key,
+                        ),
+                    )
                     .map((key) => [
                       key,
-                      (decision as unknown as Record<string, unknown>)[key],
+                      (decision as unknown as Record<PropertyKey, unknown>)[
+                        key
+                      ],
                     ]),
                 )
               : {}),
