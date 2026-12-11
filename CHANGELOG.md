@@ -2,6 +2,7 @@
 
 ## [Não lançado]
 
+- The `declared Order: four waves…` test in `src/cli/declaration-first.test.ts` has a 300 s timeout instead of 120 s: it timed out on a slow `ci` runner where it takes 16% to 18% of the suite (#305).
 - **The Runtime MCP can expose each operator use-case as its own tool (#295, ADR-0015):** `useCaseTools: true` in `AgenticHttpModule.forRoot` lists a tool `<operator>__<use_case>` per use-case, with the same allowlist and the same `operator:run:<name>[:<module>]` permission as the message tool. The limit is the operator's `limits.timeoutMs` per call (`maxSteps` does not apply); a timeout answers "outcome unknown", so check before retrying. A tool name outside `^[A-Za-z0-9_-]{1,128}$`, a name collision or a non-object input stops the app at startup with `config.mcp-tool-invalid`, and fails the request with the generic error afterwards. In the loop too, only a literal `true` from the `ApprovalPort` approves and the run trace records that boolean; a port that returns a boolean, as its type says, sees no change. Otherwise nothing changes with the option off.
 - `bun run orders:mcp` serves the orders Runtime MCP with the use-case tools on and a local token issuer, for a chat client such as Claude Code (#296).
 - Seven CLI tests that could exceed bun's default 5 s limit on the Windows CI job, inside the `verify 0001` step, have the 30 s `CLI_TEST_TIMEOUT_MS` their neighbours already have: three in `src/cli/coordination.test.ts` and four in `src/cli/verify.test.ts` (#289).
