@@ -37,13 +37,15 @@ async function decideApproval(
         )
       : { approved: false, reason: 'ApprovalPort is not configured' };
     // A decision that follows the type is kept as returned; outside it, a copy with approved false. Only a literal true approves.
-    const { reason } = decision; // undefined/null still throw here: approval_error
     trace.approval =
       typeof decision.approved === 'boolean'
         ? decision
         : {
             ...(typeof decision === 'object' ? (decision as object) : {}),
-            ...(reason === undefined ? {} : { reason }),
+            // undefined/null still throw here: approval_error
+            ...(decision.reason === undefined
+              ? {}
+              : { reason: decision.reason }),
             approved: false,
           };
     return trace.approval.approved === true;

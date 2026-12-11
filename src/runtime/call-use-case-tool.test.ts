@@ -205,15 +205,28 @@ describe('callUseCaseTool', () => {
   test('a decision that follows the type is recorded as the very object the port returned', async () => {
     class Granted {
       approved = true;
-      toJSON() {
-        return { approved: true };
-      }
     }
     const decision = new Granted();
     const approval: ApprovalPort = { request: async () => decision };
     const { call } = setup(undefined, true, approval);
     const { trace, run } = call('tool', { value: 'a' });
     await run();
+    expect(trace.approval).toBe(decision);
+  });
+
+  test('a decision that follows the type is not read beyond approved, even a reason that throws', async () => {
+    class Granted {
+      approved = true;
+      get reason(): string {
+        throw new Error('boom');
+      }
+    }
+    const decision = new Granted();
+    const approval: ApprovalPort = { request: async () => decision };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    expect(out.isError).toBe(false);
     expect(trace.approval).toBe(decision);
   });
 
