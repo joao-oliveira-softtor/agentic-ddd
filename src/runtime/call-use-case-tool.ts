@@ -36,11 +36,12 @@ async function decideApproval(
           }),
         )
       : { approved: false, reason: 'ApprovalPort is not configured' };
-    // Only a literal true approves; the record keeps what was applied.
+    // Only a literal true approves; the record keeps every field, with approved as applied.
     const { reason } = decision;
     trace.approval = {
-      approved: decision.approved === true,
+      ...decision,
       ...(reason === undefined ? {} : { reason }),
+      approved: decision.approved === true,
     };
     return trace.approval.approved;
   } catch (error) {

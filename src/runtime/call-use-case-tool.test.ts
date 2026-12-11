@@ -6,7 +6,7 @@ import { createDeadline } from './deadline';
 import { StepFailure } from './execute-step';
 import type { MountedOperator } from './operator-runtime';
 import type { ApprovalPort } from './ports';
-import type { ToolStep } from './types';
+import type { ApprovalDecision, ToolStep } from './types';
 
 class Expired extends Error {}
 
@@ -162,6 +162,29 @@ describe('callUseCaseTool', () => {
     await run();
     expect(trace.approval?.approved).toBe(false);
     expect(trace.approval).toMatchObject({ reason: 'why' });
+  });
+
+  test('the trace keeps every field of the decision, as the port returned it', async () => {
+    const decision: ApprovalDecision & { approvedBy: string } = {
+      approved: true,
+      reason: 'ok',
+      approvedBy: 'ana',
+    };
+    const approval: ApprovalPort = { request: async () => decision };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    await run();
+    expect(trace.approval).toStrictEqual(decision);
+  });
+
+  test('without a reason the trace has no reason key', async () => {
+    const approval: ApprovalPort = {
+      request: async () => ({ approved: true }),
+    };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    await run();
+    expect(trace.approval).toStrictEqual({ approved: true });
   });
 
   test('the trace keeps the approval reason of any decision object', async () => {
