@@ -59,7 +59,7 @@
 | erro de domínio | `true` | `{ runId, operator, useCase, status: 'failed', code: <DomainError.code>, message: <DomainError.message> }` |
 | tempo esgotado | `true` | `{ runId, operator, useCase, status: 'timeout', code: 'timeout', message: TIMEOUT_TEXT }` |
 
-`TIMEOUT_TEXT` = `'Outcome unknown: the use-case may have completed. Check before retrying.'` Com `includeEvents: true`, todo caso em que o caso de uso rodou leva também `events`, na projeção da ferramenta por mensagem (`name`, `payload`, `eventId`, `occurredAt`, `correlationId`, `causationId`). Os códigos dividem um só espaço de nomes, como no laço: um `DomainError` cujo código seja `invalid_input` ou `approval_denied` chega com esse código e com `message` (sem `issues`).
+`TIMEOUT_TEXT` = `'Outcome unknown: the use-case may have completed. Check before retrying.'` Com `includeEvents: true`, só a resposta `completed` leva também `events`, na projeção da ferramenta por mensagem (`name`, `payload`, `eventId`, `occurredAt`, `correlationId`, `causationId`). Os códigos dividem um só espaço de nomes, como no laço: um `DomainError` cujo código seja `invalid_input` ou `approval_denied` chega com esse código e com `message` (sem `issues`).
 
 **Quando usar cada porta** (texto para a doc, em inglês na Task 5): ferramenta por mensagem quando a aplicação deve decidir (o LLM dela segue as `instructions` do operator, com `maxSteps` e `timeoutMs` por execução); ferramenta por caso de uso quando o cliente já tem o próprio modelo (ele escolhe e chama o caso de uso; a aplicação confere esquema, aprovação e prazo).
 

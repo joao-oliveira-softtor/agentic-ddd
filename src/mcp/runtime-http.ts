@@ -191,7 +191,6 @@ function projectEvents(events: UseCaseCallResult['events']) {
 function useCaseEnvelope(call: UseCaseCallResult, includeEvents: boolean) {
   const { runId, operator, useCase } = call;
   const head = { runId, operator, useCase };
-  const events = includeEvents ? { events: projectEvents(call.events) } : {};
   if (call.status === 'timeout' || !call.result)
     return {
       isError: true,
@@ -200,7 +199,6 @@ function useCaseEnvelope(call: UseCaseCallResult, includeEvents: boolean) {
         status: 'timeout',
         code: 'timeout',
         message: TIMEOUT_TEXT,
-        ...events,
       },
     };
   const content = call.result.content as Record<string, unknown>;
@@ -211,7 +209,8 @@ function useCaseEnvelope(call: UseCaseCallResult, includeEvents: boolean) {
         ...head,
         status: 'completed',
         output: content.output,
-        ...events,
+        // Only a completed call carries events.
+        ...(includeEvents ? { events: projectEvents(call.events) } : {}),
       },
     };
   return {
@@ -233,7 +232,6 @@ function useCaseEnvelope(call: UseCaseCallResult, includeEvents: boolean) {
       ...(typeof content.message === 'string'
         ? { message: content.message }
         : {}),
-      ...events,
     },
   };
 }

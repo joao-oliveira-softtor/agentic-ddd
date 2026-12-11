@@ -26,7 +26,7 @@ async function decideApproval(
   trace: ToolStep,
 ): Promise<boolean> {
   try {
-    trace.approval = scope.approval
+    const decision = scope.approval
       ? await scope.deadline.wait(() =>
           scope.approval!.request({
             operator: operator.record.name,
@@ -36,7 +36,13 @@ async function decideApproval(
           }),
         )
       : { approved: false, reason: 'ApprovalPort is not configured' };
-    return trace.approval.approved === true;
+    // Only a literal true approves; the record keeps what was applied.
+    const { reason } = decision;
+    trace.approval = {
+      approved: decision.approved === true,
+      ...(reason === undefined ? {} : { reason }),
+    };
+    return trace.approval.approved;
   } catch (error) {
     // A port that resolves with no decision is still the port's failure.
     if (scope.isExpiry(error)) throw error;

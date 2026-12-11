@@ -63,6 +63,7 @@ async function start(
     resolverError?: Error;
     useCaseTools?: boolean;
     toolBehavior?: 'hang' | 'domain-error';
+    publishBeforeHang?: boolean;
     mutate?: (f: ReturnType<typeof fixture>) => void;
   } = {},
 ) {
@@ -93,6 +94,8 @@ async function start(
             provide: f.Tool,
             useValue: {
               async execute(input: unknown, ctx: UseCaseContext) {
+                if (options.publishBeforeHang)
+                  await ctx.publish([new Changed(input)]);
                 if (options.toolBehavior === 'hang')
                   await new Promise(() => {});
                 if (options.toolBehavior === 'domain-error')
@@ -654,6 +657,24 @@ test('events appear on a use-case call only with includeEvents', async () => {
   await start([], toolOn);
   const off = (await callTool(await token())).result.structuredContent;
   expect(off).not.toHaveProperty('events');
+});
+
+test('only a completed use-case call carries events, even with includeEvents', async () => {
+  await start([], {
+    ...toolOn,
+    includeEvents: true,
+    timeoutMs: 35,
+    toolBehavior: 'hang',
+    publishBeforeHang: true,
+  });
+  const timeout = (await callTool(await token())).result.structuredContent;
+  expect(timeout.status).toBe('timeout');
+  expect('events' in timeout).toBe(false);
+  await app.close();
+  await start([], { ...toolOn, includeEvents: true, approvalRequired: true });
+  const denied = (await callTool(await token())).result.structuredContent;
+  expect(denied.code).toBe('approval_denied');
+  expect('events' in denied).toBe(false);
 });
 
 test('an operator registered after startup with a bad input fails every request and never runs', async () => {

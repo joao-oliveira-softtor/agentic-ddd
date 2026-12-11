@@ -150,6 +150,34 @@ describe('callUseCaseTool', () => {
     expect(ran).toBe(false);
   });
 
+  test('the trace records the applied decision: approved is a boolean, the rest stays', async () => {
+    const approval: ApprovalPort = {
+      request: async () =>
+        ({ approved: 'false', reason: 'why' }) as unknown as {
+          approved: boolean;
+        },
+    };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    await run();
+    expect(trace.approval?.approved).toBe(false);
+    expect(trace.approval).toMatchObject({ reason: 'why' });
+  });
+
+  test('the trace keeps the approval reason of any decision object', async () => {
+    class Busy {
+      approved = false;
+      get reason() {
+        return 'busy';
+      }
+    }
+    const approval: ApprovalPort = { request: async () => new Busy() };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    await run();
+    expect(trace.approval).toEqual({ approved: false, reason: 'busy' });
+  });
+
   test('a DomainError of the use-case is the code and message, isError true', async () => {
     const { call } = setup(async () => {
       throw new DomainError('nope', 'not allowed');

@@ -107,7 +107,7 @@ The answer is `structuredContent`, and the same JSON in `content[0].text`. A ref
 | domain error    | `{ runId, operator, useCase, status: 'failed', code, message }` (from the `DomainError`)                                                                |
 | timeout         | `{ runId, operator, useCase, status: 'timeout', code: 'timeout', message: 'Outcome unknown: the use-case may have completed. Check before retrying.' }` |
 
-With `includeEvents: true`, a call that ran the use-case also carries `events`. A tool the caller may not see, an operator that is not allowlisted and a use-case that does not exist all get the same `Unknown tool` error.
+With `includeEvents: true`, a completed call also carries `events`. A tool the caller may not see, an operator that is not allowlisted and a use-case that does not exist all get the same `Unknown tool` error.
 
 The only limit is the Operator's `limits.timeoutMs`, per call. `maxSteps` does not apply, because there is no loop. A limit on the number of calls belongs to the application or a proxy. A timeout means the outcome is unknown: the use-case may still have completed. The generic error `-32603` can also come after a write, so it means the same. Check the state before repeating the call.
 

@@ -2,7 +2,7 @@
 
 ## [Não lançado]
 
-- **The Runtime MCP can expose each operator use-case as its own tool (#295, ADR-0015):** `useCaseTools: true` in `AgenticHttpModule.forRoot` lists a tool `<operator>__<use_case>` per use-case, with the same allowlist and the same `operator:run:<name>[:<module>]` permission as the message tool. The limit is the operator's `limits.timeoutMs` per call (`maxSteps` does not apply); a timeout answers "outcome unknown", so check before retrying. A tool name outside `^[A-Za-z0-9_-]{1,128}$`, a name collision or a non-object input stops the app at startup with `config.mcp-tool-invalid`, and fails the request with the generic error afterwards. Nothing changes with the option off.
+- **The Runtime MCP can expose each operator use-case as its own tool (#295, ADR-0015):** `useCaseTools: true` in `AgenticHttpModule.forRoot` lists a tool `<operator>__<use_case>` per use-case, with the same allowlist and the same `operator:run:<name>[:<module>]` permission as the message tool. The limit is the operator's `limits.timeoutMs` per call (`maxSteps` does not apply); a timeout answers "outcome unknown", so check before retrying. A tool name outside `^[A-Za-z0-9_-]{1,128}$`, a name collision or a non-object input stops the app at startup with `config.mcp-tool-invalid`, and fails the request with the generic error afterwards. In the loop too, only a literal `true` from the `ApprovalPort` approves and the run trace records that boolean; a port that returns a boolean, as its type says, sees no change. Otherwise nothing changes with the option off.
 - `bun run orders:mcp` serves the orders Runtime MCP with the use-case tools on and a local token issuer, for a chat client such as Claude Code (#296).
 
 ## [0.8.2] — 2026-12-10
