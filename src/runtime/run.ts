@@ -1,6 +1,7 @@
 import type { DomainEvent } from '@agentic-ddd/core';
 import { createDeadline } from './deadline';
-import { executeStep, StepFailure } from './execute-step';
+import { callUseCaseTool } from './call-use-case-tool';
+import { StepFailure } from './execute-step';
 import type { ApprovalPort, EventBus, LlmPort } from './ports';
 import type { MountedOperator } from './operator-runtime';
 import type {
@@ -107,99 +108,31 @@ export async function runOperator(
         failure = 'use_case_error';
         const trace: ToolStep = { call, events: [] };
         step.tools.push(trace);
-        const result = (content: unknown, isError: boolean) => {
-          const value = { toolCallId: call.id, content, isError };
-          trace.result = value;
-          results.push(value);
-        };
-        const tool = operator.useCases.get(call.name);
-        if (!tool) {
-          result({ code: 'unknown_tool', name: call.name }, true);
-          continue;
-        }
-        const parsed = tool.record.input.safeParse(call.input);
-        if (!parsed.success) {
-          result({ code: 'invalid_input', issues: parsed.error.issues }, true);
-          continue;
-        }
-        trace.policy = operator.record.requiresApproval.includes(
-          tool.record.target,
-        )
-          ? 'require_approval'
-          : 'allow';
-        if (trace.policy === 'require_approval') {
-          failure = 'approval_error';
-          trace.approval = ports.approval
-            ? await wait(() =>
-                ports.approval!.request({
-                  operator: operator.record.name,
-                  runId,
-                  useCase: tool.record.name,
-                  input: parsed.data,
-                }),
-              )
-            : { approved: false, reason: 'ApprovalPort is not configured' };
-          if (!trace.approval.approved) {
-            result(
-              {
-                code: 'approval_denied',
-                ...(trace.approval.reason === undefined
-                  ? {}
-                  : { reason: trace.approval.reason }),
-              },
-              true,
-            );
-            continue;
-          }
-          // Only here: a port that resolves with no decision is still the port's failure.
-          failure = 'use_case_error';
-        }
-        const outcome = await executeStep(
-          tool.record,
-          tool.instance,
-          parsed.data,
+        const outcome = await callUseCaseTool(
+          operator,
+          call,
           {
-            correlationId: runId,
+            runId,
             causationId: step.id,
-            signal: deadline.signal,
-            check,
-            wait,
-            schemaFor: operator.schemaFor,
-            // One call per batch, under the run deadline: after timeout no later publication is admitted.
-            publishEvent: async (batch) => {
-              for (const event of batch) {
-                trace.events.push(event);
-                step.events.push(event);
-                events.push(event);
-              }
-              await wait(() => ports.eventBus.publish(batch));
+            deadline,
+            ...(ports.approval ? { approval: ports.approval } : {}),
+            eventBus: ports.eventBus,
+            isExpiry: (error) => error instanceof RunTimeout,
+            onEvents: (batch) => {
+              step.events.push(...batch);
+              events.push(...batch);
             },
           },
+          trace,
         ).catch((error: unknown) => {
           if (error instanceof StepFailure) return error;
           throw error;
         });
         if (outcome instanceof StepFailure)
           return finish('failed', outcome.reason, undefined, outcome.error);
-        if ('domainError' in outcome)
-          result(
-            {
-              code: outcome.domainError.code,
-              message: outcome.domainError.message,
-            },
-            true,
-          );
-        else
-          result(
-            {
-              output: outcome.output,
-              events: trace.events.map((event) => ({
-                name: event.name,
-                payload: event.payload,
-              })),
-            },
-            false,
-          );
+        const value = { toolCallId: call.id, ...outcome };
+        trace.result = value;
+        results.push(value);
       }
       messages.push({ role: 'tool', results });
     }

@@ -2,9 +2,13 @@ import 'reflect-metadata';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { OperatorRuntime } from '@agentic-ddd/runtime';
 import { BunAdapter } from '@nestbun/platform';
 import { SignJWT } from 'jose';
+import { z } from 'zod';
+import { spyOn } from 'bun:test';
 import type { UseCaseContext } from '@agentic-ddd/core';
+import { DomainError } from '@agentic-ddd/core';
 import { AgenticModule, AgenticHttpModule } from '@agentic-ddd/nestjs';
 import {
   FakeApproval,
@@ -57,9 +61,14 @@ async function start(
     includeEvents?: boolean;
     timeoutMs?: number;
     resolverError?: Error;
+    useCaseTools?: boolean;
+    toolBehavior?: 'hang' | 'domain-error';
+    publishBeforeHang?: boolean;
+    mutate?: (f: ReturnType<typeof fixture>) => void;
   } = {},
 ) {
   const f = fixture();
+  options.mutate?.(f);
   const op = f.registry.operators[0]!;
   if (options.approvalRequired || options.timeoutMs) {
     f.registry.operators[0] = {
@@ -85,6 +94,12 @@ async function start(
             provide: f.Tool,
             useValue: {
               async execute(input: unknown, ctx: UseCaseContext) {
+                if (options.publishBeforeHang)
+                  await ctx.publish([new Changed(input)]);
+                if (options.toolBehavior === 'hang')
+                  await new Promise(() => {});
+                if (options.toolBehavior === 'domain-error')
+                  throw new DomainError('stock_out', 'No stock left');
                 calls.push(input);
                 await ctx.publish([new Changed(input)]);
                 return input;
@@ -101,6 +116,7 @@ async function start(
               resource,
               operatorAllowlist: options.allowlist ?? ['agent'],
               includeEvents: options.includeEvents,
+              useCaseTools: options.useCaseTools,
               resolveContext: async (claims) => {
                 claimsSeen.push(claims);
                 if (options.resolverError) throw options.resolverError;
@@ -464,5 +480,320 @@ test('a tool call with invalid input during the run is refused and the run compl
   expect(llm.requests[1]?.messages.at(-1)).toMatchObject({
     role: 'tool',
     results: [{ isError: true, content: { code: 'invalid_input' } }],
+  });
+});
+
+// --- use-case tools (issue #295) ---
+const TIMEOUT_TEXT =
+  'Outcome unknown: the use-case may have completed. Check before retrying.';
+const callTool = (
+  bearer: string,
+  args: Record<string, unknown> = { value: 'ok' },
+) => call(bearer, 'agent__tool', args);
+const toolOn = { useCaseTools: true };
+
+test('without the option the use-case tool is not listed and gets the uniform answer', async () => {
+  await start();
+  const bearer = await token();
+  const list = (await rpc('tools/list', {}, bearer)).result.tools;
+  expect(list.map((t: { name: string }) => t.name)).toEqual(['agent']);
+  expect((await callTool(bearer)).error).toEqual({
+    code: -32602,
+    message: 'Unknown tool',
+  });
+});
+
+test('with the option the list adds agent__tool and a valid call completes', async () => {
+  const { calls } = await start([], toolOn);
+  const bearer = await token();
+  const list = (await rpc('tools/list', {}, bearer)).result.tools;
+  expect(list.map((t: { name: string }) => t.name)).toEqual([
+    'agent',
+    'agent__tool',
+  ]);
+  const tool = list[1];
+  expect(tool.inputSchema.properties).toHaveProperty('value');
+  expect(tool.inputSchema.properties).not.toHaveProperty('other');
+  const { result } = await callTool(bearer);
+  expect(result.structuredContent).toEqual({
+    runId: expect.any(String),
+    operator: 'agent',
+    useCase: 'tool',
+    status: 'completed',
+    output: { value: 'ok' },
+  });
+  expect(JSON.parse(result.content[0].text)).toEqual(result.structuredContent);
+  expect(result.isError).toBeUndefined();
+  expect(calls).toEqual([{ value: 'ok' }]);
+});
+
+test('a call that is not granted, absent, outside the operator or not allowlisted gets one identical answer', async () => {
+  const { calls } = await start([], toolOn);
+  const reference = await call(await token(), 'nao-existe');
+  expect(reference.error).toEqual({ code: -32602, message: 'Unknown tool' });
+  expect(await callTool(await token('domain:read'))).toEqual(reference);
+  expect(await call(await token(), 'other__tool', { value: 'ok' })).toEqual(
+    reference,
+  );
+  expect(await call(await token(), 'agent__outside', { other: 1 })).toEqual(
+    reference,
+  );
+  await app.close();
+  const second = await start([], { ...toolOn, allowlist: [] });
+  expect(await callTool(await token())).toEqual(reference);
+  expect(calls).toEqual([]);
+  expect(second.calls).toEqual([]);
+});
+
+test('a module-scoped token sees the use-case tool only for its module', async () => {
+  await start([], toolOn);
+  const names = async (bearer: string) =>
+    (await rpc('tools/list', {}, bearer)).result.tools.map(
+      (t: { name: string }) => t.name,
+    );
+  expect(await names(await token(capability + ':app'))).toContain(
+    'agent__tool',
+  );
+  expect(await names(await token(capability + ':other'))).toEqual([]);
+});
+
+test('invalid input reports only path and message, never the sent value', async () => {
+  const { calls } = await start([], toolOn);
+  const { result } = await callTool(await token(), { value: 123456789 });
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toEqual({
+    runId: expect.any(String),
+    operator: 'agent',
+    useCase: 'tool',
+    status: 'failed',
+    code: 'invalid_input',
+    issues: [{ path: ['value'], message: expect.any(String) }],
+  });
+  expect(JSON.stringify(result)).not.toContain('123456789');
+  expect(calls).toEqual([]);
+});
+
+test('a protected use-case is denied by the default port without a reason and does not run', async () => {
+  const { calls } = await start([], { ...toolOn, approvalRequired: true });
+  const { result } = await callTool(await token());
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toEqual({
+    runId: expect.any(String),
+    operator: 'agent',
+    useCase: 'tool',
+    status: 'failed',
+    code: 'approval_denied',
+  });
+  expect(JSON.stringify(result)).not.toContain('reason');
+  expect(calls).toEqual([]);
+});
+
+test("the operator's timeoutMs bounds a use-case that never finishes", async () => {
+  await start([], { ...toolOn, timeoutMs: 35, toolBehavior: 'hang' });
+  const { result } = await callTool(await token());
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toEqual({
+    runId: expect.any(String),
+    operator: 'agent',
+    useCase: 'tool',
+    status: 'timeout',
+    code: 'timeout',
+    message: TIMEOUT_TEXT,
+  });
+});
+
+test('a failing context resolver gives the generic error and the use-case does not run', async () => {
+  const { calls } = await start([], {
+    ...toolOn,
+    resolverError: new Error('private diagnostic'),
+  });
+  const reply = await callTool(await token());
+  expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+  expect(JSON.stringify(reply)).not.toContain('private diagnostic');
+  expect(calls).toEqual([]);
+});
+
+test('a domain error returns its code and message', async () => {
+  await start([], { ...toolOn, toolBehavior: 'domain-error' });
+  const { result } = await callTool(await token());
+  expect(result.isError).toBe(true);
+  expect(result.structuredContent).toEqual({
+    runId: expect.any(String),
+    operator: 'agent',
+    useCase: 'tool',
+    status: 'failed',
+    code: 'stock_out',
+    message: 'No stock left',
+  });
+});
+
+test('startup refuses a use-case input that is not an object, but only with the option on', async () => {
+  const bad = (f: ReturnType<typeof fixture>) => {
+    (f.registry.useCases[0] as { input: unknown }).input = z.string();
+    f.compileSkill();
+  };
+  const refused = await start([], { ...toolOn, mutate: bad }).catch(
+    (error: unknown) => error,
+  );
+  expect(refused).toMatchObject({ code: 'config.mcp-tool-invalid' });
+  await app.close();
+  await start([], { mutate: bad });
+});
+
+test('events appear on a use-case call only with includeEvents', async () => {
+  await start([], { ...toolOn, includeEvents: true });
+  const on = (await callTool(await token())).result.structuredContent;
+  expect(on.events).toEqual([
+    {
+      name: 'Changed',
+      payload: { value: 'ok' },
+      eventId: expect.any(String),
+      occurredAt: expect.any(String),
+      correlationId: expect.any(String),
+      causationId: expect.any(String),
+    },
+  ]);
+  await app.close();
+  await start([], toolOn);
+  const off = (await callTool(await token())).result.structuredContent;
+  expect(off).not.toHaveProperty('events');
+});
+
+test('only a completed use-case call carries events, even with includeEvents', async () => {
+  await start([], {
+    ...toolOn,
+    includeEvents: true,
+    timeoutMs: 35,
+    toolBehavior: 'hang',
+    publishBeforeHang: true,
+  });
+  const timeout = (await callTool(await token())).result.structuredContent;
+  expect(timeout.status).toBe('timeout');
+  expect('events' in timeout).toBe(false);
+  await app.close();
+  await start([], { ...toolOn, includeEvents: true, approvalRequired: true });
+  const denied = (await callTool(await token())).result.structuredContent;
+  expect(denied.code).toBe('approval_denied');
+  expect('events' in denied).toBe(false);
+});
+
+test('an operator registered after startup with a bad input fails every request and never runs', async () => {
+  const f = fixture();
+  const calls: unknown[] = [];
+  const module = await Test.createTestingModule({
+    imports: [
+      AgenticModule.forRoot({ ...f, llm: new FakeLlm([]) }),
+      AgenticHttpModule.forRoot({
+        issuer: auth.issuer,
+        resource,
+        operatorAllowlist: ['agent'],
+        useCaseTools: true,
+      }),
+    ],
+  }).compile();
+  app = module.createNestApplication(new BunAdapter({ bodyLimit: '8kb' }));
+  app.setGlobalPrefix('api', {
+    exclude: ['mcp', '.well-known/oauth-protected-resource/mcp'],
+  });
+  await app.listen(0, '127.0.0.1');
+  base = await app.getUrl();
+  (f.registry.useCases[0] as { input: unknown }).input = z.string();
+  f.compileSkill();
+  await app.get(OperatorRuntime).register(
+    f.Agent,
+    new Map([
+      [
+        f.Tool,
+        {
+          async execute(input: unknown) {
+            calls.push(input);
+            return input;
+          },
+        },
+      ],
+    ]) as never,
+  );
+  const bearer = await token();
+  const generic = { code: -32603, message: 'Internal error' };
+  expect((await rpc('tools/list', {}, bearer)).error).toEqual(generic);
+  expect((await callTool(bearer, { value: 'ok' })).error).toEqual(generic);
+  expect(calls).toEqual([]);
+});
+
+// Same scenario as the test above, as a helper for the tests below.
+async function startWithBadInputOperator(useCaseTools = true) {
+  const f = fixture();
+  const calls: unknown[] = [];
+  const module = await Test.createTestingModule({
+    imports: [
+      AgenticModule.forRoot({ ...f, llm: new FakeLlm([]) }),
+      AgenticHttpModule.forRoot({
+        issuer: auth.issuer,
+        resource,
+        operatorAllowlist: ['agent'],
+        useCaseTools,
+      }),
+    ],
+  }).compile();
+  app = module.createNestApplication(new BunAdapter({ bodyLimit: '8kb' }));
+  app.setGlobalPrefix('api', {
+    exclude: ['mcp', '.well-known/oauth-protected-resource/mcp'],
+  });
+  await app.listen(0, '127.0.0.1');
+  base = await app.getUrl();
+  (f.registry.useCases[0] as { input: unknown }).input = z.string();
+  f.compileSkill();
+  await app.get(OperatorRuntime).register(
+    f.Agent,
+    new Map([
+      [
+        f.Tool,
+        {
+          async execute(input: unknown) {
+            calls.push(input);
+            return input;
+          },
+        },
+      ],
+    ]) as never,
+  );
+  return calls;
+}
+
+test('with a bad use-case tool the operator-by-message call also fails and does not run', async () => {
+  const calls = await startWithBadInputOperator();
+  const reply = await call(await token());
+  expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+  expect(calls).toEqual([]);
+});
+
+test('the cause of a bad use-case tool list goes to the server log, not to the caller', async () => {
+  await startWithBadInputOperator();
+  const log = spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    const reply = await rpc('tools/list', {}, await token());
+    expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+    expect(log.mock.calls[0]?.[0]).toMatchObject({
+      code: 'config.mcp-tool-invalid',
+    });
+  } finally {
+    log.mockRestore();
+  }
+});
+
+test('a failing context resolver wins over an invalid input on a use-case tool', async () => {
+  await start([], {
+    ...toolOn,
+    resolverError: new Error('private diagnostic'),
+  });
+  const reply = await callTool(await token(), { value: 1 });
+  expect(reply.error).toEqual({ code: -32603, message: 'Internal error' });
+});
+
+test('without the option a bad use-case tool is never computed and the call is unknown', async () => {
+  await startWithBadInputOperator(false);
+  expect((await callTool(await token())).error).toEqual({
+    code: -32602,
+    message: 'Unknown tool',
   });
 });
