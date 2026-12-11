@@ -198,7 +198,34 @@ describe('callUseCaseTool', () => {
     const { call } = setup(undefined, true, approval);
     const { trace, run } = call('tool', { value: 'a' });
     await run();
-    expect(trace.approval).toEqual({ approved: false, reason: 'busy' });
+    expect(trace.approval?.approved).toBe(false);
+    expect(trace.approval?.reason).toBe('busy');
+  });
+
+  test('a decision that follows the type is recorded as the very object the port returned', async () => {
+    class Granted {
+      approved = true;
+      toJSON() {
+        return { approved: true };
+      }
+    }
+    const decision = new Granted();
+    const approval: ApprovalPort = { request: async () => decision };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    await run();
+    expect(trace.approval).toBe(decision);
+  });
+
+  test('a string decision, outside the type, is denied and recorded as approved false only', async () => {
+    const approval: ApprovalPort = {
+      request: async () => 'yes' as unknown as ApprovalDecision,
+    };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    expect(out.content).toMatchObject({ code: 'approval_denied' });
+    expect(trace.approval).toStrictEqual({ approved: false });
   });
 
   test('a DomainError of the use-case is the code and message, isError true', async () => {
