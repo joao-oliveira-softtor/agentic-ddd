@@ -26,6 +26,7 @@ export default defineConfig({
       './test/mcp-scopes.test.ts',
       './test/mcp.test.ts',
       './test/orchestrate.test.ts',
+      './test/orders-mcp.test.ts',
       './test/package-audit.test.ts',
       './test/package-transform.test.ts',
       './test/package.test.ts',
