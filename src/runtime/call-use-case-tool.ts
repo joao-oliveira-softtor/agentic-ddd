@@ -36,19 +36,30 @@ async function decideApproval(
           }),
         )
       : { approved: false, reason: 'ApprovalPort is not configured' };
+    // The only read of approved; undefined/null throw here: approval_error.
+    const approved: unknown = decision.approved;
     // A decision that follows the type is kept as returned; outside it, a copy with approved false. Only a literal true approves.
     trace.approval =
-      typeof decision.approved === 'boolean'
+      typeof approved === 'boolean'
         ? decision
         : {
-            ...(typeof decision === 'object' ? (decision as object) : {}),
-            // undefined/null still throw here: approval_error
+            // The other fields, without reading approved again; text is not spread.
+            ...(typeof decision === 'object'
+              ? Object.fromEntries(
+                  Object.keys(decision)
+                    .filter((key) => key !== 'approved')
+                    .map((key) => [
+                      key,
+                      (decision as unknown as Record<string, unknown>)[key],
+                    ]),
+                )
+              : {}),
             ...(decision.reason === undefined
               ? {}
               : { reason: decision.reason }),
             approved: false,
           };
-    return trace.approval.approved === true;
+    return approved === true;
   } catch (error) {
     // A port that resolves with no decision is still the port's failure.
     if (scope.isExpiry(error)) throw error;

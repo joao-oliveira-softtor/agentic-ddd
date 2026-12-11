@@ -241,6 +241,59 @@ describe('callUseCaseTool', () => {
     expect(trace.approval).toStrictEqual({ approved: false });
   });
 
+  test('approved is read once: a getter that answers false and then true is denied', async () => {
+    let reads = 0;
+    const decision = {
+      get approved() {
+        reads += 1;
+        return reads > 1;
+      },
+    };
+    const approval: ApprovalPort = { request: async () => decision };
+    let ran = false;
+    const { call } = setup(
+      async (input) => {
+        ran = true;
+        return input;
+      },
+      true,
+      approval,
+    );
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    // Assertions that read trace.approval.approved would add reads, so they come last.
+    expect(reads).toBe(1);
+    expect(out.content).toMatchObject({ code: 'approval_denied' });
+    expect(out.content).not.toHaveProperty('reason');
+    expect(ran).toBe(false);
+    expect(trace.approval).toBe(decision);
+  });
+
+  test('approved is read once outside the type too: the copy skips it', async () => {
+    let reads = 0;
+    const decision = {
+      get approved() {
+        reads += 1;
+        return 'yes';
+      },
+      reason: 'r',
+      extra: 1,
+    };
+    const approval: ApprovalPort = {
+      request: async () => decision as unknown as ApprovalDecision,
+    };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    expect(reads).toBe(1);
+    expect(out.content).toMatchObject({ code: 'approval_denied' });
+    expect(trace.approval).toStrictEqual({
+      reason: 'r',
+      extra: 1,
+      approved: false,
+    } as ApprovalDecision);
+  });
+
   test('a DomainError of the use-case is the code and message, isError true', async () => {
     const { call } = setup(async () => {
       throw new DomainError('nope', 'not allowed');
