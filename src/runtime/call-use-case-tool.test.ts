@@ -330,8 +330,29 @@ describe('callUseCaseTool', () => {
     const { trace, run } = call('tool', { value: 'a' });
     const out = await run();
     expect(out.content).toMatchObject({ code: 'approval_denied' });
-    expect((trace.approval as unknown as Record<PropertyKey, unknown>)[tag]).toBe(1);
+    expect(
+      (trace.approval as unknown as Record<PropertyKey, unknown>)[tag],
+    ).toBe(1);
     expect(trace.approval?.approved).toBe(false);
+  });
+
+  test('the copy of a decision outside the type leaves out non-enumerable fields', async () => {
+    const decision = Object.defineProperty(
+      { approved: 'yes', shown: 1 },
+      'hidden',
+      { value: 2, enumerable: false },
+    );
+    const approval: ApprovalPort = {
+      request: async () => decision as unknown as ApprovalDecision,
+    };
+    const { call } = setup(undefined, true, approval);
+    const { trace, run } = call('tool', { value: 'a' });
+    const out = await run();
+    expect(out.content).toMatchObject({ code: 'approval_denied' });
+    expect(trace.approval).toStrictEqual({
+      shown: 1,
+      approved: false,
+    } as unknown as ApprovalDecision);
   });
 
   test('a DomainError of the use-case is the code and message, isError true', async () => {
