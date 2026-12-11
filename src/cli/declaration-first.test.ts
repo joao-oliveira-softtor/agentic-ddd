@@ -125,4 +125,5 @@ test('declared Order: four waves, packets, verify item RED→GREEN, stable gener
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
-}, 120_000);
+// 300 s: this test is 18% of the suite at most (#305), so it would time out only after a 1,667 s suite, past the 20 min `ci` job limit.
+}, 300_000);
