@@ -79,7 +79,9 @@ O corpo é achado na AST do TypeScript a partir da classe dona: a classe é a qu
 
 - O preload `src/compiler/verify/mutant-preload.ts`, que vai no pacote (`dist/compiler/verify/mutant-preload.js`), lê a variável de ambiente `AGENTIC_DDD_MUTANT` com o JSON `{"ranges":[{"file":"<absoluto>","start":<n>,"end":<n>}],"marker":"<absoluto>"}`, registra um plugin Bun cujo `onLoad` troca os intervalos por `{}` em memória e grava o arquivo `marker` quando troca. Nenhum arquivo do projeto é gravado. Ele compara caminhos normalizados, para casar também no Windows.
 - Comando: o `verify.test` do projeto estreitado (por `scopedTestCommand`, que hoje está em `verify/item.ts`) aos arquivos dos casos que cobrem o id na rodada base, com `--preload=<caminho do preload>`. A lista de arquivos vem do JUnit dessa rodada, não da busca por texto de `testFilesFor`. A forma com `=` é obrigatória: com espaço, `scopedTestCommand` toma o caminho por valor de flag e roda a suíte inteira.
-- `verify.test` que não dá para estreitar (`bun run test`, um caminho depois de flag sem `=`) roda inteiro com o preload: mais lento, mesmo resultado. Um comando em que o preload não chega ao `bun test` não grava o marcador e sai "não aplicado" (abaixo), com a correção na mensagem.
+- O preload só chega ao processo de teste quando o `verify.test` é `bun test` direto (`command[1] === 'test'`). Com outro comando (`bun run test`, `npm test`) o mutante não roda e sai "não aplicado" (abaixo). Um `bun test` em que um caminho pode ser valor de flag (sem `=`) roda inteiro com o preload: mais lento, mesmo resultado.
+- O plugin compara os caminhos reais (`realpath`) do alvo e do módulo carregado, para casar através de link simbólico e de nome curto do Windows.
+- A rodada do mutante tem o mesmo prazo dos comandos do `verify` (`COMMAND_TIMEOUT_MS`, em `src/compiler/verify/run-command.ts`); estourar o prazo conta como morto, porque um corpo vazio que trava o teste mostra que o teste depende dele.
 
 ### Resultado de cada mutante
 
@@ -87,7 +89,7 @@ Avaliado nesta ordem:
 
 | Resultado | Quando | Efeito |
 |---|---|---|
-| não aplicado | o marcador não existe | finding `verify.rule-mutant-not-applied`: falha. Não conferir não é passar. |
+| não aplicado | o marcador não existe, ou o `verify.test` não é `bun test` direto | **aviso** `verify.rule-mutant-not-applied` no G4 (ou no I4), sem mudar o status: o código da regra não foi carregado no processo de teste (o teste roda o código num subprocesso, ou só importa o tipo) e o usuário não teria como passar. O aviso diz que a regra ficou sem a conferência. |
 | morto | algum caso que cobre o id não saiu `passed` no JUnit do mutante (falhou, foi pulado ou sumiu), ou a rodada teve erro de coleta | nada |
 | sobreviveu | todos os casos que cobrem o id saíram `passed` | finding `verify.rule-not-exercised`: falha |
 
@@ -105,10 +107,11 @@ Um projeto com uma regra em que nenhum teste com `covers` depende do corpo dela 
 
 | Risco | Efeito | Mitigação |
 |---|---|---|
-| O filtro do plugin não casa no Windows (barras, letra do drive) | todo mutante sai "não aplicado" e o `verify` falha no `ci-windows` | caminhos normalizados no plugin; "não aplicado" tem código próprio, então o sintoma é inequívoco; se não tiver conserto, nova ADR rebaixa para a abordagem 3 |
+| O filtro do plugin não casa no Windows (barras, letra do drive, nome curto) | todo mutante sai "não aplicado": o gate deixa de conferir, com um aviso por regra | caminhos reais comparados no plugin; o aviso tem código próprio, então o sintoma é inequívoco no `ci-windows` |
 | Tempo no Windows (#289) | o `verify 0001` do CI fica mais lento | um processo por regra, só com os arquivos que a cobrem; o `ci-windows` é a primeira medida |
 | Teste instável falha por outro motivo durante o mutante | o mutante conta como morto: passa quando não devia | erro na direção leniente, nunca reprova à toa; documentado em "Limites" |
 | O plugin carrega código do projeto | — | o `verify` já executa a suíte do projeto; o mutante executa o mesmo código, sem fronteira de confiança nova. A variável de ambiente é montada pelo próprio `verify` |
+| Corpo vazio que trava o teste (laço que não termina) | o `verify` ficaria parado | prazo da rodada do mutante; estouro conta como morto |
 | `{}` num método que devia devolver valor | nenhum: o Bun não confere tipos ao rodar o teste | — |
 
 ## Limites (vão para a ADR e para a doc)
@@ -116,6 +119,8 @@ Um projeto com uma regra em que nenhum teste com `covers` depende do corpo dela 
 - Prova que ao menos um teste **depende** do código da regra, não que ele **confere** a regra. Um teste fraco que só chama o código ainda mata o mutante quando o corpo devolve valor (esvaziar `create` faz o teste quebrar ao usar `undefined`). O mutante pega com certeza o teste que não chama o código e o teste sem asserção de um método `void`.
 - Invariante da entidade: o mutante esvazia todos os métodos juntos, então qualquer teste que use a entidade o mata. É a conferência mais fraca da tabela, mas ainda pega o teste que nem toca a entidade, que é o caso do teste vazio da #274.
 - Um mutante que quebra o carregamento do módulo (erro de coleta) conta como morto.
+- Um teste que lê `AGENTIC_DDD_MUTANT` pode se pular ou se reprovar de propósito e matar o mutante. Quem escreve o teste já controla o que o `verify` executa; o gate não se defende disso.
+- Regra cujo teste roda o código num subprocesso (CLI, servidor) fica sem a conferência, com o aviso `verify.rule-mutant-not-applied`.
 - Critérios de aceite (`criterion:`) não têm código próprio e não são mutados.
 - Sem alvo (`operator:`, `valueobject:`): continuam só com a cobertura declarada.
 - O Windows não foi medido localmente.
