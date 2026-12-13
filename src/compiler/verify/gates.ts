@@ -68,7 +68,7 @@ export interface GateInput {
   readonly exercise?: ReadonlyMap<string, MutantOutcome>;
 }
 
-const RULE_PREFIXES = [
+export const RULE_PREFIXES = [
   'invariant:',
   'method:',
   'usecase:',
@@ -80,6 +80,28 @@ export const ruleIds = (proposal: Proposal): string[] =>
   [...new Set([...proposal.delta.added, ...proposal.delta.modified])]
     .filter((id) => RULE_PREFIXES.some((prefix) => id.startsWith(prefix)))
     .sort();
+/** The finding of a mutant that no covering test noticed or that was never loaded; null otherwise. */
+export function exerciseFinding(
+  id: string,
+  outcome: MutantOutcome | undefined,
+  source: string | null,
+): Finding | null {
+  if (outcome === 'survived')
+    return {
+      code: 'verify.rule-not-exercised',
+      message: `${id}: every covering test still passes with its body removed`,
+      fix: 'make a test that covers it fail when the rule is not applied',
+      source,
+    };
+  if (outcome === 'not-applied')
+    return {
+      code: 'verify.rule-mutant-not-applied',
+      message: `${id}: the mutant of the rule could not be loaded`,
+      fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
+      source,
+    };
+  return null;
+}
 const MAX_FAILING_NAMED = 3;
 const at = (testCase: TestCaseResult): string =>
   `${testCase.file}:${testCase.line}`;
@@ -212,21 +234,12 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
-    const outcome = input.exercise?.get(id);
-    if (outcome === 'survived')
-      g4.push({
-        code: 'verify.rule-not-exercised',
-        message: `${id}: every covering test still passes with its body removed`,
-        fix: 'make a test that covers it fail when the rule is not applied',
-        source: cases[0] ? at(cases[0]) : null,
-      });
-    if (outcome === 'not-applied')
-      g4.push({
-        code: 'verify.rule-mutant-not-applied',
-        message: `${id}: the mutant of the rule could not be loaded`,
-        fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
-        source: cases[0] ? at(cases[0]) : null,
-      });
+    const outcome = exerciseFinding(
+      id,
+      input.exercise?.get(id),
+      cases[0] ? at(cases[0]) : null,
+    );
+    if (outcome) g4.push(outcome);
     if (proposal.delta.modified.includes(id)) {
       for (const c of cases)
         g4Warnings.push({

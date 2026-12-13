@@ -8,7 +8,13 @@ import {
 } from '../project-state';
 import type { ProjectStatus, WorkItemStatus } from '../state';
 import { IGNORED_TEST_PATH } from '../static-tests';
-import type { Finding, GateResult } from './gates';
+import {
+  RULE_PREFIXES,
+  exerciseFinding,
+  type Finding,
+  type GateResult,
+} from './gates';
+import { mutationTargets, runMutant } from './exercise';
 import { hasTacticalElements, tacticalGate } from './tactical';
 import {
   commandCode,
@@ -87,7 +93,7 @@ export async function testFilesFor(
 async function scopedStatus(
   context: StateContext,
   id: string,
-): Promise<ProjectStatus> {
+): Promise<{ report: ProjectStatus; evidence: TestRun }> {
   const { root, verify } = context.project.config;
   const declared = statusFromEvidence(context, NO_EVIDENCE, 'static');
   const files = await testFilesFor(
@@ -98,7 +104,7 @@ async function scopedStatus(
   const evidence = command ? await runTests(command, root) : NO_EVIDENCE;
   if (evidence.collectionError)
     throw new AgenticError('verify.collection-error', evidence.collectionError);
-  return statusFromEvidence(context, evidence);
+  return { report: statusFromEvidence(context, evidence), evidence };
 }
 
 export const typecheckFindings = (
@@ -117,11 +123,38 @@ export const typecheckFindings = (
         },
       ];
 
+/** I4: each rule of the item whose covering tests all passed must fail when its body is emptied. */
+async function exerciseFindings(
+  context: StateContext,
+  item: WorkItemStatus,
+  evidence: TestRun,
+): Promise<Finding[]> {
+  const { ir, config } = context.project;
+  const found: Finding[] = [];
+  for (const id of item.obligations) {
+    if (!RULE_PREFIXES.some((prefix) => id.startsWith(prefix))) continue;
+    const covering = evidence.cases.filter((c) => c.covers.includes(id));
+    if (covering.length === 0 || covering.some((c) => c.status !== 'passed'))
+      continue;
+    const ranges = mutationTargets(ir, config.root, id);
+    if (!ranges) continue;
+    const outcome = await runMutant({
+      command: config.verify.test,
+      root: config.root,
+      covering,
+      ranges,
+    });
+    const finding = exerciseFinding(id, outcome, item.source);
+    if (finding) found.push(finding);
+  }
+  return found;
+}
+
 export async function verifyItem(
   options: ItemVerifyOptions,
 ): Promise<ItemVerifyReport> {
   const context = await stateContext(options.configPath);
-  const report = await scopedStatus(context, options.item);
+  const { report, evidence } = await scopedStatus(context, options.item);
   const item = report.items.find((i) => i.id === options.item);
   if (!item)
     throw new AgenticError(
@@ -140,17 +173,26 @@ export async function verifyItem(
     id: GateResult['id'],
     name: string,
     findings: Finding[],
+    warnings: Finding[] = [],
   ): GateResult => ({
     id,
     name,
     status: findings.length ? 'failed' : 'passed',
     findings,
-    warnings: [],
+    warnings,
   });
   const command = context.project.config.verify.commands.find(
     (c) => c.name === 'typecheck',
   )?.command ?? ['bun', 'run', 'typecheck'];
   const typecheck = await runCommand(command, context.project.config.root);
+  const exercised =
+    typecheck.exitCode === 0
+      ? await exerciseFindings(context, item, evidence)
+      : [];
+  // A mutant that could not be loaded only warns (ADR-0016 D4): it proves nothing about the tests.
+  const notApplied = exercised.filter(
+    (f) => f.code === 'verify.rule-mutant-not-applied',
+  );
   const gates = [
     gate(
       'I1',
@@ -183,19 +225,25 @@ export async function verifyItem(
         `restore the declaration or request a new packet ${item.id}`,
       ),
     ),
-    gate('I4', 'Obligations', [
-      ...findings(
-        'verify.item-obligation-untested',
-        item.missingObligations.map((id) => `${id} has no test`),
-        'create tests with covers for the obligations',
-      ),
-      ...item.unsuccessfulTests.map((t) => ({
-        code: 'verify.item-test-unsuccessful' as const,
-        message: `test ${t.status}: ${t.name}`,
-        source: `${t.file}:${t.line}`,
-        fix: 'fix the code or the test until it passes',
-      })),
-    ]),
+    gate(
+      'I4',
+      'Obligations',
+      [
+        ...findings(
+          'verify.item-obligation-untested',
+          item.missingObligations.map((id) => `${id} has no test`),
+          'create tests with covers for the obligations',
+        ),
+        ...item.unsuccessfulTests.map((t) => ({
+          code: 'verify.item-test-unsuccessful' as const,
+          message: `test ${t.status}: ${t.name}`,
+          source: `${t.file}:${t.line}`,
+          fix: 'fix the code or the test until it passes',
+        })),
+        ...exercised.filter((f) => !notApplied.includes(f)),
+      ],
+      notApplied,
+    ),
     gate('I5', 'Typecheck', typecheckFindings(typecheck, command, item.source)),
   ];
   const { ir, registry, config } = context.project;

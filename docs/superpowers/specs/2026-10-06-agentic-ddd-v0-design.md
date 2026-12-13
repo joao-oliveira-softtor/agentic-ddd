@@ -409,7 +409,7 @@ Escopo: por padrão, **o projeto inteiro** (dívida existente, como item sem tes
 4. Regras do executor: alterar **só** o corpo do item e arquivos de teste; **não** alterar decorators, declarações, propostas nem arquivos gerados; não implementar outros itens.
 5. Comando de verificação exato: `agentic-ddd verify --item <item> --spec-hash <h>`.
 
-**`verify --item`** passa quando: (1) todas as dependências estão `done`; (2) o corpo não contém `notImplemented()`; (3) o `specHash` atual é igual ao informado, garantindo que o executor não alterou a especificação; (4) toda obrigação tem teste com `covers` e todos passam; (5) o typecheck passa. Saída no mesmo formato JSON do `verify <change>` (status `done`/`failed` + findings acionáveis).
+**`verify --item`** passa quando: (1) todas as dependências estão `done`; (2) o corpo não contém `notImplemented()`; (3) o `specHash` atual é igual ao informado, garantindo que o executor não alterou a especificação; (4) toda obrigação tem teste com `covers` e todos passam, e cada regra do item (`invariant:`, `method:`, `usecase:`, `operator:`, `valueobject:`) cujos testes passaram falha quando o corpo que a implementa é esvaziado em memória (ADR-0016, como o G4 de `verify <change>`); (5) o typecheck passa. Saída no mesmo formato JSON do `verify <change>` (status `done`/`failed` + findings acionáveis).
 
 **Protocolo gerente/executor** (documentado aqui; empacotado como skill do framework e definições de subagente no v0.1):
 
