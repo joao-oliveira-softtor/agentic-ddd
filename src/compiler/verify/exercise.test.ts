@@ -40,6 +40,7 @@ describe('mutationTargets (orders)', () => {
   test('use-case: o corpo de execute', () => {
     const [body] = texts('usecase:cancel_order');
     expect(body?.startsWith('{')).toBe(true);
+    expect(body).toContain('ctx.publish(order.pullEvents())');
   });
 
   test.each(['operator:order-operator', 'valueobject:OrderItem', 'x:y'])(
