@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { readFileSync, symlinkSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
@@ -29,13 +30,55 @@ const LINES: Record<string, number> = {
   '[covers: sk] skipped under mutant': 5,
 };
 let root: string;
+let link: string;
+let linked = true;
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
+  link = `${root}-link`;
+  try {
+    symlinkSync(root, link, 'dir');
+  } catch {
+    linked = false; // e.g. Windows without the privilege
+  }
+  await writeFile(
+    join(root, 'q.ts'),
+    'export class Q {\n  items = [1, 2];\n  isEmpty(): boolean {\n    return this.items.length === 0;\n  }\n  pop(): void {\n    this.items.pop();\n  }\n}\n',
+  );
+  await writeFile(
+    join(root, 'q.test.ts'),
+    "import { test } from 'bun:test';\nimport { Q } from './q';\ntest('q', () => {\n  const q = new Q();\n  while (!q.isEmpty()) q.pop();\n});\n",
+  );
   await writeFile(join(root, 'rule.ts'), RULE);
   await writeFile(join(root, 'other.ts'), 'export const x = { a: 1 };\n');
   await writeFile(join(root, 'rule.test.ts'), TEST);
+  await mkdir(join(root, 'sub'));
+  await writeFile(join(root, 'sub', 'rule.ts'), RULE);
+  await writeFile(
+    join(root, 'dup.test.ts'),
+    "import { Box } from './sub/rule';\nimport { test } from 'bun:test';\ntest('dup', () => new Box().add(1));\n",
+  );
+  await writeFile(
+    join(root, 'view.tsx'),
+    '/** @jsxRuntime classic @jsx h */\nconst h = (_t: string, _p: unknown, ...c: unknown[]) => c;\nexport const log: number[] = [];\nexport const el = () => <b>x</b>;\nexport function side(): void {\n  log.push(1);\n}\n',
+  );
+  await writeFile(
+    join(root, 'view.test.ts'),
+    "import { test } from 'bun:test';\nimport { side } from './view';\ntest('view', () => side());\n",
+  );
+  // `f<f>(1)` is a comparison in JS (false) but a generic call in TS (1): only the js loader keeps it false.
+  await writeFile(
+    join(root, 'plain.mjs'),
+    'const f = (x) => x;\nexport const pick = () => f<f>(1);\nexport const log = [];\nexport function side() {\n  log.push(1);\n}\n',
+  );
+  await writeFile(
+    join(root, 'plain.test.ts'),
+    "import { test, expect } from 'bun:test';\nimport { pick, side } from './plain.mjs';\ntest('plain', () => {\n  expect(pick()).toBe(false);\n  side();\n});\n",
+  );
 });
-afterAll(() => rm(root, { recursive: true, force: true }));
+afterAll(async () => {
+  await rm(root, { recursive: true, force: true });
+  await rm(link, { force: true });
+});
 
 const body = (src: string, after: string): MutationRange => {
   const start = src.indexOf('{', src.indexOf(after));
@@ -121,6 +164,106 @@ test(
     expect(await run(ranges, ['[covers: sk] skipped under mutant'])).toBe(
       'killed',
     );
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+const other = (file: string, name: string, line: number): TestCaseResult[] => [
+  { name, file, line, status: 'passed', covers: [] },
+];
+const rangeIn = (file: string, after: string): MutationRange => {
+  const src = readFileSync(join(root, file), 'utf8');
+  const start = src.indexOf('{', src.indexOf(after));
+  let depth = 0;
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    if (src[i] === '}' && --depth === 0)
+      return { file: join(root, file), start, end: i + 1 };
+  }
+  throw new Error('unbalanced');
+};
+const mutate = (
+  covering: TestCaseResult[],
+  ranges: MutationRange[],
+  extra: Partial<Parameters<typeof runMutant>[0]> = {},
+) => runMutant({ command: ['bun', 'test'], root, covering, ranges, ...extra });
+
+test(
+  'a file with the same name as the target is left alone and writes no marker',
+  async () => {
+    expect(
+      await mutate(other('dup.test.ts', 'dup', 3), [body(RULE, 'add(')]),
+    ).toBe('not-applied');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'a .tsx target is mutated with the tsx loader',
+  async () => {
+    expect(
+      await mutate(other('view.test.ts', 'view', 3), [
+        rangeIn('view.tsx', 'function side'),
+      ]),
+    ).toBe('survived');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'a .mjs target is mutated with the js loader',
+  async () => {
+    expect(
+      await mutate(other('plain.test.ts', 'plain', 3), [
+        rangeIn('plain.mjs', 'function side'),
+      ]),
+    ).toBe('survived');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test.skipIf(!linked)(
+  'ranges given through a symbolic link to the project are found',
+  async () => {
+    const file = join(link, 'rule.ts');
+    expect(
+      await mutate(covering('[covers: fn] double'), [
+        { ...body(RULE, 'function double'), file },
+      ]),
+    ).toBe('killed');
+    expect(
+      await mutate(covering('[covers: vd] add only calls'), [
+        { ...body(RULE, 'add('), file },
+      ]),
+    ).toBe('survived');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'only a direct `bun test` is mutated: other commands are not applied, and nothing is spawned',
+  async () => {
+    const ranges = [body(RULE, 'function double')];
+    const c = covering('[covers: fn] double');
+    expect(await mutate(c, ranges, { command: ['bun', 'run', 'test'] })).toBe(
+      'not-applied',
+    );
+    expect(
+      await mutate(c, ranges, { command: ['no-such-binary-274', 'x'] }),
+    ).toBe('not-applied');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'a mutant whose covering test never finishes is killed at the deadline',
+  async () => {
+    const started = Date.now();
+    const ranges = [rangeIn('q.ts', 'isEmpty'), rangeIn('q.ts', 'pop')];
+    expect(
+      await mutate(other('q.test.ts', 'q', 3), ranges, { timeoutMs: 1500 }),
+    ).toBe('killed');
+    expect(Date.now() - started).toBeLessThan(10_000);
   },
   CLI_TEST_TIMEOUT_MS,
 );

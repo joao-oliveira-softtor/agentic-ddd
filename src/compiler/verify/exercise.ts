@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { findDecoratedClass, findMethod } from '../ast';
 import type { IR } from '../ir';
+import { COMMAND_TIMEOUT_MS } from './run-command';
 import { runTests, type TestCaseResult } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
@@ -94,7 +95,10 @@ export async function runMutant(input: {
   root: string;
   covering: readonly TestCaseResult[];
   ranges: readonly MutationRange[];
+  timeoutMs?: number;
 }): Promise<MutantOutcome> {
+  // Only a direct `bun test` takes the preload; `bun run test` would start another process.
+  if (input.command[1] !== 'test') return 'not-applied';
   const files = [...new Set(input.covering.map((c) => posix(c.file)))];
   const scoped = scopedTestCommand(input.command, input.root, files);
   if (!scoped) return 'not-applied';
@@ -106,9 +110,14 @@ export async function runMutant(input: {
       `--preload=${PRELOAD}`,
       ...scoped.slice(2),
     ];
-    const run = await runTests(command, input.root, {
-      [MUTANT_ENV]: JSON.stringify({ ranges: input.ranges, marker }),
-    });
+    const run = await runTests(
+      command,
+      input.root,
+      {
+        [MUTANT_ENV]: JSON.stringify({ ranges: input.ranges, marker }),
+      },
+      input.timeoutMs ?? COMMAND_TIMEOUT_MS,
+    );
     if (!(await Bun.file(marker).exists())) return 'not-applied';
     if (run.collectionError) return 'killed';
     const passed = new Set(

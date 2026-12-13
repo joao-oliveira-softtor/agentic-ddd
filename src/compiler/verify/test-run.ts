@@ -96,6 +96,7 @@ export async function runTests(
   command: readonly string[],
   cwd: string,
   env: Record<string, string> = {},
+  timeoutMs?: number,
 ): Promise<TestRun> {
   const dir = await mkdtemp(join(tmpdir(), 'agentic-verify-'));
   const outfile = join(dir, 'junit.xml');
@@ -107,6 +108,8 @@ export async function runTests(
         env: { ...process.env, [VERIFY_ENV]: '1', ...env },
         stdout: 'ignore',
         stderr: 'pipe',
+        // On the deadline Bun kills the run (SIGTERM); the missing JUnit then reads as a collection error.
+        ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
       },
     );
     // Drain concurrently: a large suite can fill the pipe before exiting.

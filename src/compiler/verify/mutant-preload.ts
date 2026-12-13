@@ -1,6 +1,6 @@
 // Bun preload: troca os corpos-alvo por `{}` em memória e grava o marcador.
 // Não importa nada do pacote: roda no processo do `bun test` do projeto.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, extname } from 'node:path';
 
 interface Spec {
@@ -19,6 +19,14 @@ const LOADERS: Record<string, 'ts' | 'tsx' | 'js' | 'jsx'> = {
 };
 const norm = (p: string) =>
   p.replaceAll('\\', '/').replace(/^[A-Z]:/, (d) => d.toLowerCase());
+// Real path, so a project reached through a symbolic link still matches the loaded file.
+const real = (p: string) => {
+  try {
+    return norm(realpathSync.native(p));
+  } catch {
+    return norm(p);
+  }
+};
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Mesmo nome da constante MUTANT_ENV em exercise.ts.
@@ -34,8 +42,9 @@ Bun.plugin({
     const names = targets.map((t) => escapeRe(basename(t.file))).join('|');
     build.onLoad({ filter: new RegExp(`(${names})$`) }, ({ path }) => {
       let contents = readFileSync(path, 'utf8');
+      const here = real(path);
       const mine = spec.ranges
-        .filter((r) => norm(r.file) === norm(path))
+        .filter((r) => real(r.file) === here)
         .sort((a, b) => b.start - a.start);
       for (const r of mine)
         contents = `${contents.slice(0, r.start)}{}${contents.slice(r.end)}`;
