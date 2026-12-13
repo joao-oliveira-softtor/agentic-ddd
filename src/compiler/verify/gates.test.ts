@@ -3,7 +3,7 @@ import { sha256 } from '../canonical';
 import { EMPTY_IR } from '../diff';
 import { markApplied, parseProposal } from '../changes/proposal';
 import type { DomainLock } from '../lock';
-import { evaluateGates, type GateInput } from './gates';
+import { evaluateGates, exerciseFindings, type GateInput } from './gates';
 import type { MutantOutcome } from './exercise';
 import type { TestCaseResult } from './test-run';
 
@@ -265,16 +265,32 @@ describe('evaluateGates', () => {
       ]);
     });
 
-    test('not-applied fails and says how to fix it', () => {
+    test('not-applied only warns: G4 stays passed', () => {
       const result = g4('not-applied');
-      expect(result.findings).toEqual([
+      expect(result.status).toBe('passed');
+      expect(result.findings).toEqual([]);
+      expect(
+        result.warnings.filter((w) => w.code !== 'verify.rule-modified-review'),
+      ).toEqual([
         {
           code: 'verify.rule-mutant-not-applied',
-          message: `${RULE}: the mutant of the rule could not be loaded`,
-          fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
+          message: `${RULE}: the code of the rule was not loaded in the test process, so the check did not run`,
+          fix: "load the rule's code in the test process with a direct `bun test` as verify.test; a test that runs the code in a subprocess cannot be checked",
           source: 'examples/orders/test/order.test.ts:20',
         },
       ]);
+    });
+
+    test('exerciseFindings: killed, no entry and no source give nothing or a null source', () => {
+      const none = { findings: [], warnings: [] };
+      expect(exerciseFindings('r', 'killed', null)).toEqual(none);
+      expect(exerciseFindings('r', undefined, null)).toEqual(none);
+      expect(exerciseFindings('r', 'survived', null).findings[0]!.source).toBe(
+        null,
+      );
+      expect(
+        exerciseFindings('r', 'not-applied', null).warnings[0]!.source,
+      ).toBe(null);
     });
 
     test('killed and no entry leave G4 as it was', () => {
