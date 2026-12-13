@@ -1,0 +1,53 @@
+import { relative, resolve } from 'node:path';
+
+const PATH_ARGUMENT = /^(\.\.?\/|\/)/;
+
+export const posix = (path: string): string => path.replaceAll('\\', '/');
+
+const isPath = (arg: string): boolean => PATH_ARGUMENT.test(arg);
+
+/** A path right after a flag without `=` (`--preload ./setup.ts`) may be that flag's value. */
+function mayBeFlagValue(args: readonly string[], i: number): boolean {
+  const before = args[i - 1];
+  return (
+    isPath(args[i]!) &&
+    before !== undefined &&
+    before.startsWith('-') &&
+    !before.includes('=')
+  );
+}
+
+/** No configured scope means every file is in scope; '' is the root itself. */
+const underAny = (file: string, scopes: readonly string[]): boolean =>
+  scopes.length === 0 ||
+  scopes.some((s) => s === '' || file === s || file.startsWith(`${s}/`));
+
+/**
+ * Narrows a `bun test` command to `files`, keeping its flags and only the
+ * files that sit under one of its configured paths (`test/evals-*` stay out).
+ * Returns null when nothing is left to run. Any other command, or one where a
+ * path may be the value of a flag (`--preload ./setup.ts`), is returned whole.
+ * shortcut: a bare name filter (`app.test.ts`) stays in the command and keeps
+ * running; write the path as `./app.test.ts` to narrow it.
+ * shortcut: an ambiguous command runs whole; write `--flag=value` to narrow it.
+ */
+export function scopedTestCommand(
+  command: readonly string[],
+  root: string,
+  files: readonly string[],
+): string[] | null {
+  const args = command.slice(2);
+  if (command[1] !== 'test' || args.some((_, i) => mayBeFlagValue(args, i)))
+    return [...command];
+  const scopes = args
+    .filter(isPath)
+    .map((arg) => posix(relative(root, resolve(root, arg))));
+  const selected = files.map(posix).filter((file) => underAny(file, scopes));
+  return selected.length
+    ? [
+        ...command.slice(0, 2),
+        ...args.filter((arg) => !isPath(arg)),
+        ...selected.map((file) => `./${file}`),
+      ]
+    : null;
+}

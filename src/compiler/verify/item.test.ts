@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
   closureObligations,
-  scopedTestCommand,
   testFilesFor,
   typecheckFindings,
 } from './item';
+import { scopedTestCommand } from './test-scope';
 
 const ROOT = '/proj';
 
