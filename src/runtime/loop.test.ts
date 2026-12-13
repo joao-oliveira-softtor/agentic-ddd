@@ -887,6 +887,27 @@ describe('a failed run exposes its error', () => {
     expect(result.error).toBeInstanceOf(TypeError);
   });
 
+  test('an ApprovalPort that rejects after the deadline ends the run as timeout, not approval_error', async () => {
+    const result = await run(
+      await setup(
+        [calls(call()), end],
+        undefined,
+        {
+          approval: {
+            request: async () => {
+              // Synchronous, so the timer cannot fire: only check() sees the expiry.
+              Bun.sleepSync(40);
+              throw new Error('approval down');
+            },
+          },
+        },
+        { timeoutMs: 20 },
+        true,
+      ),
+    );
+    expect(result.status).toBe('timeout');
+  });
+
   for (const [title, error] of [
     ['an Error', new Error('bus down')],
     ['a DomainError', new DomainError('BUS_DOWN', 'bus down')],
