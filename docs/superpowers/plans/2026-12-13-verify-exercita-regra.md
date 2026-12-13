@@ -85,6 +85,8 @@ Regras (tabela "O que é mutado, por id" da spec):
 
 ### Task 4: G4 em `verify <NNNN>`, doc e CHANGELOG
 
+> Revisto em 2026-12-13, depois do code-review da PR: `not-applied` virou aviso do G4, não finding (ADR-0016, D4). Onde esta tarefa diz que `not-applied` reprova, vale a ADR.
+
 **Arquivos:** `src/compiler/verify/index.ts`, `src/compiler/verify/gates.ts`, `src/compiler/verify/gates.test.ts`, `src/contracts/codes.ts`, `docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md` (linha do G4 na tabela de §8.2), `CHANGELOG.md` (seção "Não lançado").
 
 - Fluxo de mão única: `verify/index.ts` calcula os resultados; `gates.ts` só os transforma em finding. `gates.ts` exporta `ruleIds(proposal: Proposal): string[]` (a lista que o G4 já monta, agora numa função) e `index.ts` a usa. `GateInput` ganha `exercise?: ReadonlyMap<string, MutantOutcome>` (`MutantOutcome = 'killed' | 'survived' | 'not-applied'`, exportado de `exercise.ts`). `evaluateGates` continua pura: para cada regra do G4 com resultado `survived`, finding `verify.rule-not-exercised` (mensagem com o id e "every covering test still passes with its body removed"; `fix`: "make a test that covers it fail when the rule is not applied"; `source`: o primeiro caso que cobre o id, `arquivo:linha`, ou `null` se não houver); com `not-applied`, finding `verify.rule-mutant-not-applied` (`fix`: "run verify with `bun test` as verify.test; the mutant could not be loaded").
