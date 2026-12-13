@@ -2,11 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import {
-  closureObligations,
-  testFilesFor,
-  typecheckFindings,
-} from './item';
+import { closureObligations, testFilesFor, typecheckFindings } from './item';
 import { scopedTestCommand } from './test-scope';
 
 const ROOT = '/proj';

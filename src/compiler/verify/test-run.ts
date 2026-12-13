@@ -95,6 +95,7 @@ export function isEmptySuite(run: {
 export async function runTests(
   command: readonly string[],
   cwd: string,
+  env: Record<string, string> = {},
 ): Promise<TestRun> {
   const dir = await mkdtemp(join(tmpdir(), 'agentic-verify-'));
   const outfile = join(dir, 'junit.xml');
@@ -103,7 +104,7 @@ export async function runTests(
       [...command, '--reporter=junit', `--reporter-outfile=${outfile}`],
       {
         cwd,
-        env: { ...process.env, [VERIFY_ENV]: '1' },
+        env: { ...process.env, [VERIFY_ENV]: '1', ...env },
         stdout: 'ignore',
         stderr: 'pipe',
       },

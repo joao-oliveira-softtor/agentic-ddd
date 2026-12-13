@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { findDecoratedClass, findMethod } from '../ast';
 import type { IR } from '../ir';
+import { runTests, type TestCaseResult } from './test-run';
+import { posix, scopedTestCommand } from './test-scope';
 
 export interface MutationRange {
   readonly file: string;
@@ -68,4 +73,49 @@ export function mutationTargets(
     );
   const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
   return u ? ranges([classOf(root, u, (c) => findMethod(c, 'execute'))]) : null;
+}
+
+export const MUTANT_ENV = 'AGENTIC_DDD_MUTANT';
+
+// `.ts` no repo, `.js` no pacote (o tsc emite src/compiler/** em dist/compiler/**).
+const PRELOAD = fileURLToPath(
+  new URL(
+    `./mutant-preload${import.meta.url.endsWith('.ts') ? '.ts' : '.js'}`,
+    import.meta.url,
+  ),
+);
+const caseKey = (c: TestCaseResult) => `${c.file}:${c.line}:${c.name}`;
+
+/** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
+export async function runMutant(input: {
+  command: readonly string[];
+  root: string;
+  covering: readonly TestCaseResult[];
+  ranges: readonly MutationRange[];
+}): Promise<'killed' | 'survived' | 'not-applied'> {
+  const files = [...new Set(input.covering.map((c) => posix(c.file)))];
+  const scoped = scopedTestCommand(input.command, input.root, files);
+  if (!scoped) return 'not-applied';
+  const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
+  const marker = join(dir, 'applied');
+  try {
+    const command = [
+      ...scoped.slice(0, 2),
+      `--preload=${PRELOAD}`,
+      ...scoped.slice(2),
+    ];
+    const run = await runTests(command, input.root, {
+      [MUTANT_ENV]: JSON.stringify({ ranges: input.ranges, marker }),
+    });
+    if (!(await Bun.file(marker).exists())) return 'not-applied';
+    if (run.collectionError) return 'killed';
+    const passed = new Set(
+      run.cases.filter((c) => c.status === 'passed').map(caseKey),
+    );
+    return input.covering.every((c) => passed.has(caseKey(c)))
+      ? 'survived'
+      : 'killed';
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
