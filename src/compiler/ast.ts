@@ -1,15 +1,15 @@
 import ts from 'typescript';
 
-// Acha a ClassDeclaration pelo nome e pelo decorator que começa na linha do source; null se não achar.
+// Acha a ClassDeclaration pelo decorator que começa na linha do source (e pelo nome, se dado); null se não achar.
 export function findDecoratedClass(
   sf: ts.SourceFile,
   line: number,
-  name: string,
+  name?: string,
 ): ts.ClassDeclaration | null {
   const visit = (node: ts.Node): ts.ClassDeclaration | undefined => {
     if (
       ts.isClassDeclaration(node) &&
-      node.name?.text === name &&
+      (name === undefined || node.name?.text === name) &&
       (ts.getDecorators(node) ?? []).some(
         (d) =>
           sf.getLineAndCharacterOfPosition(d.expression.getStart(sf)).line +
@@ -21,4 +21,17 @@ export function findDecoratedClass(
     return ts.forEachChild(node, visit);
   };
   return visit(sf) ?? null;
+}
+
+// Acha o método pelo nome; a linha do @Invariant de um método não é a do @AgentMethod.
+export function findMethod(
+  cls: ts.ClassDeclaration,
+  name: string,
+): ts.MethodDeclaration | null {
+  return (
+    cls.members.find(
+      (m): m is ts.MethodDeclaration =>
+        ts.isMethodDeclaration(m) && m.name.getText() === name,
+    ) ?? null
+  );
 }
