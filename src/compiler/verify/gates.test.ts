@@ -378,6 +378,42 @@ describe('evaluateGates', () => {
     expect(g1.findings[1]!.message).toContain('modified usecase:cancel_order');
   });
 
+  test('G2: a dirty check with no problem listed says compile --check failed', () => {
+    const g2 = evaluateGates(
+      input({ checkOk: false, checkProblems: [] }),
+    ).gates.find((g) => g.id === 'G2')!;
+    expect(g2.findings.map((f) => f.code)).toEqual(['verify.docs-outdated']);
+    expect(g2.findings[0]!.message).toBe('compile --check failed');
+  });
+
+  test('failing cases of a rule are reported sorted by file, line and name', () => {
+    const at = (file: string, line: number, name: string): TestCaseResult => ({
+      name,
+      file,
+      line,
+      status: 'failed',
+      covers: ['usecase:cancel_order'],
+    });
+    const cases = [
+      at('b.test.ts', 1, 'x'),
+      at('a.test.ts', 9, 'x'),
+      at('a.test.ts', 2, 'z'),
+      at('a.test.ts', 2, 'y'),
+    ];
+    const g4 = evaluateGates(
+      input({ tests: { exitCode: 1, cases: [...goodTests, ...cases] } }),
+    ).gates.find((g) => g.id === 'G4')!;
+    const order = g4.findings
+      .filter((f) => f.code === 'verify.test-failed')
+      .map((f) => `${f.source} ${f.message}`);
+    expect(order).toEqual([
+      'a.test.ts:2 test failed: y',
+      'a.test.ts:2 test failed: z',
+      'a.test.ts:9 test failed: x',
+      'b.test.ts:1 test failed: x',
+    ]);
+  });
+
   test('G2 and G5: dirty check, failing command and failing suite', () => {
     const report = evaluateGates(
       input({
