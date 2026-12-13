@@ -118,9 +118,11 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
 /** G4 result of the mutant of a rule: `survived` fails; `not-applied` only warns, since the check did not run. */
 export function exerciseFindings(
   id: string,
-  outcome: MutantOutcome | undefined,
-  source: string | null,
+  exercise: ReadonlyMap<string, MutantOutcome> | undefined,
+  firstCase: TestCaseResult | undefined,
 ): { findings: Finding[]; warnings: Finding[] } {
+  const outcome = exercise?.get(id);
+  const source = firstCase ? at(firstCase) : null;
   if (outcome === 'survived')
     return {
       findings: [
@@ -245,11 +247,7 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
-    const exercised = exerciseFindings(
-      id,
-      input.exercise?.get(id),
-      cases[0] ? at(cases[0]) : null,
-    );
+    const exercised = exerciseFindings(id, input.exercise, cases[0]);
     g4.push(...exercised.findings);
     g4Warnings.push(...exercised.warnings);
     if (proposal.delta.modified.includes(id)) {

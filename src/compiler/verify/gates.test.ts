@@ -281,15 +281,18 @@ describe('evaluateGates', () => {
       ]);
     });
 
-    test('exerciseFindings: killed, no entry and no source give nothing or a null source', () => {
+    test('exerciseFindings: killed, no map and no entry give nothing; no case gives a null source', () => {
       const none = { findings: [], warnings: [] };
-      expect(exerciseFindings('r', 'killed', null)).toEqual(none);
-      expect(exerciseFindings('r', undefined, null)).toEqual(none);
-      expect(exerciseFindings('r', 'survived', null).findings[0]!.source).toBe(
-        null,
-      );
+      const map = (o: MutantOutcome) => new Map([['r', o]]);
+      expect(exerciseFindings('r', map('killed'), undefined)).toEqual(none);
+      expect(exerciseFindings('r', undefined, undefined)).toEqual(none);
+      expect(exerciseFindings('r', new Map(), undefined)).toEqual(none);
       expect(
-        exerciseFindings('r', 'not-applied', null).warnings[0]!.source,
+        exerciseFindings('r', map('survived'), undefined).findings[0]!.source,
+      ).toBe(null);
+      expect(
+        exerciseFindings('r', map('not-applied'), undefined).warnings[0]!
+          .source,
       ).toBe(null);
     });
 
