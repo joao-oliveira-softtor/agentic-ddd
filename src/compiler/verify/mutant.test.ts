@@ -95,6 +95,15 @@ test(
 );
 
 test(
+  'two ranges: a test of the first function fails, so the body really was replaced',
+  async () => {
+    const ranges = [body(RULE, 'function double'), body(RULE, 'add(')];
+    expect(await run(ranges, ['[covers: fn] double'])).toBe('killed');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
   'a range in a file no test imports is not applied',
   async () => {
     const range = { file: join(root, 'other.ts'), start: 17, end: 25 };
