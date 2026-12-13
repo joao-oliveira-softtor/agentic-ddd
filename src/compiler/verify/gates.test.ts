@@ -4,6 +4,7 @@ import { EMPTY_IR } from '../diff';
 import { markApplied, parseProposal } from '../changes/proposal';
 import type { DomainLock } from '../lock';
 import { evaluateGates, type GateInput } from './gates';
+import type { MutantOutcome } from './exercise';
 import type { TestCaseResult } from './test-run';
 
 const RAW = markApplied(`---
@@ -240,6 +241,46 @@ describe('evaluateGates', () => {
       }),
     ).gates.find((g) => g.id === 'G4')!;
     expect(ok.status).toBe('passed');
+  });
+
+  describe('G4: mutant outcome of a rule', () => {
+    const RULE = 'usecase:cancel_order';
+    const g4 = (outcome?: MutantOutcome) =>
+      evaluateGates(
+        input({
+          exercise: new Map(outcome ? [[RULE, outcome]] : []),
+        }),
+      ).gates.find((g) => g.id === 'G4')!;
+
+    test('survived fails with the rule, the first covering case and a fix', () => {
+      const result = g4('survived');
+      expect(result.status).toBe('failed');
+      expect(result.findings).toEqual([
+        {
+          code: 'verify.rule-not-exercised',
+          message: `${RULE}: every covering test still passes with its body removed`,
+          fix: 'make a test that covers it fail when the rule is not applied',
+          source: 'examples/orders/test/order.test.ts:20',
+        },
+      ]);
+    });
+
+    test('not-applied fails and says how to fix it', () => {
+      const result = g4('not-applied');
+      expect(result.findings).toEqual([
+        {
+          code: 'verify.rule-mutant-not-applied',
+          message: `${RULE}: the mutant of the rule could not be loaded`,
+          fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
+          source: 'examples/orders/test/order.test.ts:20',
+        },
+      ]);
+    });
+
+    test('killed and no entry leave G4 as it was', () => {
+      expect(g4('killed').status).toBe('passed');
+      expect(g4().status).toBe('passed');
+    });
   });
 
   describe('G1: archived proposal hash across line endings', () => {

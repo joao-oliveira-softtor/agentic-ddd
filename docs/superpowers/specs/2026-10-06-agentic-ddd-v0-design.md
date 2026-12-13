@@ -352,7 +352,7 @@ O `verify` roda `bun test --reporter=junit --reporter-outfile=<tmp>` e extrai os
 | G1 Delta | o diff real da IR é igual ao `delta` da proposta (ou a proposta já está `applied` e o lock bate) |
 | G2 Docs | `compile --check` limpo |
 | G3 Critérios | todo critério não-manual tem ≥1 teste com `covers` do seu ID **e** todos esses testes passaram |
-| G4 Regras | toda regra ADDED/MODIFIED do delta tem ≥1 teste que a cobre e passou; testes de regras MODIFIED são listados como "revisar" (aviso) |
+| G4 Regras | toda regra ADDED/MODIFIED do delta tem ≥1 teste que a cobre e passou e, para cada regra com corpo, ao menos um desses testes falha com o corpo esvaziado (ADR-0016); testes de regras MODIFIED são listados como "revisar" (aviso) |
 | G5 Qualidade | os comandos `verify.commands` (typecheck, lint, test) saem com 0; o teste de arquitetura está incluído na suíte |
 | G6 Manual | critérios `manual: true` listados como pendentes |
 | G7 Work items | todo work item tocado pelo delta (ADDED/MODIFIED) está `done` (§8.3); cada item fora de `done` vira finding com estado, `source` e o comando `agentic-ddd packet <item>` |

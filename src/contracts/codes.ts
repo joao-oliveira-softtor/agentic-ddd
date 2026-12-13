@@ -458,6 +458,10 @@ export const ERROR_CODES = {
     'The proposal does not exist in changes or archive.',
   'verify.rule-modified-review':
     'A test covers a modified rule and needs review.',
+  'verify.rule-mutant-not-applied':
+    'The mutant of a rule could not be loaded, so verify could not check that a test exercises the rule.',
+  'verify.rule-not-exercised':
+    'Every test that covers a rule still passes with the rule body removed.',
   'verify.rule-untested': 'A rule added or modified by the change has no test.',
   'verify.suite-failed': 'The test suite exited non-zero.',
   'verify.tactical-class-missing':

@@ -9,6 +9,8 @@ import type { IR } from '../ir';
 import { runTests, type TestCaseResult } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
+export type MutantOutcome = 'killed' | 'survived' | 'not-applied';
+
 export interface MutationRange {
   readonly file: string;
   readonly start: number;
@@ -92,7 +94,7 @@ export async function runMutant(input: {
   root: string;
   covering: readonly TestCaseResult[];
   ranges: readonly MutationRange[];
-}): Promise<'killed' | 'survived' | 'not-applied'> {
+}): Promise<MutantOutcome> {
   const files = [...new Set(input.covering.map((c) => posix(c.file)))];
   const scoped = scopedTestCommand(input.command, input.root, files);
   if (!scoped) return 'not-applied';

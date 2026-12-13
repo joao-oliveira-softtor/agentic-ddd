@@ -14,7 +14,13 @@ import { additionObligations } from '../item-spec';
 import { readLock } from '../lock';
 import { statusFromEvidence } from '../project-state';
 import { workItemFindings } from './work-items';
-import { evaluateGates, type CommandResult, type VerifyReport } from './gates';
+import {
+  evaluateGates,
+  ruleIds,
+  type CommandResult,
+  type VerifyReport,
+} from './gates';
+import { mutationTargets, runMutant, type MutantOutcome } from './exercise';
 import { runCommand } from './run-command';
 import { runTests } from './test-run';
 
@@ -72,6 +78,25 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
       ...(await runCommand(command, config.root)),
     });
   }
+  const exercise = new Map<string, MutantOutcome>();
+  if (!tests.collectionError) {
+    for (const id of ruleIds(proposal)) {
+      const covering = tests.cases.filter((c) => c.covers.includes(id));
+      if (covering.length === 0 || covering.some((c) => c.status !== 'passed'))
+        continue;
+      const ranges = mutationTargets(check.ir, config.root, id);
+      if (ranges)
+        exercise.set(
+          id,
+          await runMutant({
+            command: config.verify.test,
+            root: config.root,
+            covering,
+            ranges,
+          }),
+        );
+    }
+  }
   const checkProblems: Coded[] = [
     ...check.errors.map((e) => ({
       code: e.code,
@@ -114,5 +139,6 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
     tests,
     commands,
     knownIds,
+    exercise,
   });
 }

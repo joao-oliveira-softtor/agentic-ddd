@@ -4,6 +4,7 @@ import type { DiffItem } from '../diff';
 import type { Coded, ErrorCode } from '../ir';
 import type { DomainLock } from '../lock';
 import { commandCode, commandMessage } from './run-command';
+import type { MutantOutcome } from './exercise';
 import type { TestCaseResult, TestRun } from './test-run';
 
 export type GateId =
@@ -64,6 +65,7 @@ export interface GateInput {
   readonly tests: TestRun;
   readonly commands: readonly CommandResult[];
   readonly knownIds: ReadonlySet<string>;
+  readonly exercise?: ReadonlyMap<string, MutantOutcome>;
 }
 
 const RULE_PREFIXES = [
@@ -73,6 +75,11 @@ const RULE_PREFIXES = [
   'operator:',
   'valueobject:',
 ];
+/** The rules G4 checks: added or modified ids with a rule prefix. */
+export const ruleIds = (proposal: Proposal): string[] =>
+  [...new Set([...proposal.delta.added, ...proposal.delta.modified])]
+    .filter((id) => RULE_PREFIXES.some((prefix) => id.startsWith(prefix)))
+    .sort();
 const MAX_FAILING_NAMED = 3;
 const at = (testCase: TestCaseResult): string =>
   `${testCase.file}:${testCase.line}`;
@@ -195,12 +202,7 @@ export function evaluateGates(input: GateInput): VerifyReport {
 
   const g4: Finding[] = [];
   const g4Warnings: Finding[] = [];
-  const rules = [
-    ...new Set([...proposal.delta.added, ...proposal.delta.modified]),
-  ]
-    .filter((id) => RULE_PREFIXES.some((prefix) => id.startsWith(prefix)))
-    .sort();
-  for (const id of rules) {
+  for (const id of ruleIds(proposal)) {
     const cases = covering(id);
     if (cases.length === 0)
       g4.push({
@@ -210,6 +212,21 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
+    const outcome = input.exercise?.get(id);
+    if (outcome === 'survived')
+      g4.push({
+        code: 'verify.rule-not-exercised',
+        message: `${id}: every covering test still passes with its body removed`,
+        fix: 'make a test that covers it fail when the rule is not applied',
+        source: cases[0] ? at(cases[0]) : null,
+      });
+    if (outcome === 'not-applied')
+      g4.push({
+        code: 'verify.rule-mutant-not-applied',
+        message: `${id}: the mutant of the rule could not be loaded`,
+        fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
+        source: cases[0] ? at(cases[0]) : null,
+      });
     if (proposal.delta.modified.includes(id)) {
       for (const c of cases)
         g4Warnings.push({
