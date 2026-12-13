@@ -1,7 +1,9 @@
 import { runOperator } from './run';
+import { callUseCaseTool } from './call-use-case-tool';
+import { createDeadline } from './deadline';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { UseCase } from '@agentic-ddd/core';
+import type { DomainEvent, UseCase } from '@agentic-ddd/core';
 import {
   defaultRegistry,
   type ClassRef,
@@ -15,7 +17,18 @@ import { declarationsInModules } from '../contracts/scope';
 import type { ApprovalPort, EventBus, LlmPort } from './ports';
 import { InMemoryEventBus } from './event-bus';
 import { schemaLookup } from './emits-guard';
-import type { LlmTool, OperatorRunResult, RunInput } from './types';
+import type {
+  LlmTool,
+  OperatorRunResult,
+  RunInput,
+  UseCaseCallResult,
+} from './types';
+
+class UseCaseCallTimeout extends Error {
+  constructor() {
+    super('Use-case call timeout');
+  }
+}
 
 export type UseCaseInstances = ReadonlyMap<ClassRef, UseCase<unknown, unknown>>;
 export interface RuntimeOptions {
@@ -159,10 +172,64 @@ export class OperatorRuntime {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async run(name: string, input: RunInput): Promise<OperatorRunResult> {
+  #operator(name: string): MountedOperator {
     const operator = this.#operators.get(name);
     if (!operator) throw new Error(`Unknown operator: ${name}`);
-    return runOperator(operator, input, {
+    return operator;
+  }
+
+  /** The use-case tools of a mounted operator, as the loop offers them to the LLM (not copied). */
+  useCaseTools(operator: string): readonly LlmTool[] {
+    return this.#operator(operator).tools;
+  }
+
+  /**
+   * One use-case call outside the loop, bounded by the operator's `limits.timeoutMs`. Only the
+   * deadline becomes `status: 'timeout'`; any other error (a `StepFailure` included) is rethrown.
+   */
+  async callUseCase(
+    operator: string,
+    useCase: string,
+    input: unknown,
+  ): Promise<UseCaseCallResult> {
+    const mounted = this.#operator(operator);
+    const runId = crypto.randomUUID();
+    const events: DomainEvent[] = [];
+    const deadline = createDeadline(
+      mounted.record.limits.timeoutMs,
+      () => new UseCaseCallTimeout(),
+    );
+    const base = { runId, operator, useCase, events };
+    try {
+      const result = await callUseCaseTool(
+        mounted,
+        { name: useCase, input },
+        {
+          runId,
+          causationId: runId,
+          deadline,
+          isExpiry: (e) => e instanceof UseCaseCallTimeout,
+          ...(this.options.approval ? { approval: this.options.approval } : {}),
+          eventBus: this.eventBus,
+          onEvents: (batch) => events.push(...batch),
+        },
+        {
+          call: { type: 'tool_call', id: runId, name: useCase, input },
+          events: [],
+        },
+      );
+      return { ...base, status: 'completed', result };
+    } catch (error) {
+      if (error instanceof UseCaseCallTimeout)
+        return { ...base, status: 'timeout' };
+      throw error;
+    } finally {
+      deadline.dispose();
+    }
+  }
+
+  async run(name: string, input: RunInput): Promise<OperatorRunResult> {
+    return runOperator(this.#operator(name), input, {
       ...this.options,
       eventBus: this.eventBus,
     });

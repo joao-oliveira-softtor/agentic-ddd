@@ -2,7 +2,7 @@ import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { shopRepo } from '../../../test/helpers/shop-repo';
+import { SHOP_TEXT, shopRepo } from '../../../test/helpers/shop-repo';
 import { loadConfig } from '../../compiler/config';
 import { bundleBaseCommand } from './bundleBase';
 
@@ -41,6 +41,27 @@ describe('bundleBaseCommand', () => {
     expect(JSON.parse(await readFile(out, 'utf8')).error.code).toBe(
       'bundle.module-unknown',
     );
+  }, 60_000);
+
+  test('carries the text file of a module written in the business language', async () => {
+    const repo = await shopRepo(undefined, 'base-cmd-text-', SHOP_TEXT);
+    dirs.push(repo.root);
+    const scratch = await mkdtemp(join(tmpdir(), 'base-cmd-out-'));
+    dirs.push(scratch);
+    const out = join(scratch, 'base.json');
+    await bundleBaseCommand([
+      '--config',
+      join(repo.root, 'agentic.config.ts'),
+      '--module',
+      'shop',
+      '--out',
+      out,
+    ]);
+    expect(JSON.parse(await readFile(out, 'utf8')).module).toEqual({
+      name: 'shop',
+      path: 'src/shop',
+      text: 'shop.agentic',
+    });
   }, 60_000);
 
   test('exits 2 with the message and usage when an argument is missing', async () => {

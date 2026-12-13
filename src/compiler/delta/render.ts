@@ -1,6 +1,9 @@
 import { posix } from 'node:path';
+import { AgenticError } from '../../contracts/codes';
 import type { ResolvedConventions } from '../conventions';
 import type { IR } from '../ir';
+import { fieldSteps, toSource, type FieldRulesMap } from '../lang/fields';
+import type { LangExtras } from '../lang/parse';
 import { RENDERER_IMPORTS } from './names';
 import type { Fragment, FragmentImport } from './splice';
 import {
@@ -15,7 +18,6 @@ import {
   validateDelta,
   type Delta,
   type DeltaError,
-  type TypeExpr,
 } from './schema';
 
 export interface RenderedFile {
@@ -103,9 +105,7 @@ function ordered<T>(
 }
 const cmp = compareText;
 const sortedImports = (imports: Imports): FragmentImport[] =>
-  imports
-    .entries()
-    .sort((a, b) => cmp(a.spec, b.spec) || cmp(a.name, b.name));
+  imports.entries().sort((a, b) => cmp(a.spec, b.spec) || cmp(a.name, b.name));
 const sorted = (list: readonly string[] | undefined): string[] =>
   [...(list ?? [])].sort(cmp);
 const camelOfSnake = (s: string): string => lcFirst(pascalOfSnake(s));
@@ -114,6 +114,12 @@ const list = (items: readonly string[]): string => `[${items.join(', ')}]`;
 /** One file's imports: specifier -> names (true = type-only). */
 class Imports {
   readonly #specs = new Map<string, Map<string, boolean>>();
+  /** Modules imported only to be loaded (`import 'x';`), apart from the named imports. */
+  readonly #effects = new Set<string>();
+
+  effect(spec: string): void {
+    this.#effects.add(spec);
+  }
 
   add(spec: string, name: string, typeOnly = false): void {
     // Only names the schema reserves may be imported from a fixed module, so they cannot drift.
@@ -129,30 +135,30 @@ class Imports {
 
   entries(): FragmentImport[] {
     return [...this.#specs.entries()].flatMap(([spec, names]) =>
-      [...names.entries()].map(([name, typeOnly]) => ({ spec, name, typeOnly })),
+      [...names.entries()].map(([name, typeOnly]) => ({
+        spec,
+        name,
+        typeOnly,
+      })),
     );
   }
 
   render(): string {
     const rank = (spec: string): number => (spec.startsWith('.') ? 1 : 0);
-    return [...this.#specs.keys()]
+    const named = [...this.#specs.keys()]
       .sort((a, b) => rank(a) - rank(b) || cmp(a, b))
       .map((spec) => {
         const names = [...this.#specs.get(spec)!.entries()]
           .sort(([a], [b]) => cmp(a, b))
           .map(([n, typeOnly]) => (typeOnly ? `type ${n}` : n));
         return `import { ${names.join(', ')} } from ${literal(spec)};`;
-      })
-      .join('\n');
+      });
+    const effects = [...this.#effects]
+      .sort(cmp)
+      .map((spec) => `import ${literal(spec)};`);
+    return [...named, ...effects].join('\n');
   }
 }
-
-/** `name: z.T()` or `name: z.T().optional()`; the type text was validated, so it parses. */
-const zodField = (f: { name: string; type: string }): string => {
-  const { id, optional } = splitOptional(f.name);
-  const schema = zodOf(parseType(f.type)!);
-  return `${id}: ${optional ? `${schema}.optional()` : schema}`;
-};
 
 /** `name?: T` or `name: T`. */
 const tsField = (f: { name: string; type: string }): string => {
@@ -160,21 +166,31 @@ const tsField = (f: { name: string; type: string }): string => {
   return `${id}${optional ? '?' : ''}: ${f.type}`;
 };
 
-function zodOf(t: TypeExpr): string {
-  if (t.kind === 'array') return `z.array(${zodOf(t.of)})`;
-  if (t.kind === 'ref') return 'z.unknown()';
-  // JSON Schema cannot represent a Date, so schemas carry it as an ISO string.
-  return t.name === 'Date' ? 'z.iso.datetime()' : `z.${t.name}()`;
+type Field = { name: string; type: string };
+
+const NO_RULES: FieldRulesMap = new Map();
+
+/** What `renderText` adds to a render: the extras, and the value-object fields to expand. */
+interface TextContext {
+  readonly extras: LangExtras;
+  readonly values: ReadonlyMap<string, readonly Field[]>;
 }
 
+// Without rules or value objects (renderDelta): a named type is `z.unknown()`.
 const zodObject = (
-  fields: readonly { name: string; type: string }[],
+  fields: readonly Field[],
+  owner = '',
+  text?: TextContext,
 ): string =>
   fields.length === 0
     ? 'z.object({})'
-    : `z.object({\n${[...fields]
-        .sort((a, b) => cmp(a.name, b.name))
-        .map((f) => `  ${zodField(f)},`)
+    : `z.object({\n${fieldSteps(
+        fields,
+        owner,
+        text?.extras.fieldRules ?? NO_RULES,
+        text?.values,
+      )
+        .map((f) => `  ${f.name}: ${toSource(f.steps)},`)
         .join('\n')}\n})`;
 
 const leafRef = (source: string): string | null => {
@@ -221,12 +237,10 @@ function declaredLocations(
   eventsFileOf: (entity: string) => string,
 ): Map<string, string> {
   const where = new Map<string, string>();
-  const domain = (name: string): string =>
-    `${layers.domain}/${kebab(name)}.ts`;
+  const domain = (name: string): string => `${layers.domain}/${kebab(name)}.ts`;
   for (const e of delta.entities) where.set(e.name, domain(e.name));
   for (const v of delta.valueObjects) where.set(v.name, domain(v.name));
-  for (const ev of delta.events)
-    where.set(ev.name, eventsFileOf(ev.entity));
+  for (const ev of delta.events) where.set(ev.name, eventsFileOf(ev.entity));
   for (const p of delta.ports) where.set(p.name, domain(p.name));
   return where;
 }
@@ -336,7 +350,7 @@ const exampleRows = (
   );
 
 /** The acceptance examples of every new invariant, ordered by invariant. */
-function collectExamples(delta: Delta): RenderedExample[] {
+export function collectExamples(delta: Delta): RenderedExample[] {
   const owners = [
     ...delta.entities,
     ...orEmpty(delta.entityAdditions).map((a) => ({ ...a, name: a.entity })),
@@ -395,8 +409,10 @@ class Renderer {
   readonly #errors: DeltaError[] = [];
   readonly #files = new Map<string, { path: string; content: string }>();
   readonly #fragments: Fragment[] = [];
+  readonly #text: TextContext | undefined;
 
-  constructor(delta: Delta, options: RenderOptions) {
+  constructor(delta: Delta, options: RenderOptions, text?: TextContext) {
+    this.#text = text;
     const base = options.base ?? null;
     const modulePath = base?.modules.find((m) => m.name === delta.module)?.path;
     this.#delta = delta;
@@ -404,10 +420,13 @@ class Renderer {
     this.#modulePath = modulePath;
     this.#conventions = options.conventions;
     const { layers, suffixes } = options.conventions;
-    this.#where = declaredLocations(delta, options.conventions, (entity) =>
-      (!delta.entities.some((e) => e.name === entity)
-        ? baseEventsFile(base, delta.module, modulePath, entity)
-        : null) ?? eventsFile(layers, suffixes.events, entity),
+    this.#where = declaredLocations(
+      delta,
+      options.conventions,
+      (entity) =>
+        (!delta.entities.some((e) => e.name === entity)
+          ? baseEventsFile(base, delta.module, modulePath, entity)
+          : null) ?? eventsFile(layers, suffixes.events, entity),
     );
     if (base) addBaseLocations(this.#where, base, delta.module, modulePath);
     this.#taken = takenPaths(options.existingFiles, base, modulePath);
@@ -419,9 +438,7 @@ class Renderer {
     ordered(orEmpty(d.entityAdditions), 'entity').forEach(({ item, i }) =>
       this.entityAddition(item, i),
     );
-    ordered(d.valueObjects).forEach(({ item, i }) =>
-      this.valueObject(item, i),
-    );
+    ordered(d.valueObjects).forEach(({ item, i }) => this.valueObject(item, i));
     ordered(d.ports).forEach(({ item, i }) => this.port(item, i));
     const byOwner = groupByOwner(d.events);
     for (const owner of [...byOwner.keys()].sort(cmp))
@@ -429,6 +446,9 @@ class Renderer {
     ordered(d.useCases).forEach(({ item, i }) => this.useCase(item, i));
     ordered(orEmpty(d.useCaseAdditions), 'useCase').forEach(({ item, i }) =>
       this.useCaseAddition(item, i),
+    );
+    ordered(this.#text?.extras.operators ?? []).forEach(({ item }) =>
+      this.operator(item),
     );
     if (this.#errors.length > 0)
       return { ok: false, errors: this.#errors.sort(compareErrors) };
@@ -463,6 +483,28 @@ class Renderer {
     // A name declared in the very file being written is in scope already: no self-import.
     if (to !== null && to !== from)
       imports.add(relativeSpec(from, to), name, typeOnly);
+  }
+
+  /**
+   * Imports, for its registration, every value object the schema of `fields` expands (directly or
+   * nested): the expanded fields never name the class, so nothing else would load its file.
+   */
+  importValues(
+    imports: Imports,
+    from: string,
+    fields: readonly Field[],
+    path: string,
+    seen = new Set<string>(),
+  ): void {
+    for (const f of fields) {
+      const name = leafRef(f.type);
+      const inner = name === null ? undefined : this.#text?.values.get(name);
+      if (name === null || inner === undefined || seen.has(name)) continue;
+      seen.add(name);
+      const to = this.locate(name, path);
+      if (to !== null && to !== from) imports.effect(relativeSpec(from, to));
+      this.importValues(imports, from, inner, path, seen);
+    }
   }
 
   /** Imports the declared type a type text refers to, except `self`. */
@@ -500,10 +542,11 @@ class Renderer {
 
     // The declared order is the lifecycle order shown in the dev skill, so it is not sorted.
     const states = entity.states ?? [];
+    const relations = this.relationOptions(imports, file, entity.name, ei);
     const head = [
       `@AgentEntity({\n  description: ${literal(entity.description)},${
         states.length > 0 ? `\n  states: ${list(states.map(literal))},` : ''
-      }\n})`,
+      }${relations}\n})`,
       ...invariantDecorators(entity.invariants, ''),
     ];
     const methods = ordered(entity.methods).map(({ item: m, i: mi }) =>
@@ -515,6 +558,26 @@ class Renderer {
       `${imports.render()}\n\n${head.join('\n')}\nexport class ${entity.name} extends AggregateRoot<string> ${body}\n`,
       at,
     );
+  }
+
+  /** The `contains` and `references` option lines of entity `ei` (renderText only). */
+  relationOptions(
+    imports: Imports,
+    file: string,
+    entity: string,
+    ei: number,
+  ): string {
+    const rel = this.#text?.extras.relations[ei];
+    return (['contains', 'references'] as const)
+      .filter((k) => (rel?.[k].length ?? 0) > 0)
+      .map((k) => {
+        const names = rel![k];
+        names.forEach((n) =>
+          this.importName(imports, file, n, `entities[${ei}].${k}`),
+        );
+        return `\n  ${k}: () => ${list(names)},`;
+      })
+      .join('');
   }
 
   /** Additions to an existing entity become a fragment: its file is never re-rendered. */
@@ -564,9 +627,7 @@ class Renderer {
     const emits = sorted(m.emits);
     if (emits.length > 0) {
       opts.push(`    emits: ${list(emits)},`);
-      emits.forEach((ev) =>
-        this.importName(imports, file, ev, `${mAt}.emits`),
-      );
+      emits.forEach((ev) => this.importName(imports, file, ev, `${mAt}.emits`));
     }
     m.params.forEach((p, i) =>
       this.importType(
@@ -594,7 +655,13 @@ class Renderer {
     imports.add('@agentic-ddd/decorators', 'AgentValueObject');
     const fields = [...vo.fields].sort((a, b) => cmp(a.name, b.name));
     fields.forEach((f, i) =>
-      this.importType(imports, file, f.type, `${at}.fields[${i}].type`, vo.name),
+      this.importType(
+        imports,
+        file,
+        f.type,
+        `${at}.fields[${i}].type`,
+        vo.name,
+      ),
     );
     const props = fields.map((f) => `  readonly ${tsField(f)};`).join('\n');
     this.put(
@@ -643,13 +710,14 @@ class Renderer {
     imports.add('zod', 'z');
     imports.add('@agentic-ddd/core', 'DomainEvent');
     imports.add('@agentic-ddd/decorators', 'AgentEvent');
+    const path = this.#where.get(group[0]!.item.name)!;
     const blocks = group
       .sort((a, b) => cmp(a.item.name, b.item.name) || a.i - b.i)
       .map(({ item: ev }) => {
         const payload = `${lcFirst(ev.name)}Payload`;
-        return `const ${payload} = ${zodObject(ev.payload)};\n\n@AgentEvent({\n  description: ${literal(ev.description)},\n  payload: ${payload},\n})\nexport class ${ev.name} extends DomainEvent<z.infer<typeof ${payload}>> {}`;
+        this.importValues(imports, path, ev.payload, `event:${ev.name}/payload`);
+        return `const ${payload} = ${zodObject(ev.payload, `event:${ev.name}/payload`, this.#text)};\n\n@AgentEvent({\n  description: ${literal(ev.description)},\n  payload: ${payload},\n})\nexport class ${ev.name} extends DomainEvent<z.infer<typeof ${payload}>> {}`;
       });
-    const path = this.#where.get(group[0]!.item.name)!;
     // Events of an entity that already has an events file are appended to it.
     if (this.appendsToExisting(owner, path))
       this.#fragments.push({
@@ -676,7 +744,7 @@ class Renderer {
 
   useCase(uc: UseCaseDecl, ui: number): void {
     const at = `useCases[${ui}]`;
-    const file = `${this.#conventions.layers.application}/${uc.name.replace(/_/g, '-')}.ts`;
+    const file = this.useCaseFile(uc.name);
     const cls = pascalOfSnake(uc.name);
     const stem = camelOfSnake(uc.name);
     const imports = new Imports();
@@ -689,14 +757,50 @@ class Renderer {
     emits.forEach((ev) => this.importName(imports, file, ev, `${at}.emits`));
     const ports = sorted(uc.ports);
     ports.forEach((p) => this.importName(imports, file, p, `${at}.ports`));
+    this.importValues(imports, file, uc.input, `${at}.input`);
+    this.importValues(imports, file, uc.output, `${at}.output`);
     const opts = useCaseOptions(uc, stem, emits, ports);
     const ctor = ports
       .map((p) => `private readonly ${lcFirst(p)}: ${p}`)
       .join(', ');
     this.put(
       file,
-      `${imports.render()}\n\nexport const ${stem}Input = ${zodObject(uc.input)};\nexport const ${stem}Output = ${zodObject(uc.output)};\nexport type ${cls}Input = z.infer<typeof ${stem}Input>;\nexport type ${cls}Output = z.infer<typeof ${stem}Output>;\n\n@AgentUseCase({\n${opts.join('\n')}\n})\nexport class ${cls} implements UseCase<${cls}Input, ${cls}Output> {\n${ctor ? `  constructor(${ctor}) {}\n\n` : ''}  async execute(_input: ${cls}Input, _ctx: UseCaseContext): Promise<${cls}Output> {\n    return notImplemented();\n  }\n}\n`,
+      `${imports.render()}\n\nexport const ${stem}Input = ${zodObject(uc.input, `usecase:${uc.name}/input`, this.#text)};\nexport const ${stem}Output = ${zodObject(uc.output, `usecase:${uc.name}/output`, this.#text)};\nexport type ${cls}Input = z.infer<typeof ${stem}Input>;\nexport type ${cls}Output = z.infer<typeof ${stem}Output>;\n\n@AgentUseCase({\n${opts.join('\n')}\n})\nexport class ${cls} implements UseCase<${cls}Input, ${cls}Output> {\n${ctor ? `  constructor(${ctor}) {}\n\n` : ''}  async execute(_input: ${cls}Input, _ctx: UseCaseContext): Promise<${cls}Output> {\n    return notImplemented();\n  }\n}\n`,
       at,
+    );
+  }
+
+  useCaseFile(name: string): string {
+    return `${this.#conventions.layers.application}/${name.replace(/_/g, '-')}.ts`;
+  }
+
+  /** An operator file: empty class, the use-case classes it lists (renderText only). */
+  operator(op: LangExtras['operators'][number]): void {
+    const { layers, suffixes } = this.#conventions;
+    const stem = op.name.replace(/-operator$/, '');
+    const file = `${layers.operators}/${stem}${suffixes.operator}`;
+    const classes = (names: readonly string[]): string[] =>
+      names.map((n) => pascalOfSnake(n));
+    const imports = new Imports();
+    imports.add('@agentic-ddd/decorators', 'Operator');
+    for (const n of op.useCases)
+      imports.add(relativeSpec(file, this.useCaseFile(n)), pascalOfSnake(n));
+    const approval = classes(op.requiresApproval);
+    const opts = [
+      `  name: ${literal(op.name)},`,
+      `  description: ${literal(op.description)},`,
+      `  instructions: ${literal(op.instructions)},`,
+      `  useCases: ${list(classes(op.useCases))},`,
+      ...(approval.length > 0
+        ? [`  requiresApproval: ${list(approval)},`]
+        : []),
+    ];
+    // Suffix keeps the class apart from a use-case class of the same words.
+    const cls = `${pascalOfSnake(stem.replace(/-/g, '_'))}Operator`;
+    this.put(
+      file,
+      `${imports.render()}\n\n@Operator({\n${opts.join('\n')}\n})\nexport class ${cls} {}\n`,
+      `operators.${op.name}`,
     );
   }
 
@@ -704,7 +808,12 @@ class Renderer {
   useCaseAddition(add: UseCaseAdditionDecl, ai: number): void {
     const at = `useCaseAdditions[${ai}]`;
     const { module } = this.#delta;
-    const file = baseUseCaseFile(this.#base, module, this.#modulePath, add.useCase);
+    const file = baseUseCaseFile(
+      this.#base,
+      module,
+      this.#modulePath,
+      add.useCase,
+    );
     if (file === null) {
       this.#errors.push({
         code: 'delta.reference-unknown',
@@ -735,4 +844,27 @@ export function renderDelta(
   const checked = validateDelta(input, { base: options.base ?? null });
   if (!checked.ok) return checked;
   return new Renderer(checked.delta, options).render();
+}
+
+/** The first error of a refused render, with its code. */
+const coded = (errors: readonly DeltaError[]): AgenticError =>
+  new AgenticError(errors[0]!.code, errors[0]!.message);
+
+/** Renders the whole module from the `.agentic` text: what `renderDelta` writes with no base, plus operators, relations and field rules. */
+export function renderText(
+  input: Delta,
+  extras: LangExtras,
+  options: { readonly conventions: ResolvedConventions },
+): RenderedFile[] {
+  const checked = validateDelta(input, { base: null });
+  if (!checked.ok) throw coded(checked.errors);
+  const { delta } = checked;
+  const values = new Map(delta.valueObjects.map((v) => [v.name, v.fields]));
+  const result = new Renderer(
+    delta,
+    { ...options, existingFiles: [] },
+    { extras, values },
+  ).render();
+  if (!result.ok) throw coded(result.errors);
+  return result.files;
 }

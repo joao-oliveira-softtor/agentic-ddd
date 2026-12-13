@@ -17,6 +17,7 @@ export function renderAgentsBlock(
   paths: AgentsPaths,
   rules: readonly Rule[] = CORE_RULES,
   layers?: ResolvedConventions['layers'],
+  textModules?: boolean,
 ): string {
   const changes = paths.changesDir ?? 'changes';
   const lines: string[] = [
@@ -47,6 +48,7 @@ export function renderAgentsBlock(
     devSkills: paths.devSkills,
     runtimeSkills: paths.runtimeSkills,
     layers,
+    textModules,
   };
   for (const rule of rules)
     if (rule.paths === null)

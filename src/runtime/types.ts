@@ -80,3 +80,13 @@ export interface RunInput {
   message: string;
   context?: unknown;
 }
+/** What `OperatorRuntime.callUseCase` returns for one use-case call outside the loop. */
+export interface UseCaseCallResult {
+  runId: string;
+  operator: string;
+  useCase: string;
+  /** completed: the use-case answered or the call was refused before it ran; result.isError tells which. */
+  status: 'completed' | 'timeout';
+  result?: { content: unknown; isError: boolean }; // present when completed
+  events: DomainEvent[];
+}

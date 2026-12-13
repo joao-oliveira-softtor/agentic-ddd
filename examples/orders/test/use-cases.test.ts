@@ -3,7 +3,11 @@ import { DomainError } from '@agentic-ddd/core';
 import { covers, createTestContext } from '@agentic-ddd/testing';
 import { CancelOrder } from '../application/cancel-order';
 import { ConfirmOrder } from '../application/confirm-order';
-import { CreateOrder } from '../application/create-order';
+import {
+  CreateOrder,
+  createOrderInput,
+  createOrderOutput,
+} from '../application/create-order';
 import { InMemoryOrderRepository } from '../infrastructure/in-memory-order.repository';
 
 const input = {
@@ -31,6 +35,31 @@ async function rejectsWith(
 }
 
 describe('use-cases de orders', () => {
+  test(
+    covers(
+      ['usecase:create_order'],
+      'o esquema de create_order recusa entrada e saída inválidas',
+    ),
+    () => {
+      const item = input.items[0]!;
+      const invalidInputs = [
+        { ...input, order_id: '' },
+        { ...input, items: [{ ...item, quantity: 0 }] },
+        { ...input, items: [{ ...item, quantity: 1.5 }] },
+        { ...input, items: [{ ...item, unit_price: -1 }] },
+        { ...input, items: [] },
+      ];
+      expect(createOrderInput.safeParse(input).success).toBe(true);
+      for (const invalid of invalidInputs)
+        expect(createOrderInput.safeParse(invalid).success).toBe(false);
+      const output = { order_id: 'o1', status: 'pending', total: 20 };
+      expect(createOrderOutput.safeParse(output).success).toBe(true);
+      expect(
+        createOrderOutput.safeParse({ ...output, status: 'confirmed' }).success,
+      ).toBe(false);
+    },
+  );
+
   test(
     covers(
       ['usecase:create_order'],

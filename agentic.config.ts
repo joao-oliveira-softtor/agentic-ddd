@@ -1,7 +1,7 @@
 import { defineConfig } from '@agentic-ddd/compiler';
 
 export default defineConfig({
-  modules: [{ name: 'orders', path: 'examples/orders' }],
+  modules: [{ name: 'orders', path: 'examples/orders', text: 'orders.agentic' }],
   verify: {
     // Framework + orders. test/evals-* runs only in the outer suite; the
     // scope test in test/evals-verification-scope.test.ts keeps this list
@@ -19,12 +19,14 @@ export default defineConfig({
       './test/ci-docker.test.ts',
       './test/evals.test.ts',
       './test/executor-roles.test.ts',
+      './test/lang-orders.test.ts',
       './test/mcp-http.test.ts',
       './test/mcp-publish.test.ts',
       './test/mcp-published.test.ts',
       './test/mcp-scopes.test.ts',
       './test/mcp.test.ts',
       './test/orchestrate.test.ts',
+      './test/orders-mcp.test.ts',
       './test/package-audit.test.ts',
       './test/package-transform.test.ts',
       './test/package.test.ts',

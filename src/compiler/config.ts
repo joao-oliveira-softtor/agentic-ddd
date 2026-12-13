@@ -27,6 +27,8 @@ export const DEFAULT_RULES_MAX_TOKENS = 2000;
 export interface ModuleConfig {
   readonly name: string;
   readonly path: string;
+  /** The module's business language file, relative to the module folder (declares the module in text). */
+  readonly text?: string;
 }
 
 export interface VerifyConfig {
@@ -326,6 +328,25 @@ export function defineConfig(config: AgenticConfig): AgenticConfig {
   return config;
 }
 
+/** True when a path relative to a folder leaves it (`..` as a first segment, either separator). */
+export const escapesFolder = (back: string): boolean =>
+  back === '' || back.split(/[\\/]/)[0] === '..' || isAbsolute(back);
+
+/** The `text` of a module, resolved against the module folder, must stay inside it. */
+function checkTextInside(
+  root: string,
+  modulePath: string,
+  module: ModuleConfig,
+): void {
+  const folder = resolve(root, modulePath);
+  const back = relative(folder, resolve(folder, module.text!));
+  if (escapesFolder(back))
+    throw new AgenticError(
+      'lang.text-outside-module',
+      `agentic.config.ts: the text of the module "${module.name}" must be a file inside the module folder`,
+    );
+}
+
 export function resolveConfig(
   config: AgenticConfig,
   configDir: string,
@@ -375,6 +396,7 @@ export function resolveConfig(
         `agentic.config.ts: the modules "${owner}" and "${module.name}" point to the same path "${posix}"`,
       );
     owners.set(posix, module.name);
+    if (module.text !== undefined) checkTextInside(root, fromRoot, module);
   }
   const rulesDir = toPosix(config.rules?.dir ?? '.ai/rules')
     .replace(/^(\.\/)+/, '')
@@ -410,6 +432,7 @@ export function resolveConfig(
     modules: config.modules.map((m) => ({
       name: m.name,
       path: modulePaths.get(m)!,
+      ...(m.text !== undefined && { text: m.text }),
     })),
     out: { ...DEFAULT_OUT, ...config.out },
     mirrors: [...(config.mirrors ?? ['.claude/skills'])],

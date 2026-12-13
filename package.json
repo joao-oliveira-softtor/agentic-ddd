@@ -1,6 +1,6 @@
 {
   "name": "agentic-ddd",
-  "version": "0.7.0",
+  "version": "0.8.2",
   "description": "Framework NestJS + DDD em que use-cases são tools, operators (agentes de IA) substituem controllers e um compilador gera skills e AGENTS.md a partir do domínio decorado.",
   "author": "",
   "license": "MIT",
@@ -19,6 +19,7 @@
     "agentic": "bun src/cli/main.ts",
     "agent-briefs": "bun scripts/agent-briefs.ts",
     "mcp:demo": "bun scripts/mcp-demo.ts",
+    "orders:mcp": "bun scripts/orders-mcp.ts",
     "skills:install": "bun scripts/install-skills.ts",
     "skills:example": "bun scripts/create-skills-example.ts",
     "evals": "bun scripts/evals/main.ts",
@@ -117,7 +118,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/joao-oliveira-softtor/nestjs-agentic-ddd-architecture.git"
+    "url": "git+https://github.com/joao-oliveira-softtor/agentic-ddd.git"
   },
   "peerDependencies": {
     "@nestjs/common": "^12.0.1",

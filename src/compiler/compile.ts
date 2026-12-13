@@ -18,6 +18,7 @@ import {
 } from './ir';
 import { lintRendered, type LintFinding } from './lint';
 import { importModules } from './load';
+import { langErrors } from './lang/drift';
 import { readLock, serializeLock } from './lock';
 import { fillMarkers, loadRules, RuleError, type Rule } from './rules';
 import { renderAll, type Rendered } from './render/index';
@@ -133,6 +134,9 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     drafted: null,
   };
   if (errors.length > 0) return { ...empty, ok: false, errors };
+  const lang = await langErrors(config.root, config.modules, ir);
+  if (lang.errors.length > 0)
+    return { ...empty, ok: false, errors: lang.errors };
 
   // Before --draft-change: an invalid rule must not leave a draft written without a warning.
   let rules: Rule[];
@@ -172,6 +176,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
       lock,
       proposals,
       options.draftChange,
+      lang.texts,
     );
     drafted = draft.path;
     proposals = [...proposals, draft.proposal];
@@ -197,6 +202,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     history: plan.nextLock?.changes ?? [],
     changesDir: config.changesDir,
     conventions: config.conventions,
+    textModules: config.modules.some((m) => m.text !== undefined),
   });
   const lint = lintRendered(rendered);
   const lintErrors: CompileError[] = lint
@@ -279,6 +285,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
                   devSkills: config.out.devSkills,
                   runtimeSkills: config.out.runtimeSkills,
                   layers: config.conventions?.layers,
+                  textModules: config.modules.some((m) => m.text !== undefined),
                 }),
               }
             : r,

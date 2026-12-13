@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import {
   mkdir,
   mkdtemp,
@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { git } from '../../../test/helpers/shop-repo';
 import {
+  ignoredSignals,
   minimalEnv,
   pruneStale,
   quote,
@@ -231,4 +232,272 @@ describe('run', () => {
     expect(result.timedOut).toBe(false);
     expect(Date.now() - started).toBeLessThan(30_000);
   });
+
+  test('a timeout kills the descendants of the command, not only the command (#205)', async () => {
+    const { dir, parent } = await descendants();
+    const beat = join(dir, 'beat');
+    const result = await run([process.execPath, parent, beat], dir, {
+      timeoutMs: 3000,
+    });
+    expect(result.timedOut).toBe(true);
+    await expectStopped(beat);
+  }, 20_000);
+
+  test('an abort kills the descendants of the command too (#205)', async () => {
+    const { dir, parent } = await descendants();
+    const beat = join(dir, 'beat');
+    const abort = new AbortController();
+    const running = run([process.execPath, parent, beat], dir, {
+      signal: abort.signal,
+    });
+    await until(() => size(beat) > 0);
+    abort.abort();
+    await running;
+    await expectStopped(beat);
+  }, 20_000);
+
+  describe.skipIf(process.platform === 'win32')(
+    'a signal to the process that runs the commands (#205)',
+    () => {
+      test.each(['SIGINT', 'SIGHUP', 'SIGTERM'] as const)(
+        '%s stops both running commands and their descendants, then the process by that signal',
+        async (signal) => {
+          const { runner, pids } = await signalled('none');
+          runner.kill(signal);
+          await runner.exited;
+          expect(runner.signalCode).toBe(signal);
+          for (const pid of pids) await until(() => !alive(pid));
+        },
+        30_000,
+      );
+
+      test('hands a signal on to a running command in this process, leaving the exit to the app listener', async () => {
+        const { dir, parent } = await descendants();
+        const beat = join(dir, 'beat');
+        const app = () => {};
+        process.on('SIGINT', app);
+        try {
+          const running = run([process.execPath, parent, beat], dir);
+          await until(() => size(beat) > 0);
+          process.emit('SIGINT');
+          expect((await running).code).not.toBe(0);
+          await expectStopped(beat);
+          expect(process.listeners('SIGINT')).toEqual([app]);
+        } finally {
+          process.removeListener('SIGINT', app);
+        }
+      }, 20_000);
+
+      test('an app listener of its own still decides how the process ends', async () => {
+        const { runner, pids, dir } = await signalled('once');
+        runner.kill('SIGINT');
+        expect(await runner.exited).toBe(0);
+        expect(existsSync(join(dir, 'foreign'))).toBe(true);
+        for (const pid of pids) await until(() => !alive(pid));
+      }, 30_000);
+
+      test.each(['SIGHUP', 'SIGINT', 'SIGTERM'] as const)(
+        'an ignored %s leaves the process and its command running, as before #210 (#287)',
+        async (signal) => {
+          const { dir, proc } = await ignoring(signal.slice(3), [
+            'const r = await candidate.run([process.execPath, dir + "/short.ts", dir], dir);',
+            'writeFileSync(dir + "/code", String(r.code));',
+          ]);
+          await until(() => existsSync(join(dir, 'started')));
+          proc.kill(signal);
+          expect(await proc.exited).toBe(0);
+          expect(proc.signalCode).toBeNull();
+          expect(existsSync(join(dir, 'done'))).toBe(true);
+          expect(await Bun.file(join(dir, 'code')).text()).toBe('0');
+        },
+        30_000,
+      );
+
+      test.each(['SIGHUP', 'SIGINT'] as const)(
+        'an ignored %s still leaves the process running after its command ended (#287)',
+        async (signal) => {
+          const { dir, proc } = await ignoring(signal.slice(3), [
+            'await candidate.run([process.execPath, dir + "/short.ts", dir], dir);',
+            'writeFileSync(dir + "/idle", "x");',
+            'await Bun.sleep(1500);',
+          ]);
+          await until(() => existsSync(join(dir, 'idle')));
+          proc.kill(signal);
+          expect(await proc.exited).toBe(0);
+          expect(proc.signalCode).toBeNull();
+        },
+        30_000,
+      );
+
+      test('a signal that is not ignored is still handed on in a process that ignores another one (#287)', async () => {
+        const { dir, parent } = await descendants();
+        const beat = join(dir, 'beat');
+        const { proc } = await ignoring(
+          'HUP',
+          [
+            `await candidate.run([process.execPath, ${JSON.stringify(parent)}, ${JSON.stringify(beat)}], dir);`,
+          ],
+          dir,
+        );
+        await until(() => size(beat) > 0);
+        proc.kill('SIGTERM');
+        await proc.exited;
+        expect(proc.signalCode).toBe('SIGTERM');
+        await expectStopped(beat);
+      }, 30_000);
+
+      test('reads the ignored signals from /proc or, where it is missing, from the C library (#287)', async () => {
+        const dir = await mkdtemp(join(tmpdir(), 'run-ignored-'));
+        dirs.push(dir);
+        await writeFile(join(dir, 'fake'), 'SigIgn:\t0000000000004000\n');
+        await writeFile(join(dir, 'noline'), 'Name:\tx\n');
+        const { proc } = await ignoring(
+          'HUP INT',
+          [
+            'console.log(JSON.stringify([candidate.ignoredSignals(), candidate.ignoredSignals(dir + "/missing"), candidate.ignoredSignals(dir + "/fake"), candidate.ignoredSignals(dir + "/noline")].map((s) => [...s].sort())));',
+          ],
+          dir,
+        );
+        const out = JSON.parse(await new Response(proc.stdout).text());
+        expect(await proc.exited).toBe(0);
+        expect(out).toEqual([
+          ['SIGHUP', 'SIGINT'],
+          ['SIGHUP', 'SIGINT'],
+          ['SIGTERM'],
+          ['SIGHUP', 'SIGINT'],
+        ]);
+      }, 30_000);
+
+      test('reads a SigIgn mask in this process, and the C library agrees with /proc about this process (#287)', async () => {
+        const dir = await mkdtemp(join(tmpdir(), 'run-ignored-'));
+        dirs.push(dir);
+        await writeFile(join(dir, 'fake'), 'SigIgn:\t0000000000004003\n');
+        expect([...ignoredSignals(join(dir, 'fake'))].sort()).toEqual([
+          'SIGHUP',
+          'SIGINT',
+          'SIGTERM',
+        ]);
+        // Whatever this test process ignores (it may run under nohup), both readings must agree.
+        expect([...ignoredSignals(join(dir, 'missing'))].sort()).toEqual(
+          [...ignoredSignals()].sort(),
+        );
+      });
+    },
+  );
 });
+
+/** A command (`parent`) whose child appends to the file named by its argument every 100 ms, while the command sleeps. */
+async function descendants(): Promise<{ dir: string; parent: string }> {
+  const dir = await mkdtemp(join(tmpdir(), 'run-tree-'));
+  dirs.push(dir);
+  const beat = join(dir, 'heartbeat.ts');
+  await writeFile(
+    beat,
+    "import { appendFileSync } from 'node:fs';\nsetInterval(() => appendFileSync(process.argv[2]!, 'x'), 100);\n",
+  );
+  const parent = join(dir, 'parent.ts');
+  await writeFile(
+    parent,
+    [
+      "import { writeFileSync } from 'node:fs';",
+      `const child = Bun.spawn([process.execPath, ${JSON.stringify(beat)}, process.argv[2]!], { stdout: 'inherit', stderr: 'inherit' });`,
+      "writeFileSync(`${process.argv[2]}.pid`, String(child.pid));",
+      'await Bun.sleep(60_000);',
+      '',
+    ].join('\n'),
+  );
+  return { dir, parent };
+}
+
+/** A process that runs two commands through `run` at once; `once` adds an app SIGINT listener of its own first. */
+async function signalled(mode: 'none' | 'once') {
+  const { dir, parent } = await descendants();
+  const runner = join(dir, 'runner.ts');
+  await writeFile(
+    runner,
+    [
+      "import { writeFileSync } from 'node:fs';",
+      `const { run } = await import(${JSON.stringify(join(import.meta.dir, 'candidate.ts'))});`,
+      `if (${JSON.stringify(mode)} === 'once') process.once('SIGINT', () => { writeFileSync(${JSON.stringify(join(dir, 'foreign'))}, 'x'); process.exit(0); });`,
+      `await Promise.all(['a', 'b'].map((n) => run([process.execPath, ${JSON.stringify(parent)}, ${JSON.stringify(dir)} + '/' + n], ${JSON.stringify(dir)})));`,
+      '',
+    ].join('\n'),
+  );
+  const proc = Bun.spawn([process.execPath, runner], {
+    stdout: 'ignore',
+    stderr: 'inherit',
+  });
+  const pids: number[] = [];
+  for (const n of ['a', 'b']) {
+    const file = join(dir, `${n}.pid`);
+    await until(() => existsSync(file) && size(join(dir, n)) > 0);
+    pids.push(Number(await Bun.file(file).text()));
+  }
+  return { runner: proc, pids, dir };
+}
+
+/** Runs `body` in a runner whose process ignores `trapped` (signal names without SIG): `sh` traps, then `exec`s Bun, which keeps the ignore. */
+async function ignoring(trapped: string, body: string[], dir?: string) {
+  const where = dir ?? (await mkdtemp(join(tmpdir(), 'run-ignored-')));
+  if (!dir) dirs.push(where);
+  await writeFile(
+    join(where, 'short.ts'),
+    [
+      "import { writeFileSync } from 'node:fs';",
+      "writeFileSync(process.argv[2] + '/started', 'x');",
+      'await Bun.sleep(1500);',
+      "writeFileSync(process.argv[2] + '/done', 'x');",
+      '',
+    ].join('\n'),
+  );
+  const runner = join(where, 'runner.ts');
+  await writeFile(
+    runner,
+    [
+      "import { writeFileSync } from 'node:fs';",
+      `const candidate = await import(${JSON.stringify(join(import.meta.dir, 'candidate.ts'))});`,
+      `const dir = ${JSON.stringify(where)};`,
+      ...body,
+      '',
+    ].join('\n'),
+  );
+  const proc = Bun.spawn(
+    [
+      'sh',
+      '-c',
+      `trap '' ${trapped}; exec "$0" "$@"`,
+      process.execPath,
+      runner,
+    ],
+    { stdout: 'pipe', stderr: 'inherit' },
+  );
+  return { dir: where, proc };
+}
+
+const size = (file: string): number =>
+  existsSync(file) ? statSync(file).size : 0;
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function until(done: () => boolean, ms = 10_000): Promise<void> {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) throw new Error('timed out waiting');
+    await Bun.sleep(50);
+  }
+}
+
+/** The heartbeat ran, and it no longer grows: the descendant is gone. */
+async function expectStopped(beat: string): Promise<void> {
+  const before = size(beat);
+  expect(before).toBeGreaterThan(0);
+  await Bun.sleep(600);
+  expect(size(beat)).toBe(before);
+}

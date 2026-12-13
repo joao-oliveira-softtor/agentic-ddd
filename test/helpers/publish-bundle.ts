@@ -11,6 +11,7 @@ export const CHANGE = 'changes/0003-refund-order';
 export function bundleOf(
   hashed: Record<string, string>,
   baseRef: string = BASE_REF,
+  layers: object = {},
 ) {
   const files = Object.entries(hashed).map(([path, content]) => ({
     path,
@@ -20,7 +21,7 @@ export function bundleOf(
     {
       baseRef,
       baseLockHash: 'lock123',
-      layers: {} as never,
+      layers: layers as never,
       examples: [],
     },
     files,

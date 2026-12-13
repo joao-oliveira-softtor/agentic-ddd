@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
+import { CLI_TEST_TIMEOUT_MS } from '../../test/helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '../..');
 const insideVerify = process.env.AGENTIC_DDD_VERIFY === '1';
@@ -23,7 +24,7 @@ function run(...args: string[]) {
 describe('agentic-ddd verify', () => {
   test('wrong usage exits 2', () => {
     expect(run('verify').code).toBe(2);
-  });
+  }, CLI_TEST_TIMEOUT_MS);
 
   test('invalid change number exits 2; missing proposal exits 1 and explains', () => {
     const invalid = run('verify', 'abc');
@@ -34,7 +35,7 @@ describe('agentic-ddd verify', () => {
     const missing = run('verify', '9999');
     expect(missing.code).toBe(1);
     expect(missing.stderr).toContain('[verify.proposal-not-found]');
-  });
+  }, CLI_TEST_TIMEOUT_MS);
 
   test('domain that does not compile shows the cause instead of "not found"', () => {
     const result = run(
@@ -47,7 +48,7 @@ describe('agentic-ddd verify', () => {
     expect(result.stderr).toContain('[state.domain-invalid]');
     expect(result.stderr).toContain('domain/thing.ts:5:');
     expect(result.stderr).not.toContain('[verify.proposal-not-found]');
-  });
+  }, CLI_TEST_TIMEOUT_MS);
 
   test('invalid proposal shows the compile hint instead of "not found"', () => {
     const result = run(
@@ -60,7 +61,7 @@ describe('agentic-ddd verify', () => {
     expect(result.stderr).toContain('[state.proposals-invalid]');
     expect(result.stderr).toContain('quote the id: id:');
     expect(result.stderr).not.toContain('[verify.proposal-not-found]');
-  });
+  }, CLI_TEST_TIMEOUT_MS);
 
   test.skipIf(insideVerify)(
     'verify 0001 of the example returns done',

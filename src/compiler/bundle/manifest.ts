@@ -28,6 +28,8 @@ export interface TargetLayer {
   readonly items: readonly TargetItem[];
   /** Repository-relative paths of the skeleton files, as they appear under `target/skeleton/`. */
   readonly skeleton: readonly string[];
+  /** Project-relative path of the module's business-language text, bundled as `target/text/<path>` (not a skeleton file); only for a module with text. */
+  readonly text?: string;
 }
 
 export interface NeutralLayer {

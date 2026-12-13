@@ -322,6 +322,56 @@ describe('plan', () => {
     ]);
   });
 
+  describe('the module text (#264)', () => {
+    const text = (p = 'src/shop/shop.agentic') => `target/text/${p}`;
+    const withText = { examples: [], layers: { target: { text: 'src/shop/shop.agentic' } } };
+    const change = ['target/changes/0001-x/proposal.md', 'p'] as const;
+    const codeOf = (m: object, files: [string, string][]) =>
+      refusal(() => plan(m as never, new Map([change, ...files]), 'c')).code;
+
+    test('maps the text, once, at the path the manifest declares, to the project path', () => {
+      const { planned } = plan(withText as never, new Map([change, [text(), 't']]), 'c');
+      expect(planned.map((p) => [p.rel, p.content])).toContainEqual(['src/shop/shop.agentic', 't']);
+    });
+
+    test('the same destination from the skeleton and from the text is refused', () => {
+      expect(
+        codeOf(withText, [
+          [text(), 't'],
+          ['target/skeleton/src/shop/shop.agentic', 'x'],
+        ]),
+      ).toBe('apply.path-forbidden');
+    });
+
+    test.each([
+      ['the case only', 'src/shop/Shop.agentic'],
+      ['a ./ prefix', 'src/shop/./shop.agentic'],
+      ['a double slash', 'src/shop//shop.agentic'],
+    ])('the same destination with %s is refused (case-insensitive disks)', (_, other) => {
+      expect(
+        codeOf(withText, [
+          [text(), 't'],
+          [`target/skeleton/${other}`, 'x'],
+        ]),
+      ).toBe('apply.path-forbidden');
+    });
+
+    test('a file named undefined is not accepted when the manifest has no text', () => {
+      expect(codeOf({ examples: [], layers: { target: {} } }, [[text('undefined'), 't']])).toBe(
+        'apply.path-forbidden',
+      );
+    });
+
+    test.each([
+      ['no text in the manifest', { examples: [] }, [[text(), 't']]],
+      ['no target layer in the manifest', { examples: [], layers: {} }, [[text(), 't']]],
+      ['a path other than the declared one', withText, [[text('src/shop/other.agentic'), 't']]],
+      ['two text files', withText, [[text(), 't'], [text('src/shop/other.agentic'), 'u']]],
+    ] as const)('%s is refused', (_, m, files) => {
+      expect(codeOf(m, files.map(([a, b]) => [a, b]))).toBe('apply.path-forbidden');
+    });
+  });
+
   test('sorts the same way whatever order the files come in', () => {
     const names = ['d', 'b', 'a', 'c', 'e'];
     for (const order of [names, [...names].reverse()]) {

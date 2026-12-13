@@ -2,21 +2,19 @@ import { z } from 'zod';
 import { DomainEvent } from '@agentic-ddd/core';
 import { AgentEvent } from '@agentic-ddd/decorators';
 
-export interface OrderCreatedPayload {
-  readonly orderId: string;
-  readonly customerId: string;
-  readonly total: number;
-}
+const orderCreatedPayload = z.object({
+  customerId: z.string(),
+  orderId: z.string(),
+  total: z.number(),
+});
 
 @AgentEvent({
   description: 'Um pedido foi criado e está pendente.',
-  payload: z.object({
-    orderId: z.string(),
-    customerId: z.string(),
-    total: z.number(),
-  }),
+  payload: orderCreatedPayload,
 })
-export class OrderCreated extends DomainEvent<OrderCreatedPayload> {}
+export class OrderCreated extends DomainEvent<
+  z.infer<typeof orderCreatedPayload>
+> {}
 
 @AgentEvent({
   description: 'Um pedido pendente foi confirmado.',

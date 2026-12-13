@@ -44,6 +44,21 @@ describe('CORE_RULES', () => {
     expect(text).not.toContain('{{');
   });
 
+  test('textModules troca só a frase do núcleo generated', () => {
+    const generated = CORE_RULES.find((r) => r.key === 'core/generated')!;
+    const values = { changes: 'c', devSkills: 'd', runtimeSkills: 'r' };
+    const plain = fillMarkers(generated.body, values);
+    const text = fillMarkers(generated.body, { ...values, textModules: true });
+    expect(plain).toContain('Change the decorated code and run');
+    expect(text).toContain(
+      'In a module with `text`, change the `.agentic` file and run `bun run agentic generate`; elsewhere change the decorated code; then run `bun run agentic compile`.',
+    );
+    expect(text).not.toContain('{{');
+    expect(fillMarkers(generated.body, { ...values, textModules: false })).toBe(
+      plain,
+    );
+  });
+
   test('com os marcadores preenchidos reproduz o texto fixo das convenções anteriores à #66', () => {
     // Texto copiado de agents-md.ts antes da #66, com valores fora do padrão
     // para provar que cada marcador cai no lugar certo.

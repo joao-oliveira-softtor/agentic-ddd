@@ -35,13 +35,18 @@ export const LIMITS = {
   examples: 20,
   /** Characters of one given, when or then. */
   exampleText: 1_000,
+  /** Levels of `[]` in one type. */
+  // #218 note 3: "the array depth (5 to 10)"
+  listDepth: 5,
 } as const;
 
 // Business text must carry something, as validate.ts `required` demands (non-empty after trim).
 const notBlank = (s: string): boolean => s.trim() !== '';
 const blankMessage = 'must not be empty or whitespace only';
-const text = z.string().max(10_000).refine(notBlank, blankMessage);
-const name = z.string().min(1).max(200);
+export const TEXT_MAX = 10_000;
+export const NAME_MAX = 200;
+const text = z.string().max(TEXT_MAX).refine(notBlank, blankMessage);
+const name = z.string().min(1).max(NAME_MAX);
 // validate.ts refuses a blank state (transition-empty-state).
 const state = name.refine(notBlank, blankMessage);
 const list = <T extends z.ZodType>(item: T, max: number) =>
@@ -276,7 +281,7 @@ export function validateDelta(
 }
 
 /** A client string for an error message: quoted, and cut so a hostile value cannot bloat the report. */
-const show = (v: string): string =>
+export const show = (v: string): string =>
   JSON.stringify(v.length > 80 ? `${v.slice(0, 80)}...` : v);
 
 function pathOf(path: readonly PropertyKey[]): string {
@@ -527,7 +532,19 @@ class SemanticChecks {
       return;
     }
     let leaf = t;
-    while (leaf.kind === 'array') leaf = leaf.of;
+    let depth = 0;
+    while (leaf.kind === 'array') {
+      leaf = leaf.of;
+      depth++;
+    }
+    if (depth > LIMITS.listDepth) {
+      this.add(
+        'delta.type-invalid',
+        path,
+        `${show(source)} nests lists more than ${LIMITS.listDepth} levels deep`,
+      );
+      return;
+    }
     if (leaf.kind === 'ref' && !this.#typeNames.has(leaf.name))
       this.add(
         'delta.reference-unknown',

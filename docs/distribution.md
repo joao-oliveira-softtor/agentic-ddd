@@ -82,6 +82,39 @@ A tool appears in `tools/list` when its Operator is mounted, its name is allowli
 
 Call a tool with `{"message":"Create an order"}`. The optional resolver receives the verified JWT claims. Return only the context fields the model needs, as the runtime includes the context in its conversation. Treat model context as prompt data. Enforce record-level authorization inside the application before committing changes. The runtime passes correlation IDs and a deadline signal to use cases. Approval goes through the application's `ApprovalPort`, which defaults to deny. A successful MCP call returns `structuredContent` with `runId`, `operator`, `status` and, when present, `reason` and `output`. This includes runs ending in `failed` or `timeout`. Set `includeEvents: true` to expose event names, payloads and metadata to authorized callers.
 
+### Use-case tools
+
+Set `useCaseTools: true` in `AgenticHttpModule.forRoot` to also list one tool per use-case of each exposed Operator, named `<operator>__<use_case>` (for example `order-operator__create_order`). It is off by default; with it off, `tools/list` and `tools/call` behave as before. The tools use the same allowlist and the same permission, `operator:run:<name>[:<module>]`, as the message tool.
+
+```ts
+AgenticHttpModule.forRoot({
+  issuer: 'https://identity.example.com',
+  resource: 'https://orders.example.com/mcp',
+  operatorAllowlist: ['order-operator'],
+  useCaseTools: true,
+}),
+```
+
+When to use each door: use the message tool when the application should decide (its LLM follows the Operator's `instructions`, with `maxSteps` and `timeoutMs` per run); use a use-case tool when the client already has its own model (it chooses and calls the use-case, and the application checks the schema, the approval and the deadline). A use-case tool takes the use-case input directly, and approval goes through the same `ApprovalPort` (default deny).
+
+The answer is `structuredContent`, and the same JSON in `content[0].text`. A refusal has `isError: true`.
+
+| Case            | `structuredContent`                                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| completed       | `{ runId, operator, useCase, status: 'completed', output }`                                                                                             |
+| invalid input   | `{ runId, operator, useCase, status: 'failed', code: 'invalid_input', issues: [{ path, message }] }`                                                    |
+| approval denied | `{ runId, operator, useCase, status: 'failed', code: 'approval_denied' }`                                                                               |
+| domain error    | `{ runId, operator, useCase, status: 'failed', code, message }` (from the `DomainError`)                                                                |
+| timeout         | `{ runId, operator, useCase, status: 'timeout', code: 'timeout', message: 'Outcome unknown: the use-case may have completed. Check before retrying.' }` |
+
+With `includeEvents: true`, a completed call also carries `events`. A tool the caller may not see, an operator that is not allowlisted and a use-case that does not exist all get the same `Unknown tool` error.
+
+The only limit is the Operator's `limits.timeoutMs`, per call. `maxSteps` does not apply, because there is no loop. A limit on the number of calls belongs to the application or a proxy. A timeout means the outcome is unknown: the use-case may still have completed. The generic error `-32603` can also come after a write, so it means the same. Check the state before repeating the call.
+
+Trust model ([ADR-0015](adr/ADR-0015.md)): a holder of `operator:run:<name>` can call any use-case of that Operator with any input its schema accepts. This door applies no per-user or per-company restriction; such a rule must live in the use-case or in the domain. `resolveContext` still runs before the use-case, but its value does not reach the use-case; if it throws, the call is refused with the generic error.
+
+A tool name outside `^[A-Za-z0-9_-]{1,128}$`, a name that collides with another tool, or a use-case input that is not an object stops the app at startup with `config.mcp-tool-invalid`. The check also runs on every `tools/list` and `tools/call`, which then answer the generic error, so an Operator registered after startup cannot bypass it.
+
 When the app uses a global prefix, exclude both root routes. This BunAdapter configuration accepts JSON bodies up to 100 KiB and allows a run to spend up to 180 seconds waiting on a provider before the connection idles out.
 
 ```ts

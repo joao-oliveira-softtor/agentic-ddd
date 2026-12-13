@@ -35,6 +35,7 @@ export interface RenderOptions {
   readonly changesDir?: string;
   readonly rules?: readonly Rule[];
   readonly conventions?: ResolvedConventions;
+  readonly textModules?: boolean;
 }
 
 export function renderAll(
@@ -66,6 +67,7 @@ export function renderAll(
       { ...out, changesDir: options.changesDir ?? 'changes' },
       options.rules,
       conventions.layers,
+      options.textModules,
     ),
     devSkillDirs: ir.modules.map((m) => `${m.name}-dev`),
     runtimeSkillDirs: ir.operators.map((o) => o.name),

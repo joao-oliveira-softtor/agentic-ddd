@@ -87,6 +87,10 @@ describe('loadAuthoringDocs', () => {
     expect(error.message).not.toContain('no-such-skill-dir');
   });
 
+  test('serves the business language reference for propose_change text', () => {
+    expect(authoring.map((a) => a.path)).toContain('references/business-language.md');
+  });
+
   test('reads SKILL.md and references/*.md sorted, without assets', () => {
     const paths = authoring.map((a) => a.path);
     expect(paths).toEqual([...paths].sort());

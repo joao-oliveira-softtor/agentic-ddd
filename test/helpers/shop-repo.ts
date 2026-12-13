@@ -42,6 +42,8 @@ export function git(cwd: string, ...args: string[]): string {
 export async function shopRepo(
   mutateAfterCompile?: (root: string) => Promise<void>,
   prefix = 'mcp-shop-',
+  /** The module declares this business-language text (`shop.agentic`) as its source. */
+  text?: string,
 ): Promise<{ root: string; ref: string; work: string }> {
   await mkdir(join(ROOT, '.tmp'), { recursive: true });
   const root = await mkdtemp(join(ROOT, '.tmp', prefix));
@@ -75,10 +77,12 @@ export async function shopRepo(
     }),
   );
   const configPath = join(root, 'agentic.config.ts');
+  if (text !== undefined)
+    await writeFile(join(root, 'src/shop/shop.agentic'), text);
   await writeFile(
     configPath,
     `import { defineConfig } from '@agentic-ddd/compiler';
-export default defineConfig({ mirrors: [], modules: [{ name: 'shop', path: 'src/shop' }] });
+export default defineConfig({ mirrors: [], modules: [{ name: 'shop', path: 'src/shop'${text === undefined ? '' : ", text: 'shop.agentic'"} }] });
 `,
   );
   const { ir } = await analyzeProject({ configPath });
@@ -93,7 +97,11 @@ export default defineConfig({ mirrors: [], modules: [{ name: 'shop', path: 'src/
   git(root, 'init', '-q');
   git(root, 'add', '-A');
   git(root, 'commit', '-q', '-m', 'base');
-  return { root, ref: git(root, 'rev-parse', 'HEAD'), work: join(root, '.tmp') };
+  return {
+    root,
+    ref: git(root, 'rev-parse', 'HEAD'),
+    work: join(root, '.tmp'),
+  };
 }
 
 /** A valid `proposal.md` for the shop change; `id` must be the number the bundle assigns. */
@@ -130,3 +138,103 @@ export async function leftovers(repo: { root: string; work: string }) {
       .filter((l) => l.startsWith('worktree ')).length,
   };
 }
+
+// Business-language texts for propose_change (phase 6 appendix C). SETTLE cites the base (Order.pay, OrderPaid).
+export const REFUND_TEXT = `module shop
+
+entity Refund "A refund." {
+  states requested | done
+  static request(orderId: string): Refund "Requests a refund."
+  complete() "Completes the refund." {
+    requested -> done
+    emits RefundCompleted
+  }
+}
+
+event RefundCompleted of Refund "Refund completed." {
+  refundId: string
+}
+
+usecase complete_refund "Completes a refund." {
+  when "When the payment provider confirms."
+  uses Refund.complete
+  emits RefundCompleted
+}
+`;
+
+/** The business-language text of what `shopRepo` writes (Order, OrderPaid, pay_order): no drift against its code. */
+export const SHOP_TEXT = `module shop
+
+entity Order "An order." {
+  states open | paid
+  pay() "Pays the order." {
+    open -> paid
+    emits OrderPaid
+  }
+}
+
+event OrderPaid of Order "Paid." {
+}
+
+usecase pay_order "Pays an order." {
+  when "When paying."
+  uses Order.pay
+  emits OrderPaid
+}
+`;
+
+export const SETTLE_TEXT = (uses = 'Order.pay') => `module shop
+
+usecase settle_order "Settles a paid order." {
+  when "When the payment clears."
+  uses ${uses}
+  emits OrderPaid
+}
+`;
+
+export const REFUND_PT = `módulo shop
+
+entidade Reembolso "Um reembolso." {
+  estados pedido | feito
+  estático pedir(pedidoId: texto): Reembolso "Pede um reembolso."
+  concluir() "Conclui o reembolso." {
+    pedido -> feito
+    emite ReembolsoConcluido
+  }
+}
+
+evento ReembolsoConcluido de Reembolso "Reembolso concluído." {
+  reembolsoId: texto
+}
+
+caso-de-uso concluir_reembolso "Conclui um reembolso." {
+  quando "Quando o provedor de pagamento confirma."
+  usa Reembolso.concluir
+  emite ReembolsoConcluido
+}
+`;
+
+export const ERRO_PT = `módulo shop
+
+entidade Reembolso "x." {
+  estados a | b
+}
+
+evento Feito de Fantasma "f." {
+  id: texto
+}
+`;
+
+export const COLISAO_PT = `módulo shop
+
+entidade Order "x." {
+  estados a | b
+}
+`;
+
+export const ERRORS_15 =
+  'module shop\n\n' +
+  Array.from(
+    { length: 15 },
+    (_, i) => `event Gone${i} of Ghost "g." {\n  id: text\n}\n`,
+  ).join('\n');

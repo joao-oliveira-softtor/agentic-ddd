@@ -113,6 +113,28 @@ describe('validateDelta', () => {
     );
   });
 
+  test('list depth is capped at LIMITS.listDepth in every type position', () => {
+    const deep = (n: number) => `string${'[]'.repeat(n)}`;
+    const ok = sampleDelta();
+    ok.valueObjects[0]!.fields[0]!.type = deep(LIMITS.listDepth);
+    expect(errorsOf(ok)).toEqual([]);
+    const d = sampleDelta();
+    d.valueObjects[0]!.fields[0]!.type = deep(LIMITS.listDepth + 1);
+    d.entities[0]!.methods[0]!.params[0]!.type = deep(97);
+    expect(errorsOf(d)).toEqual([
+      expect.objectContaining({
+        code: 'delta.type-invalid',
+        path: 'entities[0].methods[0].params[0].type',
+        message: expect.stringContaining('nests lists more than 5 levels deep'),
+      }),
+      expect.objectContaining({
+        code: 'delta.type-invalid',
+        path: 'valueObjects[0].fields[0].type',
+        message: `"${deep(6)}" nests lists more than 5 levels deep`,
+      }),
+    ]);
+  });
+
   test('a type naming something undeclared is delta.reference-unknown', () => {
     const d = sampleDelta();
     d.valueObjects[0]!.fields[0]!.type = 'Ghost[]';

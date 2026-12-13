@@ -132,7 +132,7 @@ describe('arquitetura', () => {
       s.startsWith('@modelcontextprotocol/') ||
       (f === 'src/mcp/runtime-http.ts' && s === '@agentic-ddd/runtime') ||
       resolvesInto(f, s, 'src/mcp') ||
-      /^\.\.\/compiler\/(lock|canonical|rules|snapshot|ir|config|published|conventions|graph|bundle\/index|delta\/schema|changes\/proposal|render\/dev-skill)$/.test(
+      /^\.\.\/compiler\/(lock|canonical|rules|snapshot|ir|config|published|conventions|graph|bundle\/index|lang\/index|delta\/schema|changes\/proposal|render\/dev-skill)$/.test(
         s,
       ) ||
       /^\.\.\/auth\/(resource-server|scopes)$/.test(s) ||

@@ -1206,4 +1206,4 @@ test('gates reais: valueobject: usa o gate de classe; usecase: e entity: seguem 
   } finally {
     await rm(root, { recursive: true, force: true });
   }
-});
+}, 120000);

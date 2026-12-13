@@ -298,6 +298,33 @@ describe('Motivo, draft and numbering', () => {
     expect(raw).toContain(MOTIVO_PLACEHOLDER);
   });
 
+  test('renderDraft writes the acceptance criteria and the parser reads them back, quotes and accents included', () => {
+    const criterion = {
+      id: 'cart-fecha-1',
+      covers: ['invariant:Cart/fecha'],
+      given: 'um carrinho "vazio" não é útil',
+      when: 'ele é fechado: já',
+      // eslint-disable-next-line unicorn/no-thenable
+      then: 'o fechamento é rejeitado',
+      manual: false,
+    };
+    const raw = renderDraft({
+      id: '0001',
+      slug: 'estado-inicial',
+      delta: { added: ['invariant:Cart/fecha'], modified: [], removed: [] },
+      acceptance: [criterion],
+    });
+    const { proposal, errors } = parseProposal(
+      raw,
+      '0001-estado-inicial',
+      'changes/0001-estado-inicial/proposal.md',
+      false,
+    );
+    expect(errors).toEqual([]);
+    expect(proposal?.acceptance).toEqual([criterion]);
+    expect(raw).not.toContain('acceptance: []');
+  });
+
   test('markApplied only replaces the status line', () => {
     expect(markApplied(VALID)).toBe(
       VALID.replace('status: proposed', 'status: applied'),

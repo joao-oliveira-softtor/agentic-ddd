@@ -8,10 +8,10 @@ import type { UseCaseRecord } from '@agentic-ddd/decorators';
 import type { ZodType } from 'zod';
 import { guardEmits, guardFailure } from './emits-guard';
 
-/** The guard refused an event or the bus failed: `reason` is what an operator run reports. */
+/** The guard refused an event, the bus failed or the approval port failed: `reason` is what an operator run reports. */
 export class StepFailure extends Error {
   constructor(
-    readonly reason: 'use_case_error' | 'event_bus_error',
+    readonly reason: 'use_case_error' | 'event_bus_error' | 'approval_error',
     readonly error: unknown,
   ) {
     super('Use-case step failed');

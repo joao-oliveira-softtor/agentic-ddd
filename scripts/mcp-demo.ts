@@ -2,30 +2,16 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { publishLockCommand } from '../src/cli/commands/publishLock';
 import { readPublishedLock } from '../src/compiler/published';
 import { startMcpHttpServer } from '../src/mcp/index';
+import { freePort, LOOPBACK, startLocalIssuer } from './local-issuer';
 import { parseSseData } from './sse-data';
 
 const ROOT = resolve(import.meta.dir, '..');
-const LOOPBACK = '127.0.0.1';
 
 const must = (ok: boolean, what: string): void => {
   if (!ok) throw new Error(`mcp-demo: ${what}`);
-};
-
-// The MCP's resource URL must carry its port before the server starts, so a probe picks a free one.
-// shortcut: the probed port can be taken between the probe and the bind, fine for a local demo.
-const freePort = async (): Promise<number> => {
-  const probe = Bun.serve({
-    port: 0,
-    hostname: LOOPBACK,
-    fetch: () => new Response(''),
-  });
-  const port = probe.port as number;
-  await probe.stop(true);
-  return port;
 };
 
 const keepAlive = process.argv.includes('--keep-alive');
@@ -45,23 +31,8 @@ if (code !== 0) process.exit(code);
 const published = await readPublishedLock(artifact, artifact);
 await rm(artifactDir, { recursive: true, force: true });
 
-const { privateKey, publicKey } = await generateKeyPair('ES256', {
-  extractable: true,
-});
-const kid = 'demo-key';
-const jwk = { ...(await exportJWK(publicKey)), kid, alg: 'ES256', use: 'sig' };
-
-// The local stand-in for the external authorization server: it only publishes the JWKS.
-const issuerServer = Bun.serve({
-  port: 0,
-  hostname: LOOPBACK,
-  fetch(request) {
-    if (new URL(request.url).pathname === '/jwks.json')
-      return Response.json({ keys: [jwk] });
-    return new Response('not found', { status: 404 });
-  },
-});
-const issuer = `http://${LOOPBACK}:${issuerServer.port}`;
+const localIssuer = await startLocalIssuer();
+const { issuer, jwksUri } = localIssuer;
 const mcpPort = await freePort();
 const mcpUrl = `http://${LOOPBACK}:${mcpPort}/mcp`;
 
@@ -70,7 +41,7 @@ const mcp = await startMcpHttpServer({
   published,
   port: mcpPort,
   host: LOOPBACK,
-  mcp: { issuer, resource: mcpUrl, jwksUri: `${issuer}/jwks.json` },
+  mcp: { issuer, resource: mcpUrl, jwksUri },
 });
 
 type Reply = { status: number; result?: any; body?: string };
@@ -96,14 +67,8 @@ async function rpc(
   return { status: 200, result: parseSseData(body).result };
 }
 
-const mint = (scope: string, expiresIn = '5m'): Promise<string> =>
-  new SignJWT({ scope, client_id: 'demo-client' })
-    .setProtectedHeader({ alg: 'ES256', kid })
-    .setIssuer(issuer)
-    .setAudience(mcpUrl)
-    .setIssuedAt()
-    .setExpirationTime(expiresIn)
-    .sign(privateKey);
+const mint = (scope: string, expiresIn?: string) =>
+  localIssuer.mint(scope, mcpUrl, expiresIn);
 
 const tool = (token: string | undefined, name: string) =>
   rpc(token, 'tools/call', { name, arguments: {} });
@@ -161,6 +126,6 @@ keep-alive: MCP ${mcpUrl}`);
   }
 } finally {
   await mcp.close();
-  await issuerServer.stop(true);
+  await localIssuer.stop();
 }
 console.log('stopped');

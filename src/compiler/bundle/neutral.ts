@@ -119,7 +119,7 @@ export interface NeutralBuild {
   readonly layer: NeutralLayer;
 }
 
-const PRIMITIVE_NAMES = {
+export const PRIMITIVE_NAMES = {
   string: 'text',
   number: 'number',
   boolean: 'boolean',
