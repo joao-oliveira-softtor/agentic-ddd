@@ -1,11 +1,15 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
 import ts from 'typescript';
 import { findMethod } from '../ast';
 import { analyzeProject } from '../compile';
 import type { IR } from '../ir';
-import { mutationTargets } from './exercise';
+import { exerciseRules, mutationTargets } from './exercise';
+import { runTests, type TestCaseResult, type TestRun } from './test-run';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 let ir: IR;
@@ -67,4 +71,131 @@ describe('findMethod', () => {
     );
     expect(findMethod(cls, 'm')?.body?.getText()).toBe('{ return; }');
   });
+});
+
+describe('mutationTargets (two candidates of each kind)', () => {
+  const SRC = [
+    '@Dec()',
+    'class A { m1() { return 1; } m2() { return 2; } }',
+    '@Dec()',
+    'class B { m1() { return 3; } m2() { return 4; } execute() { return 5; } }',
+    '',
+  ].join('\n');
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'agentic-targets-'));
+    await writeFile(join(dir, 'a.ts'), SRC);
+  });
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+
+  const method = (cls: string, name: string) => ({
+    id: `method:${cls}.${name}`,
+    name,
+  });
+  const fake = {
+    entities: [
+      {
+        source: 'a.ts:1',
+        methods: [method('A', 'm1'), method('A', 'm2')],
+        invariants: [{ id: 'invariant:A/all', on: null }],
+      },
+      {
+        source: 'a.ts:3',
+        methods: [method('B', 'm1'), method('B', 'm2')],
+        invariants: [
+          { id: 'invariant:B/all', on: null },
+          { id: 'invariant:B/m2', on: 'method:B.m2' },
+        ],
+      },
+    ],
+    useCases: [
+      { id: 'usecase:no-execute', source: 'a.ts:1' },
+      {
+        id: 'usecase:runs',
+        source: 'a.ts:3',
+        invariants: [{ id: 'invariant:runs/z' }],
+      },
+    ],
+  } as unknown as IR;
+  const bodies = (id: string) =>
+    (mutationTargets(fake, dir, id) ?? []).map((r) =>
+      SRC.slice(r.start, r.end),
+    );
+
+  test('method: the second entity and the second method', () => {
+    expect(bodies('method:B.m2')).toEqual(['{ return 4; }']);
+    expect(bodies('method:A.m1')).toEqual(['{ return 1; }']);
+  });
+  test('use case: the one asked, its execute body', () => {
+    expect(bodies('usecase:runs')).toEqual(['{ return 5; }']);
+  });
+  test('invariant of an entity (second one): every method, or only its own', () => {
+    expect(bodies('invariant:B/all')).toEqual([
+      '{ return 3; }',
+      '{ return 4; }',
+    ]);
+    expect(bodies('invariant:B/m2')).toEqual(['{ return 4; }']);
+  });
+  test('invariant of a use case: its execute body', () => {
+    expect(bodies('invariant:runs/z')).toEqual(['{ return 5; }']);
+  });
+  test('unknown ids, a use case without execute and one without invariants have no target', () => {
+    for (const id of [
+      'method:B.nope',
+      'usecase:nope',
+      'usecase:no-execute',
+      'invariant:nope',
+      'invariant:no-execute/q',
+    ])
+      expect(mutationTargets(fake, dir, id)).toBeNull();
+  });
+});
+
+describe('exerciseRules', () => {
+  const kase = (covers: string[], status: TestCaseResult['status']) => ({
+    name: `[covers: ${covers.join(',')}] x`,
+    file: 'examples/orders/test/order.test.ts',
+    line: 1,
+    status,
+    covers,
+  });
+  const run = (tests: TestRun, ids: string[]) =>
+    exerciseRules({
+      ir,
+      root: ROOT,
+      command: ['bun', 'does-not-run'],
+      ids,
+      tests,
+    });
+  const ok = (cases: TestCaseResult[]): TestRun => ({ exitCode: 0, cases });
+
+  test('nothing is run without covering tests, with a failing one, with a collection error or without a target', async () => {
+    const id = 'method:Order.cancel';
+    expect(await run(ok([]), [id])).toEqual(new Map());
+    expect(await run(ok([kase([id], 'failed')]), [id])).toEqual(new Map());
+    expect(
+      await run({ ...ok([kase([id], 'passed')]), collectionError: 'x' }, [id]),
+    ).toEqual(new Map());
+    const vo = 'valueobject:OrderItem';
+    expect(await run(ok([kase([vo], 'passed')]), [vo])).toEqual(new Map());
+  });
+
+  test(
+    'a covered rule gets the outcome of its mutant',
+    async () => {
+      const tests = await runTests(
+        ['bun', 'test', './examples/orders/test/order.test.ts'],
+        ROOT,
+      );
+      const outcomes = await exerciseRules({
+        ir,
+        root: ROOT,
+        command: ['bun', 'test', './examples/orders/test'],
+        ids: ['method:Order.cancel', 'operator:order-operator'],
+        tests,
+      });
+      expect([...outcomes]).toEqual([['method:Order.cancel', 'killed']]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 });

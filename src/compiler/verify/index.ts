@@ -20,7 +20,7 @@ import {
   type CommandResult,
   type VerifyReport,
 } from './gates';
-import { mutationTargets, runMutant, type MutantOutcome } from './exercise';
+import { exerciseRules } from './exercise';
 import { runCommand } from './run-command';
 import { runTests } from './test-run';
 
@@ -78,25 +78,13 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
       ...(await runCommand(command, config.root)),
     });
   }
-  const exercise = new Map<string, MutantOutcome>();
-  if (!tests.collectionError) {
-    for (const id of ruleIds(proposal)) {
-      const covering = tests.cases.filter((c) => c.covers.includes(id));
-      if (covering.length === 0 || covering.some((c) => c.status !== 'passed'))
-        continue;
-      const ranges = mutationTargets(check.ir, config.root, id);
-      if (ranges)
-        exercise.set(
-          id,
-          await runMutant({
-            command: config.verify.test,
-            root: config.root,
-            covering,
-            ranges,
-          }),
-        );
-    }
-  }
+  const exercise = await exerciseRules({
+    ir: check.ir,
+    root: config.root,
+    command: config.verify.test,
+    ids: ruleIds(proposal),
+    tests,
+  });
   const checkProblems: Coded[] = [
     ...check.errors.map((e) => ({
       code: e.code,

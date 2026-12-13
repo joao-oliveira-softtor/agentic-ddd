@@ -7,7 +7,7 @@ import ts from 'typescript';
 import { findDecoratedClass, findMethod } from '../ast';
 import type { IR } from '../ir';
 import { COMMAND_TIMEOUT_MS } from './run-command';
-import { runTests, type TestCaseResult } from './test-run';
+import { runTests, type TestCaseResult, type TestRun } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
 export type MutantOutcome = 'killed' | 'survived' | 'not-applied';
@@ -44,38 +44,47 @@ const ranges = (found: (MutationRange | null)[]) => {
   return ok.length ? ok : null;
 };
 
+type Entity = IR['entities'][number];
+
+const bodyOf = (root: string, entity: Entity, name: string) =>
+  classOf(root, entity, (c) => findMethod(c, name));
+const executeOf = (root: string, useCase: Owner) =>
+  classOf(root, useCase, (c) => findMethod(c, 'execute'));
+
+function methodTargets(ir: IR, root: string, id: string) {
+  const entity = ir.entities.find((e) => e.methods.some((m) => m.id === id));
+  const m = entity?.methods.find((x) => x.id === id);
+  return entity && m ? ranges([bodyOf(root, entity, m.name)]) : null;
+}
+
+function useCaseTargets(ir: IR, root: string, id: string) {
+  const u = ir.useCases.find((x) => x.id === id);
+  return u ? ranges([executeOf(root, u)]) : null;
+}
+
+function invariantTargets(ir: IR, root: string, id: string) {
+  const entity = ir.entities.find((e) => e.invariants.some((i) => i.id === id));
+  const inv = entity?.invariants.find((i) => i.id === id);
+  if (entity && inv)
+    return ranges(
+      entity.methods
+        .filter((m) => inv.on === null || m.id === inv.on)
+        .map((m) => bodyOf(root, entity, m.name)),
+    );
+  const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
+  return u ? ranges([executeOf(root, u)]) : null;
+}
+
 // Onde mutar o corpo que implementa a regra `id`; null se não há alvo.
 export function mutationTargets(
   ir: IR,
   root: string,
   id: string,
 ): MutationRange[] | null {
-  const method = (entity: IR['entities'][number], name: string) =>
-    classOf(root, entity, (c) => findMethod(c, name));
-  if (id.startsWith('method:')) {
-    const entity = ir.entities.find((e) => e.methods.some((m) => m.id === id));
-    const m = entity?.methods.find((x) => x.id === id);
-    return entity && m ? ranges([method(entity, m.name)]) : null;
-  }
-  if (id.startsWith('usecase:')) {
-    const u = ir.useCases.find((x) => x.id === id);
-    return u
-      ? ranges([classOf(root, u, (c) => findMethod(c, 'execute'))])
-      : null;
-  }
-  if (!id.startsWith('invariant:')) return null;
-  const entity = ir.entities.find((e) => e.invariants.some((i) => i.id === id));
-  const inv = entity?.invariants.find((i) => i.id === id);
-  if (entity && inv)
-    return ranges(
-      inv.on === null
-        ? entity.methods.map((m) => method(entity, m.name))
-        : entity.methods
-            .filter((m) => m.id === inv.on)
-            .map((m) => method(entity, m.name)),
-    );
-  const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
-  return u ? ranges([classOf(root, u, (c) => findMethod(c, 'execute'))]) : null;
+  if (id.startsWith('method:')) return methodTargets(ir, root, id);
+  if (id.startsWith('usecase:')) return useCaseTargets(ir, root, id);
+  if (id.startsWith('invariant:')) return invariantTargets(ir, root, id);
+  return null;
 }
 
 export const MUTANT_ENV = 'AGENTIC_DDD_MUTANT';
@@ -129,4 +138,33 @@ export async function runMutant(input: {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** Outcome of the mutant of each rule in `ids` that has covering tests, all of them passing; none when the suite run is incomplete. */
+export async function exerciseRules(input: {
+  ir: IR;
+  root: string;
+  command: readonly string[];
+  ids: readonly string[];
+  tests: TestRun;
+}): Promise<Map<string, MutantOutcome>> {
+  const outcomes = new Map<string, MutantOutcome>();
+  if (input.tests.collectionError) return outcomes;
+  for (const id of input.ids) {
+    const covering = input.tests.cases.filter((c) => c.covers.includes(id));
+    if (covering.length === 0 || covering.some((c) => c.status !== 'passed'))
+      continue;
+    const ranges = mutationTargets(input.ir, input.root, id);
+    if (ranges)
+      outcomes.set(
+        id,
+        await runMutant({
+          command: input.command,
+          root: input.root,
+          covering,
+          ranges,
+        }),
+      );
+  }
+  return outcomes;
 }
