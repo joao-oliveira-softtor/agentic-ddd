@@ -36,8 +36,8 @@
 
 ## Regras para todas as tarefas
 
-- Worktree da PR A: `.claude/worktrees/verify-274` (branch `feat/verify-exercises-rule-274`). PR B: worktree nova da branch da A, branch `feat/verify-item-exercises-rule-274`. Sempre caminho absoluto ou `git -C`.
-- Comandos pesados sob `flock /tmp/agentic-ddd-medicao.lock <comando>`. Linha de base local: os comandos do job `ci` do `AGENTS.md` (`typecheck`, `lint`, `bun test --path-ignore-patterns='test/evals-*'`, `bun run agentic verify 0001` = `done`, `build`, `test:package`, `compile --check`, `skills:install --check`).
+- PR A na branch `feat/verify-exercises-rule-274`; PR B na branch `feat/verify-item-exercises-rule-274`, criada da A. Cada uma numa worktree própria.
+- Comandos pesados sob uma trava de arquivo quando a máquina é compartilhada. Linha de base local: os comandos do job `ci` do `AGENTS.md` (`typecheck`, `lint`, `bun test --path-ignore-patterns='test/evals-*'`, `bun run agentic verify 0001` = `done`, `build`, `test:package`, `compile --check`, `skills:install --check`).
 - Teste que chama processo (`bun test` aninhado, CLI) leva prazo explícito `CLI_TEST_TIMEOUT_MS` (ver #289), importado de onde os testes de CLI já importam.
 - `src/` sem `ts-pattern` e sem import de pasta (importe `.../index`). Códigos de erro novos entram em `src/contracts/codes.ts` com descrição, em ordem alfabética.
 - Commits pequenos, cada um dizendo por quê, o que mudou e como foi provado; identidade `@softtor.com.br`; sem coautoria. Apagar `coverage/`, `.metrics/` e `target/` antes de cada commit.
