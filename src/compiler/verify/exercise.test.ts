@@ -61,4 +61,10 @@ describe('findMethod', () => {
     expect(findMethod(cls, 'm')?.name.getText()).toBe('m');
     expect(findMethod(cls, 'x')).toBeNull();
   });
+  test('com overloads devolve a implementação, não a primeira assinatura', () => {
+    const cls = parse(
+      'class A { m(a: string): void; m(a: number): void; m(a: unknown): void { return; } }',
+    );
+    expect(findMethod(cls, 'm')?.body?.getText()).toBe('{ return; }');
+  });
 });

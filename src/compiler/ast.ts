@@ -23,7 +23,7 @@ export function findDecoratedClass(
   return visit(sf) ?? null;
 }
 
-// Acha o método pelo nome; a linha do @Invariant de um método não é a do @AgentMethod.
+// Acha a implementação (a que tem corpo; não uma assinatura de overload) do método pelo nome; a linha do @Invariant de um método não é a do @AgentMethod.
 export function findMethod(
   cls: ts.ClassDeclaration,
   name: string,
@@ -31,7 +31,9 @@ export function findMethod(
   return (
     cls.members.find(
       (m): m is ts.MethodDeclaration =>
-        ts.isMethodDeclaration(m) && m.name.getText() === name,
+        ts.isMethodDeclaration(m) &&
+        m.body !== undefined &&
+        m.name.getText() === name,
     ) ?? null
   );
 }
