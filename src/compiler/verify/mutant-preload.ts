@@ -19,7 +19,7 @@ const LOADERS: Record<string, 'ts' | 'tsx' | 'js' | 'jsx'> = {
 };
 const norm = (p: string) =>
   p.replaceAll('\\', '/').replace(/^[A-Z]:/, (d) => d.toLowerCase());
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Mesmo nome da constante MUTANT_ENV em exercise.ts.
 const spec = JSON.parse(process.env.AGENTIC_DDD_MUTANT!) as Spec;
@@ -31,7 +31,7 @@ Bun.plugin({
   name: 'agentic-ddd-mutant',
   setup(build) {
     // Filtro só pelo nome (barato); o caminho inteiro é conferido no callback.
-    const names = targets.map((t) => escape(basename(t.file))).join('|');
+    const names = targets.map((t) => escapeRe(basename(t.file))).join('|');
     build.onLoad({ filter: new RegExp(`(${names})$`) }, ({ path }) => {
       let contents = readFileSync(path, 'utf8');
       const mine = spec.ranges
