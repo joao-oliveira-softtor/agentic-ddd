@@ -246,13 +246,12 @@ test('the B0 certification runs verify 0001 read-only: an accepted test that rew
     B0_ITEMS.map((i) => i.id),
     false,
   );
-  // An accepted executor test rewrites tsconfig.json while `verify 0001` runs it, before the typecheck;
-  // the type error only passes the typecheck if that write lands.
+  // An accepted executor test rewrites tsconfig.json while `verify 0001` runs it: in a read-only copy
+  // the write fails, so the test and the certification fail; in a writable one both would pass.
   await writeFile(
     join(root, 'app/test/rewrite.test.ts'),
     `import { test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
-const typeError: string = 1;
 test('rewrites tsconfig.json', () => {
   writeFileSync('tsconfig.json', '{"compilerOptions":{"noCheck":true}}');
 });
