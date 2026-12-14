@@ -314,7 +314,7 @@ describe('evaluateGates', () => {
       [
         'inconclusive',
         'verify.rule-not-checked',
-        'not checked: its covering tests did not run to a result',
+        'not checked: its covering tests did not run to a result, or do not pass when run alone',
       ],
       [
         'budget',

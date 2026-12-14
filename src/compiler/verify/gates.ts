@@ -173,8 +173,10 @@ const EXERCISE_WARNINGS: Record<
   },
   inconclusive: {
     code: NOT_CHECKED,
-    message: notChecked('its covering tests did not run to a result'),
-    fix: 'check that its covering tests are not skipped when the code of the rule changes',
+    message: notChecked(
+      'its covering tests did not run to a result, or do not pass when run alone',
+    ),
+    fix: 'check that its covering tests are not skipped when the code of the rule changes, and that they pass when their files run alone',
   },
   budget: {
     code: NOT_CHECKED,

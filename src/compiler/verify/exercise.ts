@@ -66,15 +66,19 @@ const executeOf = (root: string, useCase: Owner) =>
 function methodTargets(ir: IR, root: string, id: string) {
   const entity = ir.entities.find((e) => e.methods.some((m) => m.id === id));
   const m = entity?.methods.find((x) => x.id === id);
-  return entity && m ? ranges([bodyOf(root, entity, m)]) : null;
+  return entity && m ? ranges([bodyOf(root, entity, m)]) : [];
 }
 
 function useCaseTargets(ir: IR, root: string, id: string) {
   const u = ir.useCases.find((x) => x.id === id);
-  return u ? ranges([executeOf(root, u)]) : null;
+  return ranges(u ? [executeOf(root, u)] : []);
 }
 
-function invariantTargets(ir: IR, root: string, id: string) {
+function invariantTargets(
+  ir: IR,
+  root: string,
+  id: string,
+): MutationRange[] | null {
   const entity = ir.entities.find((e) => e.invariants.some((i) => i.id === id));
   const inv = entity?.invariants.find((i) => i.id === id);
   if (entity && inv)
@@ -84,10 +88,14 @@ function invariantTargets(ir: IR, root: string, id: string) {
         .map((m) => bodyOf(root, entity, m)),
     );
   const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
-  return u ? ranges([executeOf(root, u)]) : null;
+  if (u) return ranges([executeOf(root, u)]);
+  // A value object's invariant has no body by design; an id with no owner at all is a missing body.
+  return ir.valueObjects?.some((v) => v.invariants.some((i) => i.id === id))
+    ? null
+    : [];
 }
 
-// Onde mutar o corpo que implementa a regra `id`; null se a regra não tem corpo por desenho (operator, valueobject), [] se tem dono no IR mas o corpo não foi achado.
+// Onde mutar o corpo que implementa a regra `id`; null se a regra não tem corpo por desenho (operator, valueobject, value-object invariant); [] se o dono não está no IR ou o corpo não foi achado.
 export function mutationTargets(
   ir: IR,
   root: string,
@@ -139,6 +147,34 @@ function judge(
     : 'inconclusive';
 }
 
+// The mutant and control runs write no project file: no snapshot update, no coverage report (a `coverage = true` in a bunfig cannot be undone by a flag).
+const WRITES_FILES = /^(-u|--update-snapshots|--coverage.*)$/;
+
+/** Control runs of one `exerciseRules` call, by covering-file set: the same files are run once. */
+type Controls = Map<string, Promise<TestRun>>;
+
+// A kill only counts if the covering tests pass alone and unmutated: a test that fails when its file runs alone (shared state, test order) would "kill" every mutant.
+async function confirmKill(
+  command: readonly string[],
+  input: { root: string; covering: readonly TestCaseResult[] },
+  files: readonly string[],
+  controls: Controls,
+  deadline: number | undefined,
+): Promise<MutantOutcome> {
+  const left =
+    deadline === undefined ? undefined : deadline - performance.now();
+  if (left !== undefined && left <= 0) return 'timeout';
+  const key = files.join('\0');
+  const control = controls.get(key) ?? runTests(command, input.root, {}, left);
+  controls.set(key, control);
+  const run = await control;
+  if (run.timedOut) return 'timeout';
+  if (run.crashed) return 'crashed';
+  return judge(input.covering, run.cases) === 'survived'
+    ? 'killed'
+    : 'inconclusive';
+}
+
 /** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
 export async function runMutant(input: {
   command: readonly string[];
@@ -146,6 +182,7 @@ export async function runMutant(input: {
   covering: readonly TestCaseResult[];
   ranges: readonly MutationRange[];
   timeoutMs?: number;
+  controls?: Controls;
 }): Promise<MutantOutcome> {
   // Only a direct `bun test` takes the preload; `bun run test` would start another process.
   if (input.command[1] !== 'test') return 'unsupported';
@@ -153,13 +190,21 @@ export async function runMutant(input: {
   const scoped = scopedTestCommand(input.command, input.root, files);
   // A path that may be a flag's value leaves the command whole: the covering tests could not be run alone.
   if (!scoped || hasAmbiguousPath(input.command)) return 'not-narrowed';
+  const plain = [
+    ...scoped.slice(0, 2),
+    ...scoped.slice(2).filter((a) => !WRITES_FILES.test(a)),
+  ];
+  const deadline =
+    input.timeoutMs === undefined
+      ? undefined
+      : performance.now() + input.timeoutMs;
   const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
   const marker = join(dir, 'applied');
   try {
     const command = [
-      ...scoped.slice(0, 2),
+      ...plain.slice(0, 2),
       `--preload=${PRELOAD}`,
-      ...scoped.slice(2),
+      ...plain.slice(2),
     ];
     const run = await runTests(
       command,
@@ -173,7 +218,15 @@ export async function runMutant(input: {
     if (!(await Bun.file(marker).exists())) return 'not-applied';
     // A non-zero exit alone (a coverage threshold, a preload) says nothing: only a failing covering case kills, and a dead run is not a result.
     const verdict = judge(input.covering, run.cases);
-    return verdict === 'killed' ? verdict : run.crashed ? 'crashed' : verdict;
+    if (verdict === 'killed')
+      return confirmKill(
+        plain,
+        input,
+        files,
+        input.controls ?? new Map(),
+        deadline,
+      );
+    return run.crashed ? 'crashed' : verdict;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -188,8 +241,11 @@ export async function exerciseRules(input: {
   tests: TestRun;
   /** Total time for all the mutant runs; defaults to `EXERCISE_BUDGET_MS`. */
   budgetMs?: number;
+  /** Filled as the rules are done, so a throw leaves the outcomes already produced. */
+  outcomes?: Map<string, MutantOutcome>;
 }): Promise<Map<string, MutantOutcome>> {
-  const outcomes = new Map<string, MutantOutcome>();
+  const outcomes = input.outcomes ?? new Map<string, MutantOutcome>();
+  const controls: Controls = new Map();
   const budget = input.budgetMs ?? EXERCISE_BUDGET_MS;
   let started: number | undefined;
   for (const id of input.ids) {
@@ -223,6 +279,7 @@ export async function exerciseRules(input: {
             covering,
             ranges,
             timeoutMs: left,
+            controls,
           }),
     );
   }

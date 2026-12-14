@@ -150,3 +150,32 @@ test(
   },
   CLI_TEST_TIMEOUT_MS * 4,
 );
+
+test(
+  'verify NNNN: a throw keeps the outcomes already produced; only the rules without one get error',
+  async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'agentic-exercise-partial-'));
+    const configPath = join(dir, 'agentic.config.ts');
+    try {
+      await project(dir);
+      const spy = spyOn(exercise, 'exerciseRules').mockImplementation(
+        async (input) => {
+          input.outcomes!.set('method:Counter.bump', 'killed');
+          throw new Error('disk gone');
+        },
+      );
+      try {
+        const report = await verify({ configPath, change: '0001' });
+        const g4 = report.gates.find((g) => g.id === 'G4')!;
+        expect(
+          g4.warnings.filter((w) => w.message.includes('method:Counter.bump')),
+        ).toEqual([]);
+      } finally {
+        spy.mockRestore();
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT_MS * 4,
+);

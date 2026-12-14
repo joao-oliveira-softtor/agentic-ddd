@@ -1,11 +1,12 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
 import { exerciseRules, runMutant, type MutationRange } from './exercise';
 import type { IR } from '../ir';
+import * as testRun from './test-run';
 import { runTests, type TestCaseResult } from './test-run';
 
 const RULE = `export function double(n: number): number {
@@ -563,3 +564,157 @@ describe('a non-zero exit that is not the mutant', () => {
     CLI_TEST_TIMEOUT_MS,
   );
 });
+
+describe('the control run: a kill needs the covering tests to pass alone, unmutated', () => {
+  const dir3 = mkdtempSync(join(tmpdir(), 'agentic-mutant-w3-'));
+  afterAll(() => rm(dir3, { recursive: true, force: true }));
+  const SRC = 'export class T {\n  f() {\n    return 1;\n  }\n}\n';
+  const range = {
+    file: join(dir3, 'target.ts'),
+    start: SRC.indexOf('{\n    return'),
+    end: SRC.indexOf('}') + 1,
+  };
+  const keyed = (name: string, line: number): TestCaseResult => ({
+    name,
+    file: 'b.test.ts',
+    line,
+    status: 'passed',
+    covers: [],
+  });
+  const setup = async (asserts: string) => {
+    await writeFile(join(dir3, 'target.ts'), SRC);
+    await writeFile(
+      join(dir3, 'a.test.ts'),
+      "import { test } from 'bun:test';\ntest('setup', () => { (globalThis as any).ready = true; });\n",
+    );
+    await writeFile(
+      join(dir3, 'b.test.ts'),
+      `import { expect, test } from 'bun:test';\nimport { T } from './target';\ntest('covers', () => {\n  ${asserts}\n});\n`,
+    );
+    // The line of `test(` in b.test.ts is 3.
+    return runMutant({
+      command: ['bun', 'test'],
+      root: dir3,
+      covering: [keyed('covers', 3)],
+      ranges: [range],
+    });
+  };
+  test(
+    'a covering test that fails only when its file runs alone is inconclusive, not killed',
+    async () => {
+      expect(
+        await setup(
+          'new T().f();\n  expect((globalThis as any).ready).toBe(true);',
+        ),
+      ).toBe('inconclusive');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'a real kill stays killed: the control passes',
+    async () => {
+      expect(await setup('expect(new T().f()).toBe(1);')).toBe('killed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'two rules with the same covering file: one control run',
+    async () => {
+      await setup('expect(new T().f()).toBe(1);');
+      const key = (id: string) => ({ ...keyed('covers', 3), covers: [id] });
+      const IR2 = {
+        entities: [
+          {
+            source: 'target.ts:1',
+            methods: [
+              { id: 'method:T.f', name: 'f', static: false },
+              { id: 'method:T.g', name: 'f', static: false },
+            ],
+            invariants: [],
+          },
+        ],
+        useCases: [],
+      } as unknown as IR;
+      await writeFile(
+        join(dir3, 'target.ts'),
+        `const Dec = () => (_c: unknown) => {};\n@Dec()\n${SRC}`,
+      );
+      const spy = spyOn(testRun, 'runTests');
+      try {
+        const out = await exerciseRules({
+          ir: {
+            ...IR2,
+            entities: [{ ...IR2.entities[0]!, source: 'target.ts:2' }],
+          } as unknown as IR,
+          root: dir3,
+          command: ['bun', 'test'],
+          ids: ['method:T.f', 'method:T.g'],
+          tests: {
+            exitCode: 0,
+            cases: [
+              key('method:T.f'),
+              { ...key('method:T.g'), name: 'covers' },
+            ],
+          },
+        });
+        expect([...out.values()]).toEqual(['killed', 'killed']);
+        // two mutant runs + one shared control
+        expect(spy).toHaveBeenCalledTimes(3);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
+
+test(
+  'the mutant and control runs write no project file: -u, --update-snapshots and --coverage* are dropped',
+  async () => {
+    const dir4 = mkdtempSync(join(tmpdir(), 'agentic-mutant-flags-'));
+    try {
+      await writeFile(
+        join(dir4, 'r.ts'),
+        'export const f = () => {\n  return 1;\n};\n',
+      );
+      await writeFile(
+        join(dir4, 'r.test.ts'),
+        "import { expect, test } from 'bun:test';\nimport { f } from './r';\ntest('t', () => expect(f()).toBe(1));\n",
+      );
+      const src = 'export const f = () => {\n  return 1;\n};\n';
+      await runMutant({
+        command: [
+          'bun',
+          'test',
+          '-u',
+          '--update-snapshots',
+          '--coverage',
+          '--coverage-reporter=lcov',
+          `--coverage-dir=${join(dir4, 'cov')}`,
+          './r.test.ts',
+        ],
+        root: dir4,
+        covering: [
+          {
+            name: 't',
+            file: 'r.test.ts',
+            line: 3,
+            status: 'passed',
+            covers: [],
+          },
+        ],
+        ranges: [
+          {
+            file: join(dir4, 'r.ts'),
+            start: src.indexOf('{'),
+            end: src.lastIndexOf('}') + 1,
+          },
+        ],
+      });
+      expect(existsSync(join(dir4, 'cov'))).toBe(false);
+    } finally {
+      await rm(dir4, { recursive: true, force: true });
+    }
+  },
+  CLI_TEST_TIMEOUT_MS,
+);

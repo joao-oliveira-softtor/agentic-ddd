@@ -20,7 +20,7 @@ import {
   type CommandResult,
   type VerifyReport,
 } from './gates';
-import { exerciseRules } from './exercise';
+import { exerciseRules, type MutantOutcome } from './exercise';
 import { runCommand } from './run-command';
 import { runTests } from './test-run';
 
@@ -32,16 +32,21 @@ export interface VerifyOptions {
 const formatErrors = (errors: readonly CompileError[]): string =>
   errors.map((e) => `- ${e.source ?? '-'}: ${formatCoded(e)}`).join('\n');
 
-// The exercise check only warns: if it throws, the rules it had not reached warn too, and `verify` goes on as without it.
+// The exercise check only warns: if it throws, the outcomes already produced stay and the covered rules without one warn, and `verify` goes on as without it.
 async function exerciseOutcomes(input: Parameters<typeof exerciseRules>[0]) {
+  const exercise = new Map<string, MutantOutcome>();
   try {
-    return { exercise: await exerciseRules(input), exerciseError: undefined };
+    await exerciseRules({ ...input, outcomes: exercise });
+    return { exercise, exerciseError: undefined };
   } catch (error) {
-    const covered = input.ids.filter((id) =>
-      input.tests.cases.some((c) => c.covers.includes(id)),
-    );
+    for (const id of input.ids)
+      if (
+        !exercise.has(id) &&
+        input.tests.cases.some((c) => c.covers.includes(id))
+      )
+        exercise.set(id, 'error');
     return {
-      exercise: new Map(covered.map((id) => [id, 'error' as const])),
+      exercise,
       exerciseError: (error instanceof Error
         ? error.message
         : String(error)

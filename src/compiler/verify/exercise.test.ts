@@ -47,6 +47,13 @@ describe('mutationTargets (orders)', () => {
     expect(body).toContain('ctx.publish(order.pullEvents())');
   });
 
+  test.each(['method:Ghost.x', 'usecase:ghost', 'invariant:ghost'])(
+    '%s: a reachable prefix with no owner in the IR is a body not found, not out of reach',
+    (id) => {
+      expect(mutationTargets(ir, ROOT, id)).toEqual([]);
+    },
+  );
+
   test.each(['operator:order-operator', 'valueobject:OrderItem', 'x:y'])(
     '%s não tem alvo',
     (id) => {
@@ -170,14 +177,14 @@ describe('mutationTargets (two candidates of each kind)', () => {
   test('invariant of a use case: its execute body', () => {
     expect(bodies('invariant:runs/z')).toEqual(['{ return 5; }']);
   });
-  test('unknown ids and a use case without invariants have no target', () => {
+  test('ids with no owner in the IR, and a use case without invariants, have no body (not out of reach)', () => {
     for (const id of [
       'method:B.nope',
       'usecase:nope',
       'invariant:nope',
       'invariant:no-execute/q',
     ])
-      expect(mutationTargets(fake, dir, id)).toBeNull();
+      expect(mutationTargets(fake, dir, id)).toEqual([]);
   });
   test('a quoted method name is found, a computed one is not', () => {
     expect(
