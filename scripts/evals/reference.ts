@@ -21,7 +21,8 @@ import type {
 import { createAttemptWorkspace, disposeWorkspace } from './isolation';
 import { workspaceCommand, cliArgv } from './commands';
 import { readTree } from './audit';
-import { TUTORIALS, type Benchmark } from './tutorials';
+import { TUTORIALS, type Benchmark, type TutorialItem } from './tutorials';
+import { BUNDLE_SOURCE } from './bundle-baseline';
 import { readPrivateFile } from './private-files';
 import { OUTPUT_LIMIT_BYTES } from './process';
 
@@ -89,13 +90,19 @@ export async function verifySubmission(
     outDir?: string;
     control?: RunOptions['control'];
     benchmark?: Benchmark;
+    /** The items the run plans (`planItems`); the tutorial's own when absent. */
+    items?: readonly TutorialItem[];
+    /** B0: the bodies grow, so the copy is compiled first and the oracle gets its repository injected. */
+    bundle?: boolean;
   },
 ): Promise<VerificationEvidence> {
   const tutorial = TUTORIALS[options.benchmark ?? 'tasks'];
+  const bundle = options.bundle === true;
   const workspace = await createAttemptWorkspace(
     source,
     submitted.root,
     'implementation',
+    bundle ? [join(source.frameworkRoot, 'skills')] : undefined,
   );
   const evidenceDir =
     options.outDir ?? join(source.root, 'verification-evidence');
@@ -108,7 +115,7 @@ export async function verifySubmission(
     executorTests: null,
     referenceTests: null,
   };
-  const originalTree = await readTree(submitted.root);
+  let originalTree = await readTree(submitted.root);
   let guardDir: string | undefined;
   const record = async (
     name: string,
@@ -135,6 +142,16 @@ export async function verifySubmission(
     const config = join(guardDir, 'bunfig.toml');
     await copyFile(join(import.meta.dir, 'preload-guard.ts'), guard);
     await writeFile(config, '');
+    if (bundle) {
+      // Source coordinates end up in generated files: compile them, then snapshot this copy.
+      const compiled = await record('compile', cliArgv(workspace, ['compile']));
+      if (
+        compiled.result.transport !== 'finished' ||
+        compiled.result.exitCode !== 0
+      )
+        evidence.findings.push('agentic compile failed in the verifier copy');
+      originalTree = await readTree(workspace.root);
+    }
     const verify = await record(
       'verify-item',
       cliArgv(workspace, [
@@ -209,7 +226,9 @@ export async function verifySubmission(
           `Missing executor coverage: criterion:0001/${criterion.id}`,
         );
     // Hidden oracle is added only after the executor suite; it carries no covers declarations.
-    const assignment = tutorial.items.find((i) => i.id === handoff.item)!;
+    const assignment = (options.items ?? tutorial.items).find(
+      (i) => i.id === handoff.item,
+    )!;
     const template = await readFile(
       resolve(
         import.meta.dir,
@@ -222,9 +241,34 @@ export async function verifySubmission(
     const referenceDir = join(workspace.root, '.eval-reference');
     await mkdir(referenceDir);
     const referencePath = join(referenceDir, 'behavior.test.ts');
+    const toWorkspace = (text: string) =>
+      text.replaceAll('__WORKSPACE__', workspace.root);
+    if (bundle)
+      // The bundle has no in-memory adapter: the oracle's import is the only text that changes.
+      await writeFile(
+        join(referenceDir, 'in-memory-task.repository.ts'),
+        toWorkspace(
+          await readFile(
+            resolve(
+              import.meta.dir,
+              '../../',
+              BUNDLE_SOURCE,
+              'oracle/in-memory-task.repository.ts.txt',
+            ),
+            'utf8',
+          ),
+        ),
+      );
     await writeFile(
       referencePath,
-      template.replaceAll('__WORKSPACE__', workspace.root),
+      toWorkspace(
+        bundle
+          ? template.replaceAll(
+              '__WORKSPACE__/app/infrastructure/in-memory-task.repository',
+              '__WORKSPACE__/.eval-reference/in-memory-task.repository',
+            )
+          : template,
+      ),
     );
     const oracleJunit = join(workspace.root, '.reference-junit.xml');
     // The executor suite ran in this workspace and may have left it there.

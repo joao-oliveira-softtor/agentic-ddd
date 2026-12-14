@@ -1,4 +1,4 @@
-import { match, P } from 'ts-pattern';
+import { match } from 'ts-pattern';
 import { isClassScopeItem } from '../../src/compiler/packet';
 import { renderBrief } from '../agent-briefs';
 
@@ -68,8 +68,15 @@ export function buildImplementationPrompt(
       () =>
         `Packet:\n${input.packet}\nEnd packet\n${root}\n${edit}\n${criteria}\nLeia .agents/skills/agentic-ddd/SKILL.md e referências de executor pertinentes. ${SESSION} Neste benchmark, este protocolo de resposta final substitui o handoff normal da skill/referência de executor. ${RESPONSE_FORMAT}${correction}`,
     )
-    .with(P.union('bundle', 'neutral-python'), (mode) => {
-      // shortcut: the manifest accepts these modes before their prompts exist; replace in Task 3 (bundle) and Task 6 (neutral-python).
+    .with('bundle', () => {
+      const verify = /^bun run agentic verify --item .*$/m.exec(
+        input.packet,
+      )?.[0];
+      if (!verify) throw new Error('Bundle packet shows no verify command');
+      return `Root atual: ${input.root}; configuração atual: ${input.configPath}.\nLeia bundle/BUNDLE.md; o bundle está em bundle/ (somente leitura).\nItem: ${input.item}.${target ? ` Arquivo: ${target}.` : ''} Teste: ${input.test}.\nVerifique com: ${verify}\n${SESSION} ${RESPONSE_FORMAT}${correction}`;
+    })
+    .with('neutral-python', (mode) => {
+      // shortcut: the manifest accepts this mode before its prompt exists; replace in Task 6.
       throw new Error(`Prompt mode ${mode} is not built yet`);
     })
     .exhaustive();

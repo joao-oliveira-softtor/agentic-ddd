@@ -36,11 +36,13 @@ import {
   buildImplementationPrompt,
   type PromptMode,
 } from './implementation-prompt';
+import { prepareBundleBaseline } from './bundle-baseline';
 import { createAttemptWorkspace, disposeWorkspace } from './isolation';
 import { auditSubmission, treeHash, readTree } from './audit';
 import {
   TUTORIALS,
   findItem,
+  planItems,
   collaborators,
   type Benchmark,
   type IrView,
@@ -175,6 +177,32 @@ export async function prepareBaseline(
     await disposeWorkspace(workspace);
   }
 }
+/** B0 (`bundle`): the applied bundle replaces the tutorial; the startup ledger files are the same. */
+export async function prepareRunBaseline(
+  manifest: RunManifest,
+  source: PreparedSource,
+  options: RunOptions,
+): Promise<string> {
+  if (!manifest.configurations.some((c) => c.promptMode === 'bundle'))
+    return prepareBaseline(manifest.benchmark, source, options);
+  const { root } = await prepareBundleBaseline(source, options);
+  await query(
+    source,
+    root,
+    ['status', '--json'],
+    'preparation/status',
+    options,
+  );
+  await writeFile(
+    join(options.outDir, 'preparation/baseline-tree.json'),
+    JSON.stringify(
+      { hash: await treeHash(root), entries: [...(await readTree(root))] },
+      null,
+      2,
+    ) + '\n',
+  );
+  return root;
+}
 /**
  * Limite do brief do revisor no piloto cycle-21 (pré-registro): ao menos 3× o maior brief do
  * ensaio e da estimativa com os patches aceitos do cycle-20 (≈13k tokens), piso de 50000.
@@ -193,13 +221,16 @@ export const BARE_HIDDEN = [
   'AGENTS.md',
   'CLAUDE.md',
 ] as const;
+/** B0 sees the bundle and `.agentic/domain.lock.json` (`verify --item` needs it), but no skill or rule file. */
+export const BUNDLE_HIDDEN = BARE_HIDDEN.filter((n) => n !== '.agentic');
 /**
- * Tira `BARE_HIDDEN` do workspace (fora do sandbox, antes de o adapter montá-lo) enquanto
+ * Tira `names` (`BARE_HIDDEN` no C0) do workspace (fora do sandbox, antes de o adapter montá-lo) enquanto
  * `run` executa e devolve tudo num `finally`, também quando `run` lança.
  */
 export async function withoutAgentFiles<T>(
   root: string,
   run: () => Promise<T>,
+  names: readonly string[] = BARE_HIDDEN,
 ): Promise<T> {
   const stash = await mkdtemp(join(dirname(root), 'hidden-'));
   const moved: string[] = [];
@@ -220,7 +251,7 @@ export async function withoutAgentFiles<T>(
   };
   let result: T;
   try {
-    for (const name of BARE_HIDDEN)
+    for (const name of names)
       try {
         await rename(join(root, name), join(stash, name));
         moved.push(name);
@@ -507,8 +538,9 @@ export async function evaluateImplementation(
   )
     throw Error('Real adapters require --real');
   const tutorial = TUTORIALS[manifest.benchmark];
+  const items = planItems(manifest);
   const seeded = tutorial.seedDependencies;
-  const initial = await prepareBaseline(manifest.benchmark, source, options);
+  const initial = await prepareRunBaseline(manifest, source, options);
   const initialStatus = JSON.parse(
     (
       await query(
@@ -565,7 +597,7 @@ export async function evaluateImplementation(
     const result: BenchmarkResult = {
       configuration: configuration.id,
       baselineHash,
-      items: tutorial.items.map((item) => ({
+      items: items.map((item) => ({
         item: item.id,
         specHash: initialStatus.items.find((i) => i.id === item.id)!.specHash,
         state: 'not_run',
@@ -578,6 +610,8 @@ export async function evaluateImplementation(
     options.onBenchmark?.(result);
     const policy = retryPolicy(seeded, configuration.promptMode);
     const bare = configuration.promptMode === 'bare';
+    const bundle = configuration.promptMode === 'bundle';
+    const masked = bundle ? [join(source.frameworkRoot, 'skills')] : undefined;
     const queue = [...order];
     const done = new Set<string>();
     const terminal = new Set<string>();
@@ -675,21 +709,28 @@ export async function evaluateImplementation(
         }
         if (!eligible) break;
         const item = result.items.find((i) => i.item === eligible)!;
-        const assignment = tutorial.items.find((i) => i.id === eligible)!;
+        const assignment = items.find((i) => i.id === eligible)!;
         if (
           status.items.find((i) => i.id === eligible)?.specHash !==
           item.specHash
         )
           throw Error('Original specHash changed before dispatch');
-        const packet = (
-          await query(
-            source,
-            itemBaseline,
-            ['packet', eligible],
-            `packet-${eligible.replaceAll(/[:.]/g, '-')}`,
-            runOptions,
-          )
-        ).result.stdout;
+        const packetName = eligible.replaceAll(/[:.]/g, '-');
+        // B0: the harness pastes no packet; this one is only the bundle's own, for the verify command.
+        const packet = bundle
+          ? await readFile(
+              join(itemBaseline, `bundle/target/packets/${packetName}.md`),
+              'utf8',
+            )
+          : (
+              await query(
+                source,
+                itemBaseline,
+                ['packet', eligible],
+                `packet-${packetName}`,
+                runOptions,
+              )
+            ).result.stdout;
         if (!packet.includes(item.specHash))
           throw Error('Packet omitted original specHash');
         const handoff: ItemHandoff = {
@@ -726,6 +767,7 @@ export async function evaluateImplementation(
             source,
             itemBaseline,
             'implementation',
+            masked,
           );
           const evidenceDir = join(
             runOptions.outDir,
@@ -802,11 +844,14 @@ export async function evaluateImplementation(
             // C0: sem skill nem regras no workspace durante o turno, devolvidas antes da auditoria.
             attempt.execution = await (bare
               ? withoutAgentFiles(workspace.root, run)
-              : run());
+              : bundle
+                ? withoutAgentFiles(workspace.root, run, BUNDLE_HIDDEN)
+                : run());
             attempt.audit = await auditSubmission(
               itemBaseline,
               workspace.root,
               eligible,
+              bundle,
             );
             await writeFile(
               join(evidenceDir, 'submission.json'),
@@ -842,6 +887,8 @@ export async function evaluateImplementation(
                     control: options.control,
                     outDir: join(evidenceDir, 'verification'),
                     benchmark: manifest.benchmark,
+                    items,
+                    bundle,
                   },
                 );
                 attempt.accepted =
@@ -973,21 +1020,39 @@ export async function evaluateImplementation(
       !options.signal.aborted &&
       !options.control?.stopReason()
     ) {
+      // B0: a writable copy, compiled first (the accepted bodies moved the source coordinates).
       const workspace = await createAttemptWorkspace(
         source,
         baseline,
-        'skills',
+        bundle ? 'implementation' : 'skills',
       );
       try {
-        const command = await workspaceCommand(
-          workspace,
-          'verify-change',
-          cliArgv(workspace, ['verify', '0001', '--json']),
-          runOptions,
-          join(runOptions.outDir, 'verify-change'),
-        );
+        const compiled = bundle
+          ? await workspaceCommand(
+              workspace,
+              'compile-change',
+              cliArgv(workspace, ['compile']),
+              runOptions,
+              join(runOptions.outDir, 'compile-change'),
+            )
+          : null;
+        const compileFailed =
+          compiled !== null &&
+          (compiled.result.transport !== 'finished' ||
+            compiled.result.exitCode !== 0);
+        const command =
+          compiled && compileFailed
+            ? compiled
+            : await workspaceCommand(
+                workspace,
+                'verify-change',
+                cliArgv(workspace, ['verify', '0001', '--json']),
+                runOptions,
+                join(runOptions.outDir, 'verify-change'),
+              );
         let report: BenchmarkResult['finalVerification'] = null;
         try {
+          if (compileFailed) throw Error('compile failed');
           report = {
             report: parseFinalReport(JSON.parse(command.result.stdout)),
             command,

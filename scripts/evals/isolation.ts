@@ -190,6 +190,7 @@ export async function createAttemptWorkspace(
   source: PreparedSource,
   baseline: string,
   mode: AdapterRequest['mode'],
+  masked?: readonly string[],
 ): Promise<AttemptWorkspace> {
   const parent = await mkdtemp(join(source.root, 'attempt-'));
   const root = join(parent, 'workspace');
@@ -226,6 +227,7 @@ export async function createAttemptWorkspace(
     baseline,
     frameworkRoot: source.frameworkRoot,
     mode,
+    masked,
   };
   workspaces.set(root, workspace);
   return workspace;
@@ -342,8 +344,10 @@ export async function sandboxCommand(
     if (await lstat(path).catch(() => null)) args.push('--ro-bind', path, path);
   const bun = await realpath(process.execPath);
   args.push('--ro-bind', bun, '/tools/bun');
-  if (options.framework !== false)
+  if (options.framework !== false) {
     args.push('--ro-bind', workspace.frameworkRoot, workspace.frameworkRoot);
+    for (const path of workspace.masked ?? []) args.push('--tmpfs', path);
+  }
   args.push(
     workspace.mode === 'skills' ? '--ro-bind' : '--bind',
     workspace.root,

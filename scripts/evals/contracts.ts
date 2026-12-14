@@ -354,6 +354,8 @@ export interface AttemptWorkspace {
   baseline: string;
   frameworkRoot: string;
   mode: AdapterRequest['mode'];
+  /** Paths hidden under the read-only framework mount (an empty tmpfs on top); the B0 masks `skills`. */
+  masked?: readonly string[] | undefined;
 }
 export interface ContextBundle {
   root: string;
