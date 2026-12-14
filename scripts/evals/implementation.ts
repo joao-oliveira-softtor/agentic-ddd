@@ -9,6 +9,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type {
+  BundleManifest,
   ProjectStatus,
   NextReport,
   Proposal,
@@ -18,7 +19,7 @@ import { isMatching, match, P } from 'ts-pattern';
 import { renderReviewerBrief } from '../agent-briefs';
 import { decideAttempt } from '../orchestrate';
 import { parseReviewerReport } from '../reviewer-report';
-import { parseFinalReport } from './final-verification';
+import { COMPILE_MUTATED, parseFinalReport } from './final-verification';
 import type {
   AdapterResult,
   BenchmarkResult,
@@ -54,11 +55,17 @@ import {
   collaborators,
   type Benchmark,
   type IrView,
+  type TutorialItem,
 } from './tutorials';
 import { completeItem } from './solutions/matriculas';
 import { cliArgv, requireFinished, workspaceCommand } from './commands';
 import { parseImplementationReply } from './judge';
-import { oracleGreen, verifySubmission } from './reference';
+import {
+  compileOutput,
+  mutatedPaths,
+  oracleGreen,
+  verifySubmission,
+} from './reference';
 
 async function query(
   source: PreparedSource,
@@ -86,6 +93,14 @@ export const prepareTasksBaseline = (
   source: PreparedSource,
   options: RunOptions,
 ) => prepareBaseline('tasks', source, options);
+/** The prepared baseline lists exactly the planned items, and none is done yet. */
+export const plannedBaseline = (
+  status: ProjectStatus,
+  items: readonly TutorialItem[],
+) =>
+  status.items.length === items.length &&
+  items.every((item) => status.items.some((i) => i.id === item.id)) &&
+  !status.items.some((i) => i.baseState === 'done');
 export async function prepareBaseline(
   benchmark: Benchmark,
   source: PreparedSource,
@@ -157,13 +172,7 @@ export async function prepareBaseline(
         )
       ).result.stdout,
     ) as ProjectStatus;
-    if (
-      status.items.length !== tutorial.items.length ||
-      tutorial.items.some(
-        (item) => !status.items.some((i) => i.id === item.id),
-      ) ||
-      status.items.some((i) => i.baseState === 'done')
-    )
+    if (!plannedBaseline(status, tutorial.items))
       throw Error('Unexpected tutorial baseline');
     const proposal = await readFile(
       join(root, `changes/archive/${tutorial.changeSlug}/proposal.md`),
@@ -198,13 +207,19 @@ export async function prepareRunBaseline(
   )
     return prepareBaseline(manifest.benchmark, source, options);
   const { root } = await prepareBundleBaseline(source, options);
-  await query(
-    source,
-    root,
-    ['status', '--json'],
-    'preparation/status',
-    options,
-  );
+  const status = JSON.parse(
+    (
+      await query(
+        source,
+        root,
+        ['status', '--json'],
+        'preparation/status',
+        options,
+      )
+    ).result.stdout,
+  ) as ProjectStatus;
+  if (!plannedBaseline(status, planItems(manifest)))
+    throw Error('Unexpected bundle baseline');
   await writeFile(
     join(options.outDir, 'preparation/baseline-tree.json'),
     JSON.stringify(
@@ -538,6 +553,88 @@ function syntheticFailure(message: string): AdapterResult {
     diagnostic: message,
   };
 }
+/** B0: the item's packet, at the path the bundle's own manifest gives (`bundle.json` items[].packet). */
+async function bundlePacket(root: string, id: string): Promise<string> {
+  const manifest = JSON.parse(
+    await readFile(join(root, 'bundle/bundle.json'), 'utf8'),
+  ) as BundleManifest;
+  const path = manifest.layers.target.items.find((i) => i.id === id)?.packet;
+  if (!path) throw Error(`The bundle lists no packet for ${id}`);
+  return readFile(join(root, 'bundle', path), 'utf8');
+}
+/**
+ * `verify 0001` on a read-only copy of the accepted baseline. B0 first compiles a writable copy (the
+ * accepted bodies moved the source coordinates); compile runs the accepted code, so any change outside
+ * its own outputs fails the certification, and `verify 0001`, which runs the accepted tests, reads a
+ * new read-only copy of the result.
+ */
+export async function certifyChange(
+  source: PreparedSource,
+  baseline: string,
+  bundle: boolean,
+  runOptions: RunOptions,
+): Promise<BenchmarkResult['finalVerification']> {
+  const verify = async (root: string) => {
+    // B0 masks the authored skill here too, as during the turn (M3).
+    const workspace = await createAttemptWorkspace(
+      source,
+      root,
+      'skills',
+      bundle ? [join(source.frameworkRoot, 'skills')] : undefined,
+    );
+    try {
+      const command = await workspaceCommand(
+        workspace,
+        'verify-change',
+        cliArgv(workspace, ['verify', '0001', '--json']),
+        runOptions,
+        join(runOptions.outDir, 'verify-change'),
+      );
+      try {
+        return {
+          report: parseFinalReport(JSON.parse(command.result.stdout)),
+          command,
+        };
+      } catch {
+        return { report: null, command };
+      }
+    } finally {
+      await disposeWorkspace(workspace);
+    }
+  };
+  if (!bundle) return verify(baseline);
+  const workspace = await createAttemptWorkspace(
+    source,
+    baseline,
+    'implementation',
+  );
+  try {
+    const compiled = await workspaceCommand(
+      workspace,
+      'compile-change',
+      cliArgv(workspace, ['compile']),
+      runOptions,
+      join(runOptions.outDir, 'compile-change'),
+    );
+    const mutated = await Promise.all([
+      readTree(baseline),
+      readTree(workspace.root),
+    ]).then(
+      ([before, after]) =>
+        mutatedPaths(before, after, compileOutput).length > 0,
+      () => true,
+    );
+    // Checked first: code that writes and then makes compile fail must not turn a failure into infra_error.
+    if (mutated)
+      return { report: null, command: { ...compiled, name: COMPILE_MUTATED } };
+    return compiled.result.transport !== 'finished' ||
+      compiled.result.exitCode !== 0
+      ? { report: null, command: compiled }
+      : await verify(workspace.root);
+  } finally {
+    await disposeWorkspace(workspace);
+  }
+}
 export async function evaluateImplementation(
   manifest: RunManifest,
   source: PreparedSource,
@@ -752,10 +849,7 @@ export async function evaluateImplementation(
         const packet = python
           ? await pythonBriefText(initial, eligible)
           : bundle
-          ? await readFile(
-              join(itemBaseline, `bundle/target/packets/${packetName}.md`),
-              'utf8',
-            )
+          ? await bundlePacket(itemBaseline, eligible)
           : (
               await query(
                 source,
@@ -1067,50 +1161,12 @@ export async function evaluateImplementation(
       !options.signal.aborted &&
       !options.control?.stopReason()
     ) {
-      // B0: a writable copy, compiled first (the accepted bodies moved the source coordinates).
-      const workspace = await createAttemptWorkspace(
+      result.finalVerification = await certifyChange(
         source,
         baseline,
-        bundle ? 'implementation' : 'skills',
+        bundle,
+        runOptions,
       );
-      try {
-        const compiled = bundle
-          ? await workspaceCommand(
-              workspace,
-              'compile-change',
-              cliArgv(workspace, ['compile']),
-              runOptions,
-              join(runOptions.outDir, 'compile-change'),
-            )
-          : null;
-        const compileFailed =
-          compiled !== null &&
-          (compiled.result.transport !== 'finished' ||
-            compiled.result.exitCode !== 0);
-        const command =
-          compiled && compileFailed
-            ? compiled
-            : await workspaceCommand(
-                workspace,
-                'verify-change',
-                cliArgv(workspace, ['verify', '0001', '--json']),
-                runOptions,
-                join(runOptions.outDir, 'verify-change'),
-              );
-        let report: BenchmarkResult['finalVerification'] = null;
-        try {
-          if (compileFailed) throw Error('compile failed');
-          report = {
-            report: parseFinalReport(JSON.parse(command.result.stdout)),
-            command,
-          };
-        } catch {
-          report = { report: null, command };
-        }
-        result.finalVerification = report;
-      } finally {
-        await disposeWorkspace(workspace);
-      }
     }
     if (routing?.reviewer)
       result.review =
