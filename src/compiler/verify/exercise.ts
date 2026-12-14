@@ -96,23 +96,13 @@ const PRELOAD = fileURLToPath(
     import.meta.url,
   ),
 );
-// A manager's choice, recorded in ADR-0016: 30 s covers process start and compile, x10 covers a slower machine.
+// A manager's choice, recorded in ADR-0016: 30 s covers process start and compile; a mutant runs at most the whole base suite, so twice its wall time is room enough.
 const MUTANT_FLOOR_MS = 30_000;
-const MUTANT_FACTOR = 10;
+const MUTANT_FACTOR = 2;
 
-/** Deadline of a mutant run: a floor plus a multiple of the base time of the cases in its files, never beyond the command deadline. */
-export function mutantDeadline(
-  cases: readonly TestCaseResult[],
-  files: ReadonlySet<string>,
-): number {
-  const seconds = cases
-    .filter((c) => files.has(posix(c.file)))
-    .reduce((sum, c) => sum + (c.time ?? 0), 0);
-  return Math.min(
-    COMMAND_TIMEOUT_MS,
-    MUTANT_FLOOR_MS + MUTANT_FACTOR * 1000 * seconds,
-  );
-}
+/** Deadline of a mutant run, from the wall time of the base run, never beyond the command deadline. */
+export const mutantDeadline = (baseMs: number): number =>
+  Math.min(COMMAND_TIMEOUT_MS, MUTANT_FLOOR_MS + MUTANT_FACTOR * baseMs);
 
 const caseKey = (c: TestCaseResult) => `${c.file}:${c.line}:${c.name}`;
 
@@ -184,6 +174,8 @@ export async function exerciseRules(input: {
   command: readonly string[];
   ids: readonly string[];
   tests: TestRun;
+  /** Wall time of the base run of `tests`. */
+  baseMs: number;
 }): Promise<Map<string, MutantOutcome>> {
   const outcomes = new Map<string, MutantOutcome>();
   if (input.tests.collectionError) return outcomes;
@@ -202,10 +194,7 @@ export async function exerciseRules(input: {
               root: input.root,
               covering,
               ranges,
-              timeoutMs: mutantDeadline(
-                input.tests.cases,
-                new Set(covering.map((c) => posix(c.file))),
-              ),
+              timeoutMs: mutantDeadline(input.baseMs),
             }),
       );
   }

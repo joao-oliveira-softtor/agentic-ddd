@@ -69,7 +69,9 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
       `verify: proposal ${options.change} not found in ${config.changesDir}/ or in ${config.changesDir}/archive/`,
     );
   }
+  const started = performance.now();
   const tests = await runTests(config.verify.test, config.root);
+  const baseMs = performance.now() - started;
   const commands: CommandResult[] = [];
   for (const { name, command } of config.verify.commands) {
     commands.push({
@@ -84,6 +86,7 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
     command: config.verify.test,
     ids: ruleIds(proposal),
     tests,
+    baseMs,
   });
   const checkProblems: Coded[] = [
     ...check.errors.map((e) => ({

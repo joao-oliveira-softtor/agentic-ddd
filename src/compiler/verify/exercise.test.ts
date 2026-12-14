@@ -208,30 +208,12 @@ describe('mutationTargets (static and instance method with one name)', () => {
 });
 
 describe('mutantDeadline', () => {
-  const at = (file: string, time?: number): TestCaseResult => ({
-    name: 'x',
-    file,
-    line: 1,
-    status: 'passed',
-    covers: [],
-    ...(time === undefined ? {} : { time }),
-  });
-  const cases = [at('a.test.ts', 1.5), at('a.test.ts'), at('b.test.ts', 2)];
-
-  test('30 s plus ten times the base time of the mutant files', () => {
-    expect(mutantDeadline(cases, new Set(['a.test.ts']))).toBe(45_000);
-    expect(mutantDeadline(cases, new Set(['a.test.ts', 'b.test.ts']))).toBe(
-      65_000,
-    );
-  });
-  test('no time (or no file) leaves the 30 s floor', () => {
-    expect(mutantDeadline([], new Set(['a.test.ts']))).toBe(30_000);
-    expect(mutantDeadline(cases, new Set(['c.test.ts']))).toBe(30_000);
+  test('30 s plus twice the base run', () => {
+    expect(mutantDeadline(0)).toBe(30_000);
+    expect(mutantDeadline(10_000)).toBe(50_000);
   });
   test('never beyond the command deadline', () => {
-    expect(mutantDeadline([at('a.test.ts', 1e6)], new Set(['a.test.ts']))).toBe(
-      COMMAND_TIMEOUT_MS,
-    );
+    expect(mutantDeadline(COMMAND_TIMEOUT_MS)).toBe(COMMAND_TIMEOUT_MS);
   });
 });
 
@@ -250,6 +232,7 @@ describe('exerciseRules', () => {
       command: ['bun', 'does-not-run'],
       ids,
       tests,
+      baseMs: 0,
     });
   const ok = (cases: TestCaseResult[]): TestRun => ({ exitCode: 0, cases });
 
@@ -279,6 +262,7 @@ describe('exerciseRules', () => {
         command: ['bun', 'does-not-run'],
         ids: [id, 'operator:order-operator'],
         tests: ok([kase([id, 'operator:order-operator'], 'passed')]),
+        baseMs: 0,
       });
       expect([...out]).toEqual([[id, 'not-found']]);
     } finally {
@@ -299,6 +283,7 @@ describe('exerciseRules', () => {
         command: ['bun', 'test', './examples/orders/test'],
         ids: ['method:Order.cancel', 'operator:order-operator'],
         tests,
+        baseMs: 0,
       });
       expect([...outcomes]).toEqual([['method:Order.cancel', 'killed']]);
     },

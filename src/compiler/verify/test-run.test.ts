@@ -52,7 +52,6 @@ describe('parseJUnit', () => {
         line: 2,
         status: 'passed',
         covers: ['method:A.b'],
-        time: 0.1,
       },
       {
         name: '[covers: method:A.c, criterion:0002/x] falha',
@@ -60,7 +59,6 @@ describe('parseJUnit', () => {
         line: 5,
         status: 'failed',
         covers: ['method:A.c', 'criterion:0002/x'],
-        time: 0.2,
       },
       {
         name: 'sem covers pulado',
@@ -68,7 +66,6 @@ describe('parseJUnit', () => {
         line: 8,
         status: 'skipped',
         covers: [],
-        time: 0,
       },
     ]);
   });
@@ -212,6 +209,7 @@ describe('runTests', () => {
       const run = await runTests(['bun', 'test'], dir, {}, 3000);
       expect(Date.now() - started).toBeLessThan(10_000);
       expect(run.collectionError).toContain('JUnit');
+      expect(run.exitCode).toBe(1);
     },
     CLI_TEST_TIMEOUT_MS,
   );

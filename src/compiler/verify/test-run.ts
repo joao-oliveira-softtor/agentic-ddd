@@ -14,8 +14,6 @@ export interface TestCaseResult {
   readonly line: number;
   readonly status: TestStatus;
   readonly covers: string[];
-  /** Seconds the case took, from the JUnit `time` attribute; 0 when absent. */
-  readonly time?: number;
 }
 
 export interface TestRun {
@@ -72,7 +70,6 @@ export function parseJUnit(xml: string): TestCaseResult[] {
       line: Number(attributes.line ?? 0),
       status,
       covers: parseCovers(name),
-      time: Number(attributes.time ?? 0) || 0,
     });
   }
   return cases;
@@ -98,6 +95,28 @@ export function isEmptySuite(run: {
   );
 }
 
+// With a deadline, `run` kills the whole process tree and does not wait for a grandchild that holds the pipes; without one the spawn is the plain one, so a base run keeps its old interrupt behavior.
+async function execute(
+  args: string[],
+  cwd: string,
+  env: Record<string, string>,
+  timeoutMs: number | undefined,
+): Promise<{ exitCode: number; stderr: string }> {
+  if (timeoutMs !== undefined) {
+    const result = await run(args, cwd, { env, timeoutMs });
+    return { exitCode: result.code ?? 1, stderr: result.stderr };
+  }
+  const proc = Bun.spawn(args, {
+    cwd,
+    env,
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  // Drain concurrently: a large suite can fill the pipe before exiting.
+  const stderr = new Response(proc.stderr).text();
+  return { exitCode: await proc.exited, stderr: await stderr };
+}
+
 export async function runTests(
   command: readonly string[],
   cwd: string,
@@ -107,17 +126,12 @@ export async function runTests(
   const dir = await mkdtemp(join(tmpdir(), 'agentic-verify-'));
   const outfile = join(dir, 'junit.xml');
   try {
-    // `run` kills the whole process tree at the deadline and does not wait for a grandchild that holds the pipes; the missing JUnit then reads as a collection error.
-    const result = await run(
+    const { exitCode, stderr } = await execute(
       [...command, '--reporter=junit', `--reporter-outfile=${outfile}`],
       cwd,
-      {
-        env: { ...process.env, [VERIFY_ENV]: '1', ...env },
-        timeoutMs,
-      },
+      { ...process.env, [VERIFY_ENV]: '1', ...env },
+      timeoutMs,
     );
-    const exitCode = result.code ?? 1;
-    const stderr = result.stderr;
     const xml = await readFile(outfile, 'utf8').catch(() => '');
     const cases = parseJUnit(xml);
     const valid =
@@ -125,6 +139,7 @@ export async function runTests(
     // Bun omits import/setup errors from JUnit, even when other tests pass.
     const unhandled = UNHANDLED_ERROR.test(stderr);
     const incomplete =
+      !valid ||
       unhandled ||
       (exitCode !== 0 && !cases.some((c) => c.status === 'failed'));
     const emptySuite = isEmptySuite({ stderr, cases });
@@ -133,7 +148,7 @@ export async function runTests(
       cases,
       ...(emptySuite ? { emptySuite: true } : {}),
       ...(!valid || unhandled ? { crashed: true as const } : {}),
-      ...(!valid || incomplete || emptySuite
+      ...(incomplete || emptySuite
         ? {
             collectionError:
               'JUnit collection is missing, invalid or incomplete; cannot verify completion',

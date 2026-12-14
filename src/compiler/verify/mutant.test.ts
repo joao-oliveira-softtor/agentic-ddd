@@ -48,6 +48,10 @@ beforeAll(async () => {
     join(root, 'q.test.ts'),
     "import { test } from 'bun:test';\nimport { Q } from './q';\ntest('q', () => {\n  const q = new Q();\n  while (!q.isEmpty()) q.pop();\n});\n",
   );
+  await writeFile(
+    join(root, 'slow.test.ts'),
+    "import { beforeAll, test } from 'bun:test';\nimport { Q } from './q';\nbeforeAll(() => Bun.sleep(3000));\ntest('slow', () => void Q);\n",
+  );
   await writeFile(join(root, 'rule.ts'), RULE);
   // Two rows under one title (one key): only the first fails when `double` is emptied.
   await writeFile(
@@ -294,20 +298,20 @@ test(
   CLI_TEST_TIMEOUT_MS,
 );
 
-test('exerciseRules gives an infinite-loop mutant a deadline from the base time, not ten minutes', async () => {
-  const tests = await runTests(['bun', 'test', './q.test.ts'], root);
-  const started = Date.now();
+const qIr = {
+  entities: [
+    {
+      source: 'q.ts:2',
+      methods: [{ id: 'method:Q.isEmpty', name: 'isEmpty', static: false }],
+      invariants: [],
+    },
+  ],
+  useCases: [],
+} as unknown as IR;
+const exerciseQ = async (file: string, baseMs: number) => {
+  const tests = await runTests(['bun', 'test', `./${file}`], root);
   const outcomes = await exerciseRules({
-    ir: {
-      entities: [
-        {
-          source: 'q.ts:2',
-          methods: [{ id: 'method:Q.isEmpty', name: 'isEmpty', static: false }],
-          invariants: [],
-        },
-      ],
-      useCases: [],
-    } as unknown as IR,
+    ir: qIr,
     root,
     command: ['bun', 'test'],
     ids: ['method:Q.isEmpty'],
@@ -315,10 +319,24 @@ test('exerciseRules gives an infinite-loop mutant a deadline from the base time,
       ...tests,
       cases: tests.cases.map((c) => ({ ...c, covers: ['method:Q.isEmpty'] })),
     },
+    baseMs,
   });
-  expect(outcomes.get('method:Q.isEmpty')).toBe('killed');
+  return outcomes.get('method:Q.isEmpty');
+};
+
+test('exerciseRules gives an infinite-loop mutant a deadline from the base run, not ten minutes', async () => {
+  const started = Date.now();
+  expect(await exerciseQ('q.test.ts', 0)).toBe('killed');
   expect(Date.now() - started).toBeLessThan(60_000);
 }, 90_000); // the 30 s floor plus the run's own time, above the usual limit
+
+test(
+  'a slow beforeAll in the covering file is not a kill: the deadline counts the whole base run',
+  async () => {
+    expect(await exerciseQ('slow.test.ts', 4000)).toBe('survived');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
 
 test(
   'test.each rows under one key: a row failing under the mutant kills it even if another row passes',
