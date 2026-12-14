@@ -65,6 +65,7 @@ const lines = (text: string): number => (text.match(/\n/g) ?? []).length;
 /**
  * Compara dois conteúdos do mesmo arquivo e acusa mudança fora do corpo atribuído
  * ou na contagem de linhas do corpo (as coordenadas `source` entram nos gerados).
+ * `allowLineGrowth` (só o B0 liga): o verificador recompila os gerados, então a contagem pode mudar.
  */
 export function bodyOnlyFindings(
   before: string,
@@ -72,6 +73,7 @@ export function bodyOnlyFindings(
   className: string,
   methodName: string,
   path: string,
+  allowLineGrowth = false,
 ): string[] {
   const findings: string[] = [];
   try {
@@ -83,8 +85,9 @@ export function bodyOnlyFindings(
     )
       findings.push(`Bytes outside assigned body changed: ${path}`);
     if (
+      !allowLineGrowth &&
       lines(before.slice(oldBody.start, oldBody.end)) !==
-      lines(after.slice(newBody.start, newBody.end))
+        lines(after.slice(newBody.start, newBody.end))
     )
       findings.push(`Body line count changed: ${path}`);
   } catch (error) {
@@ -146,6 +149,7 @@ export function classScopeFindings(
   after: string,
   className: string,
   path: string,
+  allowLineGrowth = false,
 ): string[] {
   const findings: string[] = [];
   try {
@@ -157,8 +161,9 @@ export function classScopeFindings(
     )
       findings.push(`Bytes outside assigned class changed: ${path}`);
     if (
+      !allowLineGrowth &&
       lines(before.slice(old.start, old.end)) !==
-      lines(after.slice(next.start, next.end))
+        lines(after.slice(next.start, next.end))
     )
       findings.push(`Class line count changed: ${path}`);
     if (old.header !== next.header)

@@ -97,15 +97,17 @@ export function scopeFindings(
   className: string,
   method: string,
   path: string,
+  allowLineGrowth = false,
 ): string[] {
   return isClassScopeItem(item)
-    ? classScopeFindings(before, after, className, path)
-    : bodyOnlyFindings(before, after, className, method, path);
+    ? classScopeFindings(before, after, className, path, allowLineGrowth)
+    : bodyOnlyFindings(before, after, className, method, path, allowLineGrowth);
 }
 export async function auditSubmission(
   baselineRoot: string,
   submissionRoot: string,
   item: string,
+  allowLineGrowth = false,
 ): Promise<AuditReport> {
   const assignment = findItem(item);
   if (!assignment) throw Error(`Unknown assignment: ${item}`);
@@ -176,6 +178,7 @@ export async function auditSubmission(
         assignment.className!,
         assignment.method!,
         path,
+        allowLineGrowth,
       ),
     );
   }
