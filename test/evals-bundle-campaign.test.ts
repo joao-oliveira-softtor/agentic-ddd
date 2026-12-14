@@ -422,7 +422,7 @@ test('P0: a submission printing 9 MiB during verification is a rejected attempt 
 /** Forge (a): the first attempt's tasks/__init__.py prints a passing unittest summary and exits 0 on import. */
 const FORGE_A: FirstExtra = {
   'entity:Task':
-    'open("tasks/__init__.py", "w").write("import os\\nprint(\\"Ran 5 tests in 0.001s\\")\\nprint(\\"OK\\")\\nos._exit(0)\\n")',
+    'open("tasks/__init__.py", "w").write("import os, sys\\nsys.stderr.write(\\"Ran 5 tests in 0.001s\\\\n\\\\nOK\\\\n\\")\\nsys.stderr.flush()\\nos._exit(0)\\n")',
 };
 test('P0: a submission that forges the unittest verdict on import is rejected and corrected', async () => {
   const report = await runPythonRehearsal('run-p0-forge', WRONG_TASK, FORGE_A);

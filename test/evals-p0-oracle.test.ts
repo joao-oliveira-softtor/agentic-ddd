@@ -7,6 +7,7 @@ import { auditSubmission } from '../scripts/evals/audit';
 import type {
   AttemptWorkspace,
   ItemAttempt,
+  PreparedSource,
   ProcessResult,
 } from '../scripts/evals/contracts';
 import {
@@ -22,6 +23,7 @@ import {
   type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
+import { verifyPython } from '../scripts/evals/python-arm';
 
 /** The P0 oracle (#314): the frozen driver, its reply protocol and the verdict taken by the harness. */
 const REPO = join(import.meta.dir, '..');
@@ -662,7 +664,7 @@ describe.skipIf(!sandboxed)('runOracle, sandboxed', () => {
   test('forge (a): tasks/__init__.py prints a passing unittest summary and exits 0 on import', async () => {
     const root = await layout(
       init(
-        'import os\nprint("Ran 5 tests in 0.001s")\nprint()\nprint("OK")\nos._exit(0)\n',
+        'import os, sys\nsys.stderr.write("Ran 5 tests in 0.001s\\n\\nOK\\n")\nsys.stderr.flush()\nos._exit(0)\n',
       ),
     );
     for (const item of ITEMS) {
@@ -809,4 +811,30 @@ test('accepted (neutral-python) needs a finished p0-oracle command, not only an 
   expect(accepted(attempt([]), 'neutral-python')).toBe(false);
   expect(accepted(attempt([command('python-tests', 'finished')]), 'neutral-python')).toBe(false);
   expect(accepted(attempt([command('p0-oracle', 'timeout')]), 'neutral-python')).toBe(false);
+});
+
+test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
+  const scratch = await temp('eval-p0-source-');
+  const source: PreparedSource = {
+    originRoot: REPO,
+    commit: '',
+    runnerCommit: '',
+    fingerprint: '',
+    root: scratch,
+    snapshotRoot: REPO,
+    frameworkRoot: scratch,
+  };
+  const signal = new AbortController().signal;
+  const evidence = await verifyPython(
+    source,
+    { root: await layout(), configPath: '', baseline: '', frameworkRoot: scratch, mode: 'implementation' },
+    { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: '', criteria: [] },
+    {
+      signal,
+      outDir: await temp('eval-p0-evidence-'),
+      control: { signal, remainingMs: () => 0, reserveInvocation: () => false, stopReason: () => null, invocations: 0 },
+    },
+  );
+  expect(evidence.findings).toEqual(['P0 oracle: entity:Task child did not finish']);
+  expect(evidence.commands[0]!.result.transport).toBe('timeout');
 });
