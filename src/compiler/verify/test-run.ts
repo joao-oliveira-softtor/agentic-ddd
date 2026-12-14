@@ -108,14 +108,19 @@ export async function runTests(
         env: { ...process.env, [VERIFY_ENV]: '1', ...env },
         stdout: 'ignore',
         stderr: 'pipe',
-        // On the deadline Bun kills the run (SIGTERM); the missing JUnit then reads as a collection error.
-        ...(timeoutMs === undefined ? {} : { timeout: timeoutMs }),
+        // On the deadline Bun kills the run; SIGKILL because a test can ignore SIGTERM. The missing JUnit then reads as a collection error.
+        ...(timeoutMs === undefined
+          ? {}
+          : { timeout: timeoutMs, killSignal: 'SIGKILL' as const }),
       },
     );
     // Drain concurrently: a large suite can fill the pipe before exiting.
     const stderrPromise = new Response(proc.stderr).text();
     const exitCode = await proc.exited;
-    const stderr = await stderrPromise;
+    // A child of the killed run may still hold the pipe: do not wait for it, and drop the read.
+    const killed = timeoutMs !== undefined && proc.signalCode === 'SIGKILL';
+    if (killed) stderrPromise.catch(() => undefined);
+    const stderr = killed ? '' : await stderrPromise;
     const xml = await readFile(outfile, 'utf8').catch(() => '');
     const cases = parseJUnit(xml);
     const valid =

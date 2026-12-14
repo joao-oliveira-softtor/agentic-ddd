@@ -53,6 +53,11 @@ beforeAll(async () => {
     join(root, 'each.test.ts'),
     "import { expect, test } from 'bun:test';\nimport { double } from './rule';\ntest.each([[2, 4], [null, null]])('[covers: fn] rows', (n, want) => {\n  if (n === null) return void double(1);\n  expect(double(n)).toBe(want);\n});\n",
   );
+  // Under the mutant: leaves a child holding stderr, then never returns.
+  await writeFile(
+    join(root, 'grand.test.ts'),
+    "import { test } from 'bun:test';\nimport { double } from './rule';\ntest('grand', () => {\n  if (double(1) !== undefined) return;\n  Bun.spawn(['sleep', '20'], { stdio: ['ignore', 'inherit', 'inherit'] });\n  while (true);\n});\n",
+  );
   await writeFile(join(root, 'other.ts'), 'export const x = { a: 1 };\n');
   await writeFile(join(root, 'rule.test.ts'), TEST);
   await mkdir(join(root, 'sub'));
@@ -279,6 +284,22 @@ test(
     const rows = base.cases.filter((c) => c.name.includes('rows'));
     expect(rows).toHaveLength(2);
     expect(await mutate(rows, [body(RULE, 'function double')])).toBe('killed');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'a run killed at the deadline does not wait for a child that holds stderr',
+  async () => {
+    const started = Date.now();
+    expect(
+      await mutate(
+        other('grand.test.ts', 'grand', 3),
+        [body(RULE, 'function double')],
+        { timeoutMs: 3000 },
+      ),
+    ).toBe('killed');
+    expect(Date.now() - started).toBeLessThan(10_000);
   },
   CLI_TEST_TIMEOUT_MS,
 );
