@@ -18,7 +18,10 @@ import { isMatching, match, P } from 'ts-pattern';
 import { renderReviewerBrief } from '../agent-briefs';
 import { decideAttempt } from '../orchestrate';
 import { parseReviewerReport } from '../reviewer-report';
-import { parseFinalReport } from './final-verification';
+import {
+  certificationCommandName,
+  parseFinalReport,
+} from './final-verification';
 import type {
   AdapterResult,
   BenchmarkResult,
@@ -46,7 +49,13 @@ import {
   type IrView,
 } from './tutorials';
 import { completeItem } from './solutions/matriculas';
-import { cliArgv, requireFinished, workspaceCommand } from './commands';
+import {
+  COMMAND_TIMEOUT_MS,
+  cliArgv,
+  commandTimeoutMs,
+  requireFinished,
+  workspaceCommand,
+} from './commands';
 import { parseImplementationReply } from './judge';
 import { oracleGreen, verifySubmission } from './reference';
 
@@ -978,6 +987,8 @@ export async function evaluateImplementation(
         'skills',
       );
       try {
+        // A timeout counts against the executor only when the command's own limit applied, not the run's budget.
+        const ownLimit = commandTimeoutMs(runOptions) === COMMAND_TIMEOUT_MS;
         const command = await workspaceCommand(
           workspace,
           'verify-change',
@@ -985,16 +996,19 @@ export async function evaluateImplementation(
           runOptions,
           join(runOptions.outDir, 'verify-change'),
         );
-        let report: BenchmarkResult['finalVerification'] = null;
+        let report: ReturnType<typeof parseFinalReport> = null;
         try {
-          report = {
-            report: parseFinalReport(JSON.parse(command.result.stdout)),
-            command,
-          };
+          report = parseFinalReport(JSON.parse(command.result.stdout));
         } catch {
-          report = { report: null, command };
+          // No readable report; certificationCommandName classifies why.
         }
-        result.finalVerification = report;
+        result.finalVerification = {
+          report,
+          command: {
+            ...command,
+            name: certificationCommandName(command.result, report, ownLimit),
+          },
+        };
       } finally {
         await disposeWorkspace(workspace);
       }

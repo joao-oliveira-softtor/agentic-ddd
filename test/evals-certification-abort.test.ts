@@ -1,0 +1,175 @@
+import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
+import { appendFile, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { VerifyReport } from '@agentic-ddd/compiler';
+import {
+  certificationCommandName,
+  finalVerificationState,
+} from '../scripts/evals/final-verification';
+import {
+  evaluateImplementation,
+  prepareTasksBaseline,
+} from '../scripts/evals/implementation';
+import type { ProcessResult } from '../scripts/evals/contracts';
+import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
+import { completeItem } from './helpers/tasks-solution';
+import { evalManifest, frozenSource } from './helpers/evals';
+
+// Same guard as evals-implementation: the benchmark does not run inside domain verify.
+const insideVerify = process.env.AGENTIC_DDD_VERIFY === '1';
+const test = bunTest.skipIf(insideVerify);
+
+const report = (status: 'done' | 'failed') =>
+  ({
+    change: '0001',
+    title: 'Tasks',
+    status,
+    gates: Array.from({ length: 7 }, (_, i) => ({
+      id: `G${i + 1}`,
+      name: 'gate',
+      status: status === 'done' || i > 0 ? 'passed' : 'failed',
+      findings: [],
+      warnings: [],
+    })),
+  }) as unknown as VerifyReport;
+const result = (over: Partial<ProcessResult>): ProcessResult => ({
+  transport: 'finished',
+  exitCode: 0,
+  signal: null,
+  stdout: '',
+  stderr: '',
+  durationMs: 1,
+  evidence: [],
+  diagnostic: null,
+  ...over,
+});
+
+test('a certification that started and ended without its report is recorded as aborted', () => {
+  const aborted = 'verify-change-aborted';
+  const name = (
+    over: Partial<ProcessResult>,
+    r: VerifyReport | null,
+    ownLimit = true,
+  ) => certificationCommandName(result(over), r, ownLimit);
+  // Started (finished, or timed out at the command's own limit) without a usable end.
+  expect(name({ exitCode: null, signal: 'SIGKILL' }, null)).toBe(aborted);
+  expect(name({ exitCode: 1 }, null)).toBe(aborted);
+  expect(name({ exitCode: 0, signal: 'SIGTERM' }, report('done'))).toBe(
+    aborted,
+  );
+  expect(name({ exitCode: 2 }, report('failed'))).toBe(aborted);
+  expect(name({ exitCode: 137 }, report('done'))).toBe(aborted);
+  expect(
+    name({ transport: 'timeout', exitCode: null, signal: 'SIGTERM' }, null),
+  ).toBe(aborted);
+  // A readable report with exit 0 or 1 keeps the ordinary name.
+  expect(name({ exitCode: 0 }, report('done'))).toBe('verify-change');
+  expect(name({ exitCode: 1 }, report('failed'))).toBe('verify-change');
+  // The run's budget, not the command's limit, cut it: not the executor's act.
+  expect(
+    name(
+      { transport: 'timeout', exitCode: null, signal: 'SIGTERM' },
+      null,
+      false,
+    ),
+  ).toBe('verify-change');
+  // Spawn failure and cancellation stay infrastructure.
+  expect(name({ transport: 'infra_error', exitCode: null }, null)).toBe(
+    'verify-change',
+  );
+  expect(name({ transport: 'cancelled', exitCode: null }, null)).toBe(
+    'verify-change',
+  );
+});
+
+test('an aborted certification is a behaviour failure; other unreadable ends stay infrastructure', () => {
+  const final = (name: string, over: Partial<ProcessResult>) => ({
+    report: null,
+    command: { name, argv: [], result: result(over) },
+  });
+  for (const over of [
+    { exitCode: null, signal: 'SIGKILL' },
+    { exitCode: 2 },
+    { transport: 'timeout' as const, exitCode: null, signal: 'SIGTERM' },
+  ])
+    expect(finalVerificationState(final('verify-change-aborted', over))).toBe(
+      'behavior_failed',
+    );
+  for (const over of [
+    { exitCode: null, signal: 'SIGKILL' },
+    { transport: 'timeout' as const, exitCode: null },
+    { transport: 'infra_error' as const, exitCode: null },
+    { transport: 'cancelled' as const, exitCode: null },
+  ])
+    expect(finalVerificationState(final('verify-change', over))).toBe(
+      'infra_error',
+    );
+});
+
+let fixture: Awaited<ReturnType<typeof frozenSource>>;
+let out: string;
+beforeAll(async () => {
+  if (insideVerify) return;
+  fixture = await frozenSource();
+  out = await mkdtemp(join(tmpdir(), 'eval-certification-abort-'));
+  await prepareTasksBaseline(fixture.source, {
+    outDir: out,
+    real: false,
+    signal: new AbortController().signal,
+  });
+}, 60000);
+afterAll(async () => {
+  await fixture?.cleanup();
+  if (out) await rm(out, { recursive: true, force: true });
+}, 60000);
+
+// Passes as a normal test in item verification; kills the CLI only in `verify 0001`.
+const KILL_CERTIFIER = `
+import { readFileSync } from 'node:fs';
+const parent = readFileSync('/proc/' + process.ppid + '/cmdline', 'utf8').split('\\0');
+if (parent.includes('verify') && parent.includes('0001') && !parent.includes('--item'))
+  process.kill(process.ppid, 'SIGKILL');
+`;
+test('an accepted test that kills the certifying CLI makes the final verification a behaviour failure', async () => {
+  const ids = [
+    'entity:Task',
+    'method:Task.complete',
+    'usecase:create_task',
+    'usecase:complete_task',
+    'operator:task-operator',
+  ];
+  const adapter = createScriptedAdapter(
+    ids.map((id) => ({
+      finalText: '{"status":"done","summary":"offline fixture"}',
+      before: async (req) => {
+        await completeItem(req.cwd, req.id);
+        if (id === 'entity:Task')
+          await appendFile(
+            join(req.cwd, 'app/test/entity-Task.test.ts'),
+            KILL_CERTIFIER,
+          );
+      },
+    })),
+  );
+  const [benchmark] = await evaluateImplementation(
+    evalManifest,
+    fixture.source,
+    new Map([['scripted', adapter]]),
+    {
+      outDir: join(out, 'abort'),
+      real: false,
+      signal: new AbortController().signal,
+    },
+  );
+  expect(benchmark!.items.map((i) => i.state)).toEqual(
+    Array(5).fill('accepted'),
+  );
+  expect(benchmark!.finalVerification?.command.name).toBe(
+    'verify-change-aborted',
+  );
+  expect(benchmark!.finalVerification?.report).toBeNull();
+  expect(finalVerificationState(benchmark!.finalVerification)).toBe(
+    'behavior_failed',
+  );
+}, 180000);

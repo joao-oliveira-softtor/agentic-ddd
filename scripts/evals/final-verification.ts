@@ -1,5 +1,5 @@
 import type { VerifyReport } from '@agentic-ddd/compiler';
-import type { BenchmarkResult } from './contracts';
+import type { BenchmarkResult, ProcessResult } from './contracts';
 import { changeReportSchema } from './report-schema';
 
 export function parseFinalReport(value: unknown): VerifyReport | null {
@@ -20,10 +20,34 @@ export function parseFinalReport(value: unknown): VerifyReport | null {
   return parsed.data;
 }
 
+const ABORTED = 'verify-change-aborted';
+
+/**
+ * The certification reruns the executor's accepted tests as children of the CLI.
+ * Started (finished, or timed out at the command's own limit) and ended without a
+ * report, by a signal or with an exit code outside {0, 1}: the executor's code
+ * ended it. The name is recorded at run time, so older evidence keeps its class.
+ */
+export function certificationCommandName(
+  result: ProcessResult,
+  report: VerifyReport | null,
+  ownLimit: boolean,
+): 'verify-change' | typeof ABORTED {
+  const started =
+    result.transport === 'finished' ||
+    (result.transport === 'timeout' && ownLimit);
+  const unreadable =
+    !report ||
+    result.signal !== null ||
+    (result.exitCode !== 0 && result.exitCode !== 1);
+  return started && unreadable ? ABORTED : 'verify-change';
+}
+
 export function finalVerificationState(
   final: BenchmarkResult['finalVerification'],
 ): 'verified' | 'behavior_failed' | 'infra_error' | 'not_run' {
   if (!final) return 'not_run';
+  if (final.command.name === ABORTED) return 'behavior_failed';
   const report = parseFinalReport(final.report);
   if (final.command.result.transport !== 'finished' || !report)
     return 'infra_error';
