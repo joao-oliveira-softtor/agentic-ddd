@@ -1,12 +1,13 @@
 # Pre-registration: bundle measurement (#122, ADR-0007 D14)
 
-Version: 0.3.0
+Version: 0.3.1
 Date: 2026-12-14
 Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
 
 This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests come in a later wave. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
 Change log:
+- 0.3.1 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
   - Owner, 2026-12-14, sample: "Medir com 4 itens" (`entity:Task`, `method:Task.complete`, `usecase:create_task`, `usecase:complete_task`). `operator:task-operator` leaves the items; the delta has no operator and the text refuses it with `lang.not-proposable`. 8 item-runs per arm (was 10).
@@ -121,7 +122,7 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 ## Offline rehearsal (Phase 3, zero inference cost)
 
-- Scripted adapter only. The rehearsal is meant to run the whole pipeline end to end: arms, manifests, aggregation, the reading rule, and the check that this text matches the manifests (as `test/evals-control-rehearsal.test.ts` does). Only the first part exists in 0.2.0; see "Done" and "Still to come" below.
+- Scripted adapter only. As of 0.3.1 the rehearsal covers the whole pipeline end to end: the B0 and P0 arms run from the real manifests (`test/evals-bundle-campaign.test.ts`), aggregation of the four runs and the reading rule (`classifyBundle`: `recommend` with cost, `inconclusive` with a slot not run or an attempt without usage), the checks that this text matches the manifests and the reading constants (`test/evals-bundle-reading.test.ts`), and token usage with the derived cost.
 - The P0 tests (written from the acceptance examples) are created in the rehearsal wave, frozen, and their hashes recorded in this file before any real run.
 - The frozen P0 tests (`evals/campaigns/cycle-23-bundle/p0-tests/`, `expected.json`), recorded here as that line asks; no threshold or number changes:
   - `test_entity_task.py`: 5 tests, sha256 `8f022d653390a22275477f19a72f92b9ad7085e124c677ea2805fdee79f8b6c7`
@@ -132,7 +133,7 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 Done in 0.2.0 (`test/evals-bundle-rehearsal.test.ts`, in the evals suite, Linux with bubblewrap): the pipeline from `compileBundle` to `verify 0001` returning `done`, with the scripted adapter standing in for the executor on each item in wave order, and the per-run record (`bundleRunSchema` in `scripts/evals/bundle-rehearsal.ts`) carrying initial and final acceptance, corrections, certified runs and timeouts, as in the cycle-21 aggregate. Offline proof: the scripted adapter's executor process runs under bubblewrap with no network and an empty environment, and the test checks both with planted sentinels; the `agentic` children get an environment without variables named like credentials (a denylist, not a network restriction), and the harness's own git and tar helpers still inherit the test's environment. The executor is a fixed solution per item, written by the adapter's `before` callback in the test process from the item, not from the packet: the rehearsal shows the pipeline works with a correct executor, not that a packet is enough for a model. The per-run record counts like the cycle-21 aggregate: rates over the planned items, and a run is certified only with every planned item accepted, `verify NNNN` `done` and the origin unchanged.
 
-Still to come before any real run, none of it covered by 0.2.0: the manifests and arms above, aggregation and the reading rule, the P0 tests and their hashes, token usage and cost in the record, and the same configuration across stages.
+Still to come before any real run, only the authorization steps: the `sourceRef`, the money budget, and the bundle hash at that `sourceRef`.
 
 Out of this campaign: the comprehension questions, their call cap and the `unscored` outcome (owner and coordinator, 2026-12-14).
 
