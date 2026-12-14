@@ -115,7 +115,7 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
     : '';
 };
 
-/** G4 result of the mutant of a rule: `survived` and `not-applied` fail; `unsupported` (a verify.test that is not a direct `bun test`) only warns, since the fix is configuration. */
+/** G4 result of the mutant of a rule: `survived` and `not-applied` fail; `unsupported` (a verify.test that is not a direct `bun test`) and `not-found` (the body is not in its source) only warn, since the fix is configuration. */
 export function exerciseFindings(
   id: string,
   exercise: ReadonlyMap<string, MutantOutcome> | undefined,
@@ -157,6 +157,18 @@ export function exerciseFindings(
             code: 'verify.rule-exercise-unsupported',
             message: `${id}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
             fix: 'set verify.test to a direct `bun test` command',
+            source,
+          },
+        ],
+      };
+    case 'not-found':
+      return {
+        ...none,
+        warnings: [
+          {
+            code: 'verify.rule-exercise-unsupported',
+            message: `${id}: the body that implements it was not found in its source, so it was not checked that a test exercises it`,
+            fix: 'declare it with a plain method name on its decorated class',
             source,
           },
         ],

@@ -294,6 +294,21 @@ describe('evaluateGates', () => {
       ]);
     });
 
+    test('not-found only warns, with the unsupported code: G4 stays passed', () => {
+      const result = g4('not-found');
+      expect(result.status).toBe('passed');
+      expect(
+        result.warnings.filter((w) => w.code !== 'verify.rule-modified-review'),
+      ).toEqual([
+        {
+          code: 'verify.rule-exercise-unsupported',
+          message: `${RULE}: the body that implements it was not found in its source, so it was not checked that a test exercises it`,
+          fix: 'declare it with a plain method name on its decorated class',
+          source: 'examples/orders/test/order.test.ts:20',
+        },
+      ]);
+    });
+
     test('exerciseFindings: killed, no map and no entry give nothing; no case gives a null source', () => {
       const none = { findings: [], warnings: [] };
       const map = (o: MutantOutcome) => new Map([['r', o]]);

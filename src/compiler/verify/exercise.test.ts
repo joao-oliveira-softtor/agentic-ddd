@@ -84,6 +84,8 @@ describe('mutationTargets (two candidates of each kind)', () => {
     'class A { m1() { return 1; } m2() { return 2; } }',
     '@Dec()',
     'class B { m1() { return 3; } m2() { return 4; } execute() { return 5; } }',
+    '@Dec()',
+    "class Q { 'cancel'() { return 6; } }",
     '',
   ].join('\n');
   let dir: string;
@@ -122,6 +124,17 @@ describe('mutationTargets (two candidates of each kind)', () => {
       },
     ],
   } as unknown as IR;
+  // A quoted method name is not found by `findMethod`.
+  const quoted = {
+    entities: [
+      {
+        source: 'a.ts:5',
+        methods: [{ id: 'method:Q.cancel', name: 'cancel', static: false }],
+        invariants: [{ id: 'invariant:Q/all', on: null }],
+      },
+    ],
+    useCases: [],
+  } as unknown as IR;
   const bodies = (id: string) =>
     (mutationTargets(fake, dir, id) ?? []).map((r) =>
       SRC.slice(r.start, r.end),
@@ -144,15 +157,19 @@ describe('mutationTargets (two candidates of each kind)', () => {
   test('invariant of a use case: its execute body', () => {
     expect(bodies('invariant:runs/z')).toEqual(['{ return 5; }']);
   });
-  test('unknown ids, a use case without execute and one without invariants have no target', () => {
+  test('unknown ids and a use case without invariants have no target', () => {
     for (const id of [
       'method:B.nope',
       'usecase:nope',
-      'usecase:no-execute',
       'invariant:nope',
       'invariant:no-execute/q',
     ])
       expect(mutationTargets(fake, dir, id)).toBeNull();
+  });
+  test('a rule that is in the IR but whose body is not in the source has an empty target list', () => {
+    expect(mutationTargets(fake, dir, 'usecase:no-execute')).toEqual([]);
+    expect(mutationTargets(quoted, dir, 'method:Q.cancel')).toEqual([]);
+    expect(mutationTargets(quoted, dir, 'invariant:Q/all')).toEqual([]);
   });
 });
 
@@ -216,6 +233,28 @@ describe('exerciseRules', () => {
     ).toEqual(new Map());
     const vo = 'valueobject:OrderItem';
     expect(await run(ok([kase([vo], 'passed')]), [vo])).toEqual(new Map());
+  });
+
+  test('a rule whose body is not found is not-found, an operator has no outcome', async () => {
+    const id = 'usecase:no-execute';
+    const fake = {
+      entities: [],
+      useCases: [{ id, source: 'a.ts:1' }],
+    } as unknown as IR;
+    const dir = await mkdtemp(join(tmpdir(), 'agentic-notfound-'));
+    try {
+      await writeFile(join(dir, 'a.ts'), '@Dec()\nclass A { run() {} }\n');
+      const out = await exerciseRules({
+        ir: fake,
+        root: dir,
+        command: ['bun', 'does-not-run'],
+        ids: [id, 'operator:order-operator'],
+        tests: ok([kase([id, 'operator:order-operator'], 'passed')]),
+      });
+      expect([...out]).toEqual([[id, 'not-found']]);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   test(

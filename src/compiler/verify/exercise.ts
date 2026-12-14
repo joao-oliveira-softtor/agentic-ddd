@@ -11,7 +11,7 @@ import { runTests, type TestCaseResult, type TestRun } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
 export type MutantOutcome =
-  'killed' | 'survived' | 'not-applied' | 'unsupported';
+  'killed' | 'survived' | 'not-applied' | 'unsupported' | 'not-found';
 
 export interface MutationRange {
   readonly file: string;
@@ -40,10 +40,9 @@ function classOf(
   return body ? { file, start: body.getStart(sf), end: body.getEnd() } : null;
 }
 
-const ranges = (found: (MutationRange | null)[]) => {
-  const ok = found.filter((r): r is MutationRange => r !== null);
-  return ok.length ? ok : null;
-};
+// Empty when the owner is in the IR but no body was found in the source.
+const ranges = (found: (MutationRange | null)[]) =>
+  found.filter((r): r is MutationRange => r !== null);
 
 type Entity = IR['entities'][number];
 
@@ -76,7 +75,7 @@ function invariantTargets(ir: IR, root: string, id: string) {
   return u ? ranges([executeOf(root, u)]) : null;
 }
 
-// Onde mutar o corpo que implementa a regra `id`; null se não há alvo.
+// Onde mutar o corpo que implementa a regra `id`; null se a regra não tem corpo por desenho (operator, valueobject), [] se tem dono no IR mas o corpo não foi achado.
 export function mutationTargets(
   ir: IR,
   root: string,
@@ -176,12 +175,14 @@ export async function exerciseRules(input: {
     if (ranges)
       outcomes.set(
         id,
-        await runMutant({
-          command: input.command,
-          root: input.root,
-          covering,
-          ranges,
-        }),
+        ranges.length === 0
+          ? 'not-found'
+          : await runMutant({
+              command: input.command,
+              root: input.root,
+              covering,
+              ranges,
+            }),
       );
   }
   return outcomes;
