@@ -117,6 +117,31 @@ async function execute(
   return { exitCode: await proc.exited, stderr: await stderr };
 }
 
+// What the run says about itself, from its JUnit file and stderr.
+function summarize(exitCode: number, stderr: string, xml: string): TestRun {
+  const cases = parseJUnit(xml);
+  const valid =
+    /<testsuites?\b/.test(xml) && /<\/testsuites?>\s*$/.test(xml.trim());
+  // Bun omits import/setup errors from JUnit, even when other tests pass.
+  const unhandled = UNHANDLED_ERROR.test(stderr);
+  const crashed = !valid || unhandled;
+  const incomplete =
+    crashed || (exitCode !== 0 && !cases.some((c) => c.status === 'failed'));
+  const emptySuite = isEmptySuite({ stderr, cases });
+  return {
+    exitCode,
+    cases,
+    ...(emptySuite ? { emptySuite: true } : {}),
+    ...(crashed ? { crashed: true as const } : {}),
+    ...(incomplete || emptySuite
+      ? {
+          collectionError:
+            'JUnit collection is missing, invalid or incomplete; cannot verify completion',
+        }
+      : {}),
+  };
+}
+
 export async function runTests(
   command: readonly string[],
   cwd: string,
@@ -133,28 +158,7 @@ export async function runTests(
       timeoutMs,
     );
     const xml = await readFile(outfile, 'utf8').catch(() => '');
-    const cases = parseJUnit(xml);
-    const valid =
-      /<testsuites?\b/.test(xml) && /<\/testsuites?>\s*$/.test(xml.trim());
-    // Bun omits import/setup errors from JUnit, even when other tests pass.
-    const unhandled = UNHANDLED_ERROR.test(stderr);
-    const incomplete =
-      !valid ||
-      unhandled ||
-      (exitCode !== 0 && !cases.some((c) => c.status === 'failed'));
-    const emptySuite = isEmptySuite({ stderr, cases });
-    return {
-      exitCode,
-      cases,
-      ...(emptySuite ? { emptySuite: true } : {}),
-      ...(!valid || unhandled ? { crashed: true as const } : {}),
-      ...(incomplete || emptySuite
-        ? {
-            collectionError:
-              'JUnit collection is missing, invalid or incomplete; cannot verify completion',
-          }
-        : {}),
-    };
+    return summarize(exitCode, stderr, xml);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

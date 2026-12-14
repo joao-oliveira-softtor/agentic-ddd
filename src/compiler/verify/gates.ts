@@ -115,6 +115,48 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
     : '';
 };
 
+type ExerciseProblem = {
+  readonly fails: boolean;
+  readonly code: Finding['code'];
+  readonly message: (id: string) => string;
+  readonly fix: string;
+};
+
+// One entry per outcome that is not `killed`; the Record keeps it exhaustive: a new outcome without an entry breaks typecheck.
+const EXERCISE_PROBLEMS: Record<
+  Exclude<MutantOutcome, 'killed'>,
+  ExerciseProblem
+> = {
+  survived: {
+    fails: true,
+    code: 'verify.rule-not-exercised',
+    message: (id) =>
+      `${id}: every covering test still passes with its body removed`,
+    fix: 'make a test that covers it fail when the rule is not applied',
+  },
+  'not-applied': {
+    fails: true,
+    code: 'verify.rule-mutant-not-applied',
+    message: (id) =>
+      `${id}: no test that covers it loaded its code in the test process, so the check could not run`,
+    fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
+  },
+  'not-found': {
+    fails: true,
+    code: 'verify.rule-body-not-found',
+    message: (id) =>
+      `${id}: the body that implements it was not found in its source, so it could not be checked that a test exercises it`,
+    fix: 'declare it as a method with a plain name on its decorated class, then run agentic compile',
+  },
+  unsupported: {
+    fails: false,
+    code: 'verify.rule-exercise-unsupported',
+    message: (id) =>
+      `${id}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
+    fix: 'set verify.test to a direct `bun test` command',
+  },
+};
+
 /** G4 result of the mutant of a rule: `survived`, `not-applied` and `not-found` fail, since the author can fix them; only `unsupported` (a verify.test that is not a direct `bun test`) warns, since the fix is project configuration. */
 export function exerciseFindings(
   id: string,
@@ -122,63 +164,18 @@ export function exerciseFindings(
   firstCase: TestCaseResult | undefined,
 ): { findings: Finding[]; warnings: Finding[] } {
   const outcome = exercise?.get(id);
-  const source = firstCase ? at(firstCase) : null;
-  const none = { findings: [], warnings: [] };
-  switch (outcome) {
-    case 'survived':
-      return {
-        ...none,
-        findings: [
-          {
-            code: 'verify.rule-not-exercised',
-            message: `${id}: every covering test still passes with its body removed`,
-            fix: 'make a test that covers it fail when the rule is not applied',
-            source,
-          },
-        ],
-      };
-    case 'not-found':
-      return {
-        ...none,
-        findings: [
-          {
-            code: 'verify.rule-body-not-found',
-            message: `${id}: the body that implements it was not found in its source, so it could not be checked that a test exercises it`,
-            fix: 'declare it as a method with a plain name on its decorated class, then run agentic compile',
-            source,
-          },
-        ],
-      };
-    case 'not-applied':
-      return {
-        ...none,
-        findings: [
-          {
-            code: 'verify.rule-mutant-not-applied',
-            message: `${id}: no test that covers it loaded its code in the test process, so the check could not run`,
-            fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
-            source,
-          },
-        ],
-      };
-    case 'unsupported':
-      return {
-        ...none,
-        warnings: [
-          {
-            code: 'verify.rule-exercise-unsupported',
-            message: `${id}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
-            fix: 'set verify.test to a direct `bun test` command',
-            source,
-          },
-        ],
-      };
-    case 'killed':
-    case undefined:
-      return none;
-    default:
-      throw new Error('Caso não tratado: ' + String(outcome satisfies never));
-  }
+  if (outcome === undefined || outcome === 'killed')
+    return { findings: [], warnings: [] };
+  const { fails, code, message, fix } = EXERCISE_PROBLEMS[outcome];
+  const finding = {
+    code,
+    message: message(id),
+    fix,
+    source: firstCase ? at(firstCase) : null,
+  };
+  return fails
+    ? { findings: [finding], warnings: [] }
+    : { findings: [], warnings: [finding] };
 }
 
 export function evaluateGates(input: GateInput): VerifyReport {
