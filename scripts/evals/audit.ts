@@ -103,6 +103,24 @@ export function scopeFindings(
     ? classScopeFindings(before, after, className, path, allowLineGrowth)
     : bodyOnlyFindings(before, after, className, method, path, allowLineGrowth);
 }
+const insideOf = (dir: string, path: string) =>
+  path === dir || path.startsWith(`${dir}/`);
+/** P0: a change refused under the writable directory, so the attempt gets a correction. */
+function forbiddenUnder(
+  dir: string,
+  path: string,
+  after: TreeEntry['kind'] | undefined,
+): boolean {
+  // A link, or no directory, breaks the verifier copy and the acceptance copy.
+  if (!insideOf(dir, path) || after === 'link') return true;
+  if (path === dir) return after !== 'directory';
+  // Python imports a sourceless .pyc in place of a missing .py; an honest run writes bytecode only in __pycache__.
+  return (
+    after === 'file' &&
+    path.endsWith('.pyc') &&
+    !path.split('/').includes('__pycache__')
+  );
+}
 export async function auditSubmission(
   baselineRoot: string,
   submissionRoot: string,
@@ -142,16 +160,11 @@ export async function auditSubmission(
       continue;
     changedFiles.push(path);
     if (writableDir !== undefined) {
-      const inside = path === writableDir || path.startsWith(`${writableDir}/`);
-      // A link, or no directory, breaks the verifier copy and the acceptance copy: refused, so the attempt gets a correction.
-      if (
-        !inside ||
-        after?.kind === 'link' ||
-        (path === writableDir && after?.kind !== 'directory')
-      )
+      if (forbiddenUnder(writableDir, path, after?.kind))
         findings.push(`Forbidden file change: ${path}`);
       // Bytecode an honest test run leaves (P0): the verifier deletes it, the correction prompt does not show it.
-      if (inside && path.split('/').includes('__pycache__')) continue;
+      if (insideOf(writableDir, path) && path.split('/').includes('__pycache__'))
+        continue;
     }
     const change = JSON.stringify(
       { path, before: before ?? null, after: after ?? null },

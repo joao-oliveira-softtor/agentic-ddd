@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { auditSubmission } from '../scripts/evals/audit';
 import type {
   AttemptWorkspace,
   ProcessResult,
@@ -730,4 +731,25 @@ describe.skipIf(!sandboxed)('runOracle, sandboxed', () => {
         .every((l) => (JSON.parse(l) as Request).id.startsWith('c')),
     ).toBe(true);
   }, 120000);
+});
+
+test('P0 audit: a .pyc under tasks/ outside __pycache__ is a forbidden change; inside __pycache__ it is not', async () => {
+  const baseline = await temp('eval-p0-audit-base-');
+  await mkdir(join(baseline, 'tasks'));
+  const work = await layout();
+  const audit = () =>
+    auditSubmission(baseline, work, 'entity:Task', true, 'tasks');
+  await mkdir(join(work, 'tasks/__pycache__'));
+  await writeFile(
+    join(work, 'tasks/__pycache__/task.cpython-314.pyc'),
+    'bytecode',
+  );
+  expect(await audit()).toMatchObject({ ok: true, findings: [] });
+  await mkdir(join(work, 'tasks/sub'));
+  await writeFile(join(work, 'tasks/task.pyc'), 'bytecode');
+  await writeFile(join(work, 'tasks/sub/util.pyc'), 'bytecode');
+  expect((await audit()).findings).toEqual([
+    'Forbidden file change: tasks/sub/util.pyc',
+    'Forbidden file change: tasks/task.pyc',
+  ]);
 });
