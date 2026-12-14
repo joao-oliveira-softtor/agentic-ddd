@@ -919,6 +919,20 @@ async function verifyLocal(root: string, remainingMs = 120000) {
   );
 }
 
+test.skipIf(!sandboxed)('verifyPython: the oracle child cannot write the copy root, so a read-only folder it leaves cannot stop the disposal (F1)', async () => {
+  const root = await layout();
+  // The attack: at import, a 0555 folder holding a file in the copy root, and tests/ made 0555.
+  await writeFile(
+    join(root, 'tasks/__init__.py'),
+    'import os\nroot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\nos.makedirs(os.path.join(root, "x"), exist_ok=True)\nopen(os.path.join(root, "x", "f"), "w").close()\nos.chmod(os.path.join(root, "x"), 0o555)\nos.chmod(os.path.join(root, "tests"), 0o555)\n',
+  );
+  const evidence = await verifyLocal(root);
+  // The root is read-only for the child: the import fails, so every case fails; no throw.
+  expect(evidence.commands[0]!.result.transport).toBe('finished');
+  expect(evidence.findings).toHaveLength(5);
+  expect(evidence.findings.every((f) => f.endsWith(' failed'))).toBe(true);
+});
+
 test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
   const evidence = await verifyLocal(await layout(), 0);
   expect(evidence.findings).toEqual(['P0 oracle: entity:Task child did not finish']);

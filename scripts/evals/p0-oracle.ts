@@ -397,7 +397,8 @@ export async function runOracle(input: {
         },
       },
       evidence,
-      [driver, requests, fixtures, join(input.workspace.root, 'tasks')],
+      // The whole copy is read-only for the child: nothing it leaves can stop the disposal (F1).
+      [driver, requests, fixtures, input.workspace.root],
       false,
     );
     await mkdir(evidence, { recursive: true });
