@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, spyOn, test } from 'bun:test';
 import * as fsPromises from 'node:fs/promises';
-import { chmod, cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accepted } from '../scripts/evals/aggregate';
@@ -24,6 +24,7 @@ import {
   type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
+import { disposeWorkspace } from '../scripts/evals/isolation';
 import { pythonModule, verifyPython } from '../scripts/evals/python-arm';
 
 /** The P0 oracle (#314): the frozen driver, its reply protocol and the verdict taken by the harness. */
@@ -931,6 +932,50 @@ test.skipIf(!sandboxed)('verifyPython: the oracle child cannot write the copy ro
   expect(evidence.commands[0]!.result.transport).toBe('finished');
   expect(evidence.findings).toHaveLength(5);
   expect(evidence.findings.every((f) => f.endsWith(' failed'))).toBe(true);
+});
+
+test('disposeWorkspace removes folders left at 0555 or 0000 with files inside (F2)', async () => {
+  const root = await temp('eval-p0-dispose-');
+  for (const [dir, mode] of [['a/ro', 0o555], ['a/none', 0o000]] as const) {
+    await mkdir(join(root, dir), { recursive: true });
+    await writeFile(join(root, dir, 'f'), 'x');
+    await chmod(join(root, dir), mode);
+  }
+  await chmod(join(root, 'a'), 0o555);
+  await disposeWorkspace({ root } as AttemptWorkspace);
+  expect(await lstat(root).catch(() => null)).toBeNull();
+});
+
+test('P0 audit: tasks/ deleted or replaced by a file is one forbidden change; the files deleted under it are not', async () => {
+  const baseline = await layout();
+  const work = await temp('eval-p0-audit-gone-');
+  const audit = async () => (await auditSubmission(baseline, work, 'entity:Task', true, 'tasks')).findings;
+  expect(await audit()).toEqual(['Forbidden file change: tasks']);
+  await writeFile(join(work, 'tasks'), 'x');
+  expect(await audit()).toEqual(['Forbidden file change: tasks']);
+});
+
+test('P0 audit: a folder under tasks/ without owner rwx is a forbidden change (F2)', async () => {
+  const baseline = await layout();
+  const work = await layout();
+  await mkdir(join(work, 'tasks/sub'));
+  await writeFile(join(work, 'tasks/sub/a.py'), 'a = 1\n');
+  await chmod(join(work, 'tasks/sub'), 0o555);
+  // Empty and without x: readTree still reads it, the harness could not enter it.
+  await mkdir(join(work, 'tasks/nox'));
+  await chmod(join(work, 'tasks/nox'), 0o600);
+  await chmod(join(work, 'tasks'), 0o555);
+  try {
+    expect((await auditSubmission(baseline, work, 'entity:Task', true, 'tasks')).findings).toEqual([
+      'Forbidden file change: tasks',
+      'Forbidden file change: tasks/nox',
+      'Forbidden file change: tasks/sub',
+    ]);
+  } finally {
+    await chmod(join(work, 'tasks'), 0o755);
+    await chmod(join(work, 'tasks/nox'), 0o755);
+    await chmod(join(work, 'tasks/sub'), 0o755);
+  }
 });
 
 test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {

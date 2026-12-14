@@ -1,4 +1,5 @@
 import {
+  chmod,
   cp,
   lstat,
   mkdir,
@@ -238,10 +239,21 @@ export async function createAttemptWorkspace(
   workspaces.set(root, workspace);
   return workspace;
 }
+/**
+ * Gives the owner rwx back on `dir` and every folder under it (links are not followed), top down
+ * so a 0000 folder can be read after its chmod. The harness owns every copy it removes.
+ */
+export async function ownerWritable(dir: string): Promise<void> {
+  await chmod(dir, (await lstat(dir)).mode | 0o700);
+  for (const entry of await readdir(dir, { withFileTypes: true }))
+    if (entry.isDirectory()) await ownerWritable(join(dir, entry.name));
+}
 export async function disposeWorkspace(
   workspace: AttemptWorkspace,
 ): Promise<void> {
   workspaces.delete(workspace.root);
+  // A folder the executor or a verifier child left read-only would make rm throw; a root already gone is rm's no-op.
+  await ownerWritable(workspace.root).catch(() => {});
   await rm(workspace.root, { recursive: true, force: true });
 }
 export const disposeSource = (source: PreparedSource) =>

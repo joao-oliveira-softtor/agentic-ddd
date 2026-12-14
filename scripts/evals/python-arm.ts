@@ -1,4 +1,4 @@
-import { chmod, cp, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
 import { briefFileName } from '../../src/compiler/briefs';
@@ -9,7 +9,12 @@ import type {
   RunOptions,
   VerificationEvidence,
 } from './contracts';
-import { createAttemptWorkspace, disposeWorkspace, sha256 } from './isolation';
+import {
+  createAttemptWorkspace,
+  disposeWorkspace,
+  ownerWritable,
+  sha256,
+} from './isolation';
 import { PYTHON_TESTS, runOracle } from './p0-oracle';
 
 /**
@@ -103,12 +108,8 @@ async function restoreFrozenTests(
 async function purgeBytecode(root: string): Promise<string[]> {
   const tasks = join(root, PYTHON_WRITABLE);
   try {
-    const paths = await readdir(tasks, { recursive: true });
-    for (const path of ['', ...paths]) {
-      const stat = await lstat(join(tasks, path));
-      if (stat.isDirectory()) await chmod(join(tasks, path), stat.mode | 0o700);
-    }
-    for (const path of paths)
+    await ownerWritable(tasks);
+    for (const path of await readdir(tasks, { recursive: true }))
       if (path.split('/').at(-1) === '__pycache__')
         await rm(join(tasks, path), { recursive: true, force: true });
     return [];

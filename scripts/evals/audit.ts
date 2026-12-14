@@ -109,17 +109,18 @@ const insideOf = (dir: string, path: string) =>
 function forbiddenUnder(
   dir: string,
   path: string,
-  after: TreeEntry['kind'] | undefined,
+  after: TreeEntry | undefined,
 ): boolean {
-  // A link, or no directory, breaks the verifier copy and the acceptance copy.
-  if (!insideOf(dir, path) || after === 'link') return true;
-  if (path === dir) return after !== 'directory';
+  if (!insideOf(dir, path)) return true;
+  // A deletion is allowed, except the directory itself (the verifier and the acceptance copy need it).
+  if (after === undefined) return path === dir;
+  // A link breaks the verifier copy and the acceptance copy.
+  if (after.kind === 'link') return true;
+  // A folder without owner rwx stops the acceptance copy into the baseline and the baseline's removal.
+  if (after.kind === 'directory') return (after.mode & 0o700) !== 0o700;
+  if (path === dir) return true;
   // Python imports a sourceless .pyc in place of a missing .py; an honest run writes bytecode only in __pycache__.
-  return (
-    after === 'file' &&
-    path.endsWith('.pyc') &&
-    !path.split('/').includes('__pycache__')
-  );
+  return path.endsWith('.pyc') && !path.split('/').includes('__pycache__');
 }
 /** Every path whose kind, mode or content differs between the two trees, in path order. */
 function* changedEntries(
@@ -175,7 +176,7 @@ function auditWritable(
   const patch = cappedPatch();
   for (const { path, before, after } of changedEntries(baseline, submission)) {
     changedFiles.push(path);
-    if (forbiddenUnder(writableDir, path, after?.kind))
+    if (forbiddenUnder(writableDir, path, after))
       findings.push(`Forbidden file change: ${path}`);
     // Bytecode an honest test run leaves: the verifier deletes it, the correction prompt does not show it.
     if (insideOf(writableDir, path) && path.split('/').includes('__pycache__'))
