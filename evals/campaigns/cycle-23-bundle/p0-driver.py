@@ -141,9 +141,10 @@ def message(error):
 
 
 def failure(id, error):
+    # type(), not isinstance: an object can forge __class__, which assertRaises does not accept.
     return {
         "id": id,
-        "error": {"is_value_error": isinstance(error, ValueError), "message": message(error)},
+        "error": {"is_value_error": issubclass(type(error), ValueError), "message": message(error)},
     }
 
 

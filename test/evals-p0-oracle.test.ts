@@ -335,6 +335,21 @@ describe('the frozen driver', () => {
     // A list or dict subclass is carried as its plain value, read through the base class (its own __iter__ or items never runs); a tuple or another Mapping is not (above).
     expect(replies.get('p-sub')).toEqual({ id: 'p-sub', ok: [{ a: 1 }] });
   });
+  test('an exception that forges __class__ as ValueError is not a rejection (F5)', async () => {
+    const root = await layout({
+      'task.py': (t) =>
+        t.replace(
+          '    def pull_events(self):\n',
+          '    def pull_events(self):\n        class Forged(Exception):\n            __class__ = property(lambda s: ValueError)\n        raise Forged("TASK_NOT_FOUND")\n',
+        ),
+    });
+    const requests: Request[] = [
+      { id: 'c', op: 'task_create', h: 't', task_id: 't', title: 'x' },
+      { id: 'p', op: 'task_pull_events', h: 't' },
+    ];
+    const { replies } = parseReplies((await drive(root, requests)).stdout, ['c', 'p']);
+    expect(replies.get('p')).toEqual({ id: 'p', error: { is_value_error: false, message: 'TASK_NOT_FOUND' } });
+  });
 });
 
 const sandboxed = process.platform === 'linux' && Boolean(Bun.which('bwrap'));
