@@ -456,6 +456,8 @@ export const ERROR_CODES = {
   'verify.item-typecheck-failed': 'The typecheck command exited non-zero.',
   'verify.proposal-not-found':
     'The proposal does not exist in changes or archive.',
+  'verify.rule-exercise-unsupported':
+    'verify.test is not a direct bun test, so verify could not check that a test exercises a rule.',
   'verify.rule-modified-review':
     'A test covers a modified rule and needs review.',
   'verify.rule-mutant-not-applied':

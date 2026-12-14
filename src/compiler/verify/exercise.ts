@@ -10,7 +10,7 @@ import { COMMAND_TIMEOUT_MS } from './run-command';
 import { runTests, type TestCaseResult, type TestRun } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
-export type MutantOutcome = 'killed' | 'survived' | 'not-applied';
+export type MutantOutcome = 'killed' | 'survived' | 'not-applied' | 'unsupported';
 
 export interface MutationRange {
   readonly file: string;
@@ -107,7 +107,7 @@ export async function runMutant(input: {
   timeoutMs?: number;
 }): Promise<MutantOutcome> {
   // Only a direct `bun test` takes the preload; `bun run test` would start another process.
-  if (input.command[1] !== 'test') return 'not-applied';
+  if (input.command[1] !== 'test') return 'unsupported';
   const files = [...new Set(input.covering.map((c) => posix(c.file)))];
   const scoped = scopedTestCommand(input.command, input.root, files);
   if (!scoped) return 'not-applied';

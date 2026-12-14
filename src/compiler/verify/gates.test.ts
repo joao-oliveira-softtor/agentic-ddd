@@ -265,17 +265,30 @@ describe('evaluateGates', () => {
       ]);
     });
 
-    test('not-applied only warns: G4 stays passed', () => {
+    test('not-applied fails G4 with the rule, the first covering case and a fix', () => {
       const result = g4('not-applied');
+      expect(result.status).toBe('failed');
+      expect(result.findings).toEqual([
+        {
+          code: 'verify.rule-mutant-not-applied',
+          message: `${RULE}: no test that covers it loaded its code in the test process, so the check could not run`,
+          fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
+          source: 'examples/orders/test/order.test.ts:20',
+        },
+      ]);
+    });
+
+    test('unsupported only warns: G4 stays passed', () => {
+      const result = g4('unsupported');
       expect(result.status).toBe('passed');
       expect(result.findings).toEqual([]);
       expect(
         result.warnings.filter((w) => w.code !== 'verify.rule-modified-review'),
       ).toEqual([
         {
-          code: 'verify.rule-mutant-not-applied',
-          message: `${RULE}: the code of the rule was not loaded in the test process, so the check did not run`,
-          fix: "load the rule's code in the test process with a direct `bun test` as verify.test; a test that runs the code in a subprocess cannot be checked",
+          code: 'verify.rule-exercise-unsupported',
+          message: `${RULE}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
+          fix: 'set verify.test to a direct `bun test` command',
           source: 'examples/orders/test/order.test.ts:20',
         },
       ]);
@@ -291,7 +304,11 @@ describe('evaluateGates', () => {
         exerciseFindings('r', map('survived'), undefined).findings[0]!.source,
       ).toBe(null);
       expect(
-        exerciseFindings('r', map('not-applied'), undefined).warnings[0]!
+        exerciseFindings('r', map('not-applied'), undefined).findings[0]!
+          .source,
+      ).toBe(null);
+      expect(
+        exerciseFindings('r', map('unsupported'), undefined).warnings[0]!
           .source,
       ).toBe(null);
     });

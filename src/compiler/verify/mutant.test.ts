@@ -241,16 +241,16 @@ test.skipIf(!linked)(
 );
 
 test(
-  'only a direct `bun test` is mutated: other commands are not applied, and nothing is spawned',
+  'only a direct `bun test` is mutated: other commands are unsupported, and nothing is spawned',
   async () => {
     const ranges = [body(RULE, 'function double')];
     const c = covering('[covers: fn] double');
     expect(await mutate(c, ranges, { command: ['bun', 'run', 'test'] })).toBe(
-      'not-applied',
+      'unsupported',
     );
     expect(
       await mutate(c, ranges, { command: ['no-such-binary-274', 'x'] }),
-    ).toBe('not-applied');
+    ).toBe('unsupported');
   },
   CLI_TEST_TIMEOUT_MS,
 );

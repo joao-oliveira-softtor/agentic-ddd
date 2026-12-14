@@ -115,7 +115,7 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
     : '';
 };
 
-/** G4 result of the mutant of a rule: `survived` fails; `not-applied` only warns, since the check did not run. */
+/** G4 result of the mutant of a rule: `survived` and `not-applied` fail; `unsupported` (a verify.test that is not a direct `bun test`) only warns, since the fix is configuration. */
 export function exerciseFindings(
   id: string,
   exercise: ReadonlyMap<string, MutantOutcome> | undefined,
@@ -123,31 +123,47 @@ export function exerciseFindings(
 ): { findings: Finding[]; warnings: Finding[] } {
   const outcome = exercise?.get(id);
   const source = firstCase ? at(firstCase) : null;
-  if (outcome === 'survived')
-    return {
-      findings: [
-        {
-          code: 'verify.rule-not-exercised',
-          message: `${id}: every covering test still passes with its body removed`,
-          fix: 'make a test that covers it fail when the rule is not applied',
-          source,
-        },
-      ],
-      warnings: [],
-    };
-  if (outcome === 'not-applied')
-    return {
-      findings: [],
-      warnings: [
-        {
-          code: 'verify.rule-mutant-not-applied',
-          message: `${id}: the code of the rule was not loaded in the test process, so the check did not run`,
-          fix: "load the rule's code in the test process with a direct `bun test` as verify.test; a test that runs the code in a subprocess cannot be checked",
-          source,
-        },
-      ],
-    };
-  return { findings: [], warnings: [] };
+  const none = { findings: [], warnings: [] };
+  switch (outcome) {
+    case 'survived':
+      return {
+        ...none,
+        findings: [
+          {
+            code: 'verify.rule-not-exercised',
+            message: `${id}: every covering test still passes with its body removed`,
+            fix: 'make a test that covers it fail when the rule is not applied',
+            source,
+          },
+        ],
+      };
+    case 'not-applied':
+      return {
+        ...none,
+        findings: [
+          {
+            code: 'verify.rule-mutant-not-applied',
+            message: `${id}: no test that covers it loaded its code in the test process, so the check could not run`,
+            fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
+            source,
+          },
+        ],
+      };
+    case 'unsupported':
+      return {
+        ...none,
+        warnings: [
+          {
+            code: 'verify.rule-exercise-unsupported',
+            message: `${id}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
+            fix: 'set verify.test to a direct `bun test` command',
+            source,
+          },
+        ],
+      };
+    default:
+      return none;
+  }
 }
 
 export function evaluateGates(input: GateInput): VerifyReport {
