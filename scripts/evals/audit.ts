@@ -150,6 +150,8 @@ export async function auditSubmission(
         (path === writableDir && after?.kind !== 'directory')
       )
         findings.push(`Forbidden file change: ${path}`);
+      // Bytecode an honest test run leaves (P0): the verifier deletes it, the correction prompt does not show it.
+      if (inside && path.split('/').includes('__pycache__')) continue;
     }
     const change = JSON.stringify(
       { path, before: before ?? null, after: after ?? null },

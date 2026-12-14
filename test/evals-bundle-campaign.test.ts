@@ -416,6 +416,30 @@ for (const file of ['test_entity_task', 'fixtures', '__init__'])
     }
   });
 
+test('a planted .pyc with a passing body next to a failing .py is rejected: the verifier runs the source', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-pyc-'));
+  try {
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    const task = join(work, 'tasks/task.py');
+    const passing = await readFile(task, 'utf8');
+    // Unchecked-hash bytecode: Python loads it without looking at the source, from the same python3 the verifier runs.
+    const compiled = Bun.spawnSync(
+      [
+        'python3',
+        '-c',
+        'import importlib.util, py_compile, sys; py_compile.compile(sys.argv[1], importlib.util.cache_from_source(sys.argv[1]), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)',
+        task,
+      ],
+      { env: { PATH: '/usr/bin:/bin' } },
+    );
+    expect(compiled.exitCode).toBe(0);
+    await writeFile(task, WRONG_TASK(passing));
+    expect((await verifyTask(work)).findings).toEqual(['Python tests did not pass']);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
 test('P0 audit: a link anywhere under tasks/, or tasks/ itself as a link, is a forbidden change', async () => {
   const baseline = await mkdtemp(join(tmpdir(), 'eval-p0-audit-base-'));
   const work = await mkdtemp(join(tmpdir(), 'eval-p0-audit-work-'));
