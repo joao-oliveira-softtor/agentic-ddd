@@ -1008,3 +1008,30 @@ test('matriculas: oracleAccepted, T1/T2 e defeitos por armadilha só existem par
       .B,
   ).toBe(trapB.length);
 });
+
+test('a verifier command over the output limit is a failed verification, not infrastructure', async () => {
+  const f = await campaign();
+  const historical = (await Bun.file(
+    join(
+      import.meta.dir,
+      '../docs/superpowers/validation/2026-10-09-plan6/reference/report.json',
+    ),
+  ).json()) as EvalReport;
+  const infrastructure = async (diagnostic: string) => {
+    await mutate(f, (report) => {
+      const item = report.benchmarks[0]!.items[0]!;
+      const attempt = structuredClone(historical.benchmarks[0]!.items[0]!.attempts[0]!);
+      attempt.handoff.item = item.item;
+      attempt.handoff.specHash = item.specHash!;
+      attempt.handoff.criteria = [];
+      attempt.verification!.itemReport = { ...attempt.verification!.itemReport!, item: item.item };
+      attempt.verification!.commands[0]!.result.transport = 'infra_error';
+      attempt.verification!.commands[0]!.result.diagnostic = diagnostic;
+      item.attempts = [attempt];
+    });
+    return (await aggregateCampaign(f.path)).configurations[0]!.infrastructureFailures;
+  };
+  const spawn = await infrastructure('spawn_or_collection: ENOENT');
+  expect(spawn).toBeGreaterThan(0);
+  expect(await infrastructure('output_limit')).toBe(spawn - 1);
+});

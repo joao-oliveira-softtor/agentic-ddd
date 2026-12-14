@@ -59,6 +59,7 @@ import {
 } from './tutorials';
 import { completeItem } from './solutions/matriculas';
 import { cliArgv, requireFinished, workspaceCommand } from './commands';
+import { verifierInfraError } from './process';
 import { parseImplementationReply } from './judge';
 import {
   compileOutput,
@@ -1030,8 +1031,8 @@ export async function evaluateImplementation(
                   attempt.audit.ok &&
                   attempt.reply?.status === 'done';
                 if (
-                  attempt.verification.commands.some(
-                    (c) => c.result.transport === 'infra_error',
+                  attempt.verification.commands.some((c) =>
+                    verifierInfraError(c.result),
                   )
                 ) {
                   infra = true;

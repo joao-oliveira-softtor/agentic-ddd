@@ -291,7 +291,9 @@ for name, text in files.items():
 print(json.dumps({"status": "done", "summary": json.dumps(info)}))
 `;
 
-async function runPythonRehearsal() {
+/** A rejected first attempt of `entity:Task` (the default is `WRONG_TASK`): this one prints 9 MiB when imported. */
+const FLOOD = (task: string) => `import sys\nsys.stderr.write("x" * (9 * 1024 * 1024))\n${task}`;
+async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK) {
   const manifest = await rehearsalManifest('HEAD', 'p0-r1');
   const reference = Object.fromEntries(
     await Promise.all(
@@ -305,7 +307,7 @@ async function runPythonRehearsal() {
       const attempt = (tries.get(request.id) ?? 0) + 1;
       tries.set(request.id, attempt);
       const wrong = request.id === 'entity:Task' && attempt === 1;
-      const files = wrong ? { ...reference, 'task.py': WRONG_TASK(reference['task.py']!) } : reference;
+      const files = wrong ? { ...reference, 'task.py': firstTask(reference['task.py']!) } : reference;
       return createScriptedAdapter([
         {
           argv: [
@@ -324,7 +326,7 @@ async function runPythonRehearsal() {
   };
   return runEvaluation(manifest, {
     sourceRoot: fixture.source.originRoot,
-    outDir: join(out, 'run-p0'),
+    outDir: join(out, name),
     real: false,
     signal: new AbortController().signal,
     adapters: new Map([['p0-haiku-python-neutral', adapter]]),
@@ -352,6 +354,18 @@ test('P0 rehearsal: 4 items accepted, one correction, 5 invocations, no certific
   for (const item of benchmark.items)
     for (const a of item.attempts)
       expect(a.execution.usage.byModel).toHaveProperty('claude-haiku-5-5');
+});
+
+test('P0: a submission printing 9 MiB during verification is a rejected attempt with a correction, not infrastructure', async () => {
+  const report = await runPythonRehearsal('run-p0-flood', FLOOD);
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 1, 1, 1]);
+  const first = benchmark.items[0]!.attempts[0]!;
+  expect(first.verification!.commands[0]!.result.diagnostic).toBe('output_limit');
+  expect(first.reason).toBe('independent_verification_failed');
+  expect(accepted(first, 'neutral-python')).toBe(false);
 });
 
 test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, the framework is absent', async () => {

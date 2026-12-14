@@ -21,6 +21,7 @@ import { finalVerificationState } from './final-verification';
 import { TUTORIALS, planItems } from './tutorials';
 import { isCertified, rate, tallyItems } from './item-tally';
 import { oracleGreen } from './reference';
+import { verifierInfraError } from './process';
 import type { PromptMode } from './implementation-prompt';
 import {
   deriveCost,
@@ -721,7 +722,7 @@ function summarize(
         if (
           verifierCommands.some(
             (c) =>
-              c.result.transport === 'infra_error' ||
+              verifierInfraError(c.result) ||
               c.result.transport === 'cancelled',
           )
         ) {
