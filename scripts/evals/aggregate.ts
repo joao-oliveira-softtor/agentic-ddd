@@ -459,11 +459,11 @@ const priced = (cost: DerivedCost) =>
     .with({ status: 'available' }, (c) => c)
     .with({ status: 'unavailable' }, () => null)
     .exhaustive();
-/** Métricas de uma execução, entrada da regra de leitura do pré-registro (PR-3). */
 /** The prompt mode of a benchmark's configuration: it picks the acceptance predicate. */
 const modeOf = (report: EvalReport, b: { configuration: string }) =>
   report.manifest.configurations.find((c) => c.id === b.configuration)
     ?.promptMode;
+/** Métricas de uma execução, entrada da regra de leitura do pré-registro (PR-3). */
 function runMetrics({ slot, report }: Executed, pricing: Pricing) {
   const b = report.benchmarks.find(
     (b) => b.configuration === slot.configuration,
