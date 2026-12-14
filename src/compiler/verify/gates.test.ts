@@ -3,7 +3,7 @@ import { sha256 } from '../canonical';
 import { EMPTY_IR } from '../diff';
 import { markApplied, parseProposal } from '../changes/proposal';
 import type { DomainLock } from '../lock';
-import { evaluateGates, type GateInput } from './gates';
+import { evaluateGates, ruleIds, type GateInput } from './gates';
 import type { MutantOutcome } from './exercise';
 import type { TestCaseResult } from './test-run';
 
@@ -302,11 +302,6 @@ describe('evaluateGates', () => {
         'not checked: its covering tests cannot be run alone with this verify.test',
       ],
       [
-        'out-of-reach',
-        'verify.rule-exercise-unsupported',
-        'not checked: rules of this kind have no body to remove',
-      ],
-      [
         'timeout',
         'verify.rule-not-checked',
         'not checked: the run with its body removed did not finish in time',
@@ -348,6 +343,38 @@ describe('evaluateGates', () => {
         ]);
       },
     );
+
+    test('out-of-reach rules give ONE warning listing every id, in ruleIds order', () => {
+      const out = (map: Map<string, MutantOutcome>) =>
+        evaluateGates(input({ exercise: map }))
+          .gates.find((g) => g.id === 'G4')!
+          .warnings.filter((w) => w.code === 'verify.rule-exercise-unsupported');
+      const both = out(
+        new Map([
+          [RULE, 'out-of-reach'],
+          [OTHER, 'out-of-reach'],
+        ]),
+      );
+      const order = ruleIds(archived);
+      expect(both).toEqual([
+        {
+          code: 'verify.rule-exercise-unsupported',
+          message: `not checked: this check does not reach rules of these kinds (operators, value objects): ${order.filter((id) => [RULE, OTHER].includes(id)).join(', ')}`,
+          fix: 'nothing to do',
+          source: null,
+        },
+      ]);
+      expect(both[0]!.message).toContain(RULE);
+      expect(both[0]!.message).toContain(OTHER);
+      expect(
+        out(
+          new Map([
+            [RULE, 'killed'],
+            [OTHER, 'killed'],
+          ]),
+        ),
+      ).toEqual([]);
+    });
 
     test('killed is silent', () => {
       expect(warning('killed')).toEqual([]);

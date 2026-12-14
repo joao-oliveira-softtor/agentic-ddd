@@ -130,7 +130,7 @@ const notChecked = (what: string) => (id: string) =>
 
 // One entry per outcome that is not `killed`, always a warning: the check never changes the status of `verify`. The Record keeps it exhaustive: a new outcome without an entry breaks typecheck.
 const EXERCISE_WARNINGS: Record<
-  Exclude<MutantOutcome, 'killed'>,
+  Exclude<MutantOutcome, 'killed' | 'out-of-reach'>,
   ExerciseWarning
 > = {
   survived: {
@@ -160,11 +160,6 @@ const EXERCISE_WARNINGS: Record<
       'its covering tests cannot be run alone with this verify.test',
     ),
     fix: 'write the paths of verify.test as `./path` and its flag values as `--flag=value`, so the covering tests can be run alone',
-  },
-  'out-of-reach': {
-    code: UNSUPPORTED,
-    message: notChecked('rules of this kind have no body to remove'),
-    fix: 'nothing to do: operators and value objects are not checked this way',
   },
   timeout: {
     code: NOT_CHECKED,
@@ -208,7 +203,7 @@ export function exerciseWarning(
 ): Finding | null {
   if (exercise === undefined) return null;
   const outcome = exercise.get(id) ?? 'error';
-  if (outcome === 'killed') return null;
+  if (outcome === 'killed' || outcome === 'out-of-reach') return null;
   const { code, message, fix } = EXERCISE_WARNINGS[outcome];
   return {
     code,
@@ -217,6 +212,24 @@ export function exerciseWarning(
     source: firstCase ? at(firstCase) : null,
   };
 }
+
+/** At most one warning per run for the rules this check cannot reach (a warning the author cannot resolve, repeated per rule, only teaches people to ignore warnings). */
+const outOfReachWarning = (
+  ids: readonly string[],
+  exercise: ReadonlyMap<string, MutantOutcome> | undefined,
+): Finding[] => {
+  const out = ids.filter((id) => exercise?.get(id) === 'out-of-reach');
+  return out.length === 0
+    ? []
+    : [
+        {
+          code: UNSUPPORTED,
+          message: `not checked: this check does not reach rules of these kinds (operators, value objects): ${out.join(', ')}`,
+          fix: 'nothing to do',
+          source: null,
+        },
+      ];
+};
 
 export function evaluateGates(input: GateInput): VerifyReport {
   const { proposal } = input;
@@ -330,6 +343,12 @@ export function evaluateGates(input: GateInput): VerifyReport {
         });
     }
   }
+  g4Warnings.push(
+    ...outOfReachWarning(
+      ruleIds(proposal).filter((id) => covering(id).length > 0),
+      input.exercise,
+    ),
+  );
   for (const c of sortedCases) {
     for (const id of c.covers) {
       if (!input.knownIds.has(id))

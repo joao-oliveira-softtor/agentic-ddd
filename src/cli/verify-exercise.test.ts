@@ -6,6 +6,7 @@ import { CLI_TEST_TIMEOUT_MS } from '../../test/helpers/timeouts';
 import { MOTIVO_PLACEHOLDER } from '../compiler/changes/proposal';
 import * as exercise from '../compiler/verify/exercise';
 import { verify } from '../compiler/verify/index';
+import { verifyCommand } from './commands/verify';
 
 const ROOT = resolve(import.meta.dir, '../..');
 
@@ -125,6 +126,21 @@ test(
         ).toEqual([
           'method:Counter.bump: not checked: the check itself failed (disk gone)',
         ]);
+        const printed: string[] = [];
+        const err = spyOn(console, 'error').mockImplementation((m) => {
+          printed.push(String(m));
+        });
+        const out = spyOn(process.stdout, 'write').mockReturnValue(true);
+        try {
+          const args = ['0001', '--config', configPath];
+          expect(await verifyCommand(args)).toBe(0);
+          expect(printed.join('\n')).toContain(
+            'method:Counter.bump: not checked: the check itself failed (disk gone) [verify.rule-not-checked]',
+          );
+        } finally {
+          err.mockRestore();
+          out.mockRestore();
+        }
       } finally {
         spy.mockRestore();
       }
