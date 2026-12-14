@@ -108,6 +108,8 @@ export async function auditSubmission(
   submissionRoot: string,
   item: string,
   allowLineGrowth = false,
+  /** P0: any change under this directory is allowed and anything else is forbidden. */
+  writableDir?: string,
 ): Promise<AuditReport> {
   const assignment = findItem(item);
   if (!assignment) throw Error(`Unknown assignment: ${item}`);
@@ -153,6 +155,11 @@ export async function auditSubmission(
         patch: '[]',
       };
     changes.push(change);
+    if (writableDir !== undefined) {
+      if (path !== writableDir && !path.startsWith(`${writableDir}/`))
+        findings.push(`Forbidden file change: ${path}`);
+      continue;
+    }
     if (path === 'app/test' && !before && after?.kind === 'directory') continue;
     if (
       path === assignment.test &&

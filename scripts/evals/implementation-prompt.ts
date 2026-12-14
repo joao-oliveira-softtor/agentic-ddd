@@ -1,6 +1,8 @@
+import { basename } from 'node:path';
 import { match } from 'ts-pattern';
 import { isClassScopeItem } from '../../src/compiler/packet';
 import { renderBrief } from '../agent-briefs';
+import { pythonInstruction } from './python-arm';
 
 /**
  * `legacy`: "Leia SKILL.md" + packet, como a campanha de 2026-10-10.
@@ -75,9 +77,10 @@ export function buildImplementationPrompt(
       if (!verify) throw new Error('Bundle packet shows no verify command');
       return `Root atual: ${input.root}; configuração atual: ${input.configPath}.\nLeia bundle/BUNDLE.md; o bundle está em bundle/ (somente leitura).\nItem: ${input.item}.${target ? ` Arquivo: ${target}.` : ''} Teste: ${input.test}.\nVerifique com: ${verify}\n${SESSION} ${RESPONSE_FORMAT}${correction}`;
     })
-    .with('neutral-python', (mode) => {
-      // shortcut: the manifest accepts this mode before its prompt exists; replace in Task 6.
-      throw new Error(`Prompt mode ${mode} is not built yet`);
-    })
+    .with(
+      'neutral-python',
+      () =>
+        `${pythonInstruction({ root: input.root, item: input.item!, module: basename(input.test, '.py') })}\n${SESSION} ${RESPONSE_FORMAT}${correction}`,
+    )
     .exhaustive();
 }

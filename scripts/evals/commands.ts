@@ -14,9 +14,11 @@ export async function workspaceCommand(
   options: RunOptions,
   evidenceDir: string,
   extraReadOnly: readonly string[] = [],
+  framework = true,
 ): Promise<CommandEvidence> {
   const sandbox = await sandboxCommand(workspace, argv, {
     network: false,
+    framework,
     extraReadOnly,
   });
   const result = await runProcess(

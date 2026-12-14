@@ -1,0 +1,145 @@
+import { cp, mkdir, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { ProjectStatus } from '@agentic-ddd/compiler';
+import { briefFileName } from '../../src/compiler/briefs';
+import type {
+  AttemptWorkspace,
+  ItemHandoff,
+  PreparedSource,
+  RunOptions,
+  VerificationEvidence,
+} from './contracts';
+import { workspaceCommand } from './commands';
+import { createAttemptWorkspace, disposeWorkspace, sha256 } from './isolation';
+
+/**
+ * Arm P0 (`neutral-python`): the executor sees only the neutral layer and the frozen Python tests,
+ * and writes only under `tasks/`. The item loop is `evaluateImplementation`'s; this file holds the
+ * parts that differ: workspace, prompt and verification.
+ */
+export const PYTHON_TESTS = 'evals/campaigns/cycle-23-bundle/p0-tests';
+export const PYTHON_WRITABLE = 'tasks';
+
+/** `entity:Task` -> `test_entity_task`, `method:Task.complete` -> `test_method_task_complete`. */
+export const pythonModule = (item: string) =>
+  `test_${item.replaceAll(/[:.]/g, '_').toLowerCase()}`;
+/** The item's neutral brief, relative to the workspace. */
+export const pythonBrief = (item: string) =>
+  `neutral/briefs/${briefFileName(item)}`;
+
+/** The two lines of the P0 prompt that name the task (the shared protocol lines follow them). */
+export const pythonInstruction = (input: {
+  root: string;
+  item: string;
+  module: string;
+}) =>
+  `Root atual: ${input.root}.\nImplemente em Python o item ${input.item} descrito em neutral/ (README.md, model.json, briefs/${briefFileName(input.item)}). Escreva somente em tasks/. Os testes em tests/ definem a API; rode python3 -m unittest tests.${input.module} -v.`;
+
+/** `neutral/` (read-only), `tests/` from the snapshot (read-only, without `expected.json`) and an empty `tasks/`. */
+export async function preparePythonBaseline(
+  source: PreparedSource,
+  initial: string,
+  destination: string,
+): Promise<void> {
+  await mkdir(destination);
+  await cp(join(initial, 'bundle/neutral'), join(destination, 'neutral'), {
+    recursive: true,
+  });
+  await copyFrozenTests(source, join(destination, 'tests'));
+  await mkdir(join(destination, PYTHON_WRITABLE));
+}
+const copyFrozenTests = (source: PreparedSource, to: string) =>
+  cp(join(source.snapshotRoot, PYTHON_TESTS), to, {
+    recursive: true,
+    filter: (path) => !path.endsWith('expected.json'),
+  });
+
+/** The static status with the accepted items marked `done`, so the loop's dependency check works without a CLI. */
+export const pythonStatus = (
+  status: ProjectStatus,
+  done: ReadonlySet<string>,
+): ProjectStatus => ({
+  ...status,
+  items: status.items.map((i) =>
+    done.has(i.id) ? { ...i, state: 'done' as const } : i,
+  ),
+});
+export const pythonBriefText = (root: string, item: string) =>
+  readFile(join(root, 'bundle', pythonBrief(item)), 'utf8');
+
+const RAN = /^Ran (\d+) tests? in /m;
+interface Expected {
+  [module: string]: { sha256: string; tests: number };
+}
+
+/**
+ * Verification copy: `tests/` is restored from the snapshot, every module's sha256 is checked against
+ * `expected.json`, then unittest runs the item's module with no network and no framework. The `Ran <N>
+ * tests` line must equal the expected count. No certification: the evidence carries only the command.
+ */
+export async function verifyPython(
+  source: PreparedSource,
+  submitted: AttemptWorkspace,
+  handoff: ItemHandoff,
+  options: {
+    signal: AbortSignal;
+    outDir: string;
+    control?: RunOptions['control'];
+  },
+): Promise<VerificationEvidence> {
+  const evidence: VerificationEvidence = {
+    ok: false,
+    findings: [],
+    commands: [],
+    itemReport: null,
+    executorTests: null,
+    referenceTests: null,
+  };
+  const workspace = await createAttemptWorkspace(
+    source,
+    submitted.root,
+    'implementation',
+  );
+  try {
+    const tests = join(workspace.root, 'tests');
+    await rm(tests, { recursive: true, force: true });
+    await copyFrozenTests(source, tests);
+    const expected = JSON.parse(
+      await readFile(
+        join(source.snapshotRoot, PYTHON_TESTS, 'expected.json'),
+        'utf8',
+      ),
+    ) as Expected;
+    for (const [name, { sha256: wanted }] of Object.entries(expected)) {
+      const found = await readFile(join(tests, `${name}.py`)).then(
+        (bytes) => sha256(bytes),
+        () => 'missing',
+      );
+      if (found !== wanted)
+        evidence.findings.push(`Frozen test hash mismatch: ${name}`);
+    }
+    const module = pythonModule(handoff.item);
+    const command = await workspaceCommand(
+      workspace,
+      'python-tests',
+      ['python3', '-m', 'unittest', `tests.${module}`, '-v'],
+      { ...options, real: false },
+      join(options.outDir, 'python-tests'),
+      [tests],
+      false,
+    );
+    evidence.commands.push(command);
+    const { result } = command;
+    const ran = RAN.exec(result.stderr)?.[1];
+    if (result.transport !== 'finished' || result.exitCode !== 0)
+      evidence.findings.push('Python tests did not pass');
+    if (ran === undefined || Number(ran) !== expected[module]?.tests)
+      evidence.findings.push(
+        `Python test count ${ran ?? 'missing'} differs from the expected ${expected[module]?.tests}`,
+      );
+    evidence.ok = evidence.findings.length === 0;
+    return evidence;
+  } finally {
+    await disposeWorkspace(workspace);
+  }
+}

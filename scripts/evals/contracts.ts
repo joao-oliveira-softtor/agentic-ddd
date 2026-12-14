@@ -289,6 +289,10 @@ export interface AdapterRequest {
   prompt: string;
   timeoutMs: number;
   evidenceDir: string;
+  /** Directories (relative to `cwd`) the executor may write; everything else is read-only. Absent: the item's own files. */
+  writable?: readonly string[];
+  /** Mount the private framework in the sandbox. Absent: only in `implementation` mode. */
+  framework?: boolean;
 }
 export interface AdapterInfo {
   id: AdapterId;
