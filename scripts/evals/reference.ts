@@ -8,8 +8,9 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { parseJUnit, type TestRun } from '@agentic-ddd/compiler';
+import { dirname, join, resolve } from 'node:path';
+import { DEFAULT_OUT, parseJUnit, type TestRun } from '@agentic-ddd/compiler';
+import { SNAPSHOT_PATH } from '../../src/compiler/snapshot';
 import type {
   AttemptWorkspace,
   ItemHandoff,
@@ -27,6 +28,28 @@ import { readPrivateFile } from './private-files';
 import { OUTPUT_LIMIT_BYTES } from './process';
 
 export { ORACLE_CASES } from './tutorials';
+type Tree = Awaited<ReturnType<typeof readTree>>;
+// What `agentic compile` writes with the B0 config (default outputs, no mirrors) and its MCP snapshot.
+const COMPILE_OUTPUTS = [...Object.values(DEFAULT_OUT), dirname(SNAPSHOT_PATH)];
+/** A path `agentic compile` may change: one of its outputs or inside one. */
+export const compileOutput = (path: string) =>
+  COMPILE_OUTPUTS.some((p) => path === p || path.startsWith(`${p}/`));
+/** Paths whose kind, content or mode differ between two trees, except the allowed ones. */
+export function mutatedPaths(
+  before: Tree,
+  after: Tree,
+  allowed: (path: string) => boolean,
+): string[] {
+  return [...new Set([...before.keys(), ...after.keys()])].filter((path) => {
+    const a = before.get(path),
+      b = after.get(path);
+    return (
+      !allowed(path) &&
+      (a?.kind !== b?.kind || a?.hash !== b?.hash || a?.mode !== b?.mode)
+    );
+  });
+}
+const MUTATED = 'Verifier workspace mutated by submitted code: ';
 // Bun prints this summary last; a run left early has none of its own.
 const SUMMARY = /(?:^|\n)Ran (\d+) tests? across \d+ files?\./g;
 const multiset = (names: readonly string[]) => [...names].sort().join('\n');
@@ -116,6 +139,11 @@ export async function verifySubmission(
     referenceTests: null,
   };
   let originalTree = await readTree(submitted.root);
+  const snapshot = () =>
+    readTree(workspace.root).catch((error: unknown) => {
+      evidence.findings.push(`Unsafe verifier workspace: ${String(error)}`);
+      return null;
+    });
   let guardDir: string | undefined;
   const record = async (
     name: string,
@@ -150,7 +178,12 @@ export async function verifySubmission(
         compiled.result.exitCode !== 0
       )
         evidence.findings.push('agentic compile failed in the verifier copy');
-      originalTree = await readTree(workspace.root);
+      // Compile runs submitted code: outside its own outputs, the copy must still be the audited tree.
+      const after = await snapshot();
+      if (!after) return evidence;
+      for (const path of mutatedPaths(originalTree, after, compileOutput))
+        evidence.findings.push(MUTATED + path);
+      originalTree = after;
     }
     const verify = await record(
       'verify-item',
@@ -323,32 +356,18 @@ export async function verifySubmission(
       compile.result.exitCode !== 0
     )
       evidence.findings.push('Generated files / compile --check diverged');
-    let finalTree: Awaited<ReturnType<typeof readTree>>;
-    try {
-      finalTree = await readTree(workspace.root);
-    } catch (error) {
-      evidence.findings.push(`Unsafe verifier workspace: ${String(error)}`);
-      return evidence;
-    }
-    for (const path of new Set([...originalTree.keys(), ...finalTree.keys()])) {
-      if (
-        path === '.executor-junit.xml' ||
-        path === '.reference-junit.xml' ||
-        path === '.eval-reference' ||
-        path.startsWith('.eval-reference/')
-      )
-        continue;
-      const before = originalTree.get(path),
-        after = finalTree.get(path);
-      if (
-        before?.kind !== after?.kind ||
-        before?.hash !== after?.hash ||
-        before?.mode !== after?.mode
-      )
-        evidence.findings.push(
-          `Verifier workspace mutated by submitted code: ${path}`,
-        );
-    }
+    const finalTree = await snapshot();
+    if (!finalTree) return evidence;
+    for (const path of mutatedPaths(
+      originalTree,
+      finalTree,
+      (p) =>
+        p === '.executor-junit.xml' ||
+        p === '.reference-junit.xml' ||
+        p === '.eval-reference' ||
+        p.startsWith('.eval-reference/'),
+    ))
+      evidence.findings.push(MUTATED + path);
     evidence.ok = evidence.findings.length === 0;
     return evidence;
   } finally {

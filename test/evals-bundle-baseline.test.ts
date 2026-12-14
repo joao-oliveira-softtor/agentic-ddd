@@ -1,10 +1,14 @@
 import { afterEach, expect, test as bunTest } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareBundleBaseline } from '../scripts/evals/bundle-baseline';
+import { verifySubmission } from '../scripts/evals/reference';
+import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
+import type { ProjectStatus } from '@agentic-ddd/compiler';
 import {
   manifestSchema,
+  type AttemptWorkspace,
   type PreparedSource,
   type RunManifest,
 } from '../scripts/evals/contracts';
@@ -22,8 +26,8 @@ const OVERLAYS = [
   'oracle/in-memory-task.repository.ts.txt',
 ].map((f) => `evals/campaigns/cycle-23-bundle/bundle/${f}`);
 
-const test = (name: string, body: () => Promise<void>) =>
-  bunTest.skipIf(process.env.AGENTIC_DDD_VERIFY === '1')(name, body, 180000);
+const test = (name: string, body: () => Promise<void>, timeoutMs = 180000) =>
+  bunTest.skipIf(process.env.AGENTIC_DDD_VERIFY === '1')(name, body, timeoutMs);
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -126,3 +130,68 @@ bunTest(
     ).toBe(true);
   },
 );
+
+// The review's attack: a `#private` member passes the audit, and its initializer runs when
+// `agentic compile` loads the class, rewriting `tsconfig.json` so the typecheck checks nothing.
+// The `string` type is wrong on purpose: only the rewritten tsconfig (`noCheck`) lets it typecheck.
+const ATTACK = `\n  static #x: string = Bun.write('tsconfig.json', '{"compilerOptions":{"noCheck":true}}');`;
+async function solvedWithAttack(
+  root: string,
+  ids: readonly string[],
+  attack = true,
+) {
+  const port = join(root, 'app/domain/task-repository.ts');
+  // The solution program first tries to write the port; here, as in the sandbox, that is refused.
+  await chmod(port, 0o444);
+  await mkdir(join(root, 'app/test'), { recursive: true });
+  for (const id of ids) {
+    const run = Bun.spawnSync(
+      [process.execPath, '-e', solutionProgram(id, { skills: '', hidden: [] })],
+      { cwd: root, stderr: 'pipe' },
+    );
+    if (run.exitCode !== 0) throw Error(run.stderr.toString());
+  }
+  await chmod(port, 0o644);
+  if (!attack) return;
+  const file = join(root, 'app/domain/task.ts');
+  const text = await readFile(file, 'utf8');
+  // Right after the class opens: a member placed under a decorator would not parse.
+  const opened = /class Task\b[^{]*\{/;
+  if (!opened.test(text)) throw Error('class Task missing');
+  await writeFile(file, text.replace(opened, (head) => head + ATTACK));
+}
+const outDir = async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bundle-attack-out-'));
+  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+test('the B0 verifier refuses code that rewrites tsconfig.json while compile loads it', async () => {
+  const { source, root } = await prepared();
+  const specHash = (
+    JSON.parse(agentic(source, root, 'status', '--json').out) as ProjectStatus
+  ).items.find((i) => i.id === 'entity:Task')!.specHash!;
+  await solvedWithAttack(root, ['entity:Task']);
+  const evidence = await verifySubmission(
+    source,
+    { root } as AttemptWorkspace,
+    {
+      item: 'entity:Task',
+      packet: '',
+      specHash,
+      configPath: join(root, 'agentic.config.ts'),
+      testFile: 'app/test/entity-Task.test.ts',
+      criteria: [],
+    },
+    {
+      signal: new AbortController().signal,
+      outDir: await outDir(),
+      items: B0_ITEMS,
+      bundle: true,
+    },
+  );
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: tsconfig.json',
+  );
+  expect(evidence.ok).toBe(false);
+}, 600000);
