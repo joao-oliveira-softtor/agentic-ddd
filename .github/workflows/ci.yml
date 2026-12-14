@@ -71,6 +71,9 @@ jobs:
           sudo apt-get install --no-install-recommends -y bubblewrap
           bwrap --version
           bwrap --ro-bind / / --unshare-pid --unshare-ipc --die-with-parent -- /bin/true
+          # Arm P0 runs python3 unittest inside the sandbox.
+          python3 --version
+          bwrap --ro-bind / / --unshare-pid --die-with-parent -- python3 -c 'import unittest'
       # Bun path filter, not a shell glob: it matches every test file form Bun
       # discovers (.test, .spec, _test, ts/tsx/js), as the ci job ignore does.
       - run: bun test test/evals-

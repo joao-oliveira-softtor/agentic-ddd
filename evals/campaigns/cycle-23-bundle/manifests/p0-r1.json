@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "sourceRef": "set-at-authorization",
+  "skillDatasets": [],
+  "benchmark": "tasks",
+  "configurations": [
+    {
+      "id": "p0-haiku-python-neutral",
+      "adapter": "claude-cli",
+      "authentication": "oauth-token",
+      "promptMode": "neutral-python",
+      "model": "claude-haiku-5-5",
+      "parameters": {}
+    }
+  ],
+  "budget": {
+    "maxInvocations": 10,
+    "skillTimeoutMs": 120000,
+    "implementationTimeoutMs": 600000,
+    "totalTimeoutMs": 9600000,
+    "maxCorrectionsPerItem": 1,
+    "repetitions": 1,
+    "concurrency": 1
+  }
+}
