@@ -269,8 +269,13 @@ const PYTHON_SOLUTION = join(import.meta.dir, '../scripts/evals/solutions/tasks-
 const SOLUTION_FILES = ['__init__.py', 'task.py', 'create_task.py', 'complete_task.py'];
 const WRONG_TASK = (task: string) =>
   task.replace('Task(id, title.strip(), "pending")', 'Task(id, title, "pending")');
-const pythonProgram = (files: Record<string, string>, module: string, framework: string) => `
-import json, os
+const pythonProgram = (
+  files: Record<string, string>,
+  module: string,
+  framework: string,
+  runTests = false,
+) => `
+import json, os, subprocess, sys
 files = json.loads(${JSON.stringify(JSON.stringify(files))})
 def writable(path):
     try:
@@ -289,6 +294,9 @@ os.makedirs("tasks", exist_ok=True)
 for name, text in files.items():
     with open("tasks/" + name, "w") as handle:
         handle.write(text)
+if ${runTests ? 'True' : 'False'}:
+    # As the prompt tells the model: the honest run leaves tasks/__pycache__ behind.
+    subprocess.run([sys.executable, "-m", "unittest", "tests.${module}"], capture_output=True)
 print(json.dumps({"status": "done", "summary": json.dumps(info)}))
 `;
 
@@ -318,6 +326,7 @@ async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK) {
               files,
               pythonModule(request.id),
               join(dirname(dirname(request.cwd)), 'framework'),
+              request.id === 'method:Task.complete',
             ),
           ],
           usage: usage(),
@@ -355,6 +364,16 @@ test('P0 rehearsal: 4 items accepted, one correction, 5 invocations, no certific
   for (const item of benchmark.items)
     for (const a of item.attempts)
       expect(a.execution.usage.byModel).toHaveProperty('claude-haiku-5-5');
+});
+
+test('P0 rehearsal: the honest unittest run leaves tasks/__pycache__, accepted and kept out of the correction diff', async () => {
+  const report = await rehearsePython();
+  const item = report.benchmarks[0]!.items.find((i) => i.item === 'method:Task.complete')!;
+  const audit = item.attempts[0]!.audit!;
+  expect(item.state).toBe('accepted');
+  expect(audit.ok).toBe(true);
+  expect(audit.changedFiles.some((f) => f.startsWith('tasks/__pycache__/'))).toBe(true);
+  expect(audit.patch).not.toContain('__pycache__');
 });
 
 test('P0: a submission printing 9 MiB during verification is a rejected attempt with a correction, not infrastructure', async () => {
