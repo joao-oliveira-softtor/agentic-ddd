@@ -820,7 +820,8 @@ test('a verifier command over the output limit is a rejected attempt with a corr
     const path = join(req.cwd, 'app/test/entity-Task.test.ts');
     await writeFile(
       path,
-      `process.stderr.write('x'.repeat(9 * 1024 * 1024));\n${await readFile(path, 'utf8')}`,
+      // Synchronous: Bun drops most of a large async stderr write when the run ends.
+      `require('node:fs').writeSync(2, 'x'.repeat(9 * 1024 * 1024));\n${await readFile(path, 'utf8')}`,
     );
   };
   const adapter = createScriptedAdapter([
