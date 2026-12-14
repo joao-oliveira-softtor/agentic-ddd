@@ -93,7 +93,7 @@ Avaliado nesta ordem:
 | sem suporte | o `verify.test` não é `bun test` direto | **aviso** `verify.rule-exercise-unsupported` no G4 (ou no I4), sem mudar o status: é configuração do projeto, e a correção é usar `bun test` direto no `verify.test` |
 | corpo não achado | o dono da regra existe no IR, mas o corpo que a implementa não foi achado no código-fonte | **aviso** `verify.rule-exercise-unsupported` (mensagem própria), sem mudar o status: operator e valueobject não têm corpo por desenho e não geram aviso. Sem o aviso, a regra passaria sem ser conferida e sem ninguém saber; a correção é declarar o método com nome simples na classe decorada |
 | não aplicado | o marcador não existe: nenhum teste que cobre a regra carregou o código dela no processo de teste (o teste não importa o código, só importa o tipo, ou o roda num subprocesso) | finding `verify.rule-mutant-not-applied`: falha. Tem correção: um teste que cobre a regra e carrega o código dela no processo de teste. Um aviso aqui deixaria passar o teste vazio que nem importa a regra, que é o caso da #274 |
-| morto | algum caso que cobre o id não saiu `passed` no JUnit do mutante (falhou, foi pulado ou sumiu), ou a rodada teve erro de coleta | nada |
+| morto | algum caso que cobre o id não saiu `passed` no JUnit do mutante (falhou, foi pulado ou sumiu), ou a rodada morreu (JUnit ausente ou inválido, como no prazo estourado) ou o Bun acusou erro não tratado entre testes. Uma saída diferente de zero só por fora dos testes (limite de cobertura, um preload) não mata: a regra segue para "sobreviveu" | nada |
 | sobreviveu | todos os casos que cobrem o id saíram `passed` | finding `verify.rule-not-exercised`: falha |
 
 ### Quando roda
@@ -121,7 +121,7 @@ Um projeto com uma regra em que nenhum teste com `covers` depende do corpo dela 
 
 - Prova que ao menos um teste **depende** do código da regra, não que ele **confere** a regra. Um teste fraco que só chama o código ainda mata o mutante quando o corpo devolve valor (esvaziar `create` faz o teste quebrar ao usar `undefined`). O mutante pega com certeza o teste que não chama o código e o teste sem asserção de um método `void`.
 - Invariante da entidade: o mutante esvazia todos os métodos juntos, então qualquer teste que use a entidade o mata. É a conferência mais fraca da tabela, mas ainda pega o teste que nem toca a entidade, que é o caso do teste vazio da #274.
-- Um mutante que quebra o carregamento do módulo (erro de coleta) conta como morto.
+- Um mutante que quebra o carregamento do módulo conta como morto: os casos daquele arquivo somem do JUnit, ou o Bun acusa erro não tratado.
 - Um teste que lê `AGENTIC_DDD_MUTANT` pode se pular ou se reprovar de propósito e matar o mutante. Quem escreve o teste já controla o que o `verify` executa; o gate não se defende disso.
 - Regra cujos testes só rodam o código num subprocesso (CLI, servidor) falha com `verify.rule-mutant-not-applied` até ganhar um teste que carregue o código no processo de teste.
 - `verify.test` que não é `bun test` direto: nenhuma regra é conferida, com um aviso `verify.rule-exercise-unsupported` por regra.
