@@ -24,9 +24,9 @@ import {
   type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
-import { withoutAgentFiles } from '../scripts/evals/implementation';
+import { intoPythonBaseline, withoutAgentFiles } from '../scripts/evals/implementation';
 import { disposeWorkspace } from '../scripts/evals/isolation';
-import { pythonModule, verifyPython } from '../scripts/evals/python-arm';
+import { acceptPythonTasks, pythonModule, verifyPython } from '../scripts/evals/python-arm';
 
 /** The P0 oracle (#314): the frozen driver, its reply protocol and the verdict taken by the harness. */
 const REPO = join(import.meta.dir, '..');
@@ -1025,6 +1025,68 @@ describe('withoutAgentFiles: what the executor leaves in place of a hidden name 
       forceRemove(parent);
     }
   });
+});
+
+test('acceptPythonTasks: a name that changed between file and folder is a finding and the baseline is untouched (N3)', async () => {
+  const baseline = await temp('eval-p0-accept-base-');
+  await mkdir(join(baseline, 'tasks'));
+  await writeFile(join(baseline, 'tasks/x'), 'file');
+  await writeFile(join(baseline, 'tasks/kept.py'), 'k');
+  const work = await temp('eval-p0-accept-work-');
+  await mkdir(join(work, 'tasks/x'), { recursive: true });
+  await writeFile(join(work, 'tasks/x/a.py'), 'a');
+  await writeFile(join(work, 'tasks/a.py'), 'a');
+  await writeFile(join(work, 'tasks/z.py'), 'z');
+  expect(await acceptPythonTasks(work, baseline)).toEqual(['P0 acceptance: tasks/ could not be copied into the baseline']);
+  // Nothing of the failed copy reached the baseline, and the staged copy is gone.
+  expect((await readdir(baseline)).sort()).toEqual(['tasks']);
+  expect((await readdir(join(baseline, 'tasks'))).sort()).toEqual(['kept.py', 'x']);
+  expect(await Bun.file(join(baseline, 'tasks/x')).text()).toBe('file');
+  // The other way round, and then a copy that works: merged over the baseline, as before.
+  const back = await temp('eval-p0-accept-back-');
+  await mkdir(join(back, 'tasks'));
+  await writeFile(join(back, 'tasks/x'), 'file');
+  await rm(join(baseline, 'tasks/x'));
+  await mkdir(join(baseline, 'tasks/x'));
+  expect(await acceptPythonTasks(back, baseline)).toHaveLength(1);
+  await rm(join(baseline, 'tasks/x'), { recursive: true });
+  await rm(join(work, 'tasks/x'), { recursive: true });
+  expect(await acceptPythonTasks(work, baseline)).toEqual([]);
+  expect((await readdir(join(baseline, 'tasks'))).sort()).toEqual(['a.py', 'kept.py', 'z.py']);
+  expect((await readdir(baseline)).sort()).toEqual(['tasks']);
+});
+
+test('intoPythonBaseline: an accepted attempt the baseline cannot take is refused with an audit finding (N3)', async () => {
+  const baseline = await temp('eval-p0-into-base-');
+  await mkdir(join(baseline, 'tasks'));
+  await writeFile(join(baseline, 'tasks/x'), 'file');
+  const work = await temp('eval-p0-into-work-');
+  await mkdir(join(work, 'tasks/x'), { recursive: true });
+  const attempt = (accepted: boolean) =>
+    ({
+      accepted,
+      reason: null,
+      audit: { ok: true, findings: [], changedFiles: ['tasks/x'], patch: '[]' },
+    }) as unknown as ItemAttempt;
+  const refused = attempt(true);
+  await intoPythonBaseline(refused, work, baseline);
+  expect(refused).toMatchObject({
+    accepted: false,
+    reason: 'submission_boundary_violation',
+    audit: { ok: false, findings: ['P0 acceptance: tasks/ could not be copied into the baseline'], changedFiles: ['tasks/x'] },
+  });
+  expect(accepted(refused, 'neutral-python')).toBe(false);
+  // Not accepted: nothing is copied and nothing changes.
+  await writeFile(join(work, 'tasks/new.py'), 'n');
+  await rm(join(work, 'tasks/x'), { recursive: true });
+  const rejected = attempt(false);
+  await intoPythonBaseline(rejected, work, baseline);
+  expect(rejected).toMatchObject({ accepted: false, reason: null, audit: { ok: true } });
+  expect(await readdir(join(baseline, 'tasks'))).toEqual(['x']);
+  const taken = attempt(true);
+  await intoPythonBaseline(taken, work, baseline);
+  expect(taken).toMatchObject({ accepted: true, audit: { ok: true, findings: [] } });
+  expect((await readdir(join(baseline, 'tasks'))).sort()).toEqual(['new.py', 'x']);
 });
 
 test('P0 audit: tasks/ deleted or replaced by a file is one forbidden change; the files deleted under it are not', async () => {

@@ -40,6 +40,7 @@ import {
 import { prepareBundleBaseline } from './bundle-baseline';
 import {
   PYTHON_WRITABLE,
+  acceptPythonTasks,
   pythonBriefText,
   pythonModule,
   preparePythonBaseline,
@@ -311,6 +312,24 @@ export async function withoutAgentFiles<T>(
   }
   await restore();
   return result;
+}
+
+/** P0: an accepted `tasks/` the baseline cannot take is a refused attempt (audit finding), not infrastructure. */
+export async function intoPythonBaseline(
+  attempt: ItemAttempt,
+  workspaceRoot: string,
+  baseline: string,
+): Promise<void> {
+  if (!attempt.accepted || !attempt.audit) return;
+  const refused = await acceptPythonTasks(workspaceRoot, baseline);
+  if (refused.length === 0) return;
+  attempt.audit = {
+    ...attempt.audit,
+    ok: false,
+    findings: [...attempt.audit.findings, ...refused],
+  };
+  attempt.accepted = false;
+  attempt.reason = 'submission_boundary_violation';
 }
 
 /** `default`: tasks; `framework`: F no matriculas; `transport`: C0 (`bare`) no matriculas. */
@@ -1064,19 +1083,14 @@ export async function evaluateImplementation(
                   attempt.reason ??= 'independent_verification_failed';
               } else if (!attempt.reason)
                 attempt.reason = `declared_${attempt.reply?.status ?? 'malformed'}`;
+              if (python) await intoPythonBaseline(attempt, workspace.root, baseline);
               if (bare ? oracleGreen(attempt.verification) : attempt.accepted) {
-                if (python)
-                  await cp(
-                    join(workspace.root, PYTHON_WRITABLE),
-                    join(baseline, PYTHON_WRITABLE),
-                    { recursive: true, verbatimSymlinks: true },
-                  );
-                else if (assignment.file && !seeded)
-                  await cp(
-                    join(workspace.root, assignment.file),
-                    join(baseline, assignment.file),
-                  );
                 if (!seeded && !python) {
+                  if (assignment.file)
+                    await cp(
+                      join(workspace.root, assignment.file),
+                      join(baseline, assignment.file),
+                    );
                   await mkdir(join(baseline, 'app/test'), { recursive: true });
                   await cp(
                     join(workspace.root, assignment.test),

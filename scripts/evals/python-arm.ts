@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
 import { briefFileName } from '../../src/compiler/briefs';
@@ -116,6 +116,32 @@ async function purgeBytecode(root: string): Promise<string[]> {
   } catch {
     return ['P0 oracle: tasks/__pycache__ could not be removed'];
   }
+}
+
+/**
+ * Acceptance: the accepted `tasks/` is merged over the baseline's on a staged copy, which replaces the
+ * baseline's only when the whole copy worked. A copy that fails (a name that changed between file and
+ * folder, say) comes from the submission: a finding, with the baseline untouched.
+ */
+export async function acceptPythonTasks(
+  workspaceRoot: string,
+  baseline: string,
+): Promise<string[]> {
+  const target = join(baseline, PYTHON_WRITABLE);
+  const staged = `${target}.next`;
+  try {
+    await cp(target, staged, { recursive: true, verbatimSymlinks: true });
+    await cp(join(workspaceRoot, PYTHON_WRITABLE), staged, {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+  } catch {
+    await rm(staged, { recursive: true, force: true });
+    return ['P0 acceptance: tasks/ could not be copied into the baseline'];
+  }
+  await rm(target, { recursive: true, force: true });
+  await rename(staged, target);
+  return [];
 }
 
 /**
