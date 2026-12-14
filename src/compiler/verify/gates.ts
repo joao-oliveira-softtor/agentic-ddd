@@ -66,6 +66,8 @@ export interface GateInput {
   readonly commands: readonly CommandResult[];
   readonly knownIds: ReadonlySet<string>;
   readonly exercise?: ReadonlyMap<string, MutantOutcome>;
+  /** One line of the error that stopped the exercise check; says why the `error` outcomes happened. */
+  readonly exerciseError?: string;
 }
 
 const RULE_PREFIXES = [
@@ -115,67 +117,105 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
     : '';
 };
 
-type ExerciseProblem = {
-  readonly fails: boolean;
+type ExerciseWarning = {
   readonly code: Finding['code'];
-  readonly message: (id: string) => string;
+  readonly message: (id: string, detail: string) => string;
   readonly fix: string;
 };
 
-// One entry per outcome that is not `killed`; the Record keeps it exhaustive: a new outcome without an entry breaks typecheck.
-const EXERCISE_PROBLEMS: Record<
+const NOT_CHECKED = 'verify.rule-not-checked';
+const UNSUPPORTED = 'verify.rule-exercise-unsupported';
+const notChecked = (what: string) => (id: string) =>
+  `${id}: not checked: ${what}`;
+
+// One entry per outcome that is not `killed`, always a warning: the check never changes the status of `verify`. The Record keeps it exhaustive: a new outcome without an entry breaks typecheck.
+const EXERCISE_WARNINGS: Record<
   Exclude<MutantOutcome, 'killed'>,
-  ExerciseProblem
+  ExerciseWarning
 > = {
   survived: {
-    fails: true,
     code: 'verify.rule-not-exercised',
     message: (id) =>
       `${id}: every covering test still passes with its body removed`,
     fix: 'make a test that covers it fail when the rule is not applied',
   },
   'not-applied': {
-    fails: true,
     code: 'verify.rule-mutant-not-applied',
-    message: (id) =>
-      `${id}: no test that covers it loaded its code in the test process, so the check could not run`,
+    message: notChecked('no covering test loaded its code in the test process'),
     fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
   },
   'not-found': {
-    fails: true,
     code: 'verify.rule-body-not-found',
-    message: (id) =>
-      `${id}: the body that implements it was not found in its source, so it could not be checked that a test exercises it`,
+    message: notChecked('the body was not found'),
     fix: 'declare it as a method with a plain name on its decorated class, then run agentic compile',
   },
   unsupported: {
-    fails: false,
-    code: 'verify.rule-exercise-unsupported',
-    message: (id) =>
-      `${id}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
+    code: UNSUPPORTED,
+    message: notChecked('verify.test is not a direct bun test'),
     fix: 'set verify.test to a direct `bun test` command',
+  },
+  'not-narrowed': {
+    code: UNSUPPORTED,
+    message: notChecked(
+      'its covering tests cannot be run alone with this verify.test',
+    ),
+    fix: 'write the paths of verify.test as `./path` and its flag values as `--flag=value`, so the covering tests can be run alone',
+  },
+  'out-of-reach': {
+    code: UNSUPPORTED,
+    message: notChecked('rules of this kind have no body to remove'),
+    fix: 'nothing to do: operators and value objects are not checked this way',
+  },
+  timeout: {
+    code: NOT_CHECKED,
+    message: notChecked('the run with its body removed did not finish in time'),
+    fix: 'check that no test of the suite hangs when the code of the rule changes',
+  },
+  crashed: {
+    code: NOT_CHECKED,
+    message: notChecked('the run with its body removed crashed'),
+    fix: 'check that the suite runs when the code of the rule changes',
+  },
+  inconclusive: {
+    code: NOT_CHECKED,
+    message: notChecked('its covering tests did not run to a result'),
+    fix: 'check that its covering tests are not skipped when the code of the rule changes',
+  },
+  budget: {
+    code: NOT_CHECKED,
+    message: notChecked('the time budget of the check ran out'),
+    fix: 'speed up the covering tests or check fewer rules at once',
+  },
+  'base-failed': {
+    code: NOT_CHECKED,
+    message: notChecked('its covering tests did not all pass in the base run'),
+    fix: 'fix the covering tests first',
+  },
+  error: {
+    code: NOT_CHECKED,
+    message: (id, detail) =>
+      notChecked(`the check itself failed (${detail})`)(id),
+    fix: 'report it: the check should not fail',
   },
 };
 
-/** G4 result of the mutant of a rule: `survived`, `not-applied` and `not-found` fail, since the author can fix them; only `unsupported` (a verify.test that is not a direct `bun test`) warns, since the fix is project configuration. */
-export function exerciseFindings(
+/** G4 warning for the mutant of a rule that has covering tests: silent only when `killed`. With an exercise map, a rule that has no entry is a warning too, so silence always comes from a positive `killed`. */
+export function exerciseWarning(
   id: string,
   exercise: ReadonlyMap<string, MutantOutcome> | undefined,
   firstCase: TestCaseResult | undefined,
-): { findings: Finding[]; warnings: Finding[] } {
-  const outcome = exercise?.get(id);
-  if (outcome === undefined || outcome === 'killed')
-    return { findings: [], warnings: [] };
-  const { fails, code, message, fix } = EXERCISE_PROBLEMS[outcome];
-  const finding = {
+  detail = 'no result for this rule',
+): Finding | null {
+  if (exercise === undefined) return null;
+  const outcome = exercise.get(id) ?? 'error';
+  if (outcome === 'killed') return null;
+  const { code, message, fix } = EXERCISE_WARNINGS[outcome];
+  return {
     code,
-    message: message(id),
+    message: message(id, detail),
     fix,
     source: firstCase ? at(firstCase) : null,
   };
-  return fails
-    ? { findings: [finding], warnings: [] }
-    : { findings: [], warnings: [finding] };
 }
 
 export function evaluateGates(input: GateInput): VerifyReport {
@@ -275,9 +315,11 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
-    const exercised = exerciseFindings(id, input.exercise, cases[0]);
-    g4.push(...exercised.findings);
-    g4Warnings.push(...exercised.warnings);
+    const exercised =
+      cases.length > 0
+        ? exerciseWarning(id, input.exercise, cases[0], input.exerciseError)
+        : null;
+    if (exercised) g4Warnings.push(exercised);
     if (proposal.delta.modified.includes(id)) {
       for (const c of cases)
         g4Warnings.push({

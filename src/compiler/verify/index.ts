@@ -32,6 +32,24 @@ export interface VerifyOptions {
 const formatErrors = (errors: readonly CompileError[]): string =>
   errors.map((e) => `- ${e.source ?? '-'}: ${formatCoded(e)}`).join('\n');
 
+// The exercise check only warns: if it throws, the rules it had not reached warn too, and `verify` goes on as without it.
+async function exerciseOutcomes(input: Parameters<typeof exerciseRules>[0]) {
+  try {
+    return { exercise: await exerciseRules(input), exerciseError: undefined };
+  } catch (error) {
+    const covered = input.ids.filter((id) =>
+      input.tests.cases.some((c) => c.covers.includes(id)),
+    );
+    return {
+      exercise: new Map(covered.map((id) => [id, 'error' as const])),
+      exerciseError: (error instanceof Error
+        ? error.message
+        : String(error)
+      ).split('\n')[0],
+    };
+  }
+}
+
 export async function verify(options: VerifyOptions): Promise<VerifyReport> {
   if (!/^\d{4}$/.test(options.change))
     throw new AgenticError(
@@ -69,9 +87,7 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
       `verify: proposal ${options.change} not found in ${config.changesDir}/ or in ${config.changesDir}/archive/`,
     );
   }
-  const started = performance.now();
   const tests = await runTests(config.verify.test, config.root);
-  const baseMs = performance.now() - started;
   const commands: CommandResult[] = [];
   for (const { name, command } of config.verify.commands) {
     commands.push({
@@ -80,13 +96,12 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
       ...(await runCommand(command, config.root)),
     });
   }
-  const exercise = await exerciseRules({
+  const { exercise, exerciseError } = await exerciseOutcomes({
     ir: check.ir,
     root: config.root,
     command: config.verify.test,
     ids: ruleIds(proposal),
     tests,
-    baseMs,
   });
   const checkProblems: Coded[] = [
     ...check.errors.map((e) => ({
@@ -131,5 +146,6 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
     commands,
     knownIds,
     exercise,
+    exerciseError,
   });
 }

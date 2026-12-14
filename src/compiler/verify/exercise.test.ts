@@ -8,8 +8,7 @@ import ts from 'typescript';
 import { findMethod } from '../ast';
 import { analyzeProject } from '../compile';
 import type { IR } from '../ir';
-import { exerciseRules, mutantDeadline, mutationTargets } from './exercise';
-import { COMMAND_TIMEOUT_MS } from './run-command';
+import { exerciseRules, mutationTargets } from './exercise';
 import { runTests, type TestCaseResult, type TestRun } from './test-run';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -190,8 +189,8 @@ describe('mutationTargets (two candidates of each kind)', () => {
     expect(mutationTargets(names, dir, 'invariant:K/all')).toEqual([]);
     expect(mutationTargets(fake, dir, 'usecase:no-execute')).toEqual([]);
   });
-  test('an entity invariant on an entity with no methods has no body by design', () => {
-    expect(mutationTargets(names, dir, 'invariant:E/all')).toBeNull();
+  test('an entity invariant on an entity with no methods is in the IR but has no body found', () => {
+    expect(mutationTargets(names, dir, 'invariant:E/all')).toEqual([]);
   });
 });
 
@@ -228,16 +227,6 @@ describe('mutationTargets (static and instance method with one name)', () => {
   });
 });
 
-describe('mutantDeadline', () => {
-  test('30 s plus twice the base run', () => {
-    expect(mutantDeadline(0)).toBe(30_000);
-    expect(mutantDeadline(10_000)).toBe(50_000);
-  });
-  test('never beyond the command deadline', () => {
-    expect(mutantDeadline(COMMAND_TIMEOUT_MS)).toBe(COMMAND_TIMEOUT_MS);
-  });
-});
-
 describe('exerciseRules', () => {
   const kase = (covers: string[], status: TestCaseResult['status']) => ({
     name: `[covers: ${covers.join(',')}] x`,
@@ -253,42 +242,60 @@ describe('exerciseRules', () => {
       command: ['bun', 'does-not-run'],
       ids,
       tests,
-      baseMs: 0,
     });
   const ok = (cases: TestCaseResult[]): TestRun => ({ exitCode: 0, cases });
 
-  test('nothing is run without covering tests, with a failing one, with a collection error or without a target', async () => {
+  test('no covering test: no outcome; a failing one, a collection error: base-failed; a value object: out-of-reach', async () => {
     const id = 'method:Order.cancel';
     expect(await run(ok([]), [id])).toEqual(new Map());
-    expect(await run(ok([kase([id], 'failed')]), [id])).toEqual(new Map());
+    expect(await run(ok([kase([id], 'failed')]), [id])).toEqual(
+      new Map([[id, 'base-failed']]),
+    );
     expect(
       await run({ ...ok([kase([id], 'passed')]), collectionError: 'x' }, [id]),
-    ).toEqual(new Map());
+    ).toEqual(new Map([[id, 'base-failed']]));
     const vo = 'valueobject:OrderItem';
-    expect(await run(ok([kase([vo], 'passed')]), [vo])).toEqual(new Map());
+    expect(await run(ok([kase([vo], 'passed')]), [vo])).toEqual(
+      new Map([[vo, 'out-of-reach']]),
+    );
   });
 
-  test('a rule whose body is not found is not-found, an operator has no outcome', async () => {
-    const id = 'usecase:no-execute';
+  describe('a fake project with a body not found, an entity with no methods and an operator', () => {
+    const NF = 'usecase:no-execute';
+    const EMPTY = 'invariant:E/all';
+    const OP = 'operator:order-operator';
     const fake = {
-      entities: [],
-      useCases: [{ id, source: 'a.ts:1' }],
+      entities: [
+        {
+          source: 'a.ts:1',
+          methods: [],
+          invariants: [{ id: EMPTY, on: null }],
+        },
+      ],
+      useCases: [{ id: NF, source: 'a.ts:1' }],
     } as unknown as IR;
-    const dir = await mkdtemp(join(tmpdir(), 'agentic-notfound-'));
-    try {
+    let dir: string;
+    beforeAll(async () => {
+      dir = await mkdtemp(join(tmpdir(), 'agentic-notfound-'));
       await writeFile(join(dir, 'a.ts'), '@Dec()\nclass A { run() {} }\n');
+    });
+    afterAll(() => rm(dir, { recursive: true, force: true }));
+
+    test('every rule with covering tests gets an outcome, and none has a mutant run', async () => {
+      const ids = [NF, EMPTY, OP, 'invariant:without-test'];
       const out = await exerciseRules({
         ir: fake,
         root: dir,
         command: ['bun', 'does-not-run'],
-        ids: [id, 'operator:order-operator'],
-        tests: ok([kase([id, 'operator:order-operator'], 'passed')]),
-        baseMs: 0,
+        ids,
+        tests: ok([kase([NF, EMPTY, OP], 'passed')]),
       });
-      expect([...out]).toEqual([[id, 'not-found']]);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
+      expect([...out]).toEqual([
+        [NF, 'not-found'],
+        [EMPTY, 'not-found'],
+        [OP, 'out-of-reach'],
+      ]);
+    });
   });
 
   test(
@@ -304,7 +311,6 @@ describe('exerciseRules', () => {
         command: ['bun', 'test', './examples/orders/test'],
         ids: ['method:Order.cancel', 'operator:order-operator'],
         tests,
-        baseMs: 0,
       });
       expect([...outcomes]).toEqual([['method:Order.cancel', 'killed']]);
     },

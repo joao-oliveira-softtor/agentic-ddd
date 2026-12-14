@@ -457,15 +457,17 @@ export const ERROR_CODES = {
   'verify.proposal-not-found':
     'The proposal does not exist in changes or archive.',
   'verify.rule-body-not-found':
-    'The body that implements a rule was not found in its source, so verify could not check that a test exercises it.',
+    'Warning: the body that implements a rule was not found in its source, so verify could not check that a test exercises it.',
   'verify.rule-exercise-unsupported':
-    'verify.test is not a direct bun test, so verify could not check that a test exercises a rule.',
+    'Warning: verify could not check that a test exercises a rule (verify.test is not a direct bun test, its covering tests cannot be run alone, or the rule has no body to remove).',
   'verify.rule-modified-review':
     'A test covers a modified rule and needs review.',
   'verify.rule-mutant-not-applied':
-    'The mutant of a rule could not be loaded, so verify could not check that a test exercises the rule.',
+    'Warning: the mutant of a rule could not be loaded, so verify could not check that a test exercises the rule.',
+  'verify.rule-not-checked':
+    'Warning: verify did not finish checking that a test exercises a rule (timeout, crash, no result, time budget spent, failing base run or an error of the check).',
   'verify.rule-not-exercised':
-    'Every test that covers a rule still passes with the rule body removed.',
+    'Warning: every test that covers a rule still passes with the rule body removed.',
   'verify.rule-untested': 'A rule added or modified by the change has no test.',
   'verify.suite-failed': 'The test suite exited non-zero.',
   'verify.tactical-class-missing':

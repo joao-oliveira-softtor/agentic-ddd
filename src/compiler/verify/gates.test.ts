@@ -3,7 +3,7 @@ import { sha256 } from '../canonical';
 import { EMPTY_IR } from '../diff';
 import { markApplied, parseProposal } from '../changes/proposal';
 import type { DomainLock } from '../lock';
-import { evaluateGates, exerciseFindings, type GateInput } from './gates';
+import { evaluateGates, type GateInput } from './gates';
 import type { MutantOutcome } from './exercise';
 import type { TestCaseResult } from './test-run';
 
@@ -243,92 +243,168 @@ describe('evaluateGates', () => {
     expect(ok.status).toBe('passed');
   });
 
-  describe('G4: mutant outcome of a rule', () => {
+  describe('G4: mutant outcome of a rule (always a warning)', () => {
     const RULE = 'usecase:cancel_order';
-    const g4 = (outcome?: MutantOutcome) =>
+    const OTHER = 'invariant:Order/cancelamento-exige-motivo';
+    const OUTCOMES: MutantOutcome[] = [
+      'killed',
+      'survived',
+      'not-applied',
+      'not-found',
+      'unsupported',
+      'not-narrowed',
+      'out-of-reach',
+      'timeout',
+      'crashed',
+      'inconclusive',
+      'budget',
+      'base-failed',
+      'error',
+    ];
+    const withOutcome = (outcome: MutantOutcome) =>
       evaluateGates(
         input({
-          exercise: new Map(outcome ? [[RULE, outcome]] : []),
+          exercise: new Map([
+            [RULE, outcome],
+            [OTHER, 'killed'],
+          ]),
+        }),
+      );
+    const warning = (outcome: MutantOutcome) =>
+      withOutcome(outcome)
+        .gates.find((g) => g.id === 'G4')!
+        .warnings.filter((w) => w.code !== 'verify.rule-modified-review');
+
+    test.each([
+      [
+        'survived',
+        'verify.rule-not-exercised',
+        'every covering test still passes with its body removed',
+      ],
+      [
+        'not-applied',
+        'verify.rule-mutant-not-applied',
+        'not checked: no covering test loaded its code in the test process',
+      ],
+      [
+        'not-found',
+        'verify.rule-body-not-found',
+        'not checked: the body was not found',
+      ],
+      [
+        'unsupported',
+        'verify.rule-exercise-unsupported',
+        'not checked: verify.test is not a direct bun test',
+      ],
+      [
+        'not-narrowed',
+        'verify.rule-exercise-unsupported',
+        'not checked: its covering tests cannot be run alone with this verify.test',
+      ],
+      [
+        'out-of-reach',
+        'verify.rule-exercise-unsupported',
+        'not checked: rules of this kind have no body to remove',
+      ],
+      [
+        'timeout',
+        'verify.rule-not-checked',
+        'not checked: the run with its body removed did not finish in time',
+      ],
+      [
+        'crashed',
+        'verify.rule-not-checked',
+        'not checked: the run with its body removed crashed',
+      ],
+      [
+        'inconclusive',
+        'verify.rule-not-checked',
+        'not checked: its covering tests did not run to a result',
+      ],
+      [
+        'budget',
+        'verify.rule-not-checked',
+        'not checked: the time budget of the check ran out',
+      ],
+      [
+        'base-failed',
+        'verify.rule-not-checked',
+        'not checked: its covering tests did not all pass in the base run',
+      ],
+      [
+        'error',
+        'verify.rule-not-checked',
+        'not checked: the check itself failed (no result for this rule)',
+      ],
+    ] as const)(
+      '%s warns with its code and what was not checked',
+      (outcome, code, text) => {
+        expect(warning(outcome)).toMatchObject([
+          {
+            code,
+            message: `${RULE}: ${text}`,
+            source: 'examples/orders/test/order.test.ts:20',
+          },
+        ]);
+      },
+    );
+
+    test('killed is silent', () => {
+      expect(warning('killed')).toEqual([]);
+    });
+
+    test('whatever the outcomes, status and findings are those of a verify with no exercise check', () => {
+      const plain = evaluateGates(input());
+      for (const outcome of OUTCOMES) {
+        const report = withOutcome(outcome);
+        expect(report.status).toBe(plain.status);
+        expect(report.gates.map((g) => g.findings)).toEqual(
+          plain.gates.map((g) => g.findings),
+        );
+        expect(statusOf(report)).toEqual(statusOf(plain));
+      }
+    });
+
+    test('with an exercise map, a rule that has covering tests and no entry warns (totality)', () => {
+      const messages = evaluateGates(input({ exercise: new Map() }))
+        .gates.find((g) => g.id === 'G4')!
+        .warnings.filter((w) => w.code === 'verify.rule-not-checked')
+        .map((w) => w.message.split(': not checked')[0]);
+      expect(messages.sort()).toEqual([OTHER, RULE].sort());
+    });
+
+    test('a rule with no covering test keeps verify.rule-untested and gets no exercise warning', () => {
+      const cases = [goodTests[0]!];
+      const g4 = evaluateGates(
+        input({ tests: { exitCode: 0, cases }, exercise: new Map() }),
+      ).gates.find((g) => g.id === 'G4')!;
+      expect(g4.findings.map((f) => f.code)).toEqual(['verify.rule-untested']);
+      expect(g4.warnings.some((w) => w.message.startsWith(`${RULE}:`))).toBe(
+        false,
+      );
+    });
+
+    test('the error outcome says why, in one line', () => {
+      const g4 = evaluateGates(
+        input({
+          exercise: new Map([
+            [RULE, 'error'],
+            [OTHER, 'error'],
+          ]),
+          exerciseError: 'EACCES: cannot read a.ts',
         }),
       ).gates.find((g) => g.id === 'G4')!;
-
-    test('survived fails with the rule, the first covering case and a fix', () => {
-      const result = g4('survived');
-      expect(result.status).toBe('failed');
-      expect(result.findings).toEqual([
-        {
-          code: 'verify.rule-not-exercised',
-          message: `${RULE}: every covering test still passes with its body removed`,
-          fix: 'make a test that covers it fail when the rule is not applied',
-          source: 'examples/orders/test/order.test.ts:20',
-        },
-      ]);
+      expect(g4.warnings.map((w) => w.message)).toContain(
+        `${RULE}: not checked: the check itself failed (EACCES: cannot read a.ts)`,
+      );
     });
 
-    test('not-applied fails G4 with the rule, the first covering case and a fix', () => {
-      const result = g4('not-applied');
-      expect(result.status).toBe('failed');
-      expect(result.findings).toEqual([
-        {
-          code: 'verify.rule-mutant-not-applied',
-          message: `${RULE}: no test that covers it loaded its code in the test process, so the check could not run`,
-          fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
-          source: 'examples/orders/test/order.test.ts:20',
-        },
-      ]);
-    });
-
-    test('unsupported only warns: G4 stays passed', () => {
-      const result = g4('unsupported');
-      expect(result.status).toBe('passed');
-      expect(result.findings).toEqual([]);
+    test('no exercise map: no warning at all', () => {
       expect(
-        result.warnings.filter((w) => w.code !== 'verify.rule-modified-review'),
-      ).toEqual([
-        {
-          code: 'verify.rule-exercise-unsupported',
-          message: `${RULE}: verify.test is not a direct \`bun test\`, so it was not checked that a test exercises it`,
-          fix: 'set verify.test to a direct `bun test` command',
-          source: 'examples/orders/test/order.test.ts:20',
-        },
-      ]);
-    });
-
-    test('not-found fails G4 with its own code: the author can fix it', () => {
-      const result = g4('not-found');
-      expect(result.status).toBe('failed');
-      expect(result.findings).toEqual([
-        {
-          code: 'verify.rule-body-not-found',
-          message: `${RULE}: the body that implements it was not found in its source, so it could not be checked that a test exercises it`,
-          fix: 'declare it as a method with a plain name on its decorated class, then run agentic compile',
-          source: 'examples/orders/test/order.test.ts:20',
-        },
-      ]);
-    });
-
-    test('exerciseFindings: killed, no map and no entry give nothing; no case gives a null source', () => {
-      const none = { findings: [], warnings: [] };
-      const map = (o: MutantOutcome) => new Map([['r', o]]);
-      expect(exerciseFindings('r', map('killed'), undefined)).toEqual(none);
-      expect(exerciseFindings('r', undefined, undefined)).toEqual(none);
-      expect(exerciseFindings('r', new Map(), undefined)).toEqual(none);
-      expect(
-        exerciseFindings('r', map('survived'), undefined).findings[0]!.source,
-      ).toBe(null);
-      expect(
-        exerciseFindings('r', map('not-applied'), undefined).findings[0]!
-          .source,
-      ).toBe(null);
-      expect(
-        exerciseFindings('r', map('unsupported'), undefined).warnings[0]!
-          .source,
-      ).toBe(null);
-    });
-
-    test('killed and no entry leave G4 as it was', () => {
-      expect(g4('killed').status).toBe('passed');
-      expect(g4().status).toBe('passed');
+        evaluateGates(input())
+          .gates.find((g) => g.id === 'G4')!
+          .warnings.map((w) => w.code),
+      ).toEqual(['verify.rule-modified-review']);
     });
   });
 

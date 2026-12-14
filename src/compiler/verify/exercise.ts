@@ -6,12 +6,24 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { findDecoratedClass, findMethod } from '../ast';
 import type { IR } from '../ir';
-import { COMMAND_TIMEOUT_MS } from './run-command';
 import { runTests, type TestCaseResult, type TestRun } from './test-run';
-import { posix, scopedTestCommand } from './test-scope';
+import { hasAmbiguousPath, posix, scopedTestCommand } from './test-scope';
 
+/** What the mutant of a rule says. Only `killed` is silent; every other outcome is a warning that says what was not checked. */
 export type MutantOutcome =
-  'killed' | 'survived' | 'not-applied' | 'unsupported' | 'not-found';
+  | 'killed'
+  | 'survived'
+  | 'not-applied'
+  | 'not-found'
+  | 'unsupported'
+  | 'not-narrowed'
+  | 'out-of-reach'
+  | 'timeout'
+  | 'crashed'
+  | 'inconclusive'
+  | 'budget'
+  | 'base-failed'
+  | 'error';
 
 export interface MutationRange {
   readonly file: string;
@@ -65,15 +77,12 @@ function useCaseTargets(ir: IR, root: string, id: string) {
 function invariantTargets(ir: IR, root: string, id: string) {
   const entity = ir.entities.find((e) => e.invariants.some((i) => i.id === id));
   const inv = entity?.invariants.find((i) => i.id === id);
-  // An entity that declares no method has no body to mutate: no outcome, as for operator and valueobject.
   if (entity && inv)
-    return entity.methods.length === 0
-      ? null
-      : ranges(
-          entity.methods
-            .filter((m) => inv.on === null || m.id === inv.on)
-            .map((m) => bodyOf(root, entity, m)),
-        );
+    return ranges(
+      entity.methods
+        .filter((m) => inv.on === null || m.id === inv.on)
+        .map((m) => bodyOf(root, entity, m)),
+    );
   const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
   return u ? ranges([executeOf(root, u)]) : null;
 }
@@ -92,6 +101,9 @@ export function mutationTargets(
 
 export const MUTANT_ENV = 'AGENTIC_DDD_MUTANT';
 
+/** Total time all the mutant runs of one `verify` may take; a rule whose turn comes after it is not checked. A manager's choice, recorded in ADR-0016. */
+export const EXERCISE_BUDGET_MS = 10_000;
+
 // `.ts` no repo, `.js` no pacote (o tsc emite src/compiler/** em dist/compiler/**).
 const PRELOAD = fileURLToPath(
   new URL(
@@ -99,36 +111,32 @@ const PRELOAD = fileURLToPath(
     import.meta.url,
   ),
 );
-// A manager's choice, recorded in ADR-0016: 30 s covers process start and compile; a mutant runs at most the whole base suite, so twice its wall time is room enough.
-const MUTANT_FLOOR_MS = 30_000;
-const MUTANT_FACTOR = 2;
-
-/** Deadline of a mutant run, from the wall time of the base run, never beyond the command deadline. */
-export const mutantDeadline = (baseMs: number): number =>
-  Math.min(COMMAND_TIMEOUT_MS, MUTANT_FLOOR_MS + MUTANT_FACTOR * baseMs);
 
 const caseKey = (c: TestCaseResult) => `${c.file}:${c.line}:${c.name}`;
 
-const tally = (cases: readonly TestCaseResult[], status?: 'passed') => {
+// `test.each` rows share one key: a count per key, so a passing row does not stand for the others.
+const passedPerKey = (cases: readonly TestCaseResult[]) => {
   const counts = new Map<string, number>();
   for (const c of cases)
-    if (status === undefined || c.status === status)
+    if (c.status === 'passed')
       counts.set(caseKey(c), (counts.get(caseKey(c)) ?? 0) + 1);
   return counts;
 };
 
-// `test.each` rows share one key: count them, so a failing row is not hidden by a passing sibling.
-function diesUnder(
+// A covering case that failed is the only kill; every covering key passing as often as in the base run is a survivor; anything else (a case missing or skipped, no failure) says nothing.
+function judge(
   covering: readonly TestCaseResult[],
   mutant: readonly TestCaseResult[],
-): boolean {
-  const wanted = tally(covering);
-  const passed = tally(mutant, 'passed');
-  const seen = tally(mutant);
-  return [...wanted].some(
-    ([key, n]) =>
-      (passed.get(key) ?? 0) < n || seen.get(key) !== passed.get(key),
-  );
+): 'killed' | 'survived' | 'inconclusive' {
+  const wanted = new Map<string, number>();
+  for (const c of covering)
+    wanted.set(caseKey(c), (wanted.get(caseKey(c)) ?? 0) + 1);
+  if (mutant.some((c) => c.status === 'failed' && wanted.has(caseKey(c))))
+    return 'killed';
+  const passed = passedPerKey(mutant);
+  return [...wanted].every(([key, n]) => (passed.get(key) ?? 0) >= n)
+    ? 'survived'
+    : 'inconclusive';
 }
 
 /** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
@@ -143,7 +151,8 @@ export async function runMutant(input: {
   if (input.command[1] !== 'test') return 'unsupported';
   const files = [...new Set(input.covering.map((c) => posix(c.file)))];
   const scoped = scopedTestCommand(input.command, input.root, files);
-  if (!scoped) return 'not-applied';
+  // A path that may be a flag's value leaves the command whole: the covering tests could not be run alone.
+  if (!scoped || hasAmbiguousPath(input.command)) return 'not-narrowed';
   const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
   const marker = join(dir, 'applied');
   try {
@@ -158,48 +167,64 @@ export async function runMutant(input: {
       {
         [MUTANT_ENV]: JSON.stringify({ ranges: input.ranges, marker }),
       },
-      input.timeoutMs ?? COMMAND_TIMEOUT_MS,
+      input.timeoutMs,
     );
+    if (run.timedOut) return 'timeout';
     if (!(await Bun.file(marker).exists())) return 'not-applied';
-    // A non-zero exit alone (a coverage threshold, a preload) is not the mutant: only a dead run or a covering case that fails is.
-    return run.crashed || diesUnder(input.covering, run.cases)
-      ? 'killed'
-      : 'survived';
+    // A non-zero exit alone (a coverage threshold, a preload) says nothing: only a failing covering case kills, and a dead run is not a result.
+    const verdict = judge(input.covering, run.cases);
+    return verdict === 'killed' ? verdict : run.crashed ? 'crashed' : verdict;
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
 
-/** Outcome of the mutant of each rule in `ids` that has covering tests, all of them passing; none when the suite run is incomplete. */
+/** An outcome for every rule in `ids` that has covering tests; a rule without any is left to `verify.rule-untested`. */
 export async function exerciseRules(input: {
   ir: IR;
   root: string;
   command: readonly string[];
   ids: readonly string[];
   tests: TestRun;
-  /** Wall time of the base run of `tests`. */
-  baseMs: number;
+  /** Total time for all the mutant runs; defaults to `EXERCISE_BUDGET_MS`. */
+  budgetMs?: number;
 }): Promise<Map<string, MutantOutcome>> {
   const outcomes = new Map<string, MutantOutcome>();
-  if (input.tests.collectionError) return outcomes;
+  const budget = input.budgetMs ?? EXERCISE_BUDGET_MS;
+  let started: number | undefined;
   for (const id of input.ids) {
     const covering = input.tests.cases.filter((c) => c.covers.includes(id));
-    if (covering.length === 0 || covering.some((c) => c.status !== 'passed'))
+    if (covering.length === 0) continue;
+    if (
+      input.tests.collectionError ||
+      covering.some((c) => c.status !== 'passed')
+    ) {
+      outcomes.set(id, 'base-failed');
       continue;
+    }
     const ranges = mutationTargets(input.ir, input.root, id);
-    if (ranges)
-      outcomes.set(
-        id,
-        ranges.length === 0
-          ? 'not-found'
-          : await runMutant({
-              command: input.command,
-              root: input.root,
-              covering,
-              ranges,
-              timeoutMs: mutantDeadline(input.baseMs),
-            }),
-      );
+    if (ranges === null) {
+      outcomes.set(id, 'out-of-reach');
+      continue;
+    }
+    if (ranges.length === 0) {
+      outcomes.set(id, 'not-found');
+      continue;
+    }
+    started ??= performance.now();
+    const left = budget - (performance.now() - started);
+    outcomes.set(
+      id,
+      left <= 0
+        ? 'budget'
+        : await runMutant({
+            command: input.command,
+            root: input.root,
+            covering,
+            ranges,
+            timeoutMs: left,
+          }),
+    );
   }
   return outcomes;
 }

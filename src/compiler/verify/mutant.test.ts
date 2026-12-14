@@ -188,11 +188,11 @@ test(
 );
 
 test(
-  'a covering case missing from the mutant JUnit counts as killed',
+  'a covering case skipped under the mutant, with no failure, is inconclusive',
   async () => {
     const ranges = [body(RULE, 'add(')];
     expect(await run(ranges, ['[covers: sk] skipped under mutant'])).toBe(
-      'killed',
+      'inconclusive',
     );
   },
   CLI_TEST_TIMEOUT_MS,
@@ -286,13 +286,13 @@ test(
 );
 
 test(
-  'a mutant whose covering test never finishes is killed at the deadline',
+  'a mutant whose covering test never finishes is a timeout, not a kill',
   async () => {
     const started = Date.now();
     const ranges = [rangeIn('q.ts', 'isEmpty'), rangeIn('q.ts', 'pop')];
     expect(
       await mutate(other('q.test.ts', 'q', 3), ranges, { timeoutMs: 5000 }),
-    ).toBe('killed');
+    ).toBe('timeout');
     expect(Date.now() - started).toBeLessThan(15_000);
   },
   CLI_TEST_TIMEOUT_MS,
@@ -308,7 +308,7 @@ const qIr = {
   ],
   useCases: [],
 } as unknown as IR;
-const exerciseQ = async (file: string, baseMs: number) => {
+const exerciseQ = async (file: string, budgetMs?: number) => {
   const tests = await runTests(['bun', 'test', `./${file}`], root);
   const outcomes = await exerciseRules({
     ir: qIr,
@@ -319,24 +319,135 @@ const exerciseQ = async (file: string, baseMs: number) => {
       ...tests,
       cases: tests.cases.map((c) => ({ ...c, covers: ['method:Q.isEmpty'] })),
     },
-    baseMs,
+    budgetMs,
   });
   return outcomes.get('method:Q.isEmpty');
 };
 
-test('exerciseRules gives an infinite-loop mutant a deadline from the base run, not ten minutes', async () => {
+test('exerciseRules gives an infinite-loop mutant the budget as its deadline: a timeout, not ten minutes', async () => {
   const started = Date.now();
-  expect(await exerciseQ('q.test.ts', 0)).toBe('killed');
-  expect(Date.now() - started).toBeLessThan(60_000);
-}, 90_000); // the 30 s floor plus the run's own time, above the usual limit
+  expect(await exerciseQ('q.test.ts', 3000)).toBe('timeout');
+  expect(Date.now() - started).toBeLessThan(15_000);
+}, 30_000);
 
 test(
-  'a slow beforeAll in the covering file is not a kill: the deadline counts the whole base run',
+  'a slow beforeAll in the covering file within the budget is not a kill',
   async () => {
-    expect(await exerciseQ('slow.test.ts', 4000)).toBe('survived');
+    expect(await exerciseQ('slow.test.ts')).toBe('survived');
   },
   CLI_TEST_TIMEOUT_MS,
 );
+
+test(
+  'two rules: the first consumes the budget, the second is not run and is budget',
+  async () => {
+    const tests = await runTests(['bun', 'test', './q.test.ts'], root);
+    const two = {
+      entities: [
+        {
+          source: 'q.ts:2',
+          methods: [
+            { id: 'method:Q.isEmpty', name: 'isEmpty', static: false },
+            { id: 'method:Q.pop', name: 'pop', static: false },
+          ],
+          invariants: [],
+        },
+      ],
+      useCases: [],
+    } as unknown as IR;
+    const ids = ['method:Q.isEmpty', 'method:Q.pop'];
+    const outcomes = await exerciseRules({
+      ir: two,
+      root,
+      command: ['bun', 'test'],
+      ids,
+      tests: {
+        ...tests,
+        cases: tests.cases.map((c) => ({ ...c, covers: ids })),
+      },
+      budgetMs: 2000,
+    });
+    expect([...outcomes]).toEqual([
+      ['method:Q.isEmpty', 'timeout'],
+      ['method:Q.pop', 'budget'],
+    ]);
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+describe('a covering test that never loads the rule is no proof of anything', () => {
+  const dir2 = mkdtempSync(join(tmpdir(), 'agentic-mutant-r5-'));
+  afterAll(() => rm(dir2, { recursive: true, force: true }));
+  const SRC = 'export function double(n: number) {\n  return n * 2;\n}\n';
+  const HEAD =
+    "import { test, expect } from 'bun:test';\nimport { double } from './rule';\n";
+  const via = async (other: string, extra: Record<string, unknown> = {}) => {
+    await writeFile(join(dir2, 'rule.ts'), SRC);
+    await writeFile(
+      join(dir2, 'x.test.ts'),
+      `${HEAD}test('covers', () => expect(true).toBe(true));\ntest('other', () => {\n  ${other}\n});\n`,
+    );
+    return runMutant({
+      command: ['bun', 'test'],
+      root: dir2,
+      covering: [
+        {
+          name: 'covers',
+          file: 'x.test.ts',
+          line: 3,
+          status: 'passed',
+          covers: [],
+        },
+      ],
+      ranges: [
+        {
+          file: join(dir2, 'rule.ts'),
+          start: SRC.indexOf('{'),
+          end: SRC.lastIndexOf('}') + 1,
+        },
+      ],
+      timeoutMs: 3000,
+      ...extra,
+    });
+  };
+  test(
+    'a non-covering test that loops under the mutant is a timeout',
+    async () => {
+      expect(await via('if (double(1) === undefined) while (true);')).toBe(
+        'timeout',
+      );
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a non-covering test that kills the process under the mutant is crashed, never killed',
+    async () => {
+      expect(await via('if (double(1) === undefined) process.exit(3);')).toBe(
+        'crashed',
+      );
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
+
+test('a --preload ./setup.ts command cannot be narrowed: not-narrowed, and no mutant is run', async () => {
+  const c = covering('[covers: fn] double');
+  const ranges = [body(RULE, 'function double')];
+  expect(
+    await mutate(c, ranges, {
+      command: ['bun', 'test', '--preload', './does-not-exist.ts'],
+    }),
+  ).toBe('not-narrowed');
+});
+
+test('covering tests outside the paths of the command: not-narrowed', async () => {
+  const c = covering('[covers: fn] double');
+  const ranges = [body(RULE, 'function double')];
+  expect(await mutate(c, ranges, { command: ['bun', 'test', './sub'] })).toBe(
+    'not-narrowed',
+  );
+});
 
 test(
   'test.each rows under one key: a row failing under the mutant kills it even if another row passes',
@@ -359,7 +470,7 @@ test(
         [body(RULE, 'function double')],
         { timeoutMs: 3000 },
       ),
-    ).toBe('killed');
+    ).toBe('timeout');
     expect(Date.now() - started).toBeLessThan(10_000);
   },
   CLI_TEST_TIMEOUT_MS,
@@ -439,7 +550,7 @@ describe('a non-zero exit that is not the mutant', () => {
   );
 
   test(
-    'an unhandled error between tests under the mutant still kills it',
+    'an unhandled error between tests under the mutant is a crash, not a kill',
     async () => {
       await rm(join(dir, 'bunfig.toml'), { force: true });
       expect(
@@ -447,7 +558,7 @@ describe('a non-zero exit that is not the mutant', () => {
           HEAD +
             "test('covers only', () => {\n  hit = double(1) === undefined;\n});\nlet hit = false;\nafterAll(async () => {\n  if (hit) setTimeout(() => { throw new Error('late'); }, 0);\n  await new Promise((r) => setTimeout(r, 100));\n});\n",
         ),
-      ).toBe('killed');
+      ).toBe('crashed');
     },
     CLI_TEST_TIMEOUT_MS,
   );
