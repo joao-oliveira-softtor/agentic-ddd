@@ -149,6 +149,7 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
 - M5, P0 tests visible (manager's choice, open for review): the arm row says P0 "implements in Python against the tests this pre-registration writes"; the tests are given to the model because they are what defines the Python API. So P0 is not judged by a hidden oracle as A0 and B0 are; T8 is descriptive and outside rule 2.
   - Cost to undo: judge B0 by `verify --item` alone (the literal D14), with one predicate.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
+- Known limit (coordinator, 2026-12-14): the per-item verification can be forged by an executor that writes, on purpose, a test that changes the configuration during the item's run; the read-only final certification is what catches it. Tracked in #318, which predates this campaign and applies to every prompt mode.
 
 ## Real execution
 
