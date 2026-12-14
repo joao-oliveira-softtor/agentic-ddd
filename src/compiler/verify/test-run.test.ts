@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
 import { isEmptySuite, parseJUnit, runTests, unescapeXml } from './test-run';
 
 // Empty-suite phrases observed on Bun 1.4.2+744846f84 (`bun --revision`).
@@ -189,6 +190,24 @@ describe('runTests', () => {
       ['method:A.env', 'passed'],
     ]);
   });
+
+  test('um neto que segura o stderr não prende o prazo: volta logo com collectionError', async () => {
+    await writeFile(
+      join(dir, 'a.test.ts'),
+      [
+        "import { test } from 'bun:test';",
+        "test('grand', () => {",
+        "  Bun.spawn(['sleep', '30'], { stdio: ['ignore', 'inherit', 'inherit'] });",
+        '  while (true);',
+        '});',
+        '',
+      ].join('\n'),
+    );
+    const started = Date.now();
+    const run = await runTests(['bun', 'test'], dir, {}, 3000);
+    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(run.collectionError).toContain('JUnit');
+  }, CLI_TEST_TIMEOUT_MS);
 });
 
 test('coleta ausente não pode certificar conclusão', async () => {

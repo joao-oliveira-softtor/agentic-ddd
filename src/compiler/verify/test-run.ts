@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseCovers } from '@agentic-ddd/testing';
+import { run } from '../bundle/candidate';
 
 export const VERIFY_ENV = 'AGENTIC_DDD_VERIFY';
 
@@ -101,26 +102,17 @@ export async function runTests(
   const dir = await mkdtemp(join(tmpdir(), 'agentic-verify-'));
   const outfile = join(dir, 'junit.xml');
   try {
-    const proc = Bun.spawn(
+    // `run` kills the whole process tree at the deadline and does not wait for a grandchild that holds the pipes; the missing JUnit then reads as a collection error.
+    const result = await run(
       [...command, '--reporter=junit', `--reporter-outfile=${outfile}`],
+      cwd,
       {
-        cwd,
         env: { ...process.env, [VERIFY_ENV]: '1', ...env },
-        stdout: 'ignore',
-        stderr: 'pipe',
-        // On the deadline Bun kills the run; SIGKILL because a test can ignore SIGTERM. The missing JUnit then reads as a collection error.
-        ...(timeoutMs === undefined
-          ? {}
-          : { timeout: timeoutMs, killSignal: 'SIGKILL' as const }),
+        timeoutMs,
       },
     );
-    // Drain concurrently: a large suite can fill the pipe before exiting.
-    const stderrPromise = new Response(proc.stderr).text();
-    const exitCode = await proc.exited;
-    // A child of the killed run may still hold the pipe: do not wait for it, and drop the read.
-    const killed = timeoutMs !== undefined && proc.signalCode === 'SIGKILL';
-    if (killed) stderrPromise.catch(() => undefined);
-    const stderr = killed ? '' : await stderrPromise;
+    const exitCode = result.code ?? 1;
+    const stderr = result.stderr;
     const xml = await readFile(outfile, 'utf8').catch(() => '');
     const cases = parseJUnit(xml);
     const valid =
