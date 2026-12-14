@@ -47,6 +47,7 @@ import {
   collaborators,
   type Benchmark,
   type IrView,
+  type TutorialItem,
 } from './tutorials';
 import { completeItem } from './solutions/matriculas';
 import { cliArgv, requireFinished, workspaceCommand } from './commands';
@@ -84,6 +85,14 @@ export const prepareTasksBaseline = (
   source: PreparedSource,
   options: RunOptions,
 ) => prepareBaseline('tasks', source, options);
+/** The prepared baseline lists exactly the planned items, and none is done yet. */
+export const plannedBaseline = (
+  status: ProjectStatus,
+  items: readonly TutorialItem[],
+) =>
+  status.items.length === items.length &&
+  items.every((item) => status.items.some((i) => i.id === item.id)) &&
+  !status.items.some((i) => i.baseState === 'done');
 export async function prepareBaseline(
   benchmark: Benchmark,
   source: PreparedSource,
@@ -155,13 +164,7 @@ export async function prepareBaseline(
         )
       ).result.stdout,
     ) as ProjectStatus;
-    if (
-      status.items.length !== tutorial.items.length ||
-      tutorial.items.some(
-        (item) => !status.items.some((i) => i.id === item.id),
-      ) ||
-      status.items.some((i) => i.baseState === 'done')
-    )
+    if (!plannedBaseline(status, tutorial.items))
       throw Error('Unexpected tutorial baseline');
     const proposal = await readFile(
       join(root, `changes/archive/${tutorial.changeSlug}/proposal.md`),
@@ -192,13 +195,19 @@ export async function prepareRunBaseline(
   if (!manifest.configurations.some((c) => c.promptMode === 'bundle'))
     return prepareBaseline(manifest.benchmark, source, options);
   const { root } = await prepareBundleBaseline(source, options);
-  await query(
-    source,
-    root,
-    ['status', '--json'],
-    'preparation/status',
-    options,
-  );
+  const status = JSON.parse(
+    (
+      await query(
+        source,
+        root,
+        ['status', '--json'],
+        'preparation/status',
+        options,
+      )
+    ).result.stdout,
+  ) as ProjectStatus;
+  if (!plannedBaseline(status, planItems(manifest)))
+    throw Error('Unexpected bundle baseline');
   await writeFile(
     join(options.outDir, 'preparation/baseline-tree.json'),
     JSON.stringify(

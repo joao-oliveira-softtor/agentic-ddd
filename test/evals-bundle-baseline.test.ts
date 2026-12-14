@@ -1,9 +1,15 @@
-import { afterEach, expect, test as bunTest } from 'bun:test';
+import { afterEach, expect, spyOn, test as bunTest } from 'bun:test';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as bundleBaseline from '../scripts/evals/bundle-baseline';
 import { prepareBundleBaseline } from '../scripts/evals/bundle-baseline';
-import { certifyChange } from '../scripts/evals/implementation';
+import {
+  certifyChange,
+  plannedBaseline,
+  prepareRunBaseline,
+  prepareTasksBaseline,
+} from '../scripts/evals/implementation';
 import { finalVerificationState } from '../scripts/evals/final-verification';
 import { verifySubmission } from '../scripts/evals/reference';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
@@ -239,3 +245,50 @@ test('rewrites tsconfig.json', () => {
   });
   expect(finalVerificationState(certified)).toBe('behavior_failed');
 }, 600000);
+
+bunTest('the baseline check: exactly the planned ids, none done', () => {
+  const status = (ids: readonly string[], done = '') =>
+    ({
+      items: ids.map((id) => ({
+        id,
+        baseState: id === done ? 'done' : 'declared',
+      })),
+    }) as unknown as ProjectStatus;
+  const b0 = B0_ITEMS.map((i) => i.id);
+  expect(plannedBaseline(status(b0), B0_ITEMS)).toBe(true);
+  expect(plannedBaseline(status(TASK_ITEMS.map((i) => i.id)), B0_ITEMS)).toBe(
+    false,
+  );
+  expect(
+    plannedBaseline(status([...b0.slice(1), 'entity:Other']), B0_ITEMS),
+  ).toBe(false);
+  expect(plannedBaseline(status(b0, b0[0]), B0_ITEMS)).toBe(false);
+});
+
+test('the bundle preparation refuses a root that does not list the planned items', async () => {
+  const fx = await frozenSource(OVERLAYS);
+  cleanups.push(() => fx.cleanup());
+  const options = {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  };
+  // A 5-item tutorial root stands in for a bundle whose change plans the wrong items.
+  const root = await prepareTasksBaseline(fx.source, options);
+  const spy = spyOn(bundleBaseline, 'prepareBundleBaseline').mockResolvedValue({
+    root,
+    bundleDir: join(root, 'bundle'),
+    bundleHash: '0'.repeat(64),
+  });
+  try {
+    await expect(
+      prepareRunBaseline(
+        manifestSchema.parse(manifest({ promptMode: 'bundle' })),
+        fx.source,
+        options,
+      ),
+    ).rejects.toThrow('Unexpected bundle baseline');
+  } finally {
+    spy.mockRestore();
+  }
+});
