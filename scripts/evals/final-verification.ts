@@ -22,16 +22,17 @@ export function parseFinalReport(value: unknown): VerifyReport | null {
 
 export const CERTIFICATION_ABORTED = 'verify-change-aborted';
 
-const started = (result: ProcessResult, ownLimit: boolean) =>
-  result.transport === 'finished' ||
-  (result.transport === 'timeout' && ownLimit);
+// The command's own time limit or the output limit: the executor's tests can aim at either.
+const cutByOwnLimit = (result: ProcessResult, ownLimit: boolean) =>
+  (result.transport === 'timeout' && ownLimit) ||
+  (result.transport === 'infra_error' && result.diagnostic === 'output_limit');
 
 /**
  * The certification reruns the executor's accepted tests as children of the CLI.
- * Cut at the output limit, or started (finished, or timed out at the command's
- * own limit) and ended without a report, by a signal or with an exit code that
- * does not match the report: the executor's code ended it. The name is recorded
- * at run time, so older evidence keeps its class.
+ * Cut at its own time or output limit, or finished without a report, by a
+ * signal or with an exit code that does not match the report: the executor's
+ * code ended it. The run's budget, spawn failure and cancellation are not its
+ * acts. The name is recorded at run time, so older evidence keeps its class.
  */
 export function certificationCommandName(
   result: ProcessResult,
@@ -43,9 +44,8 @@ export function certificationCommandName(
     !report ||
     result.signal !== null ||
     result.exitCode !== (report.status === 'failed' ? 1 : 0);
-  const flooded =
-    result.transport === 'infra_error' && result.diagnostic === 'output_limit';
-  return flooded || (started(result, ownLimit) && unreadable)
+  return cutByOwnLimit(result, ownLimit) ||
+    (result.transport === 'finished' && unreadable)
     ? CERTIFICATION_ABORTED
     : 'verify-change';
 }

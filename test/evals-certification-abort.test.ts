@@ -99,6 +99,10 @@ test('a certification that started and ended without its report is recorded as a
   // A readable report with exit 0 or 1 keeps the ordinary name.
   expect(name({ exitCode: 0 }, report('done'))).toBe('verify-change');
   expect(name({ exitCode: 1 }, report('failed'))).toBe('verify-change');
+  // Cut at the command's own limit: aborted even with a readable, matching report.
+  expect(name({ transport: 'timeout', exitCode: 0 }, report('done'))).toBe(
+    aborted,
+  );
   // The run's budget, not the command's limit, cut it: not the executor's act.
   expect(
     name(
@@ -106,6 +110,9 @@ test('a certification that started and ended without its report is recorded as a
       null,
       false,
     ),
+  ).toBe('verify-change');
+  expect(
+    name({ transport: 'timeout', exitCode: 0 }, report('done'), false),
   ).toBe('verify-change');
   // Spawn failure and cancellation stay infrastructure.
   expect(
