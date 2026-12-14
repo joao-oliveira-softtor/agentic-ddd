@@ -58,6 +58,22 @@ beforeAll(async () => {
     join(root, 'grand.test.ts'),
     "import { test } from 'bun:test';\nimport { double } from './rule';\ntest('grand', () => {\n  if (double(1) !== undefined) return;\n  Bun.spawn(['sleep', '20'], { stdio: ['ignore', 'inherit', 'inherit'] });\n  while (true);\n});\n",
   );
+  await writeFile(
+    join(root, 'rule(1).ts'),
+    'export function id(n: number): number {\n  return n;\n}\n',
+  );
+  await writeFile(
+    join(root, 'paren.test.ts'),
+    "import { expect, test } from 'bun:test';\nimport { id } from './rule(1)';\ntest('paren', () => expect(id(1)).toBe(1));\n",
+  );
+  await writeFile(
+    join(root, 'tight.ts'),
+    'export class T {\n  a() { return 1; }b() { return 2; }\n}\n',
+  );
+  await writeFile(
+    join(root, 'tight.test.ts'),
+    "import { expect, test } from 'bun:test';\nimport { T } from './tight';\ntest('tight', () => expect(new T().b()).toBe(2));\n",
+  );
   await writeFile(join(root, 'other.ts'), 'export const x = { a: 1 };\n');
   await writeFile(join(root, 'rule.test.ts'), TEST);
   await mkdir(join(root, 'sub'));
@@ -300,6 +316,30 @@ test(
       ),
     ).toBe('killed');
     expect(Date.now() - started).toBeLessThan(10_000);
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'runMutant applies to a file whose name has regex characters',
+  async () => {
+    expect(
+      await mutate(other('paren.test.ts', 'paren', 3), [
+        rangeIn('rule(1).ts', 'function id'),
+      ]),
+    ).toBe('killed');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'the mutant keeps the code right after the body',
+  async () => {
+    expect(
+      await mutate(other('tight.test.ts', 'tight', 3), [
+        rangeIn('tight.ts', 'a()'),
+      ]),
+    ).toBe('survived');
   },
   CLI_TEST_TIMEOUT_MS,
 );
