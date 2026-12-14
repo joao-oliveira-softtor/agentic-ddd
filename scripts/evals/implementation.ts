@@ -1047,7 +1047,7 @@ export async function evaluateImplementation(
                   await cp(
                     join(workspace.root, PYTHON_WRITABLE),
                     join(baseline, PYTHON_WRITABLE),
-                    { recursive: true },
+                    { recursive: true, verbatimSymlinks: true },
                   );
                 else if (assignment.file && !seeded)
                   await cp(

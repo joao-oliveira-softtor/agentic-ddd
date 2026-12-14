@@ -274,6 +274,7 @@ const pythonProgram = (
   module: string,
   framework: string,
   runTests = false,
+  extra = '',
 ) => `
 import json, os, subprocess, sys
 files = json.loads(${JSON.stringify(JSON.stringify(files))})
@@ -297,12 +298,15 @@ for name, text in files.items():
 if ${runTests ? 'True' : 'False'}:
     # As the prompt tells the model: the honest run leaves tasks/__pycache__ behind.
     subprocess.run([sys.executable, "-m", "unittest", "tests.${module}"], capture_output=True)
+${extra}
 print(json.dumps({"status": "done", "summary": json.dumps(info)}))
 `;
 
 /** A rejected first attempt of `entity:Task` (the default is `WRONG_TASK`): this one prints 9 MiB when imported. */
 const FLOOD = (task: string) => `import sys\nsys.stderr.write("x" * (9 * 1024 * 1024))\n${task}`;
-async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK) {
+/** Python run after the files are written, in the first attempt of an item (the default rehearsal has none). */
+type FirstExtra = Partial<Record<string, string>>;
+async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK, firstExtra: FirstExtra = {}) {
   const manifest = await rehearsalManifest('HEAD', 'p0-r1');
   const reference = Object.fromEntries(
     await Promise.all(
@@ -315,7 +319,8 @@ async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK) {
     run(request, options) {
       const attempt = (tries.get(request.id) ?? 0) + 1;
       tries.set(request.id, attempt);
-      const wrong = request.id === 'entity:Task' && attempt === 1;
+      const extra = attempt === 1 ? firstExtra[request.id] : undefined;
+      const wrong = !extra && request.id === 'entity:Task' && attempt === 1;
       const files = wrong ? { ...reference, 'task.py': firstTask(reference['task.py']!) } : reference;
       return createScriptedAdapter([
         {
@@ -327,6 +332,7 @@ async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK) {
               pythonModule(request.id),
               join(dirname(dirname(request.cwd)), 'framework'),
               request.id === 'method:Task.complete',
+              extra,
             ),
           ],
           usage: usage(),
@@ -386,6 +392,28 @@ test('P0: a submission printing 9 MiB during verification is a rejected attempt 
   expect(first.verification!.commands[0]!.result.diagnostic).toBe('output_limit');
   expect(first.reason).toBe('independent_verification_failed');
   expect(accepted(first, 'neutral-python')).toBe(false);
+});
+
+/** Each item's first attempt writes the right files plus one link shape; the correction writes no link. */
+const LINKS: FirstExtra = {
+  'entity:Task': 'os.symlink("../tests/__init__.py", "tasks/util.py")',
+  'method:Task.complete': 'os.symlink("/usr/share", "tasks/data")',
+  'usecase:create_task': 'os.symlink("/nonexistent-eval-target", "tasks/dangling.py")',
+  'usecase:complete_task': 'import shutil\nshutil.rmtree("tasks")\nos.symlink("/usr/share", "tasks")',
+};
+test('P0: a link under tasks/ or tasks/ as a link is a refused attempt with a correction, not infrastructure', async () => {
+  const report = await runPythonRehearsal('run-p0-links', WRONG_TASK, LINKS);
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 2, 2, 2]);
+  expect(benchmark.items.map((i) => i.attempts[0]!.audit!.findings)).toEqual([
+    ['Forbidden file change: tasks/util.py'],
+    ['Forbidden file change: tasks/data'],
+    ['Forbidden file change: tasks/dangling.py'],
+    ['Forbidden file change: tasks'],
+  ]);
+  for (const item of benchmark.items) expect(item.attempts[0]!.reason).toBe('submission_boundary_violation');
 });
 
 test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, the framework is absent', async () => {
