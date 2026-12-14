@@ -9,7 +9,6 @@ private copy of the original stdout. Anything the submitted code prints goes to 
 import json
 import os
 import sys
-from collections.abc import Mapping
 
 DEPTH_LIMIT = 20
 ATTRIBUTES = ("id", "title", "status")
@@ -39,16 +38,18 @@ def plain(value, depth=0):
     for kind, convert in SCALARS:
         if isinstance(value, kind):
             return convert(value)
-    if isinstance(value, (list, tuple)):
-        return [plain(item, depth + 1) for item in value]
-    if isinstance(value, Mapping):
+    # Only what the visible tests' assertEqual accepts against a list or a dict: a tuple or another
+    # Mapping is refused, read through the base class like the scalars.
+    if isinstance(value, list):
+        return [plain(item, depth + 1) for item in list.__iter__(value)]
+    if isinstance(value, dict):
         return plain_mapping(value, depth)
     raise DriverError(NOT_SERIALISABLE)
 
 
 def plain_mapping(value, depth):
     # str.__str__ raises TypeError on a key that is not a str, which reply() turns into not_serialisable.
-    return {str.__str__(key): plain(item, depth + 1) for key, item in value.items()}
+    return {str.__str__(key): plain(item, depth + 1) for key, item in dict.items(value)}
 
 
 def bound(handles, name):

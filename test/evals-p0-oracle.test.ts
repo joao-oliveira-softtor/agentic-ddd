@@ -301,15 +301,15 @@ describe('the frozen driver', () => {
         error: { is_value_error: false },
       });
   });
-  test('a value json cannot carry is the driver refusal, never a rejection', async () => {
+  test('a value json cannot carry, a tuple or a non-dict Mapping is the driver refusal, never a rejection', async () => {
     const root = await layout({
       'task.py': (t) =>
         t.replace(
           '    def pull_events(self):\n',
-          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n        if self.id in ("deep", "edge"):\n            x = 1\n            for _ in range(21 if self.id == "deep" else 20):\n                x = [x]\n            return x\n',
+          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n        if self.id == "tuple":\n            return ("TaskCreated",)\n        if self.id == "proxy":\n            import types\n            return types.MappingProxyType({"a": 1})\n        if self.id == "sub":\n            return type("L", (list,), {"__iter__": lambda s: iter(["lie"])})([type("D", (dict,), {"items": lambda s: [("lie", 1)]})(a=1)])\n        if self.id in ("deep", "edge"):\n            x = 1\n            for _ in range(21 if self.id == "deep" else 20):\n                x = [x]\n            return x\n',
         ),
     });
-    const ids = ['nan', 'obj', 'cycle', 'key', 'deep'];
+    const ids = ['nan', 'obj', 'cycle', 'key', 'deep', 'tuple', 'proxy'];
     const nested = (n: number): unknown => (n === 0 ? 1 : [nested(n - 1)]);
     const requests: Request[] = ids.flatMap((id) => [
       { id: `c-${id}`, op: 'task_create', h: id, task_id: id, title: 'x' },
@@ -318,6 +318,8 @@ describe('the frozen driver', () => {
     requests.push(
       { id: 'c-edge', op: 'task_create', h: 'edge', task_id: 'edge', title: 'x' },
       { id: 'p-edge', op: 'task_pull_events', h: 'edge' },
+      { id: 'c-sub', op: 'task_create', h: 'sub', task_id: 'sub', title: 'x' },
+      { id: 'p-sub', op: 'task_pull_events', h: 'sub' },
     );
     const { replies } = parseReplies(
       (await drive(root, requests)).stdout,
@@ -330,6 +332,8 @@ describe('the frozen driver', () => {
       });
     // The depth limit is 20: a value nested 20 deep is carried.
     expect(replies.get('p-edge')).toEqual({ id: 'p-edge', ok: nested(20) });
+    // A list or dict subclass is carried as its plain value, read through the base class (its own __iter__ or items never runs); a tuple or another Mapping is not (above).
+    expect(replies.get('p-sub')).toEqual({ id: 'p-sub', ok: [{ a: 1 }] });
   });
 });
 
@@ -389,6 +393,7 @@ describe('casesFor and judge', () => {
     );
     expect(() => casesFor('operator:task-operator')).toThrow();
   });
+
   test('transport first: a child that did not finish is one finding, whatever it printed', () => {
     const cases = casesFor('entity:Task');
     for (const transport of ['timeout', 'infra_error', 'cancelled'] as const)
