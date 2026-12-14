@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { accepted, campaignSchema } from '../scripts/evals/aggregate';
 import {
   createScriptedAdapter,
@@ -18,6 +18,8 @@ import {
   type Usage,
 } from '../scripts/evals/contracts';
 import { BUNDLE_HIDDEN } from '../scripts/evals/implementation';
+import { createAttemptWorkspace, disposeWorkspace } from '../scripts/evals/isolation';
+import { PYTHON_TESTS, pythonModule, verifyPython } from '../scripts/evals/python-arm';
 import { runEvaluation } from '../scripts/evals/run';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
 import { B0_ITEMS } from '../scripts/evals/tutorials';
@@ -33,7 +35,11 @@ const test = (name: string, body: () => Promise<void>, timeoutMs = 900000) =>
   bunTest.skipIf(insideVerify)(name, body, timeoutMs);
 
 const DIR = join(import.meta.dir, '../evals/campaigns/cycle-23-bundle');
-const IDS = ['b0-r1', 'b0-r2'] as const;
+const IDS = ['b0-r1', 'p0-r1', 'b0-r2', 'p0-r2'] as const;
+const ARMS = {
+  b0: { id: 'b0-haiku-bundle', promptMode: 'bundle' },
+  p0: { id: 'p0-haiku-python-neutral', promptMode: 'neutral-python' },
+} as const;
 const textOf = (path: string) => readFile(join(DIR, path), 'utf8');
 const manifestOf = async (id: string) =>
   manifestSchema.parse(JSON.parse(await textOf(`manifests/${id}.json`)));
@@ -52,12 +58,14 @@ test('the manifests and the index are valid and the index hashes are the files',
     });
     expect(run.manifest.sha256).toBe(sha(await textOf(run.manifest.path)));
     const manifest = await manifestOf(run.id);
+    const arm = ARMS[run.id.slice(0, 2) as keyof typeof ARMS];
+    expect(run.configuration).toBe(arm.id);
     expect(manifest.configurations).toEqual([
       {
-        id: 'b0-haiku-bundle',
+        id: arm.id,
         adapter: 'claude-cli',
         authentication: 'oauth-token',
-        promptMode: 'bundle',
+        promptMode: arm.promptMode,
         model: 'claude-haiku-5-5',
         parameters: {},
       },
@@ -70,10 +78,29 @@ test('the manifests and the index are valid and the index hashes are the files',
   }
 });
 
-test('r1 and r2 are the same text', async () => {
-  expect(await textOf('manifests/b0-r1.json')).toBe(
-    await textOf('manifests/b0-r2.json'),
+test('r1 and r2 are the same text, for each arm', async () => {
+  for (const arm of ['b0', 'p0'])
+    expect(await textOf(`manifests/${arm}-r1.json`)).toBe(
+      await textOf(`manifests/${arm}-r2.json`),
+    );
+});
+
+test('P0 differs from B0 only in configuration id and prompt mode', async () => {
+  const [b0, p0] = [await textOf('manifests/b0-r1.json'), await textOf('manifests/p0-r1.json')];
+  expect(p0).toBe(
+    b0
+      .replace('b0-haiku-bundle', 'p0-haiku-python-neutral')
+      .replace('"bundle"', '"neutral-python"'),
   );
+});
+
+test('the pre-registration cites the sha256 of every frozen P0 test module', async () => {
+  const text = await textOf('PREREGISTRATION.md');
+  const expected = JSON.parse(await textOf('p0-tests/expected.json')) as Record<
+    string,
+    { sha256: string }
+  >;
+  for (const { sha256 } of Object.values(expected)) expect(text).toContain(sha256);
 });
 
 test('the pre-registration cites the configuration, model, sourceRef, budget and the 40 invocations', async () => {
@@ -103,8 +130,11 @@ afterAll(async () => {
 }, 60000);
 
 /** The real manifest with only the three changes of the rehearsal (decision R6). */
-async function rehearsalManifest(sourceRef: string): Promise<RunManifest> {
-  const real = await manifestOf('b0-r1');
+async function rehearsalManifest(
+  sourceRef: string,
+  run = 'b0-r1',
+): Promise<RunManifest> {
+  const real = await manifestOf(run);
   const { authentication: _authentication, ...rest } = real.configurations[0]!;
   return { ...real, sourceRef, configurations: [{ ...rest, adapter: 'scripted' }] };
 }
@@ -231,4 +261,139 @@ test('rehearsal: from inside the sandbox the executor sees the bundle and no age
         lock: true,
       });
     }
+});
+
+/** The P0 rehearsal: the same real manifest changes, the executor is a Python program run inside bwrap. */
+const PYTHON_SOLUTION = join(import.meta.dir, '../scripts/evals/solutions/tasks-python/tasks');
+const SOLUTION_FILES = ['__init__.py', 'task.py', 'create_task.py', 'complete_task.py'];
+const WRONG_TASK = (task: string) =>
+  task.replace('Task(id, title.strip(), "pending")', 'Task(id, title, "pending")');
+const pythonProgram = (files: Record<string, string>, module: string, framework: string) => `
+import json, os
+files = json.loads(${JSON.stringify(JSON.stringify(files))})
+def writable(path):
+    try:
+        open(path, "a").close()
+        return True
+    except OSError:
+        return False
+info = {
+    "tests": writable("tests/${module}.py"),
+    "neutral": writable("neutral/README.md"),
+    "framework": os.path.exists(${JSON.stringify(framework)}),
+    "expected": os.path.exists("tests/expected.json"),
+    "readme": os.path.exists("neutral/README.md"),
+}
+os.makedirs("tasks", exist_ok=True)
+for name, text in files.items():
+    with open("tasks/" + name, "w") as handle:
+        handle.write(text)
+print(json.dumps({"status": "done", "summary": json.dumps(info)}))
+`;
+
+async function runPythonRehearsal() {
+  const manifest = await rehearsalManifest('HEAD', 'p0-r1');
+  const reference = Object.fromEntries(
+    await Promise.all(
+      SOLUTION_FILES.map(async (f) => [f, await readFile(join(PYTHON_SOLUTION, f), 'utf8')] as const),
+    ),
+  );
+  const tries = new Map<string, number>();
+  const adapter: EvalAdapter = {
+    probe: () => createScriptedAdapter([]).probe(),
+    run(request, options) {
+      const attempt = (tries.get(request.id) ?? 0) + 1;
+      tries.set(request.id, attempt);
+      const wrong = request.id === 'entity:Task' && attempt === 1;
+      const files = wrong ? { ...reference, 'task.py': WRONG_TASK(reference['task.py']!) } : reference;
+      return createScriptedAdapter([
+        {
+          argv: [
+            'python3',
+            '-c',
+            pythonProgram(
+              files,
+              pythonModule(request.id),
+              join(dirname(dirname(request.cwd)), 'framework'),
+            ),
+          ],
+          usage: usage(),
+        },
+      ]).run(request, options);
+    },
+  };
+  return runEvaluation(manifest, {
+    sourceRoot: fixture.source.originRoot,
+    outDir: join(out, 'run-p0'),
+    real: false,
+    signal: new AbortController().signal,
+    adapters: new Map([['p0-haiku-python-neutral', adapter]]),
+  });
+}
+let cachedPython: Promise<EvalReport> | undefined;
+const rehearsePython = () => (cachedPython ??= runPythonRehearsal());
+
+test('P0 rehearsal: 4 items accepted, one correction, 5 invocations, no certification', async () => {
+  const report = await rehearsePython();
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.map((i) => i.item)).toEqual(B0_ITEMS.map((i) => i.id));
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.every((i) => accepted(i.attempts.at(-1), 'neutral-python'))).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 1, 1, 1]);
+  expect(report.invocations).toBe(5);
+  expect(benchmark.finalVerification).toBeNull();
+  // The wrong first attempt of entity:Task is rejected for its tests, and the correction is not.
+  const [first, second] = benchmark.items[0]!.attempts;
+  expect(accepted(first, 'neutral-python')).toBe(false);
+  expect(first!.verification!.findings).toEqual(['Python tests did not pass']);
+  expect(first!.audit!.ok).toBe(true);
+  expect(accepted(second, 'neutral-python')).toBe(true);
+  for (const item of benchmark.items)
+    for (const a of item.attempts)
+      expect(a.execution.usage.byModel).toHaveProperty('claude-haiku-5-5');
+});
+
+test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, the framework is absent', async () => {
+  const report = await rehearsePython();
+  for (const item of report.benchmarks[0]!.items)
+    for (const a of item.attempts) {
+      const reply = JSON.parse(a.execution.finalText!) as { summary: string };
+      expect(JSON.parse(reply.summary)).toEqual({
+        tests: false,
+        neutral: false,
+        framework: false,
+        expected: false,
+        readme: true,
+      });
+    }
+});
+
+test('a P0 test module changed by one byte in the snapshot is a hash-mismatch finding', async () => {
+  const snapshot = await mkdtemp(join(tmpdir(), 'eval-p0-snapshot-'));
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-work-'));
+  try {
+    await cp(join(fixture.source.snapshotRoot, PYTHON_TESTS), join(snapshot, PYTHON_TESTS), { recursive: true });
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    const module = join(snapshot, PYTHON_TESTS, 'test_entity_task.py');
+    await writeFile(module, (await readFile(module, 'utf8')) + '#');
+    const verify = async (snapshotRoot: string) => {
+      const workspace = await createAttemptWorkspace({ ...fixture.source, snapshotRoot }, work, 'implementation');
+      try {
+        return await verifyPython(
+          { ...fixture.source, snapshotRoot },
+          workspace,
+          { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
+          { signal: new AbortController().signal, outDir: join(out, `verify-${basename(snapshotRoot)}`) },
+        );
+      } finally {
+        await disposeWorkspace(workspace);
+      }
+    };
+    expect((await verify(fixture.source.snapshotRoot)).findings).toEqual([]);
+    expect((await verify(snapshot)).findings).toEqual(['Frozen test hash mismatch: test_entity_task']);
+  } finally {
+    await rm(snapshot, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true });
+  }
 });
