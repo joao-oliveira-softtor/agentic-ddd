@@ -1,13 +1,14 @@
 # Pre-registration: bundle measurement (#122, ADR-0007 D14)
 
-Version: 0.3.1
+Version: 0.3.2
 Date: 2026-12-14
 Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
 
 This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests are in `evals/campaigns/cycle-23-bundle/manifests` and are checked against this text by `test/evals-bundle-campaign.test.ts`. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
 Change log:
-- 0.3.1 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
+- 0.3.2 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
+- 0.3.1 (2026-12-14): the P0 verdict moves out of the submitted process (owner decision of 2026-12-14, "Corrigir de verdade antes de medir"; design choices by the manager). No number, threshold or hash changed.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
   - Owner, 2026-12-14, sample: "Medir com 4 itens" (`entity:Task`, `method:Task.complete`, `usecase:create_task`, `usecase:complete_task`). `operator:task-operator` leaves the items; the delta has no operator and the text refuses it with `lang.not-proposable`. 8 item-runs per arm (was 10).
@@ -36,7 +37,7 @@ All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrections
 |---|---|---|---|---|
 | B0 | `b0-haiku-bundle` | The compiled bundle, `nestjs-ts` target (BUNDLE.md, neutral layer, nestjs-ts target section), applied with `agentic apply`, and the bundle itself read-only. No other repository, no skills, no harness packet (see Deviations). | `claude-haiku-5-5` | none (CLI default, as the A3 Haiku rung) |
 | A0 | `a0-sonnet-medium` (baseline, not re-run) | cycle-21 A0 numbers, `promptMode: brief`, same as the pilot | `claude-sonnet-5-5` | `medium` |
-| P0 | `p0-haiku-python-neutral` | **Only** the neutral layer (no TypeScript, no `nestjs-ts` target). Implements in Python against the tests this pre-registration writes from the acceptance examples (visible to the model). | `claude-haiku-5-5` | none |
+| P0 | `p0-haiku-python-neutral` | **Only** the neutral layer (no TypeScript, no `nestjs-ts` target). Implements in Python against the tests this pre-registration writes from the acceptance examples (visible to the model); judged by the harness's out-of-process oracle, the visible tests define the API. | `claude-haiku-5-5` | none |
 
 - The A0 arm is the baseline already measured in cycle-21 (`docs/superpowers/validation/2026-10-22-cycle-21/RESULTADO.md`). It is **not** run again. Its numbers are the reference for every threshold below.
 
@@ -123,7 +124,7 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 ## Offline rehearsal (Phase 3, zero inference cost)
 
-- Scripted adapter only. As of 0.3.1 the rehearsal covers the whole pipeline end to end: the B0 and P0 arms run from the real manifests (`test/evals-bundle-campaign.test.ts`), aggregation of the four runs and the reading rule (`classifyBundle`: `recommend` with cost, `inconclusive` with a slot not run or an attempt without usage), the checks that this text matches the manifests and the reading constants (`test/evals-bundle-reading.test.ts`), and token usage with the derived cost.
+- Scripted adapter only. As of 0.3.2 the rehearsal covers the whole pipeline end to end: the B0 and P0 arms run from the real manifests (`test/evals-bundle-campaign.test.ts`), aggregation of the four runs and the reading rule (`classifyBundle`: `recommend` with cost, `inconclusive` with a slot not run or an attempt without usage), the checks that this text matches the manifests and the reading constants (`test/evals-bundle-reading.test.ts`), and token usage with the derived cost.
 - The P0 tests (written from the acceptance examples) are created in the rehearsal wave, frozen, and their hashes recorded in this file before any real run.
 - The frozen P0 tests (`evals/campaigns/cycle-23-bundle/p0-tests/`, `expected.json`), recorded here as that line asks; no threshold or number changes:
   - `test_entity_task.py`: 5 tests, sha256 `8f022d653390a22275477f19a72f92b9ad7085e124c677ea2805fdee79f8b6c7`
@@ -150,7 +151,10 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
   - (b) because source coordinates end up in generated files, in `bundle` mode the verifier takes the mutation snapshot from the audited tree, runs `agentic compile` in the verification copy, refuses any change outside the files `agentic compile` writes (its default outputs and the MCP snapshot folder), then runs `verify --item`, the tests and `compile-check`; the final certification runs `agentic compile` in a writable copy of the accepted baseline, applies the same rule, then runs `verify 0001` in a new read-only copy of the compiled tree, with `skills` masked as in M3. For B0, `compile-check` thus proves the code compiles into the IR, not that generated files are untouched.
   - (c) the audit keeps the scope rule (only the item's body, or for class-scope items the class bodies and `#private` members, plus the item test) without the equal-line-count rule, through an opt-in flag (default off) set only for `bundle` mode.
   - Cost to undo: judge B0 by `verify --item` alone (the literal D14), with one predicate.
-- M5, P0 tests visible (manager's choice, open for review): the arm row says P0 "implements in Python against the tests this pre-registration writes"; the tests are given to the model because they are what defines the Python API. So P0 is not judged by a hidden oracle as A0 and B0 are; T8 is descriptive and outside rule 2.
+- B0 acceptance criteria (manager's choice, open for review): they are read from `changes/archive/0001-tasks/proposal.md`, because `agentic apply` archives the proposal.
+- B0 preparation on the host (manager's choice, open for review): `agentic compile`, the commit and `agentic apply` run outside the sandbox, because they process only the harness's versioned input, never executor code.
+- M5, P0 tests visible (manager's choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.
+- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API; later items import the accepted package through the API names.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
 - Known limit (coordinator, 2026-12-14): the per-item verification can be forged by an executor that writes, on purpose, a test that changes the configuration during the item's run; the read-only final certification is what catches it. Tracked in #318, which predates this campaign and applies to every prompt mode.
 

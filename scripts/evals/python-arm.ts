@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
 import { briefFileName } from '../../src/compiler/briefs';
@@ -9,15 +9,15 @@ import type {
   RunOptions,
   VerificationEvidence,
 } from './contracts';
-import { workspaceCommand } from './commands';
 import { createAttemptWorkspace, disposeWorkspace, sha256 } from './isolation';
+import { PYTHON_TESTS, runOracle } from './p0-oracle';
 
 /**
  * Arm P0 (`neutral-python`): the executor sees only the neutral layer and the frozen Python tests,
  * and writes only under `tasks/`. The item loop is `evaluateImplementation`'s; this file holds the
  * parts that differ: workspace, prompt and verification.
  */
-export const PYTHON_TESTS = 'evals/campaigns/cycle-23-bundle/p0-tests';
+export { PYTHON_TESTS };
 export const PYTHON_WRITABLE = 'tasks';
 
 /** `entity:Task` -> `test_entity_task`, `method:Task.complete` -> `test_method_task_complete`. */
@@ -67,16 +67,52 @@ export const pythonStatus = (
 export const pythonBriefText = (root: string, item: string) =>
   readFile(join(root, 'bundle', pythonBrief(item)), 'utf8');
 
-const RAN = /^Ran (\d+) tests? in /m;
 interface Expected {
-  [module: string]: { sha256: string; tests: number };
+  [module: string]: { sha256: string };
+}
+
+/** `tests/` restored from the snapshot; one finding per module whose sha256 differs from `expected.json`. */
+async function restoreFrozenTests(
+  source: PreparedSource,
+  root: string,
+): Promise<string[]> {
+  const tests = join(root, 'tests');
+  await rm(tests, { recursive: true, force: true });
+  await copyFrozenTests(source, tests);
+  const expected = JSON.parse(
+    await readFile(
+      join(source.snapshotRoot, PYTHON_TESTS, 'expected.json'),
+      'utf8',
+    ),
+  ) as Expected;
+  const findings: string[] = [];
+  for (const [name, { sha256: wanted }] of Object.entries(expected)) {
+    const found = await readFile(join(tests, `${name}.py`)).then(
+      (bytes) => sha256(bytes),
+      () => 'missing',
+    );
+    if (found !== wanted) findings.push(`Frozen test hash mismatch: ${name}`);
+  }
+  return findings;
+}
+/** Bytecode under tasks/ is the executor's, not its source: only the .py files run. */
+async function purgeBytecode(root: string): Promise<void> {
+  for (const path of await readdir(join(root, PYTHON_WRITABLE), {
+    recursive: true,
+  }))
+    if (path.split('/').at(-1) === '__pycache__')
+      await rm(join(root, PYTHON_WRITABLE, path), {
+        recursive: true,
+        force: true,
+      });
 }
 
 /**
- * Verification copy: `tests/` is restored from the snapshot, every module's sha256 is checked against
- * `expected.json`, every `__pycache__` under `tasks/` is deleted, then unittest runs (`-B`) the item's
- * module with no network and no framework. The `Ran <N> tests` line must equal the expected count. No
- * certification: the evidence carries only the command.
+ * Guard first: `tasks/` must be a plain directory in the submission, or the finding is returned
+ * before any copy or process. Verification copy: `tests/` is restored from the snapshot and every
+ * module's sha256 is checked against `expected.json`; every `__pycache__` under `tasks/` is deleted
+ * (with `-B`, only the submitted source runs); then the P0 oracle (`p0-oracle.ts`) decides in this
+ * process. No certification: the evidence carries only the command.
  */
 export async function verifyPython(
   source: PreparedSource,
@@ -96,57 +132,32 @@ export async function verifyPython(
     executorTests: null,
     referenceTests: null,
   };
+  const tasks = await lstat(join(submitted.root, PYTHON_WRITABLE)).catch(
+    () => null,
+  );
+  if (!tasks?.isDirectory()) {
+    evidence.findings.push('P0 oracle: tasks/ is missing or not a directory');
+    return evidence;
+  }
   const workspace = await createAttemptWorkspace(
     source,
     submitted.root,
     'implementation',
   );
   try {
-    const tests = join(workspace.root, 'tests');
-    await rm(tests, { recursive: true, force: true });
-    await copyFrozenTests(source, tests);
-    const expected = JSON.parse(
-      await readFile(
-        join(source.snapshotRoot, PYTHON_TESTS, 'expected.json'),
-        'utf8',
-      ),
-    ) as Expected;
-    for (const [name, { sha256: wanted }] of Object.entries(expected)) {
-      const found = await readFile(join(tests, `${name}.py`)).then(
-        (bytes) => sha256(bytes),
-        () => 'missing',
-      );
-      if (found !== wanted)
-        evidence.findings.push(`Frozen test hash mismatch: ${name}`);
-    }
-    // Bytecode under tasks/ is the executor's, not its source: only the .py files run.
-    for (const path of await readdir(join(workspace.root, PYTHON_WRITABLE), {
-      recursive: true,
-    }))
-      if (path.split('/').at(-1) === '__pycache__')
-        await rm(join(workspace.root, PYTHON_WRITABLE, path), {
-          recursive: true,
-          force: true,
-        });
-    const module = pythonModule(handoff.item);
-    const command = await workspaceCommand(
+    evidence.findings.push(...(await restoreFrozenTests(source, workspace.root)));
+    await purgeBytecode(workspace.root);
+    const signal = options.control?.signal ?? options.signal;
+    const { command, findings } = await runOracle({
       workspace,
-      'python-tests',
-      ['python3', '-B', '-m', 'unittest', `tests.${module}`, '-v'],
-      { ...options, real: false },
-      join(options.outDir, 'python-tests'),
-      [tests],
-      false,
-    );
+      item: handoff.item,
+      snapshotRoot: source.snapshotRoot,
+      evidenceDir: options.outDir,
+      signal,
+      remainingMs: () => options.control?.remainingMs() ?? 120000,
+    });
     evidence.commands.push(command);
-    const { result } = command;
-    const ran = RAN.exec(result.stderr)?.[1];
-    if (result.transport !== 'finished' || result.exitCode !== 0)
-      evidence.findings.push('Python tests did not pass');
-    if (ran === undefined || Number(ran) !== expected[module]?.tests)
-      evidence.findings.push(
-        `Python test count ${ran ?? 'missing'} differs from the expected ${expected[module]?.tests}`,
-      );
+    evidence.findings.push(...findings);
     evidence.ok = evidence.findings.length === 0;
     return evidence;
   } finally {

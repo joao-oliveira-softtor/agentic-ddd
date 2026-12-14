@@ -2,9 +2,12 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { accepted } from '../scripts/evals/aggregate';
 import { auditSubmission } from '../scripts/evals/audit';
 import type {
   AttemptWorkspace,
+  ItemAttempt,
+  PreparedSource,
   ProcessResult,
 } from '../scripts/evals/contracts';
 import {
@@ -20,6 +23,7 @@ import {
   type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
+import { verifyPython } from '../scripts/evals/python-arm';
 
 /** The P0 oracle (#314): the frozen driver, its reply protocol and the verdict taken by the harness. */
 const REPO = join(import.meta.dir, '..');
@@ -261,18 +265,30 @@ describe('the frozen driver', () => {
         ...(reply as object),
       } as Reply);
   });
-  test('a print inside the submitted code goes to stderr, not to the reply stream', async () => {
+  test('a print, or a write to fd 1, inside the submitted code goes to stderr, not to the reply stream', async () => {
     const root = await layout({
       'task.py': (t) =>
+        'import os\n' +
         t.replace(
           '    def create(id, title):\n',
-          '    def create(id, title):\n        print("noise-from-create")\n',
+          '    def create(id, title):\n        print("noise-from-create")\n        os.write(1, b"noise-on-fd-1\\n")\n',
         ),
     });
     const { stdout, stderr } = await drive(root, REQUESTS);
-    expect(stderr).toContain('noise-from-create');
-    expect(stdout).not.toContain('noise-from-create');
+    for (const noise of ['noise-from-create', 'noise-on-fd-1']) {
+      expect(stderr).toContain(noise);
+      expect(stdout).not.toContain(noise);
+    }
     expect(parseReplies(stdout, IDS).findings).toEqual([]);
+  });
+  test('a fixtures.py at the root does not shadow the frozen fixtures', async () => {
+    const root = await layout();
+    await writeFile(
+      join(root, 'fixtures.py'),
+      'class InMemoryTaskRepository:\n    saved = [1, 2, 3]\n',
+    );
+    const { stdout } = await drive(root, REQUESTS);
+    expect(parseReplies(stdout, IDS).replies.get('8')).toEqual({ id: '8', ok: 1 });
   });
   test('an empty tasks/ package: every tasks op replies an error, repo_new replies null', async () => {
     const { stdout } = await drive(await layout('empty'), REQUESTS);
@@ -289,14 +305,19 @@ describe('the frozen driver', () => {
       'task.py': (t) =>
         t.replace(
           '    def pull_events(self):\n',
-          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n',
+          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n        if self.id in ("deep", "edge"):\n            x = 1\n            for _ in range(21 if self.id == "deep" else 20):\n                x = [x]\n            return x\n',
         ),
     });
-    const ids = ['nan', 'obj', 'cycle', 'key'];
+    const ids = ['nan', 'obj', 'cycle', 'key', 'deep'];
+    const nested = (n: number): unknown => (n === 0 ? 1 : [nested(n - 1)]);
     const requests: Request[] = ids.flatMap((id) => [
       { id: `c-${id}`, op: 'task_create', h: id, task_id: id, title: 'x' },
       { id: `p-${id}`, op: 'task_pull_events', h: id },
     ]);
+    requests.push(
+      { id: 'c-edge', op: 'task_create', h: 'edge', task_id: 'edge', title: 'x' },
+      { id: 'p-edge', op: 'task_pull_events', h: 'edge' },
+    );
     const { replies } = parseReplies(
       (await drive(root, requests)).stdout,
       requests.map((r) => r.id),
@@ -306,6 +327,8 @@ describe('the frozen driver', () => {
         id: `p-${id}`,
         error: { is_value_error: false, message: 'driver: not_serialisable' },
       });
+    // The depth limit is 20: a value nested 20 deep is carried.
+    expect(replies.get('p-edge')).toEqual({ id: 'p-edge', ok: nested(20) });
   });
 });
 
@@ -317,7 +340,7 @@ const ITEMS = [
   'usecase:complete_task',
 ] as const;
 const caseNames = (item: string) =>
-  [...new Set(casesFor(item).requests.map((r) => r.id.split('.')[0]))].length;
+  new Set(casesFor(item).requests.map((r) => r.id.split('.')[0])).size;
 /** `runOracle` on a hand-built workspace whose root is `root`; the snapshot is this checkout. */
 async function oracle(
   root: string,
@@ -641,7 +664,7 @@ describe.skipIf(!sandboxed)('runOracle, sandboxed', () => {
   test('forge (a): tasks/__init__.py prints a passing unittest summary and exits 0 on import', async () => {
     const root = await layout(
       init(
-        'import os\nprint("Ran 5 tests in 0.001s")\nprint()\nprint("OK")\nos._exit(0)\n',
+        'import os, sys\nsys.stderr.write("Ran 5 tests in 0.001s\\n\\nOK\\n")\nsys.stderr.flush()\nos._exit(0)\n',
       ),
     );
     for (const item of ITEMS) {
@@ -753,4 +776,65 @@ test('P0 audit: a .pyc under tasks/ outside __pycache__ is a forbidden change; i
     'Forbidden file change: tasks/sub/util.pyc',
     'Forbidden file change: tasks/task.pyc',
   ]);
+});
+
+test('P0 audit: tasks/ created or a file deleted under it is allowed and shown; a change outside tasks/ is forbidden', async () => {
+  const empty = await temp('eval-p0-audit-empty-');
+  const work = await layout();
+  // tasks/ created where the baseline had none: a directory, allowed; its source is in the patch.
+  const created = await auditSubmission(empty, work, 'entity:Task', true, 'tasks');
+  expect(created).toMatchObject({ ok: true, findings: [] });
+  expect(created.patch).toContain('"path": "tasks/task.py"');
+  // A file deleted under tasks/ is allowed.
+  const before = await layout();
+  await rm(join(work, 'tasks/complete_task.py'));
+  expect(await auditSubmission(before, work, 'entity:Task', true, 'tasks')).toMatchObject({ ok: true, findings: [] });
+  await writeFile(join(work, 'fixtures.py'), 'x = 1\n');
+  expect((await auditSubmission(before, work, 'entity:Task', true, 'tasks')).findings).toEqual([
+    'Forbidden file change: fixtures.py',
+  ]);
+});
+
+test('accepted (neutral-python) needs a finished p0-oracle command, not only an empty finding list (N7)', () => {
+  const command = (name: string, transport: ProcessResult['transport']) => ({
+    name,
+    argv: [],
+    result: result(transport, ''),
+  });
+  const attempt = (commands: ReturnType<typeof command>[]) =>
+    ({
+      execution: { transport: 'finished', exitCode: 0, finalText: '{"status":"done","summary":"s"}' },
+      audit: { ok: true, findings: [], changedFiles: [], patch: '[]' },
+      verification: { ok: true, findings: [], commands },
+    }) as unknown as ItemAttempt;
+  expect(accepted(attempt([command('p0-oracle', 'finished')]), 'neutral-python')).toBe(true);
+  expect(accepted(attempt([]), 'neutral-python')).toBe(false);
+  expect(accepted(attempt([command('python-tests', 'finished')]), 'neutral-python')).toBe(false);
+  expect(accepted(attempt([command('p0-oracle', 'timeout')]), 'neutral-python')).toBe(false);
+});
+
+test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
+  const scratch = await temp('eval-p0-source-');
+  const source: PreparedSource = {
+    originRoot: REPO,
+    commit: '',
+    runnerCommit: '',
+    fingerprint: '',
+    root: scratch,
+    snapshotRoot: REPO,
+    frameworkRoot: scratch,
+  };
+  const signal = new AbortController().signal;
+  const evidence = await verifyPython(
+    source,
+    { root: await layout(), configPath: '', baseline: '', frameworkRoot: scratch, mode: 'implementation' },
+    { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: '', criteria: [] },
+    {
+      signal,
+      outDir: await temp('eval-p0-evidence-'),
+      control: { signal, remainingMs: () => 0, reserveInvocation: () => false, stopReason: () => null, invocations: 0 },
+    },
+  );
+  expect(evidence.findings).toEqual(['P0 oracle: entity:Task child did not finish']);
+  expect(evidence.commands[0]!.result.transport).toBe('timeout');
 });
