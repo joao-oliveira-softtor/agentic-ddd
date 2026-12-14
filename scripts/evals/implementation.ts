@@ -49,6 +49,7 @@ import {
 import {
   createAttemptWorkspace,
   disposeWorkspace,
+  ownerWritable,
   skillMask,
 } from './isolation';
 import { auditSubmission, treeHash, readTree } from './audit';
@@ -274,12 +275,14 @@ export async function withoutAgentFiles<T>(
 ): Promise<T> {
   const stash = await mkdtemp(join(dirname(root), 'hidden-'));
   const moved: string[] = [];
-  // Devolve o que saiu; lança só se a restauração falhar (e o stash fica para recuperação).
+  // Devolve o que saiu. Se a restauração falhar, o stash fica para recuperação e nada é lançado: o que o
+  // executor deixou no lugar do original é uma mudança que a auditoria recusa (tentativa rejeitada, não infra).
   const restore = async () => {
     const errors: unknown[] = [];
     for (const name of moved)
       try {
-        // O adapter pode ter recriado o nome no workspace; o original volta por cima.
+        // O adapter pode ter recriado o nome no workspace (até só leitura); o original volta por cima.
+        await ownerWritable(join(root, name)).catch(() => {});
         await rm(join(root, name), { recursive: true, force: true });
         await rename(join(stash, name), join(root, name));
       } catch (error) {
@@ -287,7 +290,9 @@ export async function withoutAgentFiles<T>(
       }
     if (errors.length === 0) await rm(stash, { recursive: true, force: true });
     else
-      throw new AggregateError(errors, 'falha ao restaurar arquivos de agente');
+      console.error(
+        `Agent files not restored (kept in ${stash}): ${errors.map(String).join('; ')}`,
+      );
   };
   let result: T;
   try {
@@ -301,7 +306,7 @@ export async function withoutAgentFiles<T>(
     result = await run();
   } catch (error) {
     // O erro da execução continua o principal; falha de restauração não o esconde.
-    await restore().catch(() => {});
+    await restore();
     throw error;
   }
   await restore();

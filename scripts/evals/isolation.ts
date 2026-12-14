@@ -244,20 +244,32 @@ export async function createAttemptWorkspace(
  * so a 0000 folder can be read after its chmod. The harness owns every copy it removes.
  */
 export async function ownerWritable(dir: string): Promise<void> {
-  await chmod(dir, (await lstat(dir)).mode | 0o700);
+  const stat = await lstat(dir);
+  // A link (or a file) is left alone: chmod would follow a link out of the copy.
+  if (!stat.isDirectory()) return;
+  await chmod(dir, stat.mode | 0o700);
   for (const entry of await readdir(dir, { withFileTypes: true }))
     if (entry.isDirectory()) await ownerWritable(join(dir, entry.name));
+}
+/**
+ * Cleanup only, so it never decides a result: owner rwx back on every folder (a read-only one left by
+ * the executor or a verifier child would make rm throw), then rm; a failure is logged, not thrown.
+ */
+async function removeCopy(path: string): Promise<void> {
+  await ownerWritable(path).catch(() => {});
+  // shortcut: a tree rm cannot remove (deeper than PATH_MAX, with a read-only folder at the bottom) stays in the temporary folder on disk; remove it by hand if that ever piles up.
+  await rm(path, { recursive: true, force: true }).catch((error: unknown) =>
+    console.error(`Temporary copy not removed: ${path}: ${String(error)}`),
+  );
 }
 export async function disposeWorkspace(
   workspace: AttemptWorkspace,
 ): Promise<void> {
   workspaces.delete(workspace.root);
-  // A folder the executor or a verifier child left read-only would make rm throw; a root already gone is rm's no-op.
-  await ownerWritable(workspace.root).catch(() => {});
-  await rm(workspace.root, { recursive: true, force: true });
+  await removeCopy(workspace.root);
 }
 export const disposeSource = (source: PreparedSource) =>
-  rm(source.root, { recursive: true, force: true });
+  removeCopy(source.root);
 
 async function physicalDestination(path: string): Promise<string> {
   const absolute = resolve(path);
