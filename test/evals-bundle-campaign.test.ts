@@ -384,34 +384,37 @@ test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, t
     }
 });
 
-test('a P0 test module changed by one byte in the snapshot is a hash-mismatch finding', async () => {
-  const snapshot = await mkdtemp(join(tmpdir(), 'eval-p0-snapshot-'));
-  const work = await mkdtemp(join(tmpdir(), 'eval-p0-work-'));
+/** `verifyPython` of `entity:Task` on `work` (a directory holding `tasks/`), against a snapshot. */
+async function verifyTask(work: string, snapshotRoot = fixture.source.snapshotRoot) {
+  const workspace = await createAttemptWorkspace({ ...fixture.source, snapshotRoot }, work, 'implementation');
   try {
-    await cp(join(fixture.source.snapshotRoot, PYTHON_TESTS), join(snapshot, PYTHON_TESTS), { recursive: true });
-    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
-    const module = join(snapshot, PYTHON_TESTS, 'test_entity_task.py');
-    await writeFile(module, (await readFile(module, 'utf8')) + '#');
-    const verify = async (snapshotRoot: string) => {
-      const workspace = await createAttemptWorkspace({ ...fixture.source, snapshotRoot }, work, 'implementation');
-      try {
-        return await verifyPython(
-          { ...fixture.source, snapshotRoot },
-          workspace,
-          { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
-          { signal: new AbortController().signal, outDir: join(out, `verify-${basename(snapshotRoot)}`) },
-        );
-      } finally {
-        await disposeWorkspace(workspace);
-      }
-    };
-    expect((await verify(fixture.source.snapshotRoot)).findings).toEqual([]);
-    expect((await verify(snapshot)).findings).toEqual(['Frozen test hash mismatch: test_entity_task']);
+    return await verifyPython(
+      { ...fixture.source, snapshotRoot },
+      workspace,
+      { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
+      { signal: new AbortController().signal, outDir: join(out, `verify-${basename(work)}-${basename(snapshotRoot)}`) },
+    );
   } finally {
-    await rm(snapshot, { recursive: true, force: true });
-    await rm(work, { recursive: true, force: true });
+    await disposeWorkspace(workspace);
   }
-});
+}
+
+for (const file of ['test_entity_task', 'fixtures', '__init__'])
+  test(`a P0 ${file}.py changed by one byte in the snapshot is a hash-mismatch finding`, async () => {
+    const snapshot = await mkdtemp(join(tmpdir(), 'eval-p0-snapshot-'));
+    const work = await mkdtemp(join(tmpdir(), 'eval-p0-work-'));
+    try {
+      await cp(join(fixture.source.snapshotRoot, PYTHON_TESTS), join(snapshot, PYTHON_TESTS), { recursive: true });
+      await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+      const module = join(snapshot, PYTHON_TESTS, `${file}.py`);
+      await writeFile(module, (await readFile(module, 'utf8')) + '#');
+      expect((await verifyTask(work)).findings).toEqual([]);
+      expect((await verifyTask(work, snapshot)).findings).toEqual([`Frozen test hash mismatch: ${file}`]);
+    } finally {
+      await rm(snapshot, { recursive: true, force: true });
+      await rm(work, { recursive: true, force: true });
+    }
+  });
 
 test('P0 audit: a link anywhere under tasks/, or tasks/ itself as a link, is a forbidden change', async () => {
   const baseline = await mkdtemp(join(tmpdir(), 'eval-p0-audit-base-'));
