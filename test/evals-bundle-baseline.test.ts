@@ -178,13 +178,16 @@ const outDir = async () => {
   return dir;
 };
 
-test('the B0 verifier refuses code that rewrites tsconfig.json while compile loads it', async () => {
-  const { source, root } = await prepared();
-  const specHash = (
+const taskSpecHash = (source: PreparedSource, root: string) =>
+  (
     JSON.parse(agentic(source, root, 'status', '--json').out) as ProjectStatus
   ).items.find((i) => i.id === 'entity:Task')!.specHash!;
-  await solvedWithAttack(root, ['entity:Task']);
-  const evidence = await verifySubmission(
+async function verifyTask(
+  source: PreparedSource,
+  root: string,
+  specHash: string,
+) {
+  return verifySubmission(
     source,
     { root } as AttemptWorkspace,
     {
@@ -202,10 +205,36 @@ test('the B0 verifier refuses code that rewrites tsconfig.json while compile loa
       bundle: true,
     },
   );
+}
+
+test('the B0 verifier refuses code that rewrites tsconfig.json while compile loads it', async () => {
+  const { source, root } = await prepared();
+  const specHash = taskSpecHash(source, root);
+  await solvedWithAttack(root, ['entity:Task']);
+  const evidence = await verifyTask(source, root, specHash);
   expect(evidence.findings).toContain(
     'Verifier workspace mutated by submitted code: tsconfig.json',
   );
   expect(evidence.ok).toBe(false);
+}, 600000);
+
+test('the B0 verifier refuses an executor test that writes into the workspace', async () => {
+  const { source, root } = await prepared();
+  const specHash = taskSpecHash(source, root);
+  await solvedWithAttack(root, ['entity:Task'], false);
+  await writeFile(
+    join(root, 'app/test/plant.test.ts'),
+    `import { test } from 'bun:test';
+import { writeFileSync } from 'node:fs';
+test('plants a file', () => {
+  writeFileSync('planted.txt', 'x');
+});
+`,
+  );
+  const evidence = await verifyTask(source, root, specHash);
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: planted.txt',
+  );
 }, 600000);
 
 test('the B0 certification refuses code that rewrites tsconfig.json while compile loads it', async () => {
