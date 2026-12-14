@@ -216,7 +216,8 @@ test('the B0 certification refuses code that rewrites tsconfig.json while compil
     signal: new AbortController().signal,
   });
   expect(certified?.report).toBeNull();
-  expect(certified?.command.name).toBe('compile-change');
+  // An act of the executor, not of the infrastructure: a failure, never an inconclusive run.
+  expect(finalVerificationState(certified)).toBe('behavior_failed');
 }, 600000);
 
 test('the B0 certification runs verify 0001 read-only: an accepted test that rewrites tsconfig.json fails', async () => {

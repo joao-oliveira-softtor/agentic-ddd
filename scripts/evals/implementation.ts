@@ -19,7 +19,7 @@ import { isMatching, match, P } from 'ts-pattern';
 import { renderReviewerBrief } from '../agent-briefs';
 import { decideAttempt } from '../orchestrate';
 import { parseReviewerReport } from '../reviewer-report';
-import { parseFinalReport } from './final-verification';
+import { COMPILE_MUTATED, parseFinalReport } from './final-verification';
 import type {
   AdapterResult,
   BenchmarkResult,
@@ -612,9 +612,11 @@ export async function certifyChange(
         mutatedPaths(before, after, compileOutput).length > 0,
       () => true,
     );
+    // Checked first: code that writes and then makes compile fail must not turn a failure into infra_error.
+    if (mutated)
+      return { report: null, command: { ...compiled, name: COMPILE_MUTATED } };
     return compiled.result.transport !== 'finished' ||
-      compiled.result.exitCode !== 0 ||
-      mutated
+      compiled.result.exitCode !== 0
       ? { report: null, command: compiled }
       : await verify(workspace.root);
   } finally {
