@@ -175,6 +175,30 @@ async function confirmKill(
     : 'inconclusive';
 }
 
+// A non-zero exit alone (a coverage threshold, a preload) says nothing: only a failing covering case kills, and a dead run is not a result.
+async function settle(
+  plain: readonly string[],
+  input: {
+    root: string;
+    covering: readonly TestCaseResult[];
+    controls?: Controls;
+  },
+  files: readonly string[],
+  run: TestRun,
+  deadline: number | undefined,
+): Promise<MutantOutcome> {
+  const verdict = judge(input.covering, run.cases);
+  if (verdict === 'killed')
+    return confirmKill(
+      plain,
+      input,
+      files,
+      input.controls ?? new Map(),
+      deadline,
+    );
+  return run.crashed ? 'crashed' : verdict;
+}
+
 /** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
 export async function runMutant(input: {
   command: readonly string[];
@@ -216,21 +240,14 @@ export async function runMutant(input: {
     );
     if (run.timedOut) return 'timeout';
     if (!(await Bun.file(marker).exists())) return 'not-applied';
-    // A non-zero exit alone (a coverage threshold, a preload) says nothing: only a failing covering case kills, and a dead run is not a result.
-    const verdict = judge(input.covering, run.cases);
-    if (verdict === 'killed')
-      return confirmKill(
-        plain,
-        input,
-        files,
-        input.controls ?? new Map(),
-        deadline,
-      );
-    return run.crashed ? 'crashed' : verdict;
+    return settle(plain, input, files, run, deadline);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 }
+
+const baseFailed = (tests: TestRun, covering: readonly TestCaseResult[]) =>
+  Boolean(tests.collectionError) || covering.some((c) => c.status !== 'passed');
 
 /** An outcome for every rule in `ids` that has covering tests; a rule without any is left to `verify.rule-untested`. */
 export async function exerciseRules(input: {
@@ -251,10 +268,7 @@ export async function exerciseRules(input: {
   for (const id of input.ids) {
     const covering = input.tests.cases.filter((c) => c.covers.includes(id));
     if (covering.length === 0) continue;
-    if (
-      input.tests.collectionError ||
-      covering.some((c) => c.status !== 'passed')
-    ) {
+    if (baseFailed(input.tests, covering)) {
       outcomes.set(id, 'base-failed');
       continue;
     }
