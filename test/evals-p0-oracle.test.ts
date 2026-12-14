@@ -2,9 +2,11 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { accepted } from '../scripts/evals/aggregate';
 import { auditSubmission } from '../scripts/evals/audit';
 import type {
   AttemptWorkspace,
+  ItemAttempt,
   ProcessResult,
 } from '../scripts/evals/contracts';
 import {
@@ -789,4 +791,22 @@ test('P0 audit: tasks/ created or a file deleted under it is allowed and shown; 
   expect((await auditSubmission(before, work, 'entity:Task', true, 'tasks')).findings).toEqual([
     'Forbidden file change: fixtures.py',
   ]);
+});
+
+test('accepted (neutral-python) needs a finished p0-oracle command, not only an empty finding list (N7)', () => {
+  const command = (name: string, transport: ProcessResult['transport']) => ({
+    name,
+    argv: [],
+    result: result(transport, ''),
+  });
+  const attempt = (commands: ReturnType<typeof command>[]) =>
+    ({
+      execution: { transport: 'finished', exitCode: 0, finalText: '{"status":"done","summary":"s"}' },
+      audit: { ok: true, findings: [], changedFiles: [], patch: '[]' },
+      verification: { ok: true, findings: [], commands },
+    }) as unknown as ItemAttempt;
+  expect(accepted(attempt([command('p0-oracle', 'finished')]), 'neutral-python')).toBe(true);
+  expect(accepted(attempt([]), 'neutral-python')).toBe(false);
+  expect(accepted(attempt([command('python-tests', 'finished')]), 'neutral-python')).toBe(false);
+  expect(accepted(attempt([command('p0-oracle', 'timeout')]), 'neutral-python')).toBe(false);
 });
