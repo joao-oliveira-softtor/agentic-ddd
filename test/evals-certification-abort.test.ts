@@ -65,6 +65,19 @@ test('a certification that started and ended without its report is recorded as a
   );
   expect(name({ exitCode: 2 }, report('failed'))).toBe(aborted);
   expect(name({ exitCode: 137 }, report('done'))).toBe(aborted);
+  // Cut at the output limit: aborted even with a readable, matching report.
+  expect(
+    name(
+      { transport: 'infra_error', diagnostic: 'output_limit', exitCode: 0 },
+      report('done'),
+    ),
+  ).toBe(aborted);
+  expect(
+    name(
+      { transport: 'infra_error', diagnostic: 'output_limit', exitCode: 1 },
+      report('failed'),
+    ),
+  ).toBe(aborted);
   // A readable report whose status disagrees with the exit code.
   expect(name({ exitCode: 1 }, report('done'))).toBe(aborted);
   expect(name({ exitCode: 0 }, report('failed'))).toBe(aborted);
