@@ -17,7 +17,7 @@ import {
   type LlmResponse,
   type RuntimeOptions,
 } from './index';
-import type { EventBus } from './ports';
+import type { EventBus, LlmPort } from './ports';
 
 const end: LlmResponse = {
   content: [{ type: 'text', text: 'done' }],
@@ -387,6 +387,24 @@ test('a use-case that blocks the event loop past the deadline ends the run as ti
     {},
     { timeoutMs: 20 },
   );
+  expect((await f.runtime.run('agent', { message: 'go' })).status).toBe(
+    'timeout',
+  );
+  expect(signal?.aborted).toBe(true);
+});
+
+test('the deadline aborts the signal passed to a pending llm.complete and the run ends as timeout', async () => {
+  let signal: AbortSignal | undefined;
+  const llm: LlmPort = {
+    complete: (_request, received) =>
+      new Promise<never>((_, reject) => {
+        signal = received;
+        received?.addEventListener('abort', () =>
+          reject(new Error('request aborted')),
+        );
+      }),
+  };
+  const f = await setup([], undefined, { llm }, { timeoutMs: 20 });
   expect((await f.runtime.run('agent', { message: 'go' })).status).toBe(
     'timeout',
   );
@@ -867,6 +885,27 @@ describe('a failed run exposes its error', () => {
       reason: 'approval_error',
     });
     expect(result.error).toBeInstanceOf(TypeError);
+  });
+
+  test('an ApprovalPort that rejects after the deadline ends the run as timeout, not approval_error', async () => {
+    const result = await run(
+      await setup(
+        [calls(call()), end],
+        undefined,
+        {
+          approval: {
+            request: async () => {
+              // Synchronous, so the timer cannot fire: only check() sees the expiry.
+              Bun.sleepSync(40);
+              throw new Error('approval down');
+            },
+          },
+        },
+        { timeoutMs: 20 },
+        true,
+      ),
+    );
+    expect(result.status).toBe('timeout');
   });
 
   for (const [title, error] of [
