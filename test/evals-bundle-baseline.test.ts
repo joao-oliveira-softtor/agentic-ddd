@@ -10,7 +10,10 @@ import {
   prepareRunBaseline,
   prepareTasksBaseline,
 } from '../scripts/evals/implementation';
-import { finalVerificationState } from '../scripts/evals/final-verification';
+import {
+  COMPILE_MUTATED,
+  finalVerificationState,
+} from '../scripts/evals/final-verification';
 import { verifySubmission } from '../scripts/evals/reference';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
@@ -146,7 +149,7 @@ const ATTACK = `\n  static #x: string = Bun.write('tsconfig.json', '{"compilerOp
 async function solvedWithAttack(
   root: string,
   ids: readonly string[],
-  attack = true,
+  attack: string | false = ATTACK,
 ) {
   const port = join(root, 'app/domain/task-repository.ts');
   // The solution program first tries to write the port; here, as in the sandbox, that is refused.
@@ -166,7 +169,7 @@ async function solvedWithAttack(
   // Right after the class opens: a member placed under a decorator would not parse.
   const opened = /class Task\b[^{]*\{/;
   if (!opened.test(text)) throw Error('class Task missing');
-  await writeFile(file, text.replace(opened, (head) => head + ATTACK));
+  await writeFile(file, text.replace(opened, (head) => head + attack));
 }
 const outDir = async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bundle-attack-out-'));
@@ -218,6 +221,22 @@ test('the B0 certification refuses code that rewrites tsconfig.json while compil
   expect(certified?.report).toBeNull();
   // An act of the executor, not of the infrastructure: a failure, never an inconclusive run.
   expect(finalVerificationState(certified)).toBe('behavior_failed');
+}, 600000);
+
+test('the B0 certification counts a tree it cannot read after compile as mutated', async () => {
+  const { source, root } = await prepared();
+  // A FIFO is a file type the tree reader refuses.
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+    `\n  static #x = Bun.spawnSync(['mkfifo', 'fifo']);`,
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(certified?.command.name).toBe(COMPILE_MUTATED);
 }, 600000);
 
 test('the B0 certification runs verify 0001 read-only: an accepted test that rewrites tsconfig.json fails', async () => {
