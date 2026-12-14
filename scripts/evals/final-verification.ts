@@ -30,19 +30,20 @@ const started = (result: ProcessResult, ownLimit: boolean) =>
 /**
  * The certification reruns the executor's accepted tests as children of the CLI.
  * Started (finished, timed out at the command's own limit, or cut at the output
- * limit) and ended without a report, by a signal or with an exit code outside
- * {0, 1}: the executor's code ended it. The name is recorded at run time, so
- * older evidence keeps its class.
+ * limit) and ended without a report, by a signal or with an exit code that does
+ * not match the report: the executor's code ended it. The name is recorded at
+ * run time, so older evidence keeps its class.
  */
 export function certificationCommandName(
   result: ProcessResult,
   report: VerifyReport | null,
   ownLimit: boolean,
 ): 'verify-change' | typeof ABORTED {
+  // The CLI exits 1 for a failed change and 0 otherwise; anything else was not its verdict.
   const unreadable =
     !report ||
     result.signal !== null ||
-    (result.exitCode !== 0 && result.exitCode !== 1);
+    result.exitCode !== (report.status === 'failed' ? 1 : 0);
   return started(result, ownLimit) && unreadable ? ABORTED : 'verify-change';
 }
 

@@ -65,6 +65,9 @@ test('a certification that started and ended without its report is recorded as a
   );
   expect(name({ exitCode: 2 }, report('failed'))).toBe(aborted);
   expect(name({ exitCode: 137 }, report('done'))).toBe(aborted);
+  // A readable report whose status disagrees with the exit code.
+  expect(name({ exitCode: 1 }, report('done'))).toBe(aborted);
+  expect(name({ exitCode: 0 }, report('failed'))).toBe(aborted);
   expect(
     name({ transport: 'timeout', exitCode: null, signal: 'SIGTERM' }, null),
   ).toBe(aborted);
