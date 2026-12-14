@@ -19,6 +19,8 @@ export interface TestCaseResult {
 export interface TestRun {
   readonly emptySuite?: boolean;
   readonly collectionError?: string;
+  /** The run died or Bun printed an unhandled error: its result says nothing about the tests. */
+  readonly crashed?: true;
   readonly exitCode: number;
   readonly cases: TestCaseResult[];
 }
@@ -118,14 +120,16 @@ export async function runTests(
     const valid =
       /<testsuites?\b/.test(xml) && /<\/testsuites?>\s*$/.test(xml.trim());
     // Bun omits import/setup errors from JUnit, even when other tests pass.
+    const unhandled = UNHANDLED_ERROR.test(stderr);
     const incomplete =
-      UNHANDLED_ERROR.test(stderr) ||
+      unhandled ||
       (exitCode !== 0 && !cases.some((c) => c.status === 'failed'));
     const emptySuite = isEmptySuite({ stderr, cases });
     return {
       exitCode,
       cases,
       ...(emptySuite ? { emptySuite: true } : {}),
+      ...(!valid || unhandled ? { crashed: true as const } : {}),
       ...(!valid || incomplete || emptySuite
         ? {
             collectionError:

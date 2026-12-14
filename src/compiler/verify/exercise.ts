@@ -150,8 +150,10 @@ export async function runMutant(input: {
       input.timeoutMs ?? COMMAND_TIMEOUT_MS,
     );
     if (!(await Bun.file(marker).exists())) return 'not-applied';
-    if (run.collectionError) return 'killed';
-    return diesUnder(input.covering, run.cases) ? 'killed' : 'survived';
+    // A non-zero exit alone (a coverage threshold, a preload) is not the mutant: only a dead run or a covering case that fails is.
+    return run.crashed || diesUnder(input.covering, run.cases)
+      ? 'killed'
+      : 'survived';
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -343,3 +343,67 @@ test(
   },
   CLI_TEST_TIMEOUT_MS,
 );
+
+describe('a non-zero exit that is not the mutant', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'agentic-mutant-exit-'));
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+  const rangeOf = (file: string) => {
+    const src = readFileSync(join(dir, file), 'utf8');
+    const start = src.indexOf('{', src.indexOf('double'));
+    return { file: join(dir, file), start, end: src.lastIndexOf('}') + 1 };
+  };
+  const via = (test: string, extra: Record<string, string> = {}) =>
+    Promise.all([
+      writeFile(
+        join(dir, 'rule.ts'),
+        'export function double(n: number) {\n  return n * 2;\n}\n',
+      ),
+      writeFile(join(dir, 'x.test.ts'), test),
+      ...Object.entries(extra).map(([f, c]) => writeFile(join(dir, f), c)),
+    ]).then(() =>
+      runMutant({
+        command: ['bun', 'test'],
+        root: dir,
+        covering: [
+          {
+            name: 'covers only',
+            file: 'x.test.ts',
+            line: 3,
+            status: 'passed',
+            covers: [],
+          },
+        ],
+        ranges: [rangeOf('rule.ts')],
+      }),
+    );
+  const HEAD =
+    "import { afterAll, test } from 'bun:test';\nimport { double } from './rule';\n";
+
+  test(
+    'a threshold or a preload that fails the run does not kill a mutant that no test notices',
+    async () => {
+      expect(
+        await via(HEAD + "test('covers only', () => void double(1));\n", {
+          'bunfig.toml': '[test]\npreload = ["./exit1.ts"]\n',
+          'exit1.ts':
+            "import { afterAll } from 'bun:test';\nafterAll(() => {\n  process.exitCode = 1;\n});\n",
+        }),
+      ).toBe('survived');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'an unhandled error between tests under the mutant still kills it',
+    async () => {
+      await rm(join(dir, 'bunfig.toml'), { force: true });
+      expect(
+        await via(
+          HEAD +
+            "test('covers only', () => {\n  hit = double(1) === undefined;\n});\nlet hit = false;\nafterAll(async () => {\n  if (hit) setTimeout(() => { throw new Error('late'); }, 0);\n  await new Promise((r) => setTimeout(r, 100));\n});\n",
+        ),
+      ).toBe('killed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
