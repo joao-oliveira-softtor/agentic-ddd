@@ -245,6 +245,7 @@ export const retryPolicy = (
 ): RetryPolicy =>
   match([seeded, promptMode] as const)
     .with([false, P._], () => 'default' as const)
+    .with([true, P.union('bundle', 'neutral-python')], () => 'default' as const)
     .with([true, 'bare'], () => 'transport' as const)
     .with(
       [true, P.union('legacy', 'brief', undefined)],

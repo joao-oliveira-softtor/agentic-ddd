@@ -1,4 +1,4 @@
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 import { isClassScopeItem } from '../../src/compiler/packet';
 import { renderBrief } from '../agent-briefs';
 
@@ -8,7 +8,8 @@ import { renderBrief } from '../agent-briefs';
  * protocolo (root, arquivo de teste, critérios, hash, formato de resposta) é o mesmo,
  * para que só o contexto difira entre os dois modos.
  */
-export type PromptMode = 'legacy' | 'brief' | 'bare';
+export type PromptMode =
+  'legacy' | 'brief' | 'bare' | 'bundle' | 'neutral-python';
 
 export interface ImplementationPromptInput {
   readonly mode: PromptMode;
@@ -67,5 +68,9 @@ export function buildImplementationPrompt(
       () =>
         `Packet:\n${input.packet}\nEnd packet\n${root}\n${edit}\n${criteria}\nLeia .agents/skills/agentic-ddd/SKILL.md e referências de executor pertinentes. ${SESSION} Neste benchmark, este protocolo de resposta final substitui o handoff normal da skill/referência de executor. ${RESPONSE_FORMAT}${correction}`,
     )
+    .with(P.union('bundle', 'neutral-python'), (mode) => {
+      // shortcut: the manifest accepts these modes before their prompts exist; replace in Task 3 (bundle) and Task 6 (neutral-python).
+      throw new Error(`Prompt mode ${mode} is not built yet`);
+    })
     .exhaustive();
 }

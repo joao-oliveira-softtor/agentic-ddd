@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "bun"
+    ],
+    "paths": {
+      "@agentic-ddd/*": [
+        "./.framework/src/*/index.ts",
+        "../../.framework/src/*/index.ts"
+      ],
+      "zod": [
+        "./node_modules/zod",
+        "../../node_modules/zod"
+      ]
+    }
+  },
+  "include": [
+    "app/**/*.ts",
+    "agentic.config.ts"
+  ]
+}

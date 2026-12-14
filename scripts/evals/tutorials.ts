@@ -1,3 +1,5 @@
+import type { RunManifest } from './contracts';
+
 export interface TutorialItem {
   readonly id: string;
   readonly file: string | null;
@@ -187,6 +189,17 @@ export const TUTORIALS: Record<Benchmark, Tutorial> = {
     seedDependencies: true,
   },
 };
+/** The cycle-23 arms judge the four code items only: their Delta declares no operator. */
+export const B0_ITEMS: readonly TutorialItem[] = TASK_ITEMS.filter(
+  (i) => i.id !== 'operator:task-operator',
+);
+/** The items a manifest plans: the one source every reader of `TUTORIALS[...].items` goes through. */
+export const planItems = (manifest: RunManifest): readonly TutorialItem[] =>
+  manifest.configurations.some(
+    (c) => c.promptMode === 'bundle' || c.promptMode === 'neutral-python',
+  )
+    ? B0_ITEMS
+    : TUTORIALS[manifest.benchmark].items;
 /** Item pelo id em qualquer tutorial (os ids não se repetem entre eles). */
 export const findItem = (id: string): TutorialItem | undefined =>
   Object.values(TUTORIALS)

@@ -1,0 +1,9 @@
+import type { TaskRepository } from '__WORKSPACE__/app/domain/task-repository';
+import type { Task } from '__WORKSPACE__/app/domain/task';
+
+export class InMemoryTaskRepository implements TaskRepository {
+  readonly #tasks = new Map<string, Task>();
+  // The bundle port cannot return null; the oracle only reads the result with `?.`.
+  async findById(id: string): Promise<Task> { return this.#tasks.get(id) as Task; }
+  async save(task: Task): Promise<void> { this.#tasks.set(task.id, task); }
+}
