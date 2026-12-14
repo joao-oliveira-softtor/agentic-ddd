@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { accepted, campaignSchema } from '../scripts/evals/aggregate';
@@ -19,7 +19,8 @@ import {
 } from '../scripts/evals/contracts';
 import { BUNDLE_HIDDEN } from '../scripts/evals/implementation';
 import { createAttemptWorkspace, disposeWorkspace } from '../scripts/evals/isolation';
-import { PYTHON_TESTS, pythonModule, verifyPython } from '../scripts/evals/python-arm';
+import { auditSubmission } from '../scripts/evals/audit';
+import { PYTHON_TESTS, PYTHON_WRITABLE, pythonModule, verifyPython } from '../scripts/evals/python-arm';
 import { runEvaluation } from '../scripts/evals/run';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
 import { B0_ITEMS } from '../scripts/evals/tutorials';
@@ -408,6 +409,26 @@ test('a P0 test module changed by one byte in the snapshot is a hash-mismatch fi
     expect((await verify(snapshot)).findings).toEqual(['Frozen test hash mismatch: test_entity_task']);
   } finally {
     await rm(snapshot, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('P0 audit: a link anywhere under tasks/, or tasks/ itself as a link, is a forbidden change', async () => {
+  const baseline = await mkdtemp(join(tmpdir(), 'eval-p0-audit-base-'));
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-audit-work-'));
+  try {
+    await mkdir(join(baseline, 'tasks'));
+    const audit = () => auditSubmission(baseline, work, 'entity:Task', true, PYTHON_WRITABLE);
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    expect((await audit()).ok).toBe(true);
+    await mkdir(join(work, 'tasks/sub'));
+    await symlink('../task.py', join(work, 'tasks/sub/alias.py'));
+    expect((await audit()).findings).toEqual(['Forbidden file change: tasks/sub/alias.py']);
+    await rm(join(work, 'tasks'), { recursive: true });
+    await symlink('/etc', join(work, 'tasks'));
+    expect((await audit()).findings).toEqual(['Forbidden file change: tasks']);
+  } finally {
+    await rm(baseline, { recursive: true, force: true });
     await rm(work, { recursive: true, force: true });
   }
 });

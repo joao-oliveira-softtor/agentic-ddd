@@ -141,6 +141,16 @@ export async function auditSubmission(
     )
       continue;
     changedFiles.push(path);
+    if (writableDir !== undefined) {
+      const inside = path === writableDir || path.startsWith(`${writableDir}/`);
+      // A link, or no directory, breaks the verifier copy and the acceptance copy: refused, so the attempt gets a correction.
+      if (
+        !inside ||
+        after?.kind === 'link' ||
+        (path === writableDir && after?.kind !== 'directory')
+      )
+        findings.push(`Forbidden file change: ${path}`);
+    }
     const change = JSON.stringify(
       { path, before: before ?? null, after: after ?? null },
       null,
@@ -155,11 +165,7 @@ export async function auditSubmission(
         patch: '[]',
       };
     changes.push(change);
-    if (writableDir !== undefined) {
-      if (path !== writableDir && !path.startsWith(`${writableDir}/`))
-        findings.push(`Forbidden file change: ${path}`);
-      continue;
-    }
+    if (writableDir !== undefined) continue;
     if (path === 'app/test' && !before && after?.kind === 'directory') continue;
     if (
       path === assignment.test &&
