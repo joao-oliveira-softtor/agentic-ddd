@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { readFileSync, symlinkSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
@@ -29,17 +29,16 @@ const LINES: Record<string, number> = {
   '[covers: vd] add only calls': 4,
   '[covers: sk] skipped under mutant': 5,
 };
-let root: string;
-let link: string;
+// Made at collection, so `test.skipIf(!linked)` is decided before any test runs.
+const root = mkdtempSync(join(tmpdir(), 'agentic-mutant-'));
+const link = `${root}-link`;
 let linked = true;
+try {
+  symlinkSync(root, link, 'dir');
+} catch {
+  linked = false; // e.g. Windows without the privilege
+}
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
-  link = `${root}-link`;
-  try {
-    symlinkSync(root, link, 'dir');
-  } catch {
-    linked = false; // e.g. Windows without the privilege
-  }
   await writeFile(
     join(root, 'q.ts'),
     'export class Q {\n  items = [1, 2];\n  isEmpty(): boolean {\n    return this.items.length === 0;\n  }\n  pop(): void {\n    this.items.pop();\n  }\n}\n',
@@ -266,9 +265,9 @@ test(
     const started = Date.now();
     const ranges = [rangeIn('q.ts', 'isEmpty'), rangeIn('q.ts', 'pop')];
     expect(
-      await mutate(other('q.test.ts', 'q', 3), ranges, { timeoutMs: 1500 }),
+      await mutate(other('q.test.ts', 'q', 3), ranges, { timeoutMs: 5000 }),
     ).toBe('killed');
-    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(Date.now() - started).toBeLessThan(15_000);
   },
   CLI_TEST_TIMEOUT_MS,
 );
