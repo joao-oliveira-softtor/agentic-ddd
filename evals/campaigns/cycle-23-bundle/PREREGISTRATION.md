@@ -2,7 +2,7 @@
 
 Version: 0.3.0
 Date: 2026-12-14
-Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 and the 20 comprehension questions, as written in 0.2.0); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
+Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
 
 This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests come in a later wave. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
@@ -12,7 +12,7 @@ Change log:
   - Owner, 2026-12-14, sample: "Medir com 4 itens" (`entity:Task`, `method:Task.complete`, `usecase:create_task`, `usecase:complete_task`). `operator:task-operator` leaves the items; the delta has no operator and the text refuses it with `lang.not-proposable`. 8 item-runs per arm (was 10).
   - Owner, 2026-12-14, comprehension: "Tirar desta campanha". Part (a) of D14 is not measured here; T7, the comprehension questions, their call cap and the `unscored` outcome are out (the last one by the coordinator, 2026-12-14, because it follows from the removal).
   - Owner, 2026-12-14, A0 cost: "Aceito, com a ressalva escrita". T2 stays ≤ US$ 0.0488, as signed, source `aggregate.json`; the cycle-21 `aggregate.md` marks the A0 cost as unavailable.
-  - Coordinator, 2026-12-14, rescale to 4 items by "A0 minus 1" (T1, T3) and "A0 minus 2" (T8, written as 10 − 2 in 0.2.0): T1 ≥ 9 of 10 → ≥ 7 of 8; T3 ≥ 8 of 10 → ≥ 6 of 8; T6 ≤ 1 of 10 → ≤ 1 of 8 (same value); T8 ≥ 8 of 10 → ≥ 6 of 8. T2, T4 (≤ 2) and T5 (= 2 of 2) keep their values.
+  - Coordinator, 2026-12-14, rescale to 4 items by "A0 minus 1" (T1, T3) and "A0 minus 2" (T8: 0.2.0 had ≥ 8 of 10 with no baseline, two below the item-runs; now two below A0 on the 4 items): T1 ≥ 9 of 10 → ≥ 7 of 8; T3 ≥ 8 of 10 → ≥ 6 of 8; T6 ≤ 1 of 10 → ≤ 1 of 8 (same value); T8 ≥ 8 of 10 → ≥ 6 of 8. T2, T4 (≤ 2) and T5 (= 2 of 2) keep their values.
   - Coordinator, 2026-12-14, A0 on the 4 items, from `aggregate.json`, `configurations[configuration="a0-sonnet-medium"].runMetrics[].items[]`: r1 `entity:Task` has 2 attempts and the other three 1; r2 has 1 attempt on all four; all 8 are `accepted`; `timeouts` 0 and `certifiedRuns` 2. So final 8 of 8; initial 7 of 8 (only r1 `entity:Task` needed a second attempt); corrections 1; timeouts 0; certified 2 of 2. T1 = 8 − 1 = 7; T3 = 7 − 1 = 6; T4 = 1 + 1 = 2; T8 = 8 − 2 = 6.
   - A0 cost per item on the 4 items is unavailable (`aggregate.json` keeps cost per run only) and is never prorated. US$ 0.0976 and the A0 tokens are 5-item figures (with the operator) and are labelled so.
   - Coordinator, 2026-12-14, same configuration across stages: the r1 and r2 manifests are identical in every field (the repetition lives in `index.json`); the rehearsal changes only `adapter` to `scripted`, drops `authentication` and sets `sourceRef` to `HEAD`; a test checks this text against the manifests.
@@ -52,7 +52,7 @@ Source of the cycle-21 item list: `docs/superpowers/validation/2026-10-22-cycle-
 
 ## Sample size and runs
 
-- 4 items × 2 repetitions = **8 item-runs per arm**. Two repetitions give 8 item-runs per arm. This is small: the rule only recommends, and no statistical test is run.
+- 4 items × 2 repetitions = **8 item-runs per arm**. This is small: the rule only recommends, and no statistical test is run.
 - Invocation cap (owner, 2026-12-14: "10 por rodada, 40 no total"): **10 per run** (per manifest), so **20 per arm** for B0 and P0, counted as the cycle-21 pilot counts A0 (`Tetos e ordem`). Corrections count against the cap. The rehearsal wave must confirm this counting before any real run.
 - **Total**: 40 implementation invocations. Each real run needs a new budget authorization.
 - Timeouts: `implementationTimeoutMs` 600000 (10 min), `skillTimeoutMs` 120000, `totalTimeoutMs` 9600000 (= 10 × 10 min + 60 min slack, per manifest).
@@ -89,11 +89,11 @@ Derived from the cycle-21 A0 numbers above, on the 4 items.
 | T4 | Corrections | ≤ 2 | 1 |
 | T5 | Certified runs, out of 2 | = 2 | 2 |
 | T6 | Timeouts, out of 8 item-runs | ≤ 1 | 0 |
-| T8 | P0 final acceptance, out of 8 (descriptive vs A0 and B0; not a gate) | ≥ 6 | none (A0 − 2) |
+| T8 | P0 final acceptance, out of 8 (descriptive vs A0 and B0; not a gate) | ≥ 6 | none in 0.2.0; rescaled as A0 − 2 |
 
 T7 (comprehension) is removed (owner, 2026-12-14).
 
-Rationale: T1 allows one item below A0 with 8 item-runs. T2 asks Haiku to cost at most half of A0 per accepted item, which is the saving that makes the bundle worth shipping. T3 to T6 keep the quality signal close to A0. T8 has no baseline and is descriptive.
+Rationale: T1 allows one item below A0 with 8 item-runs. T2 asks Haiku to cost at most half of A0 per accepted item, which is the saving that makes the bundle worth shipping. T3 to T6 keep the quality signal close to A0. T8 had no baseline in 0.2.0, is rescaled as A0 minus 2 and stays descriptive.
 
 Reading rule (mirrors the cycle-21 I/S/P/M shape, simplified):
 
@@ -148,4 +148,4 @@ Requires two separate, explicit authorizations from the owner:
 1. The thresholds in this file: signed by the owner on 2026-12-13 and rescaled on 2026-12-14 (done).
 2. A **separately authorized budget** for real inference: **amount TBD by owner**. The budget covers the 40 implementation invocations and any authorized re-run.
 
-Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (neither exists in 0.2.0), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
+Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (neither exists yet), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
