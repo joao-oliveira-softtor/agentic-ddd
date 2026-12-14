@@ -46,6 +46,23 @@ const parse = (line: string): unknown => {
   }
 };
 
+/** The valid reply lines by requested id; a malformed line or an unrequested id adds a finding. */
+function collect(
+  lines: readonly string[],
+  requested: ReadonlySet<string>,
+  findings: Set<string>,
+): Map<string, Reply[]> {
+  const seen = new Map<string, Reply[]>();
+  for (const line of lines) {
+    const reply = asReply(parse(line));
+    if (!reply) findings.add('malformed reply');
+    else if (!requested.has(reply.id))
+      findings.add('reply to an id not requested');
+    else seen.set(reply.id, [...(seen.get(reply.id) ?? []), reply]);
+  }
+  return seen;
+}
+
 /**
  * Total over its input: findings name the fault only, never the line's content (they reach the
  * correction prompt). `replies` holds only the requested ids that got exactly one valid reply.
@@ -54,20 +71,12 @@ export function parseReplies(
   stdout: string,
   ids: readonly string[],
 ): { started: boolean; replies: Map<string, Reply>; findings: string[] } {
-  const lines = stdout.endsWith('\n')
-    ? stdout.slice(0, -1).split('\n')
-    : stdout.split('\n');
+  const lines = (stdout.endsWith('\n') ? stdout.slice(0, -1) : stdout).split(
+    '\n',
+  );
   const started = lines[0] === HANDSHAKE;
   const findings = new Set<string>();
-  const requested = new Set(ids);
-  const seen = new Map<string, Reply[]>();
-  for (const line of started ? lines.slice(1) : []) {
-    const reply = asReply(parse(line));
-    if (!reply) findings.add('malformed reply');
-    else if (!requested.has(reply.id))
-      findings.add('reply to an id not requested');
-    else seen.set(reply.id, [...(seen.get(reply.id) ?? []), reply]);
-  }
+  const seen = collect(started ? lines.slice(1) : [], new Set(ids), findings);
   const replies = new Map<string, Reply>();
   for (const id of ids) {
     const got = seen.get(id) ?? [];

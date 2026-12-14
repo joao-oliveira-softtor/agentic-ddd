@@ -71,6 +71,42 @@ interface Expected {
   [module: string]: { sha256: string };
 }
 
+/** `tests/` restored from the snapshot; one finding per module whose sha256 differs from `expected.json`. */
+async function restoreFrozenTests(
+  source: PreparedSource,
+  root: string,
+): Promise<string[]> {
+  const tests = join(root, 'tests');
+  await rm(tests, { recursive: true, force: true });
+  await copyFrozenTests(source, tests);
+  const expected = JSON.parse(
+    await readFile(
+      join(source.snapshotRoot, PYTHON_TESTS, 'expected.json'),
+      'utf8',
+    ),
+  ) as Expected;
+  const findings: string[] = [];
+  for (const [name, { sha256: wanted }] of Object.entries(expected)) {
+    const found = await readFile(join(tests, `${name}.py`)).then(
+      (bytes) => sha256(bytes),
+      () => 'missing',
+    );
+    if (found !== wanted) findings.push(`Frozen test hash mismatch: ${name}`);
+  }
+  return findings;
+}
+/** Bytecode under tasks/ is the executor's, not its source: only the .py files run. */
+async function purgeBytecode(root: string): Promise<void> {
+  for (const path of await readdir(join(root, PYTHON_WRITABLE), {
+    recursive: true,
+  }))
+    if (path.split('/').at(-1) === '__pycache__')
+      await rm(join(root, PYTHON_WRITABLE, path), {
+        recursive: true,
+        force: true,
+      });
+}
+
 /**
  * Guard first: `tasks/` must be a plain directory in the submission, or the finding is returned
  * before any copy or process. Verification copy: `tests/` is restored from the snapshot and every
@@ -109,32 +145,8 @@ export async function verifyPython(
     'implementation',
   );
   try {
-    const tests = join(workspace.root, 'tests');
-    await rm(tests, { recursive: true, force: true });
-    await copyFrozenTests(source, tests);
-    const expected = JSON.parse(
-      await readFile(
-        join(source.snapshotRoot, PYTHON_TESTS, 'expected.json'),
-        'utf8',
-      ),
-    ) as Expected;
-    for (const [name, { sha256: wanted }] of Object.entries(expected)) {
-      const found = await readFile(join(tests, `${name}.py`)).then(
-        (bytes) => sha256(bytes),
-        () => 'missing',
-      );
-      if (found !== wanted)
-        evidence.findings.push(`Frozen test hash mismatch: ${name}`);
-    }
-    // Bytecode under tasks/ is the executor's, not its source: only the .py files run.
-    for (const path of await readdir(join(workspace.root, PYTHON_WRITABLE), {
-      recursive: true,
-    }))
-      if (path.split('/').at(-1) === '__pycache__')
-        await rm(join(workspace.root, PYTHON_WRITABLE, path), {
-          recursive: true,
-          force: true,
-        });
+    evidence.findings.push(...(await restoreFrozenTests(source, workspace.root)));
+    await purgeBytecode(workspace.root);
     const signal = options.control?.signal ?? options.signal;
     const { command, findings } = await runOracle({
       workspace,

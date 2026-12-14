@@ -26,27 +26,33 @@ def send(fd, value):
         data = data[os.write(fd, data):]
 
 
+NOT_SERIALISABLE = "driver: not_serialisable"
+# Base-class conversions, so a subclass's own __int__, __float__ or __str__ never runs here.
+SCALARS = ((int, int.__int__), (float, float.__float__), (str, str.__str__))
+
+
 def plain(value, depth=0):
     if depth > DEPTH_LIMIT:
-        raise DriverError("driver: not_serialisable")
+        raise DriverError(NOT_SERIALISABLE)
     if value is None or type(value) is bool:
         return value
-    if isinstance(value, int):
-        return int.__int__(value)
-    if isinstance(value, float):
-        return float.__float__(value)
-    if isinstance(value, str):
-        return str.__str__(value)
+    for kind, convert in SCALARS:
+        if isinstance(value, kind):
+            return convert(value)
     if isinstance(value, (list, tuple)):
         return [plain(item, depth + 1) for item in value]
     if isinstance(value, Mapping):
-        result = {}
-        for key, item in value.items():
-            if not isinstance(key, str):
-                raise DriverError("driver: not_serialisable")
-            result[str.__str__(key)] = plain(item, depth + 1)
-        return result
-    raise DriverError("driver: not_serialisable")
+        return plain_mapping(value, depth)
+    raise DriverError(NOT_SERIALISABLE)
+
+
+def plain_mapping(value, depth):
+    result = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise DriverError(NOT_SERIALISABLE)
+        result[str.__str__(key)] = plain(item, depth + 1)
+    return result
 
 
 def bound(handles, name):
@@ -68,37 +74,66 @@ def use_case(name):
     return getattr(module, name)
 
 
+def repo_new(request, handles, fixtures):
+    handles[request["r"]] = fixtures.InMemoryTaskRepository()
+
+
+def task_create(request, handles, fixtures):
+    handles[request["h"]] = task_class().create(id=request["task_id"], title=request["title"])
+
+
+def task_attr(request, handles, fixtures):
+    if request["name"] not in ATTRIBUTES:
+        raise DriverError("driver: unknown attribute")
+    return getattr(bound(handles, request["h"]), request["name"])
+
+
+def task_complete(request, handles, fixtures):
+    bound(handles, request["h"]).complete()
+
+
+def task_pull_events(request, handles, fixtures):
+    return bound(handles, request["h"]).pull_events()
+
+
+def repo_save(request, handles, fixtures):
+    bound(handles, request["r"]).save(bound(handles, request["h"]))
+
+
+def repo_saved_count(request, handles, fixtures):
+    return len(bound(handles, request["r"]).saved)
+
+
+def repo_find(request, handles, fixtures):
+    found = bound(handles, request["r"]).find_by_id(request["task_id"])
+    if found is None:
+        return False
+    handles[request["h"]] = found
+    return True
+
+
+def run_use_case(request, handles, fixtures):
+    return use_case(request["name"])(bound(handles, request["r"]), request["input"])
+
+
+OPS = {
+    "repo_new": repo_new,
+    "task_create": task_create,
+    "task_attr": task_attr,
+    "task_complete": task_complete,
+    "task_pull_events": task_pull_events,
+    "repo_save": repo_save,
+    "repo_saved_count": repo_saved_count,
+    "repo_find": repo_find,
+    "use_case": run_use_case,
+}
+
+
 def run(request, handles, fixtures):
-    op = request.get("op")
-    if op == "repo_new":
-        handles[request["r"]] = fixtures.InMemoryTaskRepository()
-        return None
-    if op == "task_create":
-        handles[request["h"]] = task_class().create(id=request["task_id"], title=request["title"])
-        return None
-    if op == "task_attr":
-        if request["name"] not in ATTRIBUTES:
-            raise DriverError("driver: unknown attribute")
-        return getattr(bound(handles, request["h"]), request["name"])
-    if op == "task_complete":
-        bound(handles, request["h"]).complete()
-        return None
-    if op == "task_pull_events":
-        return bound(handles, request["h"]).pull_events()
-    if op == "repo_save":
-        bound(handles, request["r"]).save(bound(handles, request["h"]))
-        return None
-    if op == "repo_saved_count":
-        return len(bound(handles, request["r"]).saved)
-    if op == "repo_find":
-        found = bound(handles, request["r"]).find_by_id(request["task_id"])
-        if found is None:
-            return False
-        handles[request["h"]] = found
-        return True
-    if op == "use_case":
-        return use_case(request["name"])(bound(handles, request["r"]), request["input"])
-    raise DriverError("driver: unknown op")
+    op = OPS.get(request.get("op"))
+    if op is None:
+        raise DriverError("driver: unknown op")
+    return op(request, handles, fixtures)
 
 
 def message(error):
@@ -126,7 +161,7 @@ def reply(request, handles, fixtures):
         json.dumps(line, allow_nan=False)
         return line
     except Exception:
-        return failure(request["id"], DriverError("driver: not_serialisable"))
+        return failure(request["id"], DriverError(NOT_SERIALISABLE))
 
 
 def main():
