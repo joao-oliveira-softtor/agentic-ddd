@@ -47,15 +47,15 @@ const ranges = (found: (MutationRange | null)[]) => {
 
 type Entity = IR['entities'][number];
 
-const bodyOf = (root: string, entity: Entity, name: string) =>
-  classOf(root, entity, (c) => findMethod(c, name));
+const bodyOf = (root: string, entity: Entity, m: Entity['methods'][number]) =>
+  classOf(root, entity, (c) => findMethod(c, m.name, m.static));
 const executeOf = (root: string, useCase: Owner) =>
   classOf(root, useCase, (c) => findMethod(c, 'execute'));
 
 function methodTargets(ir: IR, root: string, id: string) {
   const entity = ir.entities.find((e) => e.methods.some((m) => m.id === id));
   const m = entity?.methods.find((x) => x.id === id);
-  return entity && m ? ranges([bodyOf(root, entity, m.name)]) : null;
+  return entity && m ? ranges([bodyOf(root, entity, m)]) : null;
 }
 
 function useCaseTargets(ir: IR, root: string, id: string) {
@@ -70,7 +70,7 @@ function invariantTargets(ir: IR, root: string, id: string) {
     return ranges(
       entity.methods
         .filter((m) => inv.on === null || m.id === inv.on)
-        .map((m) => bodyOf(root, entity, m.name)),
+        .map((m) => bodyOf(root, entity, m)),
     );
   const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
   return u ? ranges([executeOf(root, u)]) : null;

@@ -65,6 +65,11 @@ describe('findMethod', () => {
     expect(findMethod(cls, 'm')?.name.getText()).toBe('m');
     expect(findMethod(cls, 'x')).toBeNull();
   });
+  test('static and instance methods with one name are told apart', () => {
+    const cls = parse('class A { static m() { return 1; } m() { return 2; } }');
+    expect(findMethod(cls, 'm', true)?.body?.getText()).toBe('{ return 1; }');
+    expect(findMethod(cls, 'm', false)?.body?.getText()).toBe('{ return 2; }');
+  });
   test('com overloads devolve a implementação, não a primeira assinatura', () => {
     const cls = parse(
       'class A { m(a: string): void; m(a: number): void; m(a: unknown): void { return; } }',
@@ -148,6 +153,39 @@ describe('mutationTargets (two candidates of each kind)', () => {
       'invariant:no-execute/q',
     ])
       expect(mutationTargets(fake, dir, id)).toBeNull();
+  });
+});
+
+describe('mutationTargets (static and instance method with one name)', () => {
+  const SRC =
+    '@Dec()\nclass A { static create() { return 1; } create() { return 2; } }\n';
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'agentic-static-'));
+    await writeFile(join(dir, 'a.ts'), SRC);
+  });
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+  const fake = {
+    entities: [
+      {
+        source: 'a.ts:1',
+        methods: [
+          { id: 'method:A.create#static', name: 'create', static: true },
+          { id: 'method:A.create', name: 'create', static: false },
+        ],
+        invariants: [],
+      },
+    ],
+    useCases: [],
+  } as unknown as IR;
+  const body = (id: string) =>
+    (mutationTargets(fake, dir, id) ?? []).map((r) =>
+      SRC.slice(r.start, r.end),
+    );
+
+  test('each id gets its own body', () => {
+    expect(body('method:A.create#static')).toEqual(['{ return 1; }']);
+    expect(body('method:A.create')).toEqual(['{ return 2; }']);
   });
 });
 
