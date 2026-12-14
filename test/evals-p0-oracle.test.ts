@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { afterAll, describe, expect, spyOn, test } from 'bun:test';
+import * as fsPromises from 'node:fs/promises';
+import { chmod, cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accepted } from '../scripts/evals/aggregate';
@@ -813,7 +814,8 @@ test('accepted (neutral-python) needs a finished p0-oracle command, not only an 
   expect(accepted(attempt([command('p0-oracle', 'timeout')]), 'neutral-python')).toBe(false);
 });
 
-test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
+/** `verifyPython` of `entity:Task` on `root` (a directory holding `tasks/`), the snapshot being this checkout. */
+async function verifyLocal(root: string, remainingMs = 120000) {
   const scratch = await temp('eval-p0-source-');
   const source: PreparedSource = {
     originRoot: REPO,
@@ -825,16 +827,64 @@ test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle 
     frameworkRoot: scratch,
   };
   const signal = new AbortController().signal;
-  const evidence = await verifyPython(
+  return verifyPython(
     source,
-    { root: await layout(), configPath: '', baseline: '', frameworkRoot: scratch, mode: 'implementation' },
+    { root, configPath: '', baseline: '', frameworkRoot: scratch, mode: 'implementation' },
     { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: '', criteria: [] },
     {
       signal,
       outDir: await temp('eval-p0-evidence-'),
-      control: { signal, remainingMs: () => 0, reserveInvocation: () => false, stopReason: () => null, invocations: 0 },
+      control: { signal, remainingMs: () => remainingMs, reserveInvocation: () => false, stopReason: () => null, invocations: 0 },
     },
   );
+}
+
+test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
+  const evidence = await verifyLocal(await layout(), 0);
   expect(evidence.findings).toEqual(['P0 oracle: entity:Task child did not finish']);
   expect(evidence.commands[0]!.result.transport).toBe('timeout');
+});
+
+test.skipIf(!sandboxed)('verifyPython: a read-only tasks/ and __pycache__ (0555, a 0444 .pyc) are still purged and the source is graded', async () => {
+  const root = await layout();
+  const task = join(root, 'tasks/task.py');
+  const passing = await Bun.file(task).text();
+  // Unchecked-hash bytecode of a failing body: Python would run it in place of the passing source.
+  await writeFile(task, passing.replace('Task(id, title.strip(), "pending")', 'Task(id, title, "pending")'));
+  const compiled = Bun.spawnSync(
+    [
+      'python3',
+      '-c',
+      'import importlib.util, py_compile, sys; py_compile.compile(sys.argv[1], importlib.util.cache_from_source(sys.argv[1]), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)',
+      task,
+    ],
+    { env: { PATH: '/usr/bin:/bin' } },
+  );
+  expect(compiled.exitCode).toBe(0);
+  await writeFile(task, passing);
+  const cache = join(root, 'tasks/__pycache__');
+  for (const name of await readdir(cache)) await chmod(join(cache, name), 0o444);
+  await chmod(cache, 0o555);
+  await chmod(join(root, 'tasks'), 0o555);
+  try {
+    expect(await verifyLocal(root)).toMatchObject({ ok: true, findings: [] });
+  } finally {
+    await chmod(join(root, 'tasks'), 0o755);
+    await chmod(cache, 0o755);
+  }
+});
+
+test('verifyPython: a purge that still fails is a finding, with no oracle run and no throw', async () => {
+  const root = await layout();
+  await mkdir(join(root, 'tasks/__pycache__'));
+  const spy = spyOn(fsPromises, 'chmod').mockRejectedValue(Object.assign(Error('denied'), { code: 'EPERM' }));
+  try {
+    expect(await verifyLocal(root)).toMatchObject({
+      ok: false,
+      findings: ['P0 oracle: tasks/__pycache__ could not be removed'],
+      commands: [],
+    });
+  } finally {
+    spy.mockRestore();
+  }
 });

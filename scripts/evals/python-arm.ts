@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
 import { briefFileName } from '../../src/compiler/briefs';
@@ -95,16 +95,26 @@ async function restoreFrozenTests(
   }
   return findings;
 }
-/** Bytecode under tasks/ is the executor's, not its source: only the .py files run. */
-async function purgeBytecode(root: string): Promise<void> {
-  for (const path of await readdir(join(root, PYTHON_WRITABLE), {
-    recursive: true,
-  }))
-    if (path.split('/').at(-1) === '__pycache__')
-      await rm(join(root, PYTHON_WRITABLE, path), {
-        recursive: true,
-        force: true,
-      });
+/**
+ * Bytecode under tasks/ is the executor's, not its source: only the .py files run. The copy is the
+ * harness's: every directory under tasks/ gets its owner's permissions back first, so a read-only
+ * `__pycache__` (the submission's choice) is still removed. A purge that still fails is a finding.
+ */
+async function purgeBytecode(root: string): Promise<string[]> {
+  const tasks = join(root, PYTHON_WRITABLE);
+  try {
+    const paths = await readdir(tasks, { recursive: true });
+    for (const path of ['', ...paths]) {
+      const stat = await lstat(join(tasks, path));
+      if (stat.isDirectory()) await chmod(join(tasks, path), stat.mode | 0o700);
+    }
+    for (const path of paths)
+      if (path.split('/').at(-1) === '__pycache__')
+        await rm(join(tasks, path), { recursive: true, force: true });
+    return [];
+  } catch {
+    return ['P0 oracle: tasks/__pycache__ could not be removed'];
+  }
 }
 
 /**
@@ -146,7 +156,12 @@ export async function verifyPython(
   );
   try {
     evidence.findings.push(...(await restoreFrozenTests(source, workspace.root)));
-    await purgeBytecode(workspace.root);
+    const purge = await purgeBytecode(workspace.root);
+    // Bytecode left in place could run instead of the source: no oracle run.
+    if (purge.length) {
+      evidence.findings.push(...purge);
+      return evidence;
+    }
     const signal = options.control?.signal ?? options.signal;
     const { command, findings } = await runOracle({
       workspace,
