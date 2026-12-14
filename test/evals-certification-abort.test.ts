@@ -68,6 +68,18 @@ test('a certification that started and ended without its report is recorded as a
   expect(
     name({ transport: 'timeout', exitCode: null, signal: 'SIGTERM' }, null),
   ).toBe(aborted);
+  // The executor's tests flooded the output past the limit.
+  expect(
+    name(
+      {
+        transport: 'infra_error',
+        diagnostic: 'output_limit',
+        exitCode: null,
+        signal: 'SIGTERM',
+      },
+      null,
+    ),
+  ).toBe(aborted);
   // A readable report with exit 0 or 1 keeps the ordinary name.
   expect(name({ exitCode: 0 }, report('done'))).toBe('verify-change');
   expect(name({ exitCode: 1 }, report('failed'))).toBe('verify-change');
@@ -80,9 +92,16 @@ test('a certification that started and ended without its report is recorded as a
     ),
   ).toBe('verify-change');
   // Spawn failure and cancellation stay infrastructure.
-  expect(name({ transport: 'infra_error', exitCode: null }, null)).toBe(
-    'verify-change',
-  );
+  expect(
+    name(
+      {
+        transport: 'infra_error',
+        diagnostic: 'spawn_or_collection: x',
+        exitCode: null,
+      },
+      null,
+    ),
+  ).toBe('verify-change');
   expect(name({ transport: 'cancelled', exitCode: null }, null)).toBe(
     'verify-change',
   );
@@ -97,6 +116,12 @@ test('an aborted certification is a behaviour failure; other unreadable ends sta
     { exitCode: null, signal: 'SIGKILL' },
     { exitCode: 2 },
     { transport: 'timeout' as const, exitCode: null, signal: 'SIGTERM' },
+    {
+      transport: 'infra_error' as const,
+      diagnostic: 'output_limit',
+      exitCode: null,
+      signal: 'SIGTERM',
+    },
   ])
     expect(finalVerificationState(final('verify-change-aborted', over))).toBe(
       'behavior_failed',

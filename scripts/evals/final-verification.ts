@@ -22,25 +22,28 @@ export function parseFinalReport(value: unknown): VerifyReport | null {
 
 const ABORTED = 'verify-change-aborted';
 
+const started = (result: ProcessResult, ownLimit: boolean) =>
+  result.transport === 'finished' ||
+  (result.transport === 'timeout' && ownLimit) ||
+  (result.transport === 'infra_error' && result.diagnostic === 'output_limit');
+
 /**
  * The certification reruns the executor's accepted tests as children of the CLI.
- * Started (finished, or timed out at the command's own limit) and ended without a
- * report, by a signal or with an exit code outside {0, 1}: the executor's code
- * ended it. The name is recorded at run time, so older evidence keeps its class.
+ * Started (finished, timed out at the command's own limit, or cut at the output
+ * limit) and ended without a report, by a signal or with an exit code outside
+ * {0, 1}: the executor's code ended it. The name is recorded at run time, so
+ * older evidence keeps its class.
  */
 export function certificationCommandName(
   result: ProcessResult,
   report: VerifyReport | null,
   ownLimit: boolean,
 ): 'verify-change' | typeof ABORTED {
-  const started =
-    result.transport === 'finished' ||
-    (result.transport === 'timeout' && ownLimit);
   const unreadable =
     !report ||
     result.signal !== null ||
     (result.exitCode !== 0 && result.exitCode !== 1);
-  return started && unreadable ? ABORTED : 'verify-change';
+  return started(result, ownLimit) && unreadable ? ABORTED : 'verify-change';
 }
 
 export function finalVerificationState(
