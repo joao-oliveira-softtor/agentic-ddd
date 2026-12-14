@@ -261,18 +261,30 @@ describe('the frozen driver', () => {
         ...(reply as object),
       } as Reply);
   });
-  test('a print inside the submitted code goes to stderr, not to the reply stream', async () => {
+  test('a print, or a write to fd 1, inside the submitted code goes to stderr, not to the reply stream', async () => {
     const root = await layout({
       'task.py': (t) =>
+        'import os\n' +
         t.replace(
           '    def create(id, title):\n',
-          '    def create(id, title):\n        print("noise-from-create")\n',
+          '    def create(id, title):\n        print("noise-from-create")\n        os.write(1, b"noise-on-fd-1\\n")\n',
         ),
     });
     const { stdout, stderr } = await drive(root, REQUESTS);
-    expect(stderr).toContain('noise-from-create');
-    expect(stdout).not.toContain('noise-from-create');
+    for (const noise of ['noise-from-create', 'noise-on-fd-1']) {
+      expect(stderr).toContain(noise);
+      expect(stdout).not.toContain(noise);
+    }
     expect(parseReplies(stdout, IDS).findings).toEqual([]);
+  });
+  test('a fixtures.py at the root does not shadow the frozen fixtures', async () => {
+    const root = await layout();
+    await writeFile(
+      join(root, 'fixtures.py'),
+      'class InMemoryTaskRepository:\n    saved = [1, 2, 3]\n',
+    );
+    const { stdout } = await drive(root, REQUESTS);
+    expect(parseReplies(stdout, IDS).replies.get('8')).toEqual({ id: '8', ok: 1 });
   });
   test('an empty tasks/ package: every tasks op replies an error, repo_new replies null', async () => {
     const { stdout } = await drive(await layout('empty'), REQUESTS);
@@ -289,14 +301,19 @@ describe('the frozen driver', () => {
       'task.py': (t) =>
         t.replace(
           '    def pull_events(self):\n',
-          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n',
+          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n        if self.id in ("deep", "edge"):\n            x = 1\n            for _ in range(21 if self.id == "deep" else 20):\n                x = [x]\n            return x\n',
         ),
     });
-    const ids = ['nan', 'obj', 'cycle', 'key'];
+    const ids = ['nan', 'obj', 'cycle', 'key', 'deep'];
+    const nested = (n: number): unknown => (n === 0 ? 1 : [nested(n - 1)]);
     const requests: Request[] = ids.flatMap((id) => [
       { id: `c-${id}`, op: 'task_create', h: id, task_id: id, title: 'x' },
       { id: `p-${id}`, op: 'task_pull_events', h: id },
     ]);
+    requests.push(
+      { id: 'c-edge', op: 'task_create', h: 'edge', task_id: 'edge', title: 'x' },
+      { id: 'p-edge', op: 'task_pull_events', h: 'edge' },
+    );
     const { replies } = parseReplies(
       (await drive(root, requests)).stdout,
       requests.map((r) => r.id),
@@ -306,6 +323,8 @@ describe('the frozen driver', () => {
         id: `p-${id}`,
         error: { is_value_error: false, message: 'driver: not_serialisable' },
       });
+    // The depth limit is 20: a value nested 20 deep is carried.
+    expect(replies.get('p-edge')).toEqual({ id: 'p-edge', ok: nested(20) });
   });
 });
 
@@ -752,5 +771,22 @@ test('P0 audit: a .pyc under tasks/ outside __pycache__ is a forbidden change; i
   expect((await audit()).findings).toEqual([
     'Forbidden file change: tasks/sub/util.pyc',
     'Forbidden file change: tasks/task.pyc',
+  ]);
+});
+
+test('P0 audit: tasks/ created or a file deleted under it is allowed and shown; a change outside tasks/ is forbidden', async () => {
+  const empty = await temp('eval-p0-audit-empty-');
+  const work = await layout();
+  // tasks/ created where the baseline had none: a directory, allowed; its source is in the patch.
+  const created = await auditSubmission(empty, work, 'entity:Task', true, 'tasks');
+  expect(created).toMatchObject({ ok: true, findings: [] });
+  expect(created.patch).toContain('"path": "tasks/task.py"');
+  // A file deleted under tasks/ is allowed.
+  const before = await layout();
+  await rm(join(work, 'tasks/complete_task.py'));
+  expect(await auditSubmission(before, work, 'entity:Task', true, 'tasks')).toMatchObject({ ok: true, findings: [] });
+  await writeFile(join(work, 'fixtures.py'), 'x = 1\n');
+  expect((await auditSubmission(before, work, 'entity:Task', true, 'tasks')).findings).toEqual([
+    'Forbidden file change: fixtures.py',
   ]);
 });

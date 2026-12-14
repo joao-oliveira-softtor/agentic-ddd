@@ -47,12 +47,8 @@ def plain(value, depth=0):
 
 
 def plain_mapping(value, depth):
-    result = {}
-    for key, item in value.items():
-        if not isinstance(key, str):
-            raise DriverError(NOT_SERIALISABLE)
-        result[str.__str__(key)] = plain(item, depth + 1)
-    return result
+    # str.__str__ raises TypeError on a key that is not a str, which reply() turns into not_serialisable.
+    return {str.__str__(key): plain(item, depth + 1) for key, item in value.items()}
 
 
 def bound(handles, name):
