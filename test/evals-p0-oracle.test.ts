@@ -24,7 +24,7 @@ import {
   type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
-import { verifyPython } from '../scripts/evals/python-arm';
+import { pythonModule, verifyPython } from '../scripts/evals/python-arm';
 
 /** The P0 oracle (#314): the frozen driver, its reply protocol and the verdict taken by the harness. */
 const REPO = join(import.meta.dir, '..');
@@ -393,7 +393,15 @@ describe('casesFor and judge', () => {
     );
     expect(() => casesFor('operator:task-operator')).toThrow();
   });
-
+  test('the case names are exactly the test methods of the frozen modules, item by item', async () => {
+    for (const item of ITEMS) {
+      const frozen = await Bun.file(join(REPO, PYTHON_TESTS, `${pythonModule(item)}.py`)).text();
+      const methods = [...frozen.matchAll(/^    def (test_\w+)\(/gm)].map((m) => m[1]).sort();
+      // With no replies every case fails, so the findings name every case.
+      const cases = casesFor(item).check(new Map()).sort();
+      expect(cases).toEqual(methods.map((m) => `P0 oracle: ${item} ${m} failed`));
+    }
+  });
   test('transport first: a child that did not finish is one finding, whatever it printed', () => {
     const cases = casesFor('entity:Task');
     for (const transport of ['timeout', 'infra_error', 'cancelled'] as const)
