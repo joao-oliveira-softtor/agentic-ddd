@@ -20,10 +20,13 @@ export function parseFinalReport(value: unknown): VerifyReport | null {
   return parsed.data;
 }
 
+/** B0: the certification compile changed files outside its outputs, an act of the executor. */
+export const COMPILE_MUTATED = 'compile-mutated';
 export function finalVerificationState(
   final: BenchmarkResult['finalVerification'],
 ): 'verified' | 'behavior_failed' | 'infra_error' | 'not_run' {
   if (!final) return 'not_run';
+  if (final.command.name === COMPILE_MUTATED) return 'behavior_failed';
   const report = parseFinalReport(final.report);
   if (final.command.result.transport !== 'finished' || !report)
     return 'infra_error';

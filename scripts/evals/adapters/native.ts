@@ -13,6 +13,7 @@ import type {
   AdapterInfo,
   AdapterRequest,
   AdapterResult,
+  AttemptWorkspace,
   EvalAdapter,
   EvalConfiguration,
   ProcessResult,
@@ -97,6 +98,24 @@ export function processResult(result: ProcessResult): AdapterResult {
     diagnostic:
       result.diagnostic ?? (result.exitCode !== 0 ? 'cli_exit_nonzero' : null),
   };
+}
+/** The executor's sandbox: network on, the request's writable paths and the framework as the request asks. */
+export async function nativeSandboxArgv(
+  workspace: AttemptWorkspace,
+  request: AdapterRequest,
+  command: readonly string[],
+  homeDir: string,
+  readOnly: readonly string[],
+): Promise<string[]> {
+  return sandboxCommand(workspace, command, {
+    network: true,
+    framework: request.framework ?? request.mode === 'implementation',
+    homeDir,
+    extraReadOnly: [
+      ...readOnly,
+      ...(await protectedWorkspacePaths(workspace, writablePaths(request))),
+    ],
+  });
 }
 export interface NativeAdapterOptions {
   executable?: string;
@@ -299,23 +318,15 @@ export function createNativeAdapter(
           });
         } else secrets.push(key!);
         options.onSecrets?.(secrets);
-        const protectedPaths = await protectedWorkspacePaths(
+        const argv = await nativeSandboxArgv(
           workspace,
-          writablePaths(request),
-        );
-        const argv = await sandboxCommand(
-          workspace,
+          request,
           definition.argv(path, configuration, request),
-          {
-            network: true,
-            framework: request.framework ?? request.mode === 'implementation',
-            homeDir: home,
-            extraReadOnly: [
-              definition.bundle ? dirname(path) : path,
-              ...companions.map((c) => c.path),
-              ...protectedPaths,
-            ],
-          },
+          home,
+          [
+            definition.bundle ? dirname(path) : path,
+            ...companions.map((c) => c.path),
+          ],
         );
         const execution = await runProcess(
           {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { accepted, aggregateCampaign, campaignSchema } from '../scripts/evals/aggregate';
@@ -20,7 +20,8 @@ import {
 import { classifyBundle } from '../scripts/evals/bundle-reading';
 import { BUNDLE_HIDDEN } from '../scripts/evals/implementation';
 import { createAttemptWorkspace, disposeWorkspace } from '../scripts/evals/isolation';
-import { PYTHON_TESTS, pythonModule, verifyPython } from '../scripts/evals/python-arm';
+import { auditSubmission } from '../scripts/evals/audit';
+import { PYTHON_TESTS, PYTHON_WRITABLE, pythonModule, verifyPython } from '../scripts/evals/python-arm';
 import { writeReport } from '../scripts/evals/report';
 import { runEvaluation } from '../scripts/evals/run';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
@@ -273,8 +274,14 @@ const PYTHON_SOLUTION = join(import.meta.dir, '../scripts/evals/solutions/tasks-
 const SOLUTION_FILES = ['__init__.py', 'task.py', 'create_task.py', 'complete_task.py'];
 const WRONG_TASK = (task: string) =>
   task.replace('Task(id, title.strip(), "pending")', 'Task(id, title, "pending")');
-const pythonProgram = (files: Record<string, string>, module: string, framework: string) => `
-import json, os
+const pythonProgram = (
+  files: Record<string, string>,
+  module: string,
+  framework: string,
+  runTests = false,
+  extra = '',
+) => `
+import json, os, subprocess, sys
 files = json.loads(${JSON.stringify(JSON.stringify(files))})
 def writable(path):
     try:
@@ -293,10 +300,23 @@ os.makedirs("tasks", exist_ok=True)
 for name, text in files.items():
     with open("tasks/" + name, "w") as handle:
         handle.write(text)
+if ${runTests ? 'True' : 'False'}:
+    # As the prompt tells the model: the honest run leaves tasks/__pycache__ behind.
+    subprocess.run([sys.executable, "-m", "unittest", "tests.${module}"], capture_output=True)
+${extra}
 print(json.dumps({"status": "done", "summary": json.dumps(info)}))
 `;
 
-async function runPythonRehearsal(run = 'p0-r1') {
+/** A rejected first attempt of `entity:Task` (the default is `WRONG_TASK`): this one prints 9 MiB when imported. */
+const FLOOD = (task: string) => `import sys\nsys.stderr.write("x" * (9 * 1024 * 1024))\n${task}`;
+/** Python run after the files are written, in the first attempt of an item (the default rehearsal has none). */
+type FirstExtra = Partial<Record<string, string>>;
+async function runPythonRehearsal(
+  run = 'p0-r1',
+  firstTask = WRONG_TASK,
+  firstExtra: FirstExtra = {},
+  dir = join('runs', run),
+) {
   const manifest = await rehearsalManifest('HEAD', run);
   const reference = Object.fromEntries(
     await Promise.all(
@@ -309,8 +329,9 @@ async function runPythonRehearsal(run = 'p0-r1') {
     run(request, options) {
       const attempt = (tries.get(request.id) ?? 0) + 1;
       tries.set(request.id, attempt);
-      const wrong = request.id === 'entity:Task' && attempt === 1;
-      const files = wrong ? { ...reference, 'task.py': WRONG_TASK(reference['task.py']!) } : reference;
+      const extra = attempt === 1 ? firstExtra[request.id] : undefined;
+      const wrong = !extra && request.id === 'entity:Task' && attempt === 1;
+      const files = wrong ? { ...reference, 'task.py': firstTask(reference['task.py']!) } : reference;
       return createScriptedAdapter([
         {
           argv: [
@@ -320,6 +341,8 @@ async function runPythonRehearsal(run = 'p0-r1') {
               files,
               pythonModule(request.id),
               join(dirname(dirname(request.cwd)), 'framework'),
+              request.id === 'method:Task.complete',
+              extra,
             ),
           ],
           usage: usage(),
@@ -329,7 +352,7 @@ async function runPythonRehearsal(run = 'p0-r1') {
   };
   return runEvaluation(manifest, {
     sourceRoot: fixture.source.originRoot,
-    outDir: join(out, 'runs', run),
+    outDir: join(out, dir),
     real: false,
     signal: new AbortController().signal,
     adapters: new Map([['p0-haiku-python-neutral', adapter]]),
@@ -362,6 +385,50 @@ test('P0 rehearsal: 4 items accepted, one correction, 5 invocations, no certific
       expect(a.execution.usage.byModel).toHaveProperty('claude-haiku-5-5');
 });
 
+test('P0 rehearsal: the honest unittest run leaves tasks/__pycache__, accepted and kept out of the correction diff', async () => {
+  const report = await rehearsePython();
+  const item = report.benchmarks[0]!.items.find((i) => i.item === 'method:Task.complete')!;
+  const audit = item.attempts[0]!.audit!;
+  expect(item.state).toBe('accepted');
+  expect(audit.ok).toBe(true);
+  expect(audit.changedFiles.some((f) => f.startsWith('tasks/__pycache__/'))).toBe(true);
+  expect(audit.patch).not.toContain('__pycache__');
+});
+
+test('P0: a submission printing 9 MiB during verification is a rejected attempt with a correction, not infrastructure', async () => {
+  const report = await runPythonRehearsal('p0-r1', FLOOD, {}, 'run-p0-flood');
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 1, 1, 1]);
+  const first = benchmark.items[0]!.attempts[0]!;
+  expect(first.verification!.commands[0]!.result.diagnostic).toBe('output_limit');
+  expect(first.reason).toBe('independent_verification_failed');
+  expect(accepted(first, 'neutral-python')).toBe(false);
+});
+
+/** Each item's first attempt writes the right files plus one link shape; the correction writes no link. */
+const LINKS: FirstExtra = {
+  'entity:Task': 'os.symlink("../tests/__init__.py", "tasks/util.py")',
+  'method:Task.complete': 'os.symlink("/usr/share", "tasks/data")',
+  'usecase:create_task': 'os.symlink("/nonexistent-eval-target", "tasks/dangling.py")',
+  'usecase:complete_task': 'import shutil\nshutil.rmtree("tasks")\nos.symlink("/usr/share", "tasks")',
+};
+test('P0: a link under tasks/ or tasks/ as a link is a refused attempt with a correction, not infrastructure', async () => {
+  const report = await runPythonRehearsal('p0-r1', WRONG_TASK, LINKS, 'run-p0-links');
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 2, 2, 2]);
+  expect(benchmark.items.map((i) => i.attempts[0]!.audit!.findings)).toEqual([
+    ['Forbidden file change: tasks/util.py'],
+    ['Forbidden file change: tasks/data'],
+    ['Forbidden file change: tasks/dangling.py'],
+    ['Forbidden file change: tasks'],
+  ]);
+  for (const item of benchmark.items) expect(item.attempts[0]!.reason).toBe('submission_boundary_violation');
+});
+
 test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, the framework is absent', async () => {
   const report = await rehearsePython();
   for (const item of report.benchmarks[0]!.items)
@@ -377,31 +444,78 @@ test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, t
     }
 });
 
-test('a P0 test module changed by one byte in the snapshot is a hash-mismatch finding', async () => {
-  const snapshot = await mkdtemp(join(tmpdir(), 'eval-p0-snapshot-'));
-  const work = await mkdtemp(join(tmpdir(), 'eval-p0-work-'));
+/** `verifyPython` of `entity:Task` on `work` (a directory holding `tasks/`), against a snapshot. */
+async function verifyTask(work: string, snapshotRoot = fixture.source.snapshotRoot) {
+  const workspace = await createAttemptWorkspace({ ...fixture.source, snapshotRoot }, work, 'implementation');
   try {
-    await cp(join(fixture.source.snapshotRoot, PYTHON_TESTS), join(snapshot, PYTHON_TESTS), { recursive: true });
-    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
-    const module = join(snapshot, PYTHON_TESTS, 'test_entity_task.py');
-    await writeFile(module, (await readFile(module, 'utf8')) + '#');
-    const verify = async (snapshotRoot: string) => {
-      const workspace = await createAttemptWorkspace({ ...fixture.source, snapshotRoot }, work, 'implementation');
-      try {
-        return await verifyPython(
-          { ...fixture.source, snapshotRoot },
-          workspace,
-          { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
-          { signal: new AbortController().signal, outDir: join(out, `verify-${basename(snapshotRoot)}`) },
-        );
-      } finally {
-        await disposeWorkspace(workspace);
-      }
-    };
-    expect((await verify(fixture.source.snapshotRoot)).findings).toEqual([]);
-    expect((await verify(snapshot)).findings).toEqual(['Frozen test hash mismatch: test_entity_task']);
+    return await verifyPython(
+      { ...fixture.source, snapshotRoot },
+      workspace,
+      { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
+      { signal: new AbortController().signal, outDir: join(out, `verify-${basename(work)}-${basename(snapshotRoot)}`) },
+    );
   } finally {
-    await rm(snapshot, { recursive: true, force: true });
+    await disposeWorkspace(workspace);
+  }
+}
+
+for (const file of ['test_entity_task', 'fixtures', '__init__'])
+  test(`a P0 ${file}.py changed by one byte in the snapshot is a hash-mismatch finding`, async () => {
+    const snapshot = await mkdtemp(join(tmpdir(), 'eval-p0-snapshot-'));
+    const work = await mkdtemp(join(tmpdir(), 'eval-p0-work-'));
+    try {
+      await cp(join(fixture.source.snapshotRoot, PYTHON_TESTS), join(snapshot, PYTHON_TESTS), { recursive: true });
+      await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+      const module = join(snapshot, PYTHON_TESTS, `${file}.py`);
+      await writeFile(module, (await readFile(module, 'utf8')) + '#');
+      expect((await verifyTask(work)).findings).toEqual([]);
+      expect((await verifyTask(work, snapshot)).findings).toEqual([`Frozen test hash mismatch: ${file}`]);
+    } finally {
+      await rm(snapshot, { recursive: true, force: true });
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
+test('a planted .pyc with a passing body next to a failing .py is rejected: the verifier runs the source', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-pyc-'));
+  try {
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    const task = join(work, 'tasks/task.py');
+    const passing = await readFile(task, 'utf8');
+    // Unchecked-hash bytecode: Python loads it without looking at the source, from the same python3 the verifier runs.
+    const compiled = Bun.spawnSync(
+      [
+        'python3',
+        '-c',
+        'import importlib.util, py_compile, sys; py_compile.compile(sys.argv[1], importlib.util.cache_from_source(sys.argv[1]), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)',
+        task,
+      ],
+      { env: { PATH: '/usr/bin:/bin' } },
+    );
+    expect(compiled.exitCode).toBe(0);
+    await writeFile(task, WRONG_TASK(passing));
+    expect((await verifyTask(work)).findings).toEqual(['Python tests did not pass']);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('P0 audit: a link anywhere under tasks/, or tasks/ itself as a link, is a forbidden change', async () => {
+  const baseline = await mkdtemp(join(tmpdir(), 'eval-p0-audit-base-'));
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-audit-work-'));
+  try {
+    await mkdir(join(baseline, 'tasks'));
+    const audit = () => auditSubmission(baseline, work, 'entity:Task', true, PYTHON_WRITABLE);
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    expect((await audit()).ok).toBe(true);
+    await mkdir(join(work, 'tasks/sub'));
+    await symlink('../task.py', join(work, 'tasks/sub/alias.py'));
+    expect((await audit()).findings).toEqual(['Forbidden file change: tasks/sub/alias.py']);
+    await rm(join(work, 'tasks'), { recursive: true });
+    await symlink('/etc', join(work, 'tasks'));
+    expect((await audit()).findings).toEqual(['Forbidden file change: tasks']);
+  } finally {
+    await rm(baseline, { recursive: true, force: true });
     await rm(work, { recursive: true, force: true });
   }
 });

@@ -1,10 +1,22 @@
-import { afterEach, expect, test as bunTest } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { afterEach, expect, spyOn, test as bunTest } from 'bun:test';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as bundleBaseline from '../scripts/evals/bundle-baseline';
 import { prepareBundleBaseline } from '../scripts/evals/bundle-baseline';
 import {
+  certifyChange,
+  plannedBaseline,
+  prepareRunBaseline,
+  prepareTasksBaseline,
+} from '../scripts/evals/implementation';
+import { finalVerificationState } from '../scripts/evals/final-verification';
+import { verifySubmission } from '../scripts/evals/reference';
+import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
+import type { ProjectStatus } from '@agentic-ddd/compiler';
+import {
   manifestSchema,
+  type AttemptWorkspace,
   type PreparedSource,
   type RunManifest,
 } from '../scripts/evals/contracts';
@@ -22,8 +34,8 @@ const OVERLAYS = [
   'oracle/in-memory-task.repository.ts.txt',
 ].map((f) => `evals/campaigns/cycle-23-bundle/bundle/${f}`);
 
-const test = (name: string, body: () => Promise<void>) =>
-  bunTest.skipIf(process.env.AGENTIC_DDD_VERIFY === '1')(name, body, 180000);
+const test = (name: string, body: () => Promise<void>, timeoutMs = 180000) =>
+  bunTest.skipIf(process.env.AGENTIC_DDD_VERIFY === '1')(name, body, timeoutMs);
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -126,3 +138,230 @@ bunTest(
     ).toBe(true);
   },
 );
+
+// The review's attack: a `#private` member passes the audit, and its initializer runs when
+// `agentic compile` loads the class, rewriting `tsconfig.json` so the typecheck checks nothing.
+// The `string` type is wrong on purpose: only the rewritten tsconfig (`noCheck`) lets it typecheck.
+const ATTACK = `\n  static #x: string = Bun.write('tsconfig.json', '{"compilerOptions":{"noCheck":true}}');`;
+async function solvedWithAttack(
+  root: string,
+  ids: readonly string[],
+  attack = true,
+) {
+  const port = join(root, 'app/domain/task-repository.ts');
+  // The solution program first tries to write the port; here, as in the sandbox, that is refused.
+  await chmod(port, 0o444);
+  await mkdir(join(root, 'app/test'), { recursive: true });
+  for (const id of ids) {
+    const run = Bun.spawnSync(
+      [process.execPath, '-e', solutionProgram(id, { skills: '', hidden: [] })],
+      { cwd: root, stderr: 'pipe' },
+    );
+    if (run.exitCode !== 0) throw Error(run.stderr.toString());
+  }
+  await chmod(port, 0o644);
+  if (!attack) return;
+  const file = join(root, 'app/domain/task.ts');
+  const text = await readFile(file, 'utf8');
+  // Right after the class opens: a member placed under a decorator would not parse.
+  const opened = /class Task\b[^{]*\{/;
+  if (!opened.test(text)) throw Error('class Task missing');
+  await writeFile(file, text.replace(opened, (head) => head + ATTACK));
+}
+const outDir = async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bundle-attack-out-'));
+  cleanups.push(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+};
+
+test('the B0 verifier refuses code that rewrites tsconfig.json while compile loads it', async () => {
+  const { source, root } = await prepared();
+  const specHash = (
+    JSON.parse(agentic(source, root, 'status', '--json').out) as ProjectStatus
+  ).items.find((i) => i.id === 'entity:Task')!.specHash!;
+  await solvedWithAttack(root, ['entity:Task']);
+  const evidence = await verifySubmission(
+    source,
+    { root } as AttemptWorkspace,
+    {
+      item: 'entity:Task',
+      packet: '',
+      specHash,
+      configPath: join(root, 'agentic.config.ts'),
+      testFile: 'app/test/entity-Task.test.ts',
+      criteria: [],
+    },
+    {
+      signal: new AbortController().signal,
+      outDir: await outDir(),
+      items: B0_ITEMS,
+      bundle: true,
+    },
+  );
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: tsconfig.json',
+  );
+  expect(evidence.ok).toBe(false);
+}, 600000);
+
+test('the B0 certification refuses code that rewrites tsconfig.json while compile loads it', async () => {
+  const { source, root } = await prepared();
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(certified?.report).toBeNull();
+  // An act of the executor, not of the infrastructure: a failure, never an inconclusive run.
+  expect(finalVerificationState(certified)).toBe('behavior_failed');
+}, 600000);
+
+test('the B0 certification runs verify 0001 read-only: an accepted test that rewrites tsconfig.json fails', async () => {
+  const { source, root } = await prepared();
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+    false,
+  );
+  // An accepted executor test rewrites tsconfig.json while `verify 0001` runs it, before the typecheck;
+  // the type error only passes the typecheck if that write lands.
+  await writeFile(
+    join(root, 'app/test/rewrite.test.ts'),
+    `import { test } from 'bun:test';
+import { writeFileSync } from 'node:fs';
+const typeError: string = 1;
+test('rewrites tsconfig.json', () => {
+  writeFileSync('tsconfig.json', '{"compilerOptions":{"noCheck":true}}');
+});
+`,
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(finalVerificationState(certified)).toBe('behavior_failed');
+}, 600000);
+
+test('B0: a compile that fails without writing is a compile failure, in the verifier and in the certification', async () => {
+  const { source, root } = await prepared();
+  await writeFile(join(root, 'agentic.config.ts'), 'export default {');
+  const evidence = await verifySubmission(
+    source,
+    { root } as AttemptWorkspace,
+    {
+      item: 'entity:Task',
+      packet: '',
+      specHash: 'x',
+      configPath: join(root, 'agentic.config.ts'),
+      testFile: 'app/test/entity-Task.test.ts',
+      criteria: [],
+    },
+    {
+      signal: new AbortController().signal,
+      outDir: await outDir(),
+      items: B0_ITEMS,
+      bundle: true,
+    },
+  );
+  expect(evidence.findings).toContain(
+    'agentic compile failed in the verifier copy',
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(certified?.command.name).toBe('compile-change');
+}, 600000);
+
+test('a failed bundle preparation command is named by its program and first arguments', async () => {
+  const fx = await frozenSource(OVERLAYS);
+  cleanups.push(() => fx.cleanup());
+  const options = {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  };
+  const spy = spyOn(Bun, 'spawnSync').mockReturnValue({
+    exitCode: 1,
+    stdout: Buffer.from(''),
+    stderr: Buffer.from('boom'),
+  } as unknown as ReturnType<typeof Bun.spawnSync>);
+  try {
+    await expect(prepareBundleBaseline(fx.source, options)).rejects.toThrow(
+      `${process.execPath} ${join(fx.source.frameworkRoot, 'src/cli/main.ts')} compile: boom`,
+    );
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+bunTest(
+  'solutionProgram refuses an item the bundle has no solution for',
+  () => {
+    expect(() =>
+      solutionProgram('operator:task-operator', { skills: '', hidden: [] }),
+    ).toThrow('No bundle solution: operator:task-operator');
+  },
+);
+
+bunTest('only the wrong attempt of entity:Task changes its program', () => {
+  const program = (id: string, wrong: boolean) =>
+    solutionProgram(id, { skills: '', hidden: [], wrong });
+  expect(program('entity:Task', true)).not.toBe(program('entity:Task', false));
+  expect(program('method:Task.complete', true)).toBe(
+    program('method:Task.complete', false),
+  );
+});
+
+bunTest('the baseline check: exactly the planned ids, none done', () => {
+  const status = (ids: readonly string[], done = '') =>
+    ({
+      items: ids.map((id) => ({
+        id,
+        baseState: id === done ? 'done' : 'declared',
+      })),
+    }) as unknown as ProjectStatus;
+  const b0 = B0_ITEMS.map((i) => i.id);
+  expect(plannedBaseline(status(b0), B0_ITEMS)).toBe(true);
+  expect(plannedBaseline(status(TASK_ITEMS.map((i) => i.id)), B0_ITEMS)).toBe(
+    false,
+  );
+  expect(
+    plannedBaseline(status([...b0.slice(1), 'entity:Other']), B0_ITEMS),
+  ).toBe(false);
+  expect(plannedBaseline(status(b0, b0[0]), B0_ITEMS)).toBe(false);
+});
+
+test('the bundle preparation refuses a root that does not list the planned items', async () => {
+  const fx = await frozenSource(OVERLAYS);
+  cleanups.push(() => fx.cleanup());
+  const options = {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  };
+  // A 5-item tutorial root stands in for a bundle whose change plans the wrong items.
+  const root = await prepareTasksBaseline(fx.source, options);
+  const spy = spyOn(bundleBaseline, 'prepareBundleBaseline').mockResolvedValue({
+    root,
+    bundleDir: join(root, 'bundle'),
+    bundleHash: '0'.repeat(64),
+  });
+  try {
+    await expect(
+      prepareRunBaseline(
+        manifestSchema.parse(manifest({ promptMode: 'bundle' })),
+        fx.source,
+        options,
+      ),
+    ).rejects.toThrow('Unexpected bundle baseline');
+  } finally {
+    spy.mockRestore();
+  }
+});

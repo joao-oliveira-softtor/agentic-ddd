@@ -813,3 +813,45 @@ test('matriculas: baseline semeado traz só as soluções dos colaboradores', as
     await rm(dir, { recursive: true, force: true });
   }
 }, 60000);
+
+test('a verifier command over the output limit is a rejected attempt with a correction, not infrastructure', async () => {
+  const flood = async (req: { cwd: string }) => {
+    await completeItem(req.cwd, IDS[0]!);
+    const path = join(req.cwd, 'app/test/entity-Task.test.ts');
+    await writeFile(
+      path,
+      // Synchronous: Bun drops most of a large async stderr write when the run ends.
+      `require('node:fs').writeSync(2, 'x'.repeat(9 * 1024 * 1024));\n${await readFile(path, 'utf8')}`,
+    );
+  };
+  const adapter = createScriptedAdapter([
+    { finalText: '{"status":"done","summary":"loud"}', before: flood },
+    {
+      finalText: '{"status":"done","summary":"quiet"}',
+      before: (req) => completeItem(req.cwd, IDS[0]!),
+    },
+  ]);
+  const result = (
+    await evaluateImplementation(
+      evalManifest,
+      fixture.source,
+      new Map([['scripted', adapter]]),
+      {
+        outDir: join(out, 'output-limit'),
+        real: false,
+        signal: new AbortController().signal,
+      },
+    )
+  )[0]!;
+  const item = result.items[0]!;
+  expect(item.attempts).toHaveLength(2);
+  const first = item.attempts[0]!;
+  expect(
+    first.verification?.commands.some(
+      (c) => c.result.diagnostic === 'output_limit',
+    ),
+  ).toBe(true);
+  expect(first.accepted).toBe(false);
+  expect(first.reason).toBe('independent_verification_failed');
+  expect(item.state).toBe('accepted');
+}, 120000);

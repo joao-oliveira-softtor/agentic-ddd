@@ -186,6 +186,12 @@ export async function prepareSource(
     throw error;
   }
 }
+/** B0 (`bundle`) masks the authored skill folder of the framework; the other modes mask nothing. */
+export const skillMask = (source: PreparedSource, bundle: boolean) =>
+  bundle ? [join(source.frameworkRoot, 'skills')] : undefined;
+/** Each masked path becomes an empty tmpfs over the framework bind. */
+const tmpfs = (paths: readonly string[] = []) =>
+  paths.flatMap((path) => ['--tmpfs', path]);
 export async function createAttemptWorkspace(
   source: PreparedSource,
   baseline: string,
@@ -346,7 +352,7 @@ export async function sandboxCommand(
   args.push('--ro-bind', bun, '/tools/bun');
   if (options.framework !== false) {
     args.push('--ro-bind', workspace.frameworkRoot, workspace.frameworkRoot);
-    for (const path of workspace.masked ?? []) args.push('--tmpfs', path);
+    args.push(...tmpfs(workspace.masked));
   }
   args.push(
     workspace.mode === 'skills' ? '--ro-bind' : '--bind',

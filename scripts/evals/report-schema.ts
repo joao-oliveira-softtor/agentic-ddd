@@ -7,7 +7,7 @@ import {
   reasoningEffortSchema,
   relativePathSchema,
 } from './contracts';
-import { planItems } from './tutorials';
+import { B0_ITEMS, TUTORIALS, planItems } from './tutorials';
 const strings = z.array(z.string());
 const number = z.number().finite().nonnegative();
 const integer = number.int();
@@ -209,7 +209,7 @@ const item = z.strictObject({
 const benchmark = z.strictObject({
   configuration: z.string(),
   baselineHash: hash.nullable(),
-  // O agregado confere os ids; o tamanho é o do plano do manifesto (`planItems`), conferido no relatório.
+  // O agregado confere os ids; o tamanho é conferido no relatório (`matchesPlan`), que vê o manifesto.
   items: z.array(item),
   finalVerification: z
     .strictObject({ report: changeReportSchema.nullable(), command })
@@ -362,11 +362,20 @@ export const reportObject = z.strictObject({
     marker: z.literal('[REDACTED]'),
   }),
 });
-/** Every benchmark lists exactly the items its manifest plans. */
+/**
+ * B0 and P0 list exactly the items their manifest plans; the older modes keep the old rule, the size
+ * of some tutorial (the aggregate checks the ids).
+ */
 export const matchesPlan = (r: {
   manifest: z.infer<typeof manifestSchema>;
   benchmarks: readonly { items: readonly unknown[] }[];
-}) =>
-  r.benchmarks.every((b) => b.items.length === planItems(r.manifest).length);
+}) => {
+  const plan = planItems(r.manifest);
+  const sizes =
+    plan === B0_ITEMS
+      ? [plan.length]
+      : Object.values(TUTORIALS).map((t) => t.items.length);
+  return r.benchmarks.every((b) => sizes.includes(b.items.length));
+};
 export const PLAN_MESSAGE = 'items must match the size of the manifest plan';
 export const reportSchema = reportObject.refine(matchesPlan, PLAN_MESSAGE);

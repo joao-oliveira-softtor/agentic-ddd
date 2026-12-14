@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
 import { briefFileName } from '../../src/compiler/briefs';
@@ -74,8 +74,9 @@ interface Expected {
 
 /**
  * Verification copy: `tests/` is restored from the snapshot, every module's sha256 is checked against
- * `expected.json`, then unittest runs the item's module with no network and no framework. The `Ran <N>
- * tests` line must equal the expected count. No certification: the evidence carries only the command.
+ * `expected.json`, every `__pycache__` under `tasks/` is deleted, then unittest runs (`-B`) the item's
+ * module with no network and no framework. The `Ran <N> tests` line must equal the expected count. No
+ * certification: the evidence carries only the command.
  */
 export async function verifyPython(
   source: PreparedSource,
@@ -118,11 +119,20 @@ export async function verifyPython(
       if (found !== wanted)
         evidence.findings.push(`Frozen test hash mismatch: ${name}`);
     }
+    // Bytecode under tasks/ is the executor's, not its source: only the .py files run.
+    for (const path of await readdir(join(workspace.root, PYTHON_WRITABLE), {
+      recursive: true,
+    }))
+      if (path.split('/').at(-1) === '__pycache__')
+        await rm(join(workspace.root, PYTHON_WRITABLE, path), {
+          recursive: true,
+          force: true,
+        });
     const module = pythonModule(handoff.item);
     const command = await workspaceCommand(
       workspace,
       'python-tests',
-      ['python3', '-m', 'unittest', `tests.${module}`, '-v'],
+      ['python3', '-B', '-m', 'unittest', `tests.${module}`, '-v'],
       { ...options, real: false },
       join(options.outDir, 'python-tests'),
       [tests],
