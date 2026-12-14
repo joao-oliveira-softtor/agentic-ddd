@@ -260,6 +260,18 @@ export const itemGatesGreen = (attempt: ItemAttempt, v: Verification) =>
     .sort()
     .join() === 'I1,I2,I3,I4,I5' &&
   v.itemReport.gates.every((g) => g.status === 'passed');
+/** What every arm requires: a finished run that says done, a clean audit and a verifier with no findings. */
+const cleanRun = (
+  attempt: ItemAttempt,
+  done: boolean,
+): attempt is ItemAttempt & { verification: Verification } =>
+  attempt.execution.transport === 'finished' &&
+  attempt.execution.exitCode === 0 &&
+  done &&
+  attempt.audit?.ok === true &&
+  attempt.audit.findings.length === 0 &&
+  !!attempt.verification &&
+  attempt.verification.findings.length === 0;
 export function accepted(
   attempt: ItemAttempt | undefined,
   mode?: PromptMode,
@@ -271,29 +283,14 @@ export function accepted(
   } catch {
     return false;
   }
+  if (!cleanRun(attempt, reply.status === 'done')) return false;
   const v = attempt.verification;
   // P0: no gates or executor tests; the out-of-process oracle (`p0-oracle`) and the hash check decide, through the verifier's findings.
   if (mode === 'neutral-python')
-    return (
-      attempt.execution.transport === 'finished' &&
-      attempt.execution.exitCode === 0 &&
-      reply.status === 'done' &&
-      attempt.audit?.ok === true &&
-      attempt.audit.findings.length === 0 &&
-      !!v &&
-      v.findings.length === 0 &&
-      v.commands.some(
-        (c) => c.name === 'p0-oracle' && c.result.transport === 'finished',
-      )
+    return v.commands.some(
+      (c) => c.name === 'p0-oracle' && c.result.transport === 'finished',
     );
   return (
-    attempt.execution.transport === 'finished' &&
-    attempt.execution.exitCode === 0 &&
-    reply.status === 'done' &&
-    attempt.audit?.ok === true &&
-    attempt.audit.findings.length === 0 &&
-    !!v &&
-    v.findings.length === 0 &&
     itemGatesGreen(attempt, v) &&
     green(v.executorTests) &&
     green(v.referenceTests) &&

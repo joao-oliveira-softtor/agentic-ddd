@@ -4,7 +4,7 @@ import { chmod, cp, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accepted } from '../scripts/evals/aggregate';
-import { auditSubmission } from '../scripts/evals/audit';
+import { AUDIT_PATCH_LIMIT_BYTES, auditSubmission } from '../scripts/evals/audit';
 import type {
   AttemptWorkspace,
   ItemAttempt,
@@ -796,6 +796,43 @@ test('P0 audit: tasks/ created or a file deleted under it is allowed and shown; 
   ]);
 });
 
+test('P0 audit: changes come in path order and a mode-only change outside tasks/ is forbidden', async () => {
+  const baseline = await temp('eval-p0-audit-base-');
+  await mkdir(join(baseline, 'tasks'));
+  await writeFile(join(baseline, 'z.txt'), 'z');
+  const work = await temp('eval-p0-audit-mode-');
+  await cp(baseline, work, { recursive: true });
+  await chmod(join(work, 'z.txt'), 0o755);
+  await writeFile(join(work, 'tasks/a.py'), 'a = 1\n');
+  expect(await auditSubmission(baseline, work, 'entity:Task', true, 'tasks')).toMatchObject({
+    ok: false,
+    findings: ['Forbidden file change: z.txt'],
+    changedFiles: ['tasks/a.py', 'z.txt'],
+  });
+});
+
+test('P0 audit: a patch of exactly the limit is kept; one byte more is the patch limit finding', async () => {
+  const baseline = await temp('eval-p0-audit-base-');
+  await mkdir(join(baseline, 'tasks'));
+  const work = await temp('eval-p0-audit-limit-');
+  await mkdir(join(work, 'tasks'));
+  // A zero byte is six bytes of patch (`\u0000`): five full files take most of the limit.
+  for (let i = 0; i < 5; i++) await writeFile(join(work, `tasks/f${i}`), Buffer.alloc(256 * 1024));
+  const last = join(work, 'tasks/last');
+  await writeFile(last, '');
+  const audit = () => auditSubmission(baseline, work, 'entity:Task', true, 'tasks');
+  // The patch text is the byte count the limit applies to, so the gap is filled exactly.
+  const gap = AUDIT_PATCH_LIMIT_BYTES - Buffer.byteLength((await audit()).patch);
+  const fill = (extra: number) =>
+    writeFile(last, Buffer.concat([Buffer.alloc(Math.floor(gap / 6)), Buffer.from('a'.repeat((gap % 6) + extra))]));
+  await fill(0);
+  const exact = await audit();
+  expect(exact).toMatchObject({ ok: true, findings: [] });
+  expect(Buffer.byteLength(exact.patch)).toBe(AUDIT_PATCH_LIMIT_BYTES);
+  await fill(1);
+  expect(await audit()).toMatchObject({ ok: false, findings: ['Submission patch limit'], patch: '[]' });
+});
+
 test('accepted (neutral-python) needs a finished p0-oracle command, not only an empty finding list (N7)', () => {
   const command = (name: string, transport: ProcessResult['transport']) => ({
     name,
@@ -812,6 +849,21 @@ test('accepted (neutral-python) needs a finished p0-oracle command, not only an 
   expect(accepted(attempt([]), 'neutral-python')).toBe(false);
   expect(accepted(attempt([command('python-tests', 'finished')]), 'neutral-python')).toBe(false);
   expect(accepted(attempt([command('p0-oracle', 'timeout')]), 'neutral-python')).toBe(false);
+});
+
+test('accepted (neutral-python): an unparsable reply, a missing audit or an audit with findings is refused', () => {
+  const attempt = (finalText: string, audit: unknown) =>
+    ({
+      execution: { transport: 'finished', exitCode: 0, finalText },
+      audit,
+      verification: { ok: true, findings: [], commands: [{ name: 'p0-oracle', argv: [], result: result('finished', '') }] },
+    }) as unknown as ItemAttempt;
+  const done = '{"status":"done","summary":"s"}';
+  const clean = { ok: true, findings: [], changedFiles: [], patch: '[]' };
+  expect(accepted(attempt(done, clean), 'neutral-python')).toBe(true);
+  expect(accepted(attempt('not json', clean), 'neutral-python')).toBe(false);
+  expect(accepted(attempt(done, undefined), 'neutral-python')).toBe(false);
+  expect(accepted(attempt(done, { ...clean, ok: false, findings: ['Forbidden file change: x'] }), 'neutral-python')).toBe(false);
 });
 
 /** `verifyPython` of `entity:Task` on `root` (a directory holding `tasks/`), the snapshot being this checkout. */

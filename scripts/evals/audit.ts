@@ -121,6 +121,75 @@ function forbiddenUnder(
     !path.split('/').includes('__pycache__')
   );
 }
+/** Every path whose kind, mode or content differs between the two trees, in path order. */
+function* changedEntries(
+  baseline: Map<string, TreeEntry>,
+  submission: Map<string, TreeEntry>,
+) {
+  for (const path of [
+    ...new Set([...baseline.keys(), ...submission.keys()]),
+  ].sort()) {
+    const before = baseline.get(path),
+      after = submission.get(path);
+    if (
+      before?.kind !== after?.kind ||
+      before?.mode !== after?.mode ||
+      before?.hash !== after?.hash
+    )
+      yield { path, before, after };
+  }
+}
+/** The patch the correction prompt shows; `add` is false once it would pass the limit. */
+function cappedPatch() {
+  const changes: string[] = [];
+  let bytes = 4;
+  return {
+    add(path: string, before?: TreeEntry, after?: TreeEntry): boolean {
+      const change = JSON.stringify(
+        { path, before: before ?? null, after: after ?? null },
+        null,
+        2,
+      ).replace(/^/gm, '  ');
+      bytes += Buffer.byteLength(change) + (changes.length ? 2 : 0);
+      if (bytes > AUDIT_PATCH_LIMIT_BYTES) return false;
+      changes.push(change);
+      return true;
+    },
+    text: () => (changes.length ? `[\n${changes.join(',\n')}\n]` : '[]'),
+  };
+}
+const overPatchLimit = (findings: string[], changedFiles: string[]) => ({
+  ok: false,
+  findings: [...findings, 'Submission patch limit'],
+  changedFiles,
+  patch: '[]',
+});
+/** P0: any change under `writableDir` is allowed and anything else is forbidden. */
+function auditWritable(
+  baseline: Map<string, TreeEntry>,
+  submission: Map<string, TreeEntry>,
+  writableDir: string,
+): AuditReport {
+  const findings: string[] = [];
+  const changedFiles: string[] = [];
+  const patch = cappedPatch();
+  for (const { path, before, after } of changedEntries(baseline, submission)) {
+    changedFiles.push(path);
+    if (forbiddenUnder(writableDir, path, after?.kind))
+      findings.push(`Forbidden file change: ${path}`);
+    // Bytecode an honest test run leaves: the verifier deletes it, the correction prompt does not show it.
+    if (insideOf(writableDir, path) && path.split('/').includes('__pycache__'))
+      continue;
+    if (!patch.add(path, before, after))
+      return overPatchLimit(findings, changedFiles);
+  }
+  return {
+    ok: findings.length === 0,
+    findings,
+    changedFiles,
+    patch: patch.text(),
+  };
+}
 export async function auditSubmission(
   baselineRoot: string,
   submissionRoot: string,
@@ -143,44 +212,15 @@ export async function auditSubmission(
       patch: '[]',
     };
   }
+  if (writableDir !== undefined)
+    return auditWritable(baseline, submission, writableDir);
   const findings: string[] = [];
   const changedFiles: string[] = [];
-  const changes: string[] = [];
-  let patchBytes = 4;
-  for (const path of [
-    ...new Set([...baseline.keys(), ...submission.keys()]),
-  ].sort()) {
-    const before = baseline.get(path),
-      after = submission.get(path);
-    if (
-      before?.kind === after?.kind &&
-      before?.mode === after?.mode &&
-      before?.hash === after?.hash
-    )
-      continue;
+  const patch = cappedPatch();
+  for (const { path, before, after } of changedEntries(baseline, submission)) {
     changedFiles.push(path);
-    if (writableDir !== undefined) {
-      if (forbiddenUnder(writableDir, path, after?.kind))
-        findings.push(`Forbidden file change: ${path}`);
-      // Bytecode an honest test run leaves (P0): the verifier deletes it, the correction prompt does not show it.
-      if (insideOf(writableDir, path) && path.split('/').includes('__pycache__'))
-        continue;
-    }
-    const change = JSON.stringify(
-      { path, before: before ?? null, after: after ?? null },
-      null,
-      2,
-    ).replace(/^/gm, '  ');
-    patchBytes += Buffer.byteLength(change) + (changes.length ? 2 : 0);
-    if (patchBytes > AUDIT_PATCH_LIMIT_BYTES)
-      return {
-        ok: false,
-        findings: [...findings, 'Submission patch limit'],
-        changedFiles,
-        patch: '[]',
-      };
-    changes.push(change);
-    if (writableDir !== undefined) continue;
+    if (!patch.add(path, before, after))
+      return overPatchLimit(findings, changedFiles);
     if (path === 'app/test' && !before && after?.kind === 'directory') continue;
     if (
       path === assignment.test &&
@@ -214,6 +254,6 @@ export async function auditSubmission(
     ok: findings.length === 0,
     findings,
     changedFiles,
-    patch: changes.length ? `[\n${changes.join(',\n')}\n]` : '[]',
+    patch: patch.text(),
   };
 }
