@@ -142,6 +142,7 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
   - (c) the audit keeps the scope rule (only the item's body, or for class-scope items the class bodies and `#private` members, plus the item test) without the equal-line-count rule, through an opt-in flag (default off) set only for `bundle` mode.
   - Cost to undo: judge B0 by `verify --item` alone (the literal D14), with one predicate.
 - B0 acceptance criteria (manager's choice, open for review): they are read from `changes/archive/0001-tasks/proposal.md`, because `agentic apply` archives the proposal.
+- B0 preparation on the host (manager's choice, open for review): `agentic compile`, the commit and `agentic apply` run outside the sandbox, because they process only the harness's versioned input, never executor code.
 - M5, P0 tests visible (manager's choice, open for review): the arm row says P0 "implements in Python against the tests this pre-registration writes"; the tests are given to the model because they are what defines the Python API. So P0 is not judged by a hidden oracle as A0 and B0 are; T8 is descriptive and outside rule 2.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
 
