@@ -299,7 +299,7 @@ describe('evaluateGates', () => {
       [
         'not-narrowed',
         'verify.rule-exercise-unsupported',
-        'not checked: its covering tests cannot be run alone with this verify.test',
+        'not checked: its covering tests cannot be run alone, by file and by name, with this verify.test',
       ],
       [
         'timeout',
@@ -348,7 +348,9 @@ describe('evaluateGates', () => {
       const out = (map: Map<string, MutantOutcome>) =>
         evaluateGates(input({ exercise: map }))
           .gates.find((g) => g.id === 'G4')!
-          .warnings.filter((w) => w.code === 'verify.rule-exercise-unsupported');
+          .warnings.filter(
+            (w) => w.code === 'verify.rule-exercise-unsupported',
+          );
       const both = out(
         new Map([
           [RULE, 'out-of-reach'],

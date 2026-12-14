@@ -131,14 +131,29 @@ const passedPerKey = (cases: readonly TestCaseResult[]) => {
   return counts;
 };
 
-// A covering case that failed is the only kill; every covering key passing as often as in the base run is a survivor; anything else (a case missing or skipped, no failure) says nothing.
+// What `bun test -t` matches: the labels of the enclosing `describe`s (outermost first) and the test name, joined by a space. JUnit lists the labels innermost first, joined by ` > `.
+const fullName = (c: TestCaseResult) =>
+  [...(c.suite ? c.suite.split(' > ').reverse() : []), c.name].join(' ');
+
+const escapeRegExp = (text: string) =>
+  text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** One regex that matches exactly the full names of the covering cases. */
+export const namePattern = (covering: readonly TestCaseResult[]): string =>
+  `^(?:${[...new Set(covering.map((c) => escapeRegExp(fullName(c))))].join('|')})$`;
+
+const NAME_FILTER = /^(-t|--test-name-pattern)(=|$)/;
+
+// A covering case that failed is the only kill; every covering key passing as often as in the base run is a survivor; anything else (a case missing or skipped, no failure) says nothing. A case that ran and is not covering means the name filter did not isolate the covering tests: the run says nothing about them.
 function judge(
   covering: readonly TestCaseResult[],
   mutant: readonly TestCaseResult[],
-): 'killed' | 'survived' | 'inconclusive' {
+): 'killed' | 'survived' | 'inconclusive' | 'not-narrowed' {
   const wanted = new Map<string, number>();
   for (const c of covering)
     wanted.set(caseKey(c), (wanted.get(caseKey(c)) ?? 0) + 1);
+  if (mutant.some((c) => c.status !== 'skipped' && !wanted.has(caseKey(c))))
+    return 'not-narrowed';
   if (mutant.some((c) => c.status === 'failed' && wanted.has(caseKey(c))))
     return 'killed';
   const passed = passedPerKey(mutant);
@@ -150,29 +165,29 @@ function judge(
 // The mutant and control runs write no project file: no snapshot update, no coverage report (a `coverage = true` in a bunfig cannot be undone by a flag).
 const WRITES_FILES = /^(-u|--update-snapshots|--coverage.*)$/;
 
-/** Control runs of one `exerciseRules` call, by covering-file set: the same files are run once. */
+/** Control runs of one `exerciseRules` call, by command (covering files and names): the same covering tests are run once. */
 type Controls = Map<string, Promise<TestRun>>;
 
 // A kill only counts if the covering tests pass alone and unmutated: a test that fails when its file runs alone (shared state, test order) would "kill" every mutant.
 async function confirmKill(
   command: readonly string[],
   input: { root: string; covering: readonly TestCaseResult[] },
-  files: readonly string[],
   controls: Controls,
   deadline: number | undefined,
 ): Promise<MutantOutcome> {
   const left =
     deadline === undefined ? undefined : deadline - performance.now();
   if (left !== undefined && left <= 0) return 'timeout';
-  const key = files.join('\0');
+  // The command carries the name pattern: rules with other covering tests need their own control run.
+  const key = command.join('\0');
   const control = controls.get(key) ?? runTests(command, input.root, {}, left);
   controls.set(key, control);
   const run = await control;
   if (run.timedOut) return 'timeout';
   if (run.crashed) return 'crashed';
-  return judge(input.covering, run.cases) === 'survived'
-    ? 'killed'
-    : 'inconclusive';
+  const verdict = judge(input.covering, run.cases);
+  if (verdict === 'not-narrowed') return verdict;
+  return verdict === 'survived' ? 'killed' : 'inconclusive';
 }
 
 // A non-zero exit alone (a coverage threshold, a preload) says nothing: only a failing covering case kills, and a dead run is not a result.
@@ -183,19 +198,12 @@ async function settle(
     covering: readonly TestCaseResult[];
     controls?: Controls;
   },
-  files: readonly string[],
   run: TestRun,
   deadline: number | undefined,
 ): Promise<MutantOutcome> {
   const verdict = judge(input.covering, run.cases);
   if (verdict === 'killed')
-    return confirmKill(
-      plain,
-      input,
-      files,
-      input.controls ?? new Map(),
-      deadline,
-    );
+    return confirmKill(plain, input, input.controls ?? new Map(), deadline);
   return run.crashed ? 'crashed' : verdict;
 }
 
@@ -213,9 +221,17 @@ export async function runMutant(input: {
   const files = [...new Set(input.covering.map((c) => posix(c.file)))];
   const scoped = scopedTestCommand(input.command, input.root, files);
   // A path that may be a flag's value leaves the command whole: the covering tests could not be run alone.
-  if (!scoped || hasAmbiguousPath(input.command)) return 'not-narrowed';
+  if (
+    !scoped ||
+    hasAmbiguousPath(input.command) ||
+    input.command.some((a) => NAME_FILTER.test(a))
+  )
+    return 'not-narrowed';
+  // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
   const plain = [
     ...scoped.slice(0, 2),
+    '-t',
+    namePattern(input.covering),
     ...scoped.slice(2).filter((a) => !WRITES_FILES.test(a)),
   ];
   const deadline =
@@ -240,7 +256,7 @@ export async function runMutant(input: {
     );
     if (run.timedOut) return 'timeout';
     if (!(await Bun.file(marker).exists())) return 'not-applied';
-    return settle(plain, input, files, run, deadline);
+    return settle(plain, input, run, deadline);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

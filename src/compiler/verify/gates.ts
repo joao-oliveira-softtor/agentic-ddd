@@ -157,9 +157,9 @@ const EXERCISE_WARNINGS: Record<
   'not-narrowed': {
     code: UNSUPPORTED,
     message: notChecked(
-      'its covering tests cannot be run alone with this verify.test',
+      'its covering tests cannot be run alone, by file and by name, with this verify.test',
     ),
-    fix: 'write the paths of verify.test as `./path` and its flag values as `--flag=value`, so the covering tests can be run alone',
+    fix: 'write the paths of verify.test as `./path` and its flag values as `--flag=value`, so the covering tests can be run alone, and drop any `-t` from it (the check filters by name itself)',
   },
   timeout: {
     code: NOT_CHECKED,

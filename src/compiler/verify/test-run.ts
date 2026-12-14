@@ -12,6 +12,8 @@ export interface TestCaseResult {
   readonly name: string;
   readonly file: string;
   readonly line: number;
+  /** The JUnit `classname`: the labels of the enclosing `describe`s, innermost first, joined by ` > `. */
+  readonly suite?: string;
   readonly status: TestStatus;
   readonly covers: string[];
 }
@@ -70,6 +72,7 @@ export function parseJUnit(xml: string): TestCaseResult[] {
       name,
       file: attributes.file ?? '',
       line: Number(attributes.line ?? 0),
+      suite: attributes.classname ?? '',
       status,
       covers: parseCovers(name),
     });

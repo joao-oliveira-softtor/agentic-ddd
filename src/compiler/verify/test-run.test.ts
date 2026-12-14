@@ -50,6 +50,7 @@ describe('parseJUnit', () => {
         name: '[covers: method:A.b] passa & "ok" <x>',
         file: 'a/x.test.ts',
         line: 2,
+        suite: 'Order',
         status: 'passed',
         covers: ['method:A.b'],
       },
@@ -57,6 +58,7 @@ describe('parseJUnit', () => {
         name: '[covers: method:A.c, criterion:0002/x] falha',
         file: 'a/x.test.ts',
         line: 5,
+        suite: '',
         status: 'failed',
         covers: ['method:A.c', 'criterion:0002/x'],
       },
@@ -64,10 +66,17 @@ describe('parseJUnit', () => {
         name: 'sem covers pulado',
         file: 'a/x.test.ts',
         line: 8,
+        suite: '',
         status: 'skipped',
         covers: [],
       },
     ]);
+  });
+
+  test('guarda o classname do JUnit como suite', () => {
+    const xml =
+      '<testsuites><testsuite><testcase name="t" classname="inner &gt; outer" file="f" line="1" /></testsuite></testsuites>';
+    expect(parseJUnit(xml)[0]?.suite).toBe('inner > outer');
   });
 
   test('unescapeXml trata entidades nomeadas e numéricas', () => {

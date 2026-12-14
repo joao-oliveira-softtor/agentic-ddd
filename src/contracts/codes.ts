@@ -459,7 +459,7 @@ export const ERROR_CODES = {
   'verify.rule-body-not-found':
     'Warning: the body that implements a rule was not found in its source, so verify could not check that a test exercises it.',
   'verify.rule-exercise-unsupported':
-    'Warning: verify could not check that a test exercises a rule (verify.test is not a direct bun test, its covering tests cannot be run alone, or the rule has no body to remove).',
+    'Warning: verify could not check that a test exercises a rule (verify.test is not a direct bun test, its covering tests cannot be run alone by file and by name, or the rule has no body to remove).',
   'verify.rule-modified-review':
     'A test covers a modified rule and needs review.',
   'verify.rule-mutant-not-applied':

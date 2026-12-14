@@ -412,20 +412,20 @@ describe('a covering test that never loads the rule is no proof of anything', ()
     });
   };
   test(
-    'a non-covering test that loops under the mutant is a timeout',
+    'a non-covering test that would loop under the mutant is not run: it cannot stop the check',
     async () => {
       expect(await via('if (double(1) === undefined) while (true);')).toBe(
-        'timeout',
+        'survived',
       );
     },
     CLI_TEST_TIMEOUT_MS,
   );
 
   test(
-    'a non-covering test that kills the process under the mutant is crashed, never killed',
+    'a non-covering test that would kill the process under the mutant is not run: never killed',
     async () => {
       expect(await via('if (double(1) === undefined) process.exit(3);')).toBe(
-        'crashed',
+        'survived',
       );
     },
     CLI_TEST_TIMEOUT_MS,
@@ -718,3 +718,244 @@ test(
   },
   CLI_TEST_TIMEOUT_MS,
 );
+
+describe('the mutant and control runs execute only the covering tests, picked by name', () => {
+  const dir5 = mkdtempSync(join(tmpdir(), 'agentic-mutant-w4-'));
+  afterAll(() => rm(dir5, { recursive: true, force: true }));
+  const SRC = 'export function double(n: number) {\n  return n * 2;\n}\n';
+  const HEAD =
+    "import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';\nimport { appendFileSync } from 'node:fs';\nimport { double } from './rule';\nconst ran = (n: string) => appendFileSync(`${import.meta.dir}/ran.log`, `${n}\\n`);\n";
+  const KILLS = 'ran(NAME); expect(double(2)).toBe(4);';
+  const kills = (name: string) => KILLS.replace('NAME', JSON.stringify(name));
+  const named =
+    (...names: string[]) =>
+    (c: TestCaseResult) =>
+      names.includes(c.name);
+  const logs = (name: string) => `ran(${JSON.stringify(name)});`;
+  // Runs `body` as x.test.ts; `covering` are the names of the covering cases. Returns the outcome and the names the mutant and control runs executed.
+  const scenario = async (
+    body: string,
+    covering: (c: TestCaseResult) => boolean,
+    command: string[] = ['bun', 'test'],
+  ) => {
+    await writeFile(join(dir5, 'rule.ts'), SRC);
+    await writeFile(join(dir5, 'x.test.ts'), HEAD + body);
+    const base = await runTests(['bun', 'test'], dir5);
+    await rm(join(dir5, 'ran.log'), { force: true });
+    const outcome = await runMutant({
+      command,
+      root: dir5,
+      covering: base.cases.filter(covering),
+      ranges: [
+        {
+          file: join(dir5, 'rule.ts'),
+          start: SRC.indexOf('{'),
+          end: SRC.lastIndexOf('}') + 1,
+        },
+      ],
+      timeoutMs: 10_000,
+    });
+    const log = await Bun.file(join(dir5, 'ran.log'))
+      .text()
+      .catch(() => '');
+    return { outcome, ran: new Set(log.split('\n').filter(Boolean)) };
+  };
+
+  test(
+    'R8: a non-covering test that schedules an error with the rule result cannot blame the covering test',
+    async () => {
+      const { outcome } = await scenario(
+        "test('other', () => {\n  const r = double(1);\n  setTimeout(() => { (r as number).toFixed(); }, 20);\n});\ntest('covers', async () => {\n  await Bun.sleep(100);\n  expect(true).toBe(true);\n});\n",
+        named('covers'),
+      );
+      expect(outcome).toBe('survived');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a name with every regex metacharacter is matched exactly, and its look-alike does not run',
+    async () => {
+      const name = 'f(1) [a] . * + ? $ | \\ ^ {2}';
+      const { outcome, ran } = await scenario(
+        `test(${JSON.stringify(name)}, () => { ${kills(name)} });\ntest('f1 a  ', () => { ${logs('look-alike')} });\n`,
+        named(name),
+      );
+      expect([outcome, [...ran]]).toEqual(['killed', [name]]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a covering test inside nested describes is selected, and the others of the file stay out',
+    async () => {
+      const { outcome, ran } = await scenario(
+        `test('top', () => { ${logs('top')} });\ndescribe('outer', () => {\n  describe('inner', () => {\n    test('deep', () => { ${kills('deep')} });\n  });\n});\ndescribe('other', () => {\n  test('deep', () => { ${logs('other deep')} });\n});\n`,
+        (c) => c.name === 'deep' && c.suite === 'inner > outer',
+      );
+      expect([outcome, [...ran]]).toEqual(['killed', ['deep']]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'the same own name in two describes: only the covering one runs',
+    async () => {
+      const { outcome, ran } = await scenario(
+        `describe('A', () => {\n  test('same', () => { ${kills('A same')} });\n});\ndescribe('B', () => {\n  test('same', () => { ${logs('B same')} });\n});\n`,
+        (c) => c.name === 'same' && c.suite === 'A',
+      );
+      expect([outcome, [...ran]]).toEqual(['killed', ['A same']]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a covering name that is a prefix of another test name: the other does not run',
+    async () => {
+      const { outcome, ran } = await scenario(
+        `test('top', () => { ${kills('top')} });\ntest('top longer', () => { ${logs('top longer')} });\ntest('longer top', () => { ${logs('longer top')} });\n`,
+        named('top'),
+      );
+      expect([outcome, [...ran]]).toEqual(['killed', ['top']]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'two tests with the same full name, one covering: not-narrowed, never killed',
+    async () => {
+      const { outcome } = await scenario(
+        `test('dup', () => { expect(double(2)).toBe(4); });\ntest('dup', () => { expect(true).toBe(true); });\n`,
+        (c) => c.name === 'dup' && c.line === 5,
+      );
+      expect(outcome).toBe('not-narrowed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'one test that covers several ids: every rule is checked, with the test picked by its full name',
+    async () => {
+      await writeFile(
+        join(dir5, 'two.ts'),
+        'const Dec = () => (_c: unknown) => {};\n@Dec()\nexport class T {\n  f() {\n    return 1;\n  }\n  g() {\n    return 2;\n  }\n}\n',
+      );
+      await writeFile(
+        join(dir5, 'two.test.ts'),
+        HEAD.replace("'./rule'", "'./two'").replace('{ double }', '{ T }') +
+          "test('[covers: method:T.f, method:T.g] both', () => {\n  expect([new T().f(), new T().g()]).toEqual([1, 2]);\n});\ntest('unrelated', () => { ran('unrelated'); });\n",
+      );
+      const tests = await runTests(['bun', 'test'], dir5);
+      await rm(join(dir5, 'ran.log'), { force: true });
+      const method = (id: string, name: string) => ({
+        id,
+        name,
+        static: false,
+      });
+      const out = await exerciseRules({
+        ir: {
+          entities: [
+            {
+              source: 'two.ts:2',
+              methods: [method('method:T.f', 'f'), method('method:T.g', 'g')],
+              invariants: [],
+            },
+          ],
+          useCases: [],
+        } as unknown as IR,
+        root: dir5,
+        command: ['bun', 'test', './two.test.ts'],
+        ids: ['method:T.f', 'method:T.g'],
+        tests: {
+          ...tests,
+          cases: tests.cases.filter((c) => c.file === 'two.test.ts'),
+        },
+      });
+      expect([...out]).toEqual([
+        ['method:T.f', 'killed'],
+        ['method:T.g', 'killed'],
+      ]);
+      expect(await Bun.file(join(dir5, 'ran.log')).exists()).toBe(false);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'two rules in one file, each with its own covering test: each control run is narrowed to its own tests',
+    async () => {
+      await writeFile(
+        join(dir5, 'pair.ts'),
+        'const Dec = () => (_c: unknown) => {};\n@Dec()\nexport class P {\n  f() {\n    return 1;\n  }\n  g() {\n    return 2;\n  }\n}\n',
+      );
+      await writeFile(
+        join(dir5, 'pair.test.ts'),
+        HEAD.replace("'./rule'", "'./pair'").replace('{ double }', '{ P }') +
+          "test('[covers: method:P.f] f', () => expect(new P().f()).toBe(1));\ntest('[covers: method:P.g] g', () => expect(new P().g()).toBe(2));\n",
+      );
+      const tests = await runTests(['bun', 'test'], dir5);
+      const method = (id: string, name: string) => ({
+        id,
+        name,
+        static: false,
+      });
+      const out = await exerciseRules({
+        ir: {
+          entities: [
+            {
+              source: 'pair.ts:2',
+              methods: [method('method:P.f', 'f'), method('method:P.g', 'g')],
+              invariants: [],
+            },
+          ],
+          useCases: [],
+        } as unknown as IR,
+        root: dir5,
+        command: ['bun', 'test', './pair.test.ts'],
+        ids: ['method:P.f', 'method:P.g'],
+        tests: {
+          ...tests,
+          cases: tests.cases.filter((c) => c.file === 'pair.test.ts'),
+        },
+      });
+      expect([...out]).toEqual([
+        ['method:P.f', 'killed'],
+        ['method:P.g', 'killed'],
+      ]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a verify.test that already has -t or --test-name-pattern is not narrowed further',
+    async () => {
+      for (const flag of [['-t', 'covers'], ['--test-name-pattern=covers']]) {
+        const { outcome, ran } = await scenario(
+          `test('covers', () => { ${kills('covers')} });\n`,
+          named('covers'),
+          ['bun', 'test', ...flag],
+        );
+        expect([outcome, ran.size]).toEqual(['not-narrowed', 0]);
+      }
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a hook of a describe with no covering test does not run; a hook of the covering test is its setup and still counts',
+    async () => {
+      const { outcome, ran } = await scenario(
+        `test('covers', () => { ${kills('covers')} });\ndescribe('other', () => {\n  beforeAll(() => { ${logs('other hook')} });\n  test('nothing', () => {});\n});\n`,
+        named('covers'),
+      );
+      expect([outcome, ran.has('other hook')]).toEqual(['killed', false]);
+      // A file-level hook applies to the covering test: if its setup calls the rule and schedules an error, that is the test's own setup using the rule.
+      const hooked = await scenario(
+        "beforeEach(() => {\n  const r = double(1);\n  setTimeout(() => { (r as number).toFixed(); }, 20);\n});\ntest('covers', async () => {\n  await Bun.sleep(100);\n  expect(true).toBe(true);\n});\n",
+        named('covers'),
+      );
+      expect(hooked.outcome).toBe('killed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
