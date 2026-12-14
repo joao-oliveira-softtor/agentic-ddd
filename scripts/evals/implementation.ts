@@ -9,6 +9,7 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import type {
+  BundleManifest,
   ProjectStatus,
   NextReport,
   Proposal,
@@ -531,6 +532,15 @@ function syntheticFailure(message: string): AdapterResult {
     diagnostic: message,
   };
 }
+/** B0: the item's packet, at the path the bundle's own manifest gives (`bundle.json` items[].packet). */
+async function bundlePacket(root: string, id: string): Promise<string> {
+  const manifest = JSON.parse(
+    await readFile(join(root, 'bundle/bundle.json'), 'utf8'),
+  ) as BundleManifest;
+  const path = manifest.layers.target.items.find((i) => i.id === id)?.packet;
+  if (!path) throw Error(`The bundle lists no packet for ${id}`);
+  return readFile(join(root, 'bundle', path), 'utf8');
+}
 /**
  * `verify 0001` on a read-only copy of the accepted baseline. B0 first compiles a writable copy (the
  * accepted bodies moved the source coordinates); compile runs the accepted code, so any change outside
@@ -794,10 +804,7 @@ export async function evaluateImplementation(
         const packetName = eligible.replaceAll(/[:.]/g, '-');
         // B0: the harness pastes no packet; this one is only the bundle's own, for the verify command.
         const packet = bundle
-          ? await readFile(
-              join(itemBaseline, `bundle/target/packets/${packetName}.md`),
-              'utf8',
-            )
+          ? await bundlePacket(itemBaseline, eligible)
           : (
               await query(
                 source,
