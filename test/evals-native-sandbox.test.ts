@@ -3,15 +3,12 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AdapterRequest } from '../scripts/evals/contracts';
-import {
-  createAttemptWorkspace,
-  protectedWorkspacePaths,
-  sandboxCommand,
-} from '../scripts/evals/isolation';
+import { nativeSandboxArgv } from '../scripts/evals/adapters/native';
+import { createAttemptWorkspace } from '../scripts/evals/isolation';
 import { writablePaths } from '../scripts/evals/tutorials';
 import { frozenSource } from './helpers/evals';
 
-/** The sandbox the native and scripted adapters build for arm P0: a writable directory, no framework. */
+/** The sandbox the native adapter builds for arm P0: a writable directory, no framework. */
 let fixture: Awaited<ReturnType<typeof frozenSource>>;
 let work: string;
 beforeAll(async () => {
@@ -48,12 +45,15 @@ test('argv with a writable directory binds the rest read-only and mounts no fram
   const workspace = await createAttemptWorkspace(fixture.source, work, 'implementation');
   const code =
     'import sys\nopen("tasks/a","w").close()\ntry:\n    open("tests/b","w")\nexcept OSError:\n    sys.exit(0)\nsys.exit(1)';
-  const build = async (framework: boolean) =>
-    sandboxCommand(workspace, ['python3', '-c', code], {
-      network: false,
-      framework,
-      extraReadOnly: await protectedWorkspacePaths(workspace, ['tasks']),
-    });
+  // The native adapter's own argv builder, from the request P0 sends: `writable` and `framework: false`.
+  const build = (framework?: false) =>
+    nativeSandboxArgv(
+      workspace,
+      request({ cwd: workspace.root, writable: ['tasks'], framework }),
+      ['python3', '-c', code],
+      work,
+      [],
+    );
   const argv = await build(false);
   const binds = (a: string[]) =>
     a.flatMap((x, i) => (x === '--ro-bind' ? [a[i + 1]!] : []));
@@ -62,7 +62,7 @@ test('argv with a writable directory binds the rest read-only and mounts no fram
     expect.arrayContaining([join(workspace.root, 'neutral'), join(workspace.root, 'tests')]),
   );
   expect(binds(argv)).not.toContain(join(workspace.root, 'tasks'));
-  expect(await build(true)).toContain(workspace.frameworkRoot);
+  expect(await build()).toContain(workspace.frameworkRoot);
   // Run for real: the write under tasks/ works, the one under tests/ is refused.
   expect(Bun.spawnSync(argv, { cwd: workspace.root }).exitCode).toBe(0);
 });
