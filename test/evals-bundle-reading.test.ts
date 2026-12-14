@@ -181,3 +181,46 @@ test('sem execução do P0 (ou do B0) é inconclusivo; defeito no P0 também', (
     'inconclusive',
   );
 });
+
+test('custo só piso (lowerBound) no B0 é inconclusivo, mesmo abaixo do limiar', () => {
+  const r = classifyBundle(
+    campaign({
+      cost: { ...withCost(0.04).cost, lowerBound: true },
+    }),
+  );
+  expect(r.outcome).toBe('inconclusive');
+  expect(r.thresholds.T2).toEqual({ value: null, met: null });
+});
+
+test('slot ausente do índice (1 de 2 planejados) é inconclusivo', () => {
+  const r = classifyBundle(campaign({ plannedRuns: 1, executedRuns: 1 }));
+  expect(r.outcome).toBe('inconclusive');
+});
+
+test('B0 todo zerado: cada limiar lê o 0, sem virar nulo', () => {
+  const r = classifyBundle(
+    campaign({
+      finalItems: 0,
+      initialItems: 0,
+      corrections: 0,
+      certifiedRuns: 0,
+      ...withCost(0),
+    }),
+  );
+  expect(r.thresholds).toMatchObject({
+    T1: { value: 0, met: false },
+    T2: { value: 0, met: true },
+    T3: { value: 0, met: false },
+    T4: { value: 0, met: true },
+    T5: { value: 0, met: false },
+  });
+});
+
+test('custo disponível sem withoutReview: T2 sem valor, sem exceção', () => {
+  const r = classifyBundle(
+    campaign({
+      cost: { available: true, lowerBound: false, perAcceptedItem: {} },
+    }),
+  );
+  expect(r.thresholds.T2).toEqual({ value: null, met: null });
+});

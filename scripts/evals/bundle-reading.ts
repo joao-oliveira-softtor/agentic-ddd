@@ -50,6 +50,9 @@ export const BUNDLE_ARMS = {
   p0: 'p0-haiku-python-neutral',
 } as const;
 
+// 2 repetições por braço (pré-registro, "2 repetitions"); um índice com menos tem slot ausente.
+const PLANNED_RUNS = 2;
+
 type Id = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T8';
 type Reading = { value: number | null; met: boolean | null };
 type Configuration = CampaignReport['configurations'][number];
@@ -73,13 +76,41 @@ const read = (id: Id, value: number | null): Reading => {
 function armReasons(id: string, c: Configuration | undefined): string[] {
   if (!c) return [`${id}: sem execução no agregado`];
   return [
-    ...(c.executedRuns < c.plannedRuns ? [`${id}: slot não executado`] : []),
+    ...(c.plannedRuns < PLANNED_RUNS || c.executedRuns < c.plannedRuns
+      ? [`${id}: slot ausente ou não executado`]
+      : []),
     ...c.runMetrics
       .filter((run) => inconclusiveRun(run, false))
       .map((run) => `${run.id}: run não concluída ou item sem resultado`),
-    ...(pilotArm(c).cost === null ? [`${id}: custo indisponível`] : []),
+    ...(pilotArm(c).cost === null || c.cost.lowerBound
+      ? [`${id}: custo indisponível ou só um piso`]
+      : []),
   ];
 }
+
+type Count =
+  'finalItems' | 'initialItems' | 'corrections' | 'certifiedRuns' | 'timeouts';
+const count = (c: Configuration | undefined, key: Count) => c?.[key] ?? null;
+
+/** Custo por item aceito; só piso ou indisponível não vale (regra 1). */
+const cheapCost = (b0: Configuration | undefined) =>
+  b0?.cost.available && !b0.cost.lowerBound
+    ? (b0.cost.perAcceptedItem.withoutReview?.cheap ?? null)
+    : null;
+
+/** Lê os sete limiares. */
+const readThresholds = (
+  b0: Configuration | undefined,
+  p0: Configuration | undefined,
+): Record<Id, Reading> => ({
+  T1: read('T1', count(b0, 'finalItems')),
+  T2: read('T2', cheapCost(b0)),
+  T3: read('T3', count(b0, 'initialItems')),
+  T4: read('T4', count(b0, 'corrections')),
+  T5: read('T5', count(b0, 'certifiedRuns')),
+  T6: read('T6', count(b0, 'timeouts')),
+  T8: read('T8', count(p0, 'finalItems')),
+});
 
 /** Lê o agregado da campanha do bundle pela regra de leitura 0.3.0: só recomenda, nunca muda o padrão. */
 export function classifyBundle(campaign: CampaignReport): {
@@ -95,18 +126,7 @@ export function classifyBundle(campaign: CampaignReport): {
     ...armReasons(BUNDLE_ARMS.b0, b0),
     ...armReasons(BUNDLE_ARMS.p0, p0),
   ];
-  const cost = b0?.cost.available
-    ? (b0.cost.perAcceptedItem.withoutReview?.cheap ?? null)
-    : null;
-  const thresholds = {
-    T1: read('T1', b0?.finalItems ?? null),
-    T2: read('T2', cost),
-    T3: read('T3', b0?.initialItems ?? null),
-    T4: read('T4', b0?.corrections ?? null),
-    T5: read('T5', b0?.certifiedRuns ?? null),
-    T6: read('T6', b0?.timeouts ?? null),
-    T8: read('T8', p0?.finalItems ?? null),
-  };
+  const thresholds = readThresholds(b0, p0);
   const outcome = match({
     inconclusive: reasons.length > 0,
     recommend: [
