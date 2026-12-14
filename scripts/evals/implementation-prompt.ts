@@ -38,12 +38,20 @@ const SESSION = 'Use só a sessão principal, sem delegação ou subagentes.';
 const RESPONSE_FORMAT =
   'Resposta final: objeto JSON com exatamente duas propriedades, status e summary; sem propriedades adicionais. Exemplo {"status":"done","summary":"texto"}; status deve ser done, blocked ou failed, sem prosa ou cercas.';
 
+/** B0: the packet's own `verify --item` line, the only part of it the prompt keeps. */
+function verifyCommand(packet: string): string {
+  const verify = /^bun run agentic verify --item .*$/m.exec(packet)?.[0];
+  if (!verify) throw new Error('Bundle packet shows no verify command');
+  return verify;
+}
+
 export function buildImplementationPrompt(
   input: ImplementationPromptInput,
 ): string {
   const target = input.file
     ? `${input.file} ${input.className}${input.method ? `.${input.method}` : ''}`
     : null;
+  const file = target ? ` Arquivo: ${target}.` : '';
   const scope =
     input.item && isClassScopeItem(input.item)
       ? '(altere só corpos e membros #privados da classe, mesma quantidade de linhas; não mude extends/implements nem a assinatura pública)'
@@ -56,7 +64,7 @@ export function buildImplementationPrompt(
     .with(
       'bare',
       () =>
-        `Root atual: ${input.root}; configuração atual: ${input.configPath}.\nItem: ${input.item}.${target ? ` Arquivo: ${target}.` : ''} Teste: ${input.test}; rode \`bun test ${input.test}\`.\n${SESSION} ${RESPONSE_FORMAT}${correction}`,
+        `Root atual: ${input.root}; configuração atual: ${input.configPath}.\nItem: ${input.item}.${file} Teste: ${input.test}; rode \`bun test ${input.test}\`.\n${SESSION} ${RESPONSE_FORMAT}${correction}`,
     )
     .with('brief', () => {
       const brief = renderBrief({
@@ -70,13 +78,11 @@ export function buildImplementationPrompt(
       () =>
         `Packet:\n${input.packet}\nEnd packet\n${root}\n${edit}\n${criteria}\nLeia .agents/skills/agentic-ddd/SKILL.md e referências de executor pertinentes. ${SESSION} Neste benchmark, este protocolo de resposta final substitui o handoff normal da skill/referência de executor. ${RESPONSE_FORMAT}${correction}`,
     )
-    .with('bundle', () => {
-      const verify = /^bun run agentic verify --item .*$/m.exec(
-        input.packet,
-      )?.[0];
-      if (!verify) throw new Error('Bundle packet shows no verify command');
-      return `Root atual: ${input.root}; configuração atual: ${input.configPath}.\nLeia bundle/BUNDLE.md; o bundle está em bundle/ (somente leitura).\nItem: ${input.item}.${target ? ` Arquivo: ${target}.` : ''} Teste: ${input.test}.\nVerifique com: ${verify}\n${SESSION} ${RESPONSE_FORMAT}${correction}`;
-    })
+    .with(
+      'bundle',
+      () =>
+        `Root atual: ${input.root}; configuração atual: ${input.configPath}.\nLeia bundle/BUNDLE.md; o bundle está em bundle/ (somente leitura).\nItem: ${input.item}.${file} Teste: ${input.test}.\nVerifique com: ${verifyCommand(input.packet)}\n${SESSION} ${RESPONSE_FORMAT}${correction}`,
+    )
     .with(
       'neutral-python',
       () =>

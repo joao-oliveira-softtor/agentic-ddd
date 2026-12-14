@@ -13,15 +13,20 @@ import { DEFAULT_OUT, parseJUnit, type TestRun } from '@agentic-ddd/compiler';
 import { SNAPSHOT_PATH } from '../../src/compiler/snapshot';
 import type {
   AttemptWorkspace,
+  CommandEvidence,
   ItemHandoff,
   PreparedSource,
   ProcessResult,
   RunOptions,
   VerificationEvidence,
 } from './contracts';
-import { createAttemptWorkspace, disposeWorkspace } from './isolation';
+import {
+  createAttemptWorkspace,
+  disposeWorkspace,
+  skillMask,
+} from './isolation';
 import { workspaceCommand, cliArgv } from './commands';
-import { readTree } from './audit';
+import { readTree, type TreeEntry } from './audit';
 import { TUTORIALS, type Benchmark, type TutorialItem } from './tutorials';
 import { BUNDLE_SOURCE } from './bundle-baseline';
 import { readPrivateFile } from './private-files';
@@ -34,20 +39,20 @@ const COMPILE_OUTPUTS = [...Object.values(DEFAULT_OUT), dirname(SNAPSHOT_PATH)];
 /** A path `agentic compile` may change: one of its outputs or inside one. */
 export const compileOutput = (path: string) =>
   COMPILE_OUTPUTS.some((p) => path === p || path.startsWith(`${p}/`));
+/** A path present in one tree only, or whose kind, content or mode changed. */
+const differs = (a: TreeEntry | undefined, b: TreeEntry | undefined) =>
+  !a || !b
+    ? a !== b
+    : a.kind !== b.kind || a.hash !== b.hash || a.mode !== b.mode;
 /** Paths whose kind, content or mode differ between two trees, except the allowed ones. */
 export function mutatedPaths(
   before: Tree,
   after: Tree,
   allowed: (path: string) => boolean,
 ): string[] {
-  return [...new Set([...before.keys(), ...after.keys()])].filter((path) => {
-    const a = before.get(path),
-      b = after.get(path);
-    return (
-      !allowed(path) &&
-      (a?.kind !== b?.kind || a?.hash !== b?.hash || a?.mode !== b?.mode)
-    );
-  });
+  return [...new Set([...before.keys(), ...after.keys()])].filter(
+    (path) => !allowed(path) && differs(before.get(path), after.get(path)),
+  );
 }
 const MUTATED = 'Verifier workspace mutated by submitted code: ';
 // Bun prints this summary last; a run left early has none of its own.
@@ -104,6 +109,62 @@ const PLANTED = { collectionError: 'JUnit output existed before the run' };
 export const gateCountValid = (gates: readonly { id: string }[]) =>
   gates.length === 5 || (gates.length === 6 && gates.some((g) => g.id === 'T'));
 
+/**
+ * B0: source coordinates end up in generated files, so the copy is compiled before the gates. Compile
+ * runs submitted code: outside its own outputs, the copy must still be the audited tree. Returns the
+ * compiled tree, or null when the copy cannot be read.
+ */
+async function compileCopy(
+  record: (name: string, argv: readonly string[]) => Promise<CommandEvidence>,
+  workspace: AttemptWorkspace,
+  audited: Tree,
+  snapshot: () => Promise<Tree | null>,
+  findings: string[],
+): Promise<Tree | null> {
+  const compiled = await record('compile', cliArgv(workspace, ['compile']));
+  if (
+    compiled.result.transport !== 'finished' ||
+    compiled.result.exitCode !== 0
+  )
+    findings.push('agentic compile failed in the verifier copy');
+  const after = await snapshot();
+  for (const path of after ? mutatedPaths(audited, after, compileOutput) : [])
+    findings.push(MUTATED + path);
+  return after;
+}
+/**
+ * Writes the hidden oracle at `path` for the workspace `root`. The bundle has no in-memory adapter:
+ * B0 writes one next to the oracle, and the oracle's import is the only text that changes.
+ */
+async function writeOracle(
+  template: string,
+  root: string,
+  path: string,
+  bundle: boolean,
+) {
+  const toWorkspace = (text: string) => text.replaceAll('__WORKSPACE__', root);
+  if (bundle) {
+    await writeFile(
+      join(dirname(path), 'in-memory-task.repository.ts'),
+      toWorkspace(
+        await readFile(
+          resolve(
+            import.meta.dir,
+            '../../',
+            BUNDLE_SOURCE,
+            'oracle/in-memory-task.repository.ts.txt',
+          ),
+          'utf8',
+        ),
+      ),
+    );
+    template = template.replaceAll(
+      '__WORKSPACE__/app/infrastructure/in-memory-task.repository',
+      '__WORKSPACE__/.eval-reference/in-memory-task.repository',
+    );
+  }
+  await writeFile(path, toWorkspace(template));
+}
 export async function verifySubmission(
   source: PreparedSource,
   submitted: AttemptWorkspace,
@@ -125,7 +186,7 @@ export async function verifySubmission(
     source,
     submitted.root,
     'implementation',
-    bundle ? [join(source.frameworkRoot, 'skills')] : undefined,
+    skillMask(source, bundle),
   );
   const evidenceDir =
     options.outDir ?? join(source.root, 'verification-evidence');
@@ -171,18 +232,14 @@ export async function verifySubmission(
     await copyFile(join(import.meta.dir, 'preload-guard.ts'), guard);
     await writeFile(config, '');
     if (bundle) {
-      // Source coordinates end up in generated files: compile them, then snapshot this copy.
-      const compiled = await record('compile', cliArgv(workspace, ['compile']));
-      if (
-        compiled.result.transport !== 'finished' ||
-        compiled.result.exitCode !== 0
-      )
-        evidence.findings.push('agentic compile failed in the verifier copy');
-      // Compile runs submitted code: outside its own outputs, the copy must still be the audited tree.
-      const after = await snapshot();
+      const after = await compileCopy(
+        record,
+        workspace,
+        originalTree,
+        snapshot,
+        evidence.findings,
+      );
       if (!after) return evidence;
-      for (const path of mutatedPaths(originalTree, after, compileOutput))
-        evidence.findings.push(MUTATED + path);
       originalTree = after;
     }
     const verify = await record(
@@ -274,35 +331,7 @@ export async function verifySubmission(
     const referenceDir = join(workspace.root, '.eval-reference');
     await mkdir(referenceDir);
     const referencePath = join(referenceDir, 'behavior.test.ts');
-    const toWorkspace = (text: string) =>
-      text.replaceAll('__WORKSPACE__', workspace.root);
-    if (bundle)
-      // The bundle has no in-memory adapter: the oracle's import is the only text that changes.
-      await writeFile(
-        join(referenceDir, 'in-memory-task.repository.ts'),
-        toWorkspace(
-          await readFile(
-            resolve(
-              import.meta.dir,
-              '../../',
-              BUNDLE_SOURCE,
-              'oracle/in-memory-task.repository.ts.txt',
-            ),
-            'utf8',
-          ),
-        ),
-      );
-    await writeFile(
-      referencePath,
-      toWorkspace(
-        bundle
-          ? template.replaceAll(
-              '__WORKSPACE__/app/infrastructure/in-memory-task.repository',
-              '__WORKSPACE__/.eval-reference/in-memory-task.repository',
-            )
-          : template,
-      ),
-    );
+    await writeOracle(template, workspace.root, referencePath, bundle);
     const oracleJunit = join(workspace.root, '.reference-junit.xml');
     // The executor suite ran in this workspace and may have left it there.
     const plantedOracle = await clearOutfile(oracleJunit);

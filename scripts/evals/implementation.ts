@@ -46,7 +46,11 @@ import {
   pythonStatus,
   verifyPython,
 } from './python-arm';
-import { createAttemptWorkspace, disposeWorkspace } from './isolation';
+import {
+  createAttemptWorkspace,
+  disposeWorkspace,
+  skillMask,
+} from './isolation';
 import { auditSubmission, treeHash, readTree } from './audit';
 import {
   TUTORIALS,
@@ -251,6 +255,14 @@ export const BARE_HIDDEN = [
 ] as const;
 /** B0 sees the bundle and `.agentic/domain.lock.json` (`verify --item` needs it), but no skill or rule file. */
 export const BUNDLE_HIDDEN = BARE_HIDDEN.filter((n) => n !== '.agentic');
+/** What the turn hides: C0 (`bare`) every agent file, B0 (`bundle`) all but `.agentic`; the others nothing. */
+const hiddenNames = (mode: PromptMode | undefined) =>
+  match(mode)
+    .returnType<readonly string[] | null>()
+    .with('bare', () => BARE_HIDDEN)
+    .with('bundle', () => BUNDLE_HIDDEN)
+    .with(P.union('legacy', 'brief', 'neutral-python', undefined), () => null)
+    .exhaustive();
 /**
  * Tira `names` (`BARE_HIDDEN` no C0) do workspace (fora do sandbox, antes de o adapter montá-lo) enquanto
  * `run` executa e devolve tudo num `finally`, também quando `run` lança.
@@ -554,8 +566,27 @@ function syntheticFailure(message: string): AdapterResult {
     diagnostic: message,
   };
 }
-/** B0: the item's packet, at the path the bundle's own manifest gives (`bundle.json` items[].packet). */
-async function bundlePacket(root: string, id: string): Promise<string> {
+/**
+ * The item's packet from `agentic packet`. B0: the harness pastes no packet; this one is only the
+ * bundle's own, at the path its manifest gives (`bundle.json` items[].packet), for the verify command.
+ */
+async function itemPacket(
+  source: PreparedSource,
+  root: string,
+  id: string,
+  bundle: boolean,
+  options: RunOptions,
+): Promise<string> {
+  if (!bundle)
+    return (
+      await query(
+        source,
+        root,
+        ['packet', id],
+        `packet-${id.replaceAll(/[:.]/g, '-')}`,
+        options,
+      )
+    ).result.stdout;
   const manifest = JSON.parse(
     await readFile(join(root, 'bundle/bundle.json'), 'utf8'),
   ) as BundleManifest;
@@ -581,7 +612,7 @@ export async function certifyChange(
       source,
       root,
       'skills',
-      bundle ? [join(source.frameworkRoot, 'skills')] : undefined,
+      skillMask(source, bundle),
     );
     try {
       const command = await workspaceCommand(
@@ -737,7 +768,8 @@ export async function evaluateImplementation(
     const policy = retryPolicy(seeded, configuration.promptMode);
     const bare = configuration.promptMode === 'bare';
     const bundle = configuration.promptMode === 'bundle';
-    const masked = bundle ? [join(source.frameworkRoot, 'skills')] : undefined;
+    const hidden = hiddenNames(configuration.promptMode);
+    const masked = skillMask(source, bundle);
     const queue = [...order];
     const done = new Set<string>();
     const terminal = new Set<string>();
@@ -845,21 +877,10 @@ export async function evaluateImplementation(
           item.specHash
         )
           throw Error('Original specHash changed before dispatch');
-        const packetName = eligible.replaceAll(/[:.]/g, '-');
-        // B0: the harness pastes no packet; this one is only the bundle's own, for the verify command.
+        // P0: the item's neutral brief; B0: the bundle's own packet, only for its verify command.
         const packet = python
           ? await pythonBriefText(initial, eligible)
-          : bundle
-          ? await bundlePacket(itemBaseline, eligible)
-          : (
-              await query(
-                source,
-                itemBaseline,
-                ['packet', eligible],
-                `packet-${packetName}`,
-                runOptions,
-              )
-            ).result.stdout;
+          : await itemPacket(source, itemBaseline, eligible, bundle, runOptions);
         if (!python && !packet.includes(item.specHash))
           throw Error('Packet omitted original specHash');
         const handoff: ItemHandoff = {
@@ -975,12 +996,10 @@ export async function evaluateImplementation(
                 },
                 { signal: options.control?.signal ?? options.signal },
               );
-            // C0: sem skill nem regras no workspace durante o turno, devolvidas antes da auditoria.
-            attempt.execution = await (bare
-              ? withoutAgentFiles(workspace.root, run)
-              : bundle
-                ? withoutAgentFiles(workspace.root, run, BUNDLE_HIDDEN)
-                : run());
+            // C0 e B0: sem skill nem regras no workspace durante o turno, devolvidas antes da auditoria.
+            attempt.execution = await (hidden
+              ? withoutAgentFiles(workspace.root, run, hidden)
+              : run());
             attempt.audit = await auditSubmission(
               itemBaseline,
               workspace.root,

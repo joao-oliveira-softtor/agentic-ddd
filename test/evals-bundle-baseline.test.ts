@@ -247,6 +247,78 @@ test('rewrites tsconfig.json', () => {
   expect(finalVerificationState(certified)).toBe('behavior_failed');
 }, 600000);
 
+test('B0: a compile that fails without writing is a compile failure, in the verifier and in the certification', async () => {
+  const { source, root } = await prepared();
+  await writeFile(join(root, 'agentic.config.ts'), 'export default {');
+  const evidence = await verifySubmission(
+    source,
+    { root } as AttemptWorkspace,
+    {
+      item: 'entity:Task',
+      packet: '',
+      specHash: 'x',
+      configPath: join(root, 'agentic.config.ts'),
+      testFile: 'app/test/entity-Task.test.ts',
+      criteria: [],
+    },
+    {
+      signal: new AbortController().signal,
+      outDir: await outDir(),
+      items: B0_ITEMS,
+      bundle: true,
+    },
+  );
+  expect(evidence.findings).toContain(
+    'agentic compile failed in the verifier copy',
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(certified?.command.name).toBe('compile-change');
+}, 600000);
+
+test('a failed bundle preparation command is named by its program and first arguments', async () => {
+  const fx = await frozenSource(OVERLAYS);
+  cleanups.push(() => fx.cleanup());
+  const options = {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  };
+  const spy = spyOn(Bun, 'spawnSync').mockReturnValue({
+    exitCode: 1,
+    stdout: Buffer.from(''),
+    stderr: Buffer.from('boom'),
+  } as unknown as ReturnType<typeof Bun.spawnSync>);
+  try {
+    await expect(prepareBundleBaseline(fx.source, options)).rejects.toThrow(
+      `${process.execPath} ${join(fx.source.frameworkRoot, 'src/cli/main.ts')} compile: boom`,
+    );
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+bunTest(
+  'solutionProgram refuses an item the bundle has no solution for',
+  () => {
+    expect(() =>
+      solutionProgram('operator:task-operator', { skills: '', hidden: [] }),
+    ).toThrow('No bundle solution: operator:task-operator');
+  },
+);
+
+bunTest('only the wrong attempt of entity:Task changes its program', () => {
+  const program = (id: string, wrong: boolean) =>
+    solutionProgram(id, { skills: '', hidden: [], wrong });
+  expect(program('entity:Task', true)).not.toBe(program('entity:Task', false));
+  expect(program('method:Task.complete', true)).toBe(
+    program('method:Task.complete', false),
+  );
+});
+
 bunTest('the baseline check: exactly the planned ids, none done', () => {
   const status = (ids: readonly string[], done = '') =>
     ({
