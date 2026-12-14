@@ -4,7 +4,7 @@ Version: 0.3.1
 Date: 2026-12-14
 Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
 
-This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests come in a later wave. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
+This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests are in `evals/campaigns/cycle-23-bundle/manifests` and are checked against this text by `test/evals-bundle-campaign.test.ts`. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
 Change log:
 - 0.3.1 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
@@ -100,7 +100,7 @@ Rationale: T1 allows one item below A0 with 8 item-runs. T2 asks Haiku to cost a
 
 Reading rule (mirrors the cycle-21 I/S/P/M shape, simplified):
 
-1. **Inconclusive**: any run `infra_error`, a run not `completed` (budget exhausted, timeout, cancellation), a slot `not_run` or missing, or unavailable cost. Recommendation: no change; the owner decides whether to authorize a re-run.
+1. **Inconclusive**: any run `infra_error`, a run not `completed` (budget exhausted, timeout, cancellation), a slot `not_run` or missing, or unavailable cost. A cost that is only a lower bound (a timed-out attempt, or requests not reconciled) counts as unavailable. Recommendation: no change; the owner decides whether to authorize a re-run.
 2. **Recommend the bundle for Haiku** (a recommendation only): T1, T2, T4 and T5 all met. A next pre-registration and budget would then be proposed.
 3. **No change** otherwise: the owner chooses between a further measurement and closing #122.
 
@@ -160,4 +160,4 @@ Requires two separate, explicit authorizations from the owner:
 1. The thresholds in this file: signed by the owner on 2026-12-13; the rescale rule set by the owner and applied by the coordinator on 2026-12-14 (done).
 2. A **separately authorized budget** for real inference: **amount TBD by owner**. The budget covers the 40 implementation invocations and any authorized re-run.
 
-Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (neither exists yet), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
+Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (both now exist), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
