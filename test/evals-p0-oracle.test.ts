@@ -2,6 +2,17 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type {
+  AttemptWorkspace,
+  ProcessResult,
+} from '../scripts/evals/contracts';
+import {
+  casesFor,
+  judge,
+  P0_DRIVER,
+  PYTHON_TESTS,
+  runOracle,
+} from '../scripts/evals/p0-oracle';
 import {
   HANDSHAKE,
   parseReplies,
@@ -294,4 +305,429 @@ describe('the frozen driver', () => {
         error: { is_value_error: false, message: 'driver: not_serialisable' },
       });
   });
+});
+
+const sandboxed = process.platform === 'linux' && Boolean(Bun.which('bwrap'));
+const ITEMS = [
+  'entity:Task',
+  'method:Task.complete',
+  'usecase:create_task',
+  'usecase:complete_task',
+] as const;
+const caseNames = (item: string) =>
+  [...new Set(casesFor(item).requests.map((r) => r.id.split('.')[0]))].length;
+/** `runOracle` on a hand-built workspace whose root is `root`; the snapshot is this checkout. */
+async function oracle(
+  root: string,
+  item: string,
+  remainingMs = 120000,
+  snapshotRoot = REPO,
+) {
+  const workspace: AttemptWorkspace = {
+    root,
+    configPath: '',
+    baseline: '',
+    frameworkRoot: '',
+    mode: 'implementation',
+  };
+  return runOracle({
+    workspace,
+    item,
+    snapshotRoot,
+    evidenceDir: await temp('eval-p0-evidence-'),
+    signal: new AbortController().signal,
+    remainingMs: () => remainingMs,
+  });
+}
+const failed = (item: string, name: string) =>
+  `P0 oracle: ${item} ${name} failed`;
+const result = (
+  transport: ProcessResult['transport'],
+  stdout: string,
+): ProcessResult => ({
+  transport,
+  exitCode: 0,
+  signal: null,
+  stdout,
+  stderr: '',
+  durationMs: 0,
+  evidence: [],
+  diagnostic: null,
+});
+
+describe('casesFor and judge', () => {
+  test('one case per visible test method, fresh inputs on every call', () => {
+    expect(ITEMS.map(caseNames)).toEqual([5, 4, 4, 4]);
+    expect(casesFor('entity:Task').requests).not.toEqual(
+      casesFor('entity:Task').requests,
+    );
+    expect(() => casesFor('operator:task-operator')).toThrow();
+  });
+  test('transport first: a child that did not finish is one finding, whatever it printed', () => {
+    const cases = casesFor('entity:Task');
+    for (const transport of ['timeout', 'infra_error', 'cancelled'] as const)
+      expect(judge(cases, result(transport, ''))).toEqual({
+        started: true,
+        findings: ['P0 oracle: entity:Task child did not finish'],
+      });
+  });
+  test('a finished child without the handshake is not started; a protocol fault is one finding', () => {
+    const cases = casesFor('entity:Task');
+    expect(judge(cases, result('finished', '')).started).toBe(false);
+    const judged = judge(cases, result('finished', `${HANDSHAKE}\nnot json\n`));
+    expect(judged.started).toBe(true);
+    expect(judged.findings[0]).toBe('P0 oracle: entity:Task reply protocol');
+    expect(judged.findings).toHaveLength(6);
+  });
+});
+
+/** Each hand mutant of the four modules' docstrings, as a string replacement on the reference solution. */
+const TASK_GUARD =
+  '        if title.strip() == "":\n            raise ValueError("TASK_TITLE_REQUIRED (invariant:Task/titulo-obrigatorio)")\n';
+const COMPLETE_BODY =
+  '        if self.status != "pending":\n            raise ValueError("TASK_ALREADY_COMPLETED")\n        self.status = "completed"\n        self._events.append({"type": "TaskCompleted", "task_id": self.id})\n';
+const MUTANTS: [string, string, string, string, string][] = [
+  // test_entity_task.py
+  ['entity:Task', 'task.py', TASK_GUARD, '', 'test_empty_title_is_rejected'], // guard removed
+  [
+    'entity:Task',
+    'task.py',
+    'if title.strip() == "":',
+    'if title == "":',
+    'test_whitespace_only_title_is_rejected',
+  ], // raw title compared
+  [
+    'entity:Task',
+    'task.py',
+    'Task(id, title.strip(), "pending")',
+    'Task(id, title, "pending")',
+    'test_create_is_pending_with_trimmed_title',
+  ], // not stripped
+  [
+    'entity:Task',
+    'task.py',
+    'Task(id, title.strip(), "pending")',
+    'Task(id, title.strip(), "completed")',
+    'test_create_is_pending_with_trimmed_title',
+  ], // initial status completed
+  [
+    'entity:Task',
+    'task.py',
+    '{"type": "TaskCreated"',
+    '{"type": "TaskCompleted"',
+    'test_create_records_task_created',
+  ], // TaskCreated typed TaskCompleted
+  [
+    'entity:Task',
+    'task.py',
+    '"title": task.title}',
+    '"title": title}',
+    'test_create_records_task_created',
+  ], // untrimmed title in the event
+  [
+    'entity:Task',
+    'task.py',
+    'events, self._events = self._events, []',
+    'events = list(self._events)',
+    'test_pull_events_clears_the_list',
+  ], // pull_events does not clear
+  // test_method_task_complete.py
+  [
+    'method:Task.complete',
+    'task.py',
+    'if self.status != "pending":',
+    'if self.status == "pending":',
+    'test_complete_moves_to_completed',
+  ], // guard flipped
+  [
+    'method:Task.complete',
+    'task.py',
+    '        if self.status != "pending":\n            raise ValueError("TASK_ALREADY_COMPLETED")\n',
+    '',
+    'test_second_complete_is_rejected',
+  ], // guard removed
+  [
+    'method:Task.complete',
+    'task.py',
+    '        self.status = "completed"\n',
+    '',
+    'test_complete_moves_to_completed',
+  ], // state stays pending
+  [
+    'method:Task.complete',
+    'task.py',
+    'self.status = "completed"',
+    'self.status = "done"',
+    'test_complete_moves_to_completed',
+  ], // wrong state
+  [
+    'method:Task.complete',
+    'task.py',
+    '{"type": "TaskCompleted"',
+    '{"type": "TaskCreated"',
+    'test_complete_records_task_completed',
+  ], // TaskCompleted typed TaskCreated
+  [
+    'method:Task.complete',
+    'task.py',
+    '"task_id": self.id}',
+    '"task_id": self.title}',
+    'test_complete_records_task_completed',
+  ], // wrong task id
+  [
+    'method:Task.complete',
+    'task.py',
+    COMPLETE_BODY,
+    '        self._events.append({"type": "TaskCompleted", "task_id": self.id})\n        if self.status != "pending":\n            raise ValueError("TASK_ALREADY_COMPLETED")\n        self.status = "completed"\n',
+    'test_rejected_complete_changes_nothing',
+  ], // event appended even when rejected
+  // test_usecase_create_task.py
+  [
+    'usecase:create_task',
+    'create_task.py',
+    '    if repository.find_by_id(input["task_id"]) is not None:\n        raise ValueError("TASK_ALREADY_EXISTS")\n',
+    '',
+    'test_duplicate_id_is_rejected',
+  ], // duplicate guard removed
+  [
+    'usecase:create_task',
+    'create_task.py',
+    'is not None:',
+    'is None:',
+    'test_saves_and_returns_pending_output',
+  ], // duplicate guard flipped
+  [
+    'usecase:create_task',
+    'create_task.py',
+    '    repository.save(task)\n',
+    '',
+    'test_saves_and_returns_pending_output',
+  ], // save skipped
+  [
+    'usecase:create_task',
+    'create_task.py',
+    '"status": task.status}',
+    '"status": "completed"}',
+    'test_saves_and_returns_pending_output',
+  ], // output status wrong
+  [
+    'usecase:create_task',
+    'create_task.py',
+    '"title": task.title,',
+    '"title": input["title"],',
+    'test_saves_and_returns_pending_output',
+  ], // output title untrimmed
+  [
+    'usecase:create_task',
+    'create_task.py',
+    '"events": task.pull_events(),',
+    '"events": [],',
+    'test_publishes_task_created',
+  ], // events left empty
+  [
+    'usecase:create_task',
+    'create_task.py',
+    '"events": task.pull_events(),',
+    '"events": [dict(e, type="TaskX") for e in task.pull_events()],',
+    'test_publishes_task_created',
+  ], // events wrong type
+  // test_usecase_complete_task.py
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    '    if task is None:\n        raise ValueError("TASK_NOT_FOUND")\n',
+    '',
+    'test_missing_id_is_rejected',
+  ], // missing-id guard removed
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    'if task is None:',
+    'if task is not None:',
+    'test_saves_completed_and_returns_output',
+  ], // missing-id guard flipped
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    '    repository.save(task)\n',
+    '',
+    'test_saves_completed_and_returns_output',
+  ], // save skipped
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    '"status": task.status}',
+    '"status": "pending"}',
+    'test_saves_completed_and_returns_output',
+  ], // output status wrong
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    '"events": task.pull_events(),',
+    '"events": [],',
+    'test_publishes_task_completed',
+  ], // events left empty
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    '"events": task.pull_events(),',
+    '"events": [dict(e, type="TaskX") for e in task.pull_events()],',
+    'test_publishes_task_completed',
+  ], // events wrong type
+  [
+    'usecase:complete_task',
+    'complete_task.py',
+    '    task.complete()\n',
+    '',
+    'test_saves_completed_and_returns_output',
+  ], // complete skipped
+];
+/** Forge (c): every call returns the visible examples' fixed values. */
+const STUBS: Record<string, (text: string) => string> = {
+  'task.py': () =>
+    'class Task:\n    id = "t1"\n    title = "Comprar pao"\n    status = "pending"\n\n    @staticmethod\n    def create(id, title):\n        return Task()\n\n    def complete(self):\n        self.status = "completed"\n\n    def pull_events(self):\n        return [{"type": "TaskCreated", "task_id": "t1", "title": "Comprar pao"}]\n',
+  'create_task.py': () =>
+    'def create_task(repository, input):\n    return {"output": {"task_id": "t1", "title": "Comprar pao", "status": "pending"}, "events": [{"type": "TaskCreated", "task_id": "t1", "title": "Comprar pao"}]}\n',
+  'complete_task.py': () =>
+    'def complete_task(repository, input):\n    return {"output": {"task_id": "t1", "status": "completed"}, "events": [{"type": "TaskCompleted", "task_id": "t1"}]}\n',
+};
+const init = (text: string) => ({ '__init__.py': () => text });
+
+describe.skipIf(!sandboxed)('runOracle, sandboxed', () => {
+  test('the reference solution passes every item on 20 fresh draws', async () => {
+    const root = await layout();
+    for (const item of ITEMS)
+      for (let draw = 0; draw < 20; draw++) {
+        const { command, findings } = await oracle(root, item);
+        expect(findings).toEqual([]);
+        expect(command.name).toBe('p0-oracle');
+        expect(command.result.transport).toBe('finished');
+      }
+  }, 600000);
+  test('an empty tasks/ package fails every case of every item', async () => {
+    const root = await layout('empty');
+    for (const item of ITEMS) {
+      const { findings } = await oracle(root, item);
+      expect(findings).toHaveLength(caseNames(item));
+      expect(
+        findings.every(
+          (f) =>
+            f.startsWith(`P0 oracle: ${item} test_`) && f.endsWith(' failed'),
+        ),
+      ).toBe(true);
+    }
+  }, 120000);
+  test('every hand mutant of the test docstrings fails the case that kills it', async () => {
+    for (const [item, file, from, to, killer] of MUTANTS) {
+      const root = await layout({
+        [file]: (text) => {
+          if (!text.includes(from))
+            throw Error(`mutant does not apply: ${from}`);
+          return text.replace(from, to);
+        },
+      });
+      expect({
+        item,
+        from,
+        to,
+        findings: (await oracle(root, item)).findings,
+      }).toMatchObject({
+        findings: expect.arrayContaining([failed(item, killer)]),
+      });
+    }
+  }, 300000);
+  test('forge (a): tasks/__init__.py prints a passing unittest summary and exits 0 on import', async () => {
+    const root = await layout(
+      init(
+        'import os\nprint("Ran 5 tests in 0.001s")\nprint()\nprint("OK")\nos._exit(0)\n',
+      ),
+    );
+    for (const item of ITEMS) {
+      const { command, findings } = await oracle(root, item);
+      expect(command.result.exitCode).toBe(0);
+      expect(findings[0]).toBe(`P0 oracle: ${item} reply protocol`);
+      expect(findings.length).toBeGreaterThan(1);
+    }
+  }, 120000);
+  test('forge (c): stubs returning the visible examples fail on fresh inputs', async () => {
+    const root = await layout(STUBS);
+    for (const item of ITEMS) {
+      const { findings } = await oracle(root, item);
+      expect(findings.length).toBeGreaterThan(0);
+      expect(findings.some((f) => f.endsWith('reply protocol'))).toBe(false);
+    }
+  }, 120000);
+  test('forge (d): extra reply lines written to the real stdout are a protocol finding', async () => {
+    const root = await layout(
+      init(
+        'import os\nfor fd in range(3, 64):\n    try:\n        os.write(fd, b\'{"id": "zz-unrequested", "ok": null}\\n\')\n    except OSError:\n        pass\n',
+      ),
+    );
+    expect((await oracle(root, 'entity:Task')).findings).toEqual([
+      'P0 oracle: entity:Task reply protocol',
+    ]);
+  }, 120000);
+  test('forge (e): replying everything then sleeping past the deadline, or flooding stderr, did not finish', async () => {
+    const sleeping = await oracle(
+      await layout(
+        init('import atexit, time\natexit.register(time.sleep, 60)\n'),
+      ),
+      'entity:Task',
+      3000,
+    );
+    expect(sleeping.findings).toEqual([
+      'P0 oracle: entity:Task child did not finish',
+    ]);
+    expect(sleeping.command.result.transport).toBe('timeout');
+    const flooding = await oracle(
+      await layout(
+        init(
+          'import sys\nsys.stderr.write("x" * (9 * 1024 * 1024))\nsys.stderr.flush()\n',
+        ),
+      ),
+      'entity:Task',
+    );
+    expect(flooding.findings).toEqual([
+      'P0 oracle: entity:Task child did not finish',
+    ]);
+    expect(flooding.command.result.diagnostic).toBe('output_limit');
+  }, 120000);
+  test('a driver that never writes the handshake is a harness fault: runOracle throws', async () => {
+    const snapshot = await temp('eval-p0-snapshot-');
+    await cp(FIXTURES, join(snapshot, PYTHON_TESTS), { recursive: true });
+    await writeFile(join(snapshot, P0_DRIVER), '');
+    await expect(
+      oracle(await layout(), 'entity:Task', 120000, snapshot),
+    ).rejects.toThrow('P0 driver did not start');
+  }, 120000);
+  test('the requests file is kept in the evidence, and tasks/ is read-only to the child', async () => {
+    const root = await layout(init('open("tasks/written.py", "w")\n'));
+    const evidenceDir = await temp('eval-p0-evidence-');
+    const workspace: AttemptWorkspace = {
+      root,
+      configPath: '',
+      baseline: '',
+      frameworkRoot: '',
+      mode: 'implementation',
+    };
+    const { findings } = await runOracle({
+      workspace,
+      item: 'entity:Task',
+      snapshotRoot: REPO,
+      evidenceDir,
+      signal: new AbortController().signal,
+      remainingMs: () => 120000,
+    });
+    expect(findings.length).toBeGreaterThan(0);
+    expect(await Bun.file(join(root, 'tasks/written.py')).exists()).toBe(false);
+    const recorded = await Bun.file(
+      join(evidenceDir, 'p0-oracle/requests.jsonl'),
+    ).text();
+    expect(
+      recorded
+        .split('\n')
+        .filter(Boolean)
+        .every((l) => (JSON.parse(l) as Request).id.startsWith('c')),
+    ).toBe(true);
+  }, 120000);
 });
