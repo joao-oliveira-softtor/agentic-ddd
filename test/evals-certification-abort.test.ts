@@ -12,6 +12,11 @@ import {
   prepareTasksBaseline,
 } from '../scripts/evals/implementation';
 import type { ProcessResult } from '../scripts/evals/contracts';
+import {
+  COMMAND_TIMEOUT_MS,
+  commandTimeoutMs,
+} from '../scripts/evals/commands';
+import { classifyRunStatus } from '../scripts/evals/run';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 import { completeItem } from './helpers/tasks-solution';
 import { evalManifest, frozenSource } from './helpers/evals';
@@ -107,6 +112,44 @@ test('an aborted certification is a behaviour failure; other unreadable ends sta
     );
 });
 
+test('the command limit is its own cap unless the run has less left', () => {
+  const at = (remaining?: number) =>
+    commandTimeoutMs({
+      control:
+        remaining === undefined ? undefined : { remainingMs: () => remaining },
+    } as never);
+  expect(at()).toBe(COMMAND_TIMEOUT_MS);
+  expect(at(COMMAND_TIMEOUT_MS + 1)).toBe(COMMAND_TIMEOUT_MS);
+  expect(at(5000)).toBe(5000);
+  expect(at(0)).toBe(0);
+});
+
+test('an aborted certification leaves the run completed; an unexplained missing report does not', () => {
+  const run = (name: string) =>
+    classifyRunStatus(
+      {
+        status: 'completed',
+        cases: [],
+        benchmarks: [
+          {
+            items: [],
+            finalVerification: {
+              report: null,
+              command: {
+                name,
+                argv: [],
+                result: result({ exitCode: null, signal: 'SIGKILL' }),
+              },
+            },
+          },
+        ],
+      } as never,
+      null,
+    );
+  expect(run('verify-change-aborted')).toBe('completed');
+  expect(run('verify-change')).toBe('infra_error');
+});
+
 let fixture: Awaited<ReturnType<typeof frozenSource>>;
 let out: string;
 beforeAll(async () => {
@@ -124,14 +167,16 @@ afterAll(async () => {
   if (out) await rm(out, { recursive: true, force: true });
 }, 60000);
 
-// Passes as a normal test in item verification; kills the CLI only in `verify 0001`.
-const KILL_CERTIFIER = `
+// Both acts pass as normal tests in item verification and act only under `verify 0001`.
+const UNDER_CERTIFICATION = `
 import { readFileSync } from 'node:fs';
 const parent = readFileSync('/proc/' + process.ppid + '/cmdline', 'utf8').split('\\0');
-if (parent.includes('verify') && parent.includes('0001') && !parent.includes('--item'))
-  process.kill(process.ppid, 'SIGKILL');
+const certifying = parent.includes('verify') && parent.includes('0001') && !parent.includes('--item');
 `;
-test('an accepted test that kills the certifying CLI makes the final verification a behaviour failure', async () => {
+const KILL_CERTIFIER = `${UNDER_CERTIFICATION}if (certifying) process.kill(process.ppid, 'SIGKILL');\n`;
+const HANG_CERTIFIER = `${UNDER_CERTIFICATION}if (certifying) await new Promise<void>(() => {});\n`;
+
+async function certifyWith(act: string, name: string) {
   const ids = [
     'entity:Task',
     'method:Task.complete',
@@ -145,10 +190,7 @@ test('an accepted test that kills the certifying CLI makes the final verificatio
       before: async (req) => {
         await completeItem(req.cwd, req.id);
         if (id === 'entity:Task')
-          await appendFile(
-            join(req.cwd, 'app/test/entity-Task.test.ts'),
-            KILL_CERTIFIER,
-          );
+          await appendFile(join(req.cwd, 'app/test/entity-Task.test.ts'), act);
       },
     })),
   );
@@ -157,7 +199,7 @@ test('an accepted test that kills the certifying CLI makes the final verificatio
     fixture.source,
     new Map([['scripted', adapter]]),
     {
-      outDir: join(out, 'abort'),
+      outDir: join(out, name),
       real: false,
       signal: new AbortController().signal,
     },
@@ -172,4 +214,13 @@ test('an accepted test that kills the certifying CLI makes the final verificatio
   expect(finalVerificationState(benchmark!.finalVerification)).toBe(
     'behavior_failed',
   );
+  return benchmark!.finalVerification!.command.result;
+}
+test('an accepted test that kills the certifying CLI makes the final verification a behaviour failure', async () => {
+  expect((await certifyWith(KILL_CERTIFIER, 'kill')).transport).toBe(
+    'finished',
+  );
 }, 180000);
+test('an accepted test that hangs the certifying CLI to its own limit makes the final verification a behaviour failure', async () => {
+  expect((await certifyWith(HANG_CERTIFIER, 'hang')).transport).toBe('timeout');
+}, 400000);
