@@ -85,7 +85,7 @@ Regras (tabela "O que é mutado, por id" da spec):
 
 ### Task 4: G4 em `verify <NNNN>`, doc e CHANGELOG
 
-> Revisto em 2026-12-13, depois do code-review da PR: `not-applied` virou aviso do G4, não finding (ADR-0016, D4). Onde esta tarefa diz que `not-applied` reprova, vale a ADR.
+> Revisto depois das revisões da PR (2026-12-13 e 2026-12-14): `not-applied` continua reprovando, e um `verify.test` que não é `bun test` direto dá só o aviso `verify.rule-exercise-unsupported` (ADR-0016, D4). Onde esta tarefa diverge, vale a ADR.
 
 **Arquivos:** `src/compiler/verify/index.ts`, `src/compiler/verify/gates.ts`, `src/compiler/verify/gates.test.ts`, `src/contracts/codes.ts`, `docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md` (linha do G4 na tabela de §8.2), `CHANGELOG.md` (seção "Não lançado").
 
