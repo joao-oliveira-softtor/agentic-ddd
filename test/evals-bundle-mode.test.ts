@@ -10,7 +10,7 @@ import {
   createScriptedAdapter,
   type ScriptedAction,
 } from '../scripts/evals/adapters/scripted';
-import { auditSubmission } from '../scripts/evals/audit';
+import { auditSubmission, scopeFindings } from '../scripts/evals/audit';
 import {
   manifestSchema,
   type AdapterRequest,
@@ -20,8 +20,12 @@ import {
   type RunManifest,
 } from '../scripts/evals/contracts';
 import { buildImplementationPrompt } from '../scripts/evals/implementation-prompt';
-import { withoutAgentFiles } from '../scripts/evals/implementation';
+import {
+  retryPolicy,
+  withoutAgentFiles,
+} from '../scripts/evals/implementation';
 import { sandboxCommand, sha256 } from '../scripts/evals/isolation';
+import { compileOutput, mutatedPaths } from '../scripts/evals/reference';
 import { runEvaluation } from '../scripts/evals/run';
 import { B0_ITEMS } from '../scripts/evals/tutorials';
 import {
@@ -66,6 +70,63 @@ bunTest(
   },
 );
 
+bunTest('the bundle prompt refuses a packet with no verify command', () => {
+  expect(() =>
+    buildImplementationPrompt({
+      mode: 'bundle',
+      item: 'entity:Task',
+      packet: 'PACKET-MARKER',
+      root: '/w/root',
+      configPath: '/w/root/agentic.config.ts',
+      specHash: SPEC,
+      file: null,
+      className: null,
+      method: null,
+      test: 'app/test/entity-Task.test.ts',
+      criteria: [],
+    }),
+  ).toThrow('Bundle packet shows no verify command');
+});
+
+bunTest(
+  'mutatedPaths lists added, removed and changed paths outside compile outputs',
+  () => {
+    const entry = (
+      hash: string,
+      kind: 'file' | 'directory' = 'file',
+      mode = 0o644,
+    ) => ({ kind, hash, mode, content: '' }) as const;
+    const before = new Map([
+      ['same', entry('a')],
+      ['content', entry('a')],
+      ['mode', entry('a')],
+      ['kind', entry('a')],
+      ['removed', entry('a')],
+      ['.agentic/domain.lock.json', entry('a')],
+      ['.agentic/runtime/x/SKILL.md', entry('a')],
+      ['.agentic/runtime-other', entry('a')],
+    ]);
+    const after = new Map([
+      ['same', entry('a')],
+      ['content', entry('b')],
+      ['mode', entry('a', 'file', 0o755)],
+      ['kind', entry('a', 'directory')],
+      ['added', entry('a')],
+      ['.agentic/domain.lock.json', entry('b')],
+      ['.agentic/runtime/x/SKILL.md', entry('b')],
+      ['.agentic/runtime-other', entry('b')],
+    ]);
+    expect(mutatedPaths(before, after, compileOutput).sort()).toEqual([
+      '.agentic/runtime-other',
+      'added',
+      'content',
+      'kind',
+      'mode',
+      'removed',
+    ]);
+  },
+);
+
 const METHOD = (body: string) =>
   `class Thing {\n  create(): void {${body}}\n  other(): void {\n    return;\n  }\n}\n`;
 const GROWN = METHOD('\n    const a = 1;\n    const b = 2;\n    return;\n  ');
@@ -79,8 +140,23 @@ bunTest(
     expect(grow(true)).toEqual([]);
     expect(grow()).toEqual(['Body line count changed: a.ts']);
     expect(grow(false)).toEqual(['Body line count changed: a.ts']);
+    expect(
+      scopeFindings(
+        'method:Thing.create',
+        SHORT,
+        GROWN,
+        'Thing',
+        'create',
+        'a.ts',
+      ),
+    ).toEqual(['Body line count changed: a.ts']);
   },
 );
+
+bunTest('bundle and neutral-python keep the default retry policy', () => {
+  expect(retryPolicy(true, 'bundle')).toBe('default');
+  expect(retryPolicy(true, 'neutral-python')).toBe('default');
+});
 
 const CLASS = 'class Money {\n  constructor(readonly v: number) {}\n}\n';
 const CLASS_GROWN =
