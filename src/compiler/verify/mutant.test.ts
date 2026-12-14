@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
 import { runMutant, type MutationRange } from './exercise';
-import type { TestCaseResult } from './test-run';
+import { runTests, type TestCaseResult } from './test-run';
 
 const RULE = `export function double(n: number): number {
   return n * 2;
@@ -49,6 +49,11 @@ beforeAll(async () => {
     "import { test } from 'bun:test';\nimport { Q } from './q';\ntest('q', () => {\n  const q = new Q();\n  while (!q.isEmpty()) q.pop();\n});\n",
   );
   await writeFile(join(root, 'rule.ts'), RULE);
+  // Two rows under one title (one key): only the first fails when `double` is emptied.
+  await writeFile(
+    join(root, 'each.test.ts'),
+    "import { expect, test } from 'bun:test';\nimport { double } from './rule';\ntest.each([[2, 4], [null, null]])('[covers: fn] rows', (n, want) => {\n  if (n === null) return void double(1);\n  expect(double(n)).toBe(want);\n});\n",
+  );
   await writeFile(join(root, 'other.ts'), 'export const x = { a: 1 };\n');
   await writeFile(join(root, 'rule.test.ts'), TEST);
   await mkdir(join(root, 'sub'));
@@ -264,6 +269,17 @@ test(
       await mutate(other('q.test.ts', 'q', 3), ranges, { timeoutMs: 1500 }),
     ).toBe('killed');
     expect(Date.now() - started).toBeLessThan(10_000);
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'test.each rows under one key: a row failing under the mutant kills it even if another row passes',
+  async () => {
+    const base = await runTests(['bun', 'test', './each.test.ts'], root);
+    const rows = base.cases.filter((c) => c.name.includes('rows'));
+    expect(rows).toHaveLength(2);
+    expect(await mutate(rows, [body(RULE, 'function double')])).toBe('killed');
   },
   CLI_TEST_TIMEOUT_MS,
 );

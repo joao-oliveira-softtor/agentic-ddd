@@ -10,7 +10,8 @@ import { COMMAND_TIMEOUT_MS } from './run-command';
 import { runTests, type TestCaseResult, type TestRun } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
-export type MutantOutcome = 'killed' | 'survived' | 'not-applied' | 'unsupported';
+export type MutantOutcome =
+  'killed' | 'survived' | 'not-applied' | 'unsupported';
 
 export interface MutationRange {
   readonly file: string;
@@ -98,6 +99,28 @@ const PRELOAD = fileURLToPath(
 );
 const caseKey = (c: TestCaseResult) => `${c.file}:${c.line}:${c.name}`;
 
+const tally = (cases: readonly TestCaseResult[], status?: 'passed') => {
+  const counts = new Map<string, number>();
+  for (const c of cases)
+    if (status === undefined || c.status === status)
+      counts.set(caseKey(c), (counts.get(caseKey(c)) ?? 0) + 1);
+  return counts;
+};
+
+// `test.each` rows share one key: count them, so a failing row is not hidden by a passing sibling.
+function diesUnder(
+  covering: readonly TestCaseResult[],
+  mutant: readonly TestCaseResult[],
+): boolean {
+  const wanted = tally(covering);
+  const passed = tally(mutant, 'passed');
+  const seen = tally(mutant);
+  return [...wanted].some(
+    ([key, n]) =>
+      (passed.get(key) ?? 0) < n || seen.get(key) !== passed.get(key),
+  );
+}
+
 /** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
 export async function runMutant(input: {
   command: readonly string[];
@@ -129,12 +152,7 @@ export async function runMutant(input: {
     );
     if (!(await Bun.file(marker).exists())) return 'not-applied';
     if (run.collectionError) return 'killed';
-    const passed = new Set(
-      run.cases.filter((c) => c.status === 'passed').map(caseKey),
-    );
-    return input.covering.every((c) => passed.has(caseKey(c)))
-      ? 'survived'
-      : 'killed';
+    return diesUnder(input.covering, run.cases) ? 'killed' : 'survived';
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
