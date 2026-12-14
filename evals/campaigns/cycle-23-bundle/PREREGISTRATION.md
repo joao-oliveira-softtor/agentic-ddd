@@ -28,7 +28,7 @@ Can a low-cost model (Haiku) implement from the compiled bundle (D10) and reach 
 
 ## Arms
 
-All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrectionsPerItem: 1`, `skillDatasets: []`, `authentication: oauth-token`, `repetitions: 2` (r1 and r2), `concurrency: 1`, `sourceRef` set at authorization (drafted against `origin/main` f00dda1). The prompt mode (`bundle` for B0, `neutral-python` for P0) makes the harness plan the 4 items of Items, not the 5 of the `tasks` tutorial.
+All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrectionsPerItem: 1`, `skillDatasets: []`, `authentication: oauth-token`, `repetitions: 2` (r1 and r2), `concurrency: 1`, `sourceRef` `set-at-authorization`, a placeholder replaced when the run is authorized (text drafted against `origin/main` f00dda1). The prompt mode (`bundle` for B0, `neutral-python` for P0) makes the harness plan the 4 items of Items, not the 5 of the `tasks` tutorial.
 
 | Arm | Configuration | Input given to the model | Model | Effort |
 |---|---|---|---|---|
