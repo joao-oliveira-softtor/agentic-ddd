@@ -161,8 +161,11 @@ export function exerciseFindings(
           },
         ],
       };
-    default:
+    case 'killed':
+    case undefined:
       return none;
+    default:
+      throw new Error('Caso não tratado: ' + String(outcome satisfies never));
   }
 }
 
