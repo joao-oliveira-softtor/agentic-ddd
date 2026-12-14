@@ -68,7 +68,7 @@ export interface GateInput {
   readonly exercise?: ReadonlyMap<string, MutantOutcome>;
 }
 
-export const RULE_PREFIXES = [
+const RULE_PREFIXES = [
   'invariant:',
   'method:',
   'usecase:',
@@ -80,28 +80,6 @@ export const ruleIds = (proposal: Proposal): string[] =>
   [...new Set([...proposal.delta.added, ...proposal.delta.modified])]
     .filter((id) => RULE_PREFIXES.some((prefix) => id.startsWith(prefix)))
     .sort();
-/** The finding of a mutant that no covering test noticed or that was never loaded; null otherwise. */
-export function exerciseFinding(
-  id: string,
-  outcome: MutantOutcome | undefined,
-  source: string | null,
-): Finding | null {
-  if (outcome === 'survived')
-    return {
-      code: 'verify.rule-not-exercised',
-      message: `${id}: every covering test still passes with its body removed`,
-      fix: 'make a test that covers it fail when the rule is not applied',
-      source,
-    };
-  if (outcome === 'not-applied')
-    return {
-      code: 'verify.rule-mutant-not-applied',
-      message: `${id}: the mutant of the rule could not be loaded`,
-      fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
-      source,
-    };
-  return null;
-}
 const MAX_FAILING_NAMED = 3;
 const at = (testCase: TestCaseResult): string =>
   `${testCase.file}:${testCase.line}`;
@@ -136,6 +114,41 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
     ? `; failing: ${named.join('; ')}${more > 0 ? `; and ${more} more` : ''}`
     : '';
 };
+
+/** G4 result of the mutant of a rule: `survived` fails; `not-applied` only warns, since the check did not run. */
+export function exerciseFindings(
+  id: string,
+  exercise: ReadonlyMap<string, MutantOutcome> | undefined,
+  firstCase: TestCaseResult | undefined,
+): { findings: Finding[]; warnings: Finding[] } {
+  const outcome = exercise?.get(id);
+  const source = firstCase ? at(firstCase) : null;
+  if (outcome === 'survived')
+    return {
+      findings: [
+        {
+          code: 'verify.rule-not-exercised',
+          message: `${id}: every covering test still passes with its body removed`,
+          fix: 'make a test that covers it fail when the rule is not applied',
+          source,
+        },
+      ],
+      warnings: [],
+    };
+  if (outcome === 'not-applied')
+    return {
+      findings: [],
+      warnings: [
+        {
+          code: 'verify.rule-mutant-not-applied',
+          message: `${id}: the code of the rule was not loaded in the test process, so the check did not run`,
+          fix: "load the rule's code in the test process with a direct `bun test` as verify.test; a test that runs the code in a subprocess cannot be checked",
+          source,
+        },
+      ],
+    };
+  return { findings: [], warnings: [] };
+}
 
 export function evaluateGates(input: GateInput): VerifyReport {
   const { proposal } = input;
@@ -234,12 +247,9 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
-    const outcome = exerciseFinding(
-      id,
-      input.exercise?.get(id),
-      cases[0] ? at(cases[0]) : null,
-    );
-    if (outcome) g4.push(outcome);
+    const exercised = exerciseFindings(id, input.exercise, cases[0]);
+    g4.push(...exercised.findings);
+    g4Warnings.push(...exercised.warnings);
     if (proposal.delta.modified.includes(id)) {
       for (const c of cases)
         g4Warnings.push({

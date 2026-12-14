@@ -3,7 +3,7 @@ import { sha256 } from '../canonical';
 import { EMPTY_IR } from '../diff';
 import { markApplied, parseProposal } from '../changes/proposal';
 import type { DomainLock } from '../lock';
-import { evaluateGates, type GateInput } from './gates';
+import { evaluateGates, exerciseFindings, type GateInput } from './gates';
 import type { MutantOutcome } from './exercise';
 import type { TestCaseResult } from './test-run';
 
@@ -265,16 +265,35 @@ describe('evaluateGates', () => {
       ]);
     });
 
-    test('not-applied fails and says how to fix it', () => {
+    test('not-applied only warns: G4 stays passed', () => {
       const result = g4('not-applied');
-      expect(result.findings).toEqual([
+      expect(result.status).toBe('passed');
+      expect(result.findings).toEqual([]);
+      expect(
+        result.warnings.filter((w) => w.code !== 'verify.rule-modified-review'),
+      ).toEqual([
         {
           code: 'verify.rule-mutant-not-applied',
-          message: `${RULE}: the mutant of the rule could not be loaded`,
-          fix: 'run verify with `bun test` as verify.test; the mutant could not be loaded',
+          message: `${RULE}: the code of the rule was not loaded in the test process, so the check did not run`,
+          fix: "load the rule's code in the test process with a direct `bun test` as verify.test; a test that runs the code in a subprocess cannot be checked",
           source: 'examples/orders/test/order.test.ts:20',
         },
       ]);
+    });
+
+    test('exerciseFindings: killed, no map and no entry give nothing; no case gives a null source', () => {
+      const none = { findings: [], warnings: [] };
+      const map = (o: MutantOutcome) => new Map([['r', o]]);
+      expect(exerciseFindings('r', map('killed'), undefined)).toEqual(none);
+      expect(exerciseFindings('r', undefined, undefined)).toEqual(none);
+      expect(exerciseFindings('r', new Map(), undefined)).toEqual(none);
+      expect(
+        exerciseFindings('r', map('survived'), undefined).findings[0]!.source,
+      ).toBe(null);
+      expect(
+        exerciseFindings('r', map('not-applied'), undefined).warnings[0]!
+          .source,
+      ).toBe(null);
     });
 
     test('killed and no entry leave G4 as it was', () => {
@@ -357,6 +376,42 @@ describe('evaluateGates', () => {
       'added invariant:Order/cancelamento-exige-motivo',
     );
     expect(g1.findings[1]!.message).toContain('modified usecase:cancel_order');
+  });
+
+  test('G2: a dirty check with no problem listed says compile --check failed', () => {
+    const g2 = evaluateGates(
+      input({ checkOk: false, checkProblems: [] }),
+    ).gates.find((g) => g.id === 'G2')!;
+    expect(g2.findings.map((f) => f.code)).toEqual(['verify.docs-outdated']);
+    expect(g2.findings[0]!.message).toBe('compile --check failed');
+  });
+
+  test('failing cases of a rule are reported sorted by file, line and name', () => {
+    const at = (file: string, line: number, name: string): TestCaseResult => ({
+      name,
+      file,
+      line,
+      status: 'failed',
+      covers: ['usecase:cancel_order'],
+    });
+    const cases = [
+      at('b.test.ts', 1, 'x'),
+      at('a.test.ts', 9, 'x'),
+      at('a.test.ts', 2, 'z'),
+      at('a.test.ts', 2, 'y'),
+    ];
+    const g4 = evaluateGates(
+      input({ tests: { exitCode: 1, cases: [...goodTests, ...cases] } }),
+    ).gates.find((g) => g.id === 'G4')!;
+    const order = g4.findings
+      .filter((f) => f.code === 'verify.test-failed')
+      .map((f) => `${f.source} ${f.message}`);
+    expect(order).toEqual([
+      'a.test.ts:2 test failed: y',
+      'a.test.ts:2 test failed: z',
+      'a.test.ts:9 test failed: x',
+      'b.test.ts:1 test failed: x',
+    ]);
   });
 
   test('G2 and G5: dirty check, failing command and failing suite', () => {

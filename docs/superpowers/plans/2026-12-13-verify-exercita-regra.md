@@ -36,8 +36,8 @@
 
 ## Regras para todas as tarefas
 
-- Worktree da PR A: `.claude/worktrees/verify-274` (branch `feat/verify-exercises-rule-274`). PR B: worktree nova da branch da A, branch `feat/verify-item-exercises-rule-274`. Sempre caminho absoluto ou `git -C`.
-- Comandos pesados sob `flock /tmp/agentic-ddd-medicao.lock <comando>`. Linha de base local: os comandos do job `ci` do `AGENTS.md` (`typecheck`, `lint`, `bun test --path-ignore-patterns='test/evals-*'`, `bun run agentic verify 0001` = `done`, `build`, `test:package`, `compile --check`, `skills:install --check`).
+- PR A na branch `feat/verify-exercises-rule-274`; PR B na branch `feat/verify-item-exercises-rule-274`, criada da A. Cada uma numa worktree própria.
+- Comandos pesados sob uma trava de arquivo quando a máquina é compartilhada. Linha de base local: os comandos do job `ci` do `AGENTS.md` (`typecheck`, `lint`, `bun test --path-ignore-patterns='test/evals-*'`, `bun run agentic verify 0001` = `done`, `build`, `test:package`, `compile --check`, `skills:install --check`).
 - Teste que chama processo (`bun test` aninhado, CLI) leva prazo explícito `CLI_TEST_TIMEOUT_MS` (ver #289), importado de onde os testes de CLI já importam.
 - `src/` sem `ts-pattern` e sem import de pasta (importe `.../index`). Códigos de erro novos entram em `src/contracts/codes.ts` com descrição, em ordem alfabética.
 - Commits pequenos, cada um dizendo por quê, o que mudou e como foi provado; identidade `@softtor.com.br`; sem coautoria. Apagar `coverage/`, `.metrics/` e `target/` antes de cada commit.
@@ -84,6 +84,8 @@ Regras (tabela "O que é mutado, por id" da spec):
 - [ ] Commit.
 
 ### Task 4: G4 em `verify <NNNN>`, doc e CHANGELOG
+
+> Revisto em 2026-12-13, depois do code-review da PR: `not-applied` virou aviso do G4, não finding (ADR-0016, D4). Onde esta tarefa diz que `not-applied` reprova, vale a ADR.
 
 **Arquivos:** `src/compiler/verify/index.ts`, `src/compiler/verify/gates.ts`, `src/compiler/verify/gates.test.ts`, `src/contracts/codes.ts`, `docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md` (linha do G4 na tabela de §8.2), `CHANGELOG.md` (seção "Não lançado").
 

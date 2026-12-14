@@ -9,12 +9,11 @@ import {
 import type { ProjectStatus, WorkItemStatus } from '../state';
 import { IGNORED_TEST_PATH } from '../static-tests';
 import {
-  RULE_PREFIXES,
-  exerciseFinding,
+  exerciseFindings,
   type Finding,
   type GateResult,
 } from './gates';
-import { mutationTargets, runMutant } from './exercise';
+import { exerciseRules, type MutantOutcome } from './exercise';
 import { hasTacticalElements, tacticalGate } from './tactical';
 import {
   commandCode,
@@ -22,7 +21,7 @@ import {
   runCommand,
   type CommandRun,
 } from './run-command';
-import { runTests, type TestRun } from './test-run';
+import { runTests, type TestCaseResult, type TestRun } from './test-run';
 import { posix, scopedTestCommand } from './test-scope';
 
 export interface ItemVerifyOptions {
@@ -123,29 +122,20 @@ export const typecheckFindings = (
         },
       ];
 
-/** I4: each rule of the item whose covering tests all passed must fail when its body is emptied. */
-async function exerciseFindings(
-  context: StateContext,
-  item: WorkItemStatus,
-  evidence: TestRun,
-): Promise<Finding[]> {
-  const { ir, config } = context.project;
-  const found: Finding[] = [];
-  for (const id of item.obligations) {
-    if (!RULE_PREFIXES.some((prefix) => id.startsWith(prefix))) continue;
-    const covering = evidence.cases.filter((c) => c.covers.includes(id));
-    if (covering.length === 0 || covering.some((c) => c.status !== 'passed'))
-      continue;
-    const ranges = mutationTargets(ir, config.root, id);
-    if (!ranges) continue;
-    const outcome = await runMutant({
-      command: config.verify.test,
-      root: config.root,
-      covering,
-      ranges,
-    });
-    const finding = exerciseFinding(id, outcome, item.source);
-    if (finding) found.push(finding);
+/** I4 findings from the mutant outcomes: a survivor fails, a mutant never loaded only warns (ADR-0016 D4). */
+export function exerciseGate(
+  outcomes: ReadonlyMap<string, MutantOutcome>,
+  cases: readonly TestCaseResult[],
+): { findings: Finding[]; warnings: Finding[] } {
+  const found: { findings: Finding[]; warnings: Finding[] } = {
+    findings: [],
+    warnings: [],
+  };
+  for (const id of outcomes.keys()) {
+    const first = cases.find((c) => c.covers.includes(id));
+    const one = exerciseFindings(id, outcomes, first);
+    found.findings.push(...one.findings);
+    found.warnings.push(...one.warnings);
   }
   return found;
 }
@@ -185,13 +175,18 @@ export async function verifyItem(
     (c) => c.name === 'typecheck',
   )?.command ?? ['bun', 'run', 'typecheck'];
   const typecheck = await runCommand(command, context.project.config.root);
-  const exercised =
+  // No point mutating code that does not compile; I5 already fails.
+  const exercised = exerciseGate(
     typecheck.exitCode === 0
-      ? await exerciseFindings(context, item, evidence)
-      : [];
-  // A mutant that could not be loaded only warns (ADR-0016 D4): it proves nothing about the tests.
-  const notApplied = exercised.filter(
-    (f) => f.code === 'verify.rule-mutant-not-applied',
+      ? await exerciseRules({
+          ir: context.project.ir,
+          root: context.project.config.root,
+          command: context.project.config.verify.test,
+          ids: item.obligations,
+          tests: evidence,
+        })
+      : new Map(),
+    evidence.cases,
   );
   const gates = [
     gate(
@@ -240,9 +235,9 @@ export async function verifyItem(
           source: `${t.file}:${t.line}`,
           fix: 'fix the code or the test until it passes',
         })),
-        ...exercised.filter((f) => !notApplied.includes(f)),
+        ...exercised.findings,
       ],
-      notApplied,
+      exercised.warnings,
     ),
     gate('I5', 'Typecheck', typecheckFindings(typecheck, command, item.source)),
   ];

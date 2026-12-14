@@ -2,7 +2,12 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { closureObligations, testFilesFor, typecheckFindings } from './item';
+import {
+  closureObligations,
+  exerciseGate,
+  testFilesFor,
+  typecheckFindings,
+} from './item';
 import { scopedTestCommand } from './test-scope';
 
 const ROOT = '/proj';
@@ -169,4 +174,28 @@ test('typecheckFindings: a failing typecheck keeps verify.item-typecheck-failed 
   expect(typecheckFindings({ ...failed, exitCode: 0 }, ['tsc'], null)).toEqual(
     [],
   );
+});
+
+test('exerciseGate: a survivor is a finding, a mutant never loaded only a warning, a killed one nothing', () => {
+  const cases = ['a', 'b', 'c'].map((n, i) => ({
+    name: n,
+    file: `t${i}.test.ts`,
+    line: i + 1,
+    status: 'passed' as const,
+    covers: [`method:X.${n}`],
+  }));
+  const out = exerciseGate(
+    new Map([
+      ['method:X.a', 'survived'],
+      ['method:X.b', 'not-applied'],
+      ['method:X.c', 'killed'],
+    ]),
+    cases,
+  );
+  expect(out.findings.map((f) => [f.code, f.source])).toEqual([
+    ['verify.rule-not-exercised', 't0.test.ts:1'],
+  ]);
+  expect(out.warnings.map((f) => [f.code, f.source])).toEqual([
+    ['verify.rule-mutant-not-applied', 't1.test.ts:2'],
+  ]);
 });
