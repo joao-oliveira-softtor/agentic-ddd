@@ -76,7 +76,7 @@ type Configuration = CampaignReport['configurations'][number];
 type Run = Configuration['runMetrics'][number];
 
 /** Execução inconclusiva: item sem resultado de infraestrutura ou de orçamento, ou relatório incompleto. */
-function inconclusiveRun(run: Run, requiresReview: boolean): boolean {
+export function inconclusiveRun(run: Run, requiresReview: boolean): boolean {
   if (run.status !== 'completed') return true;
   if (run.items.some((i) => i.state === 'infra_error' || i.state === 'not_run'))
     return true;
