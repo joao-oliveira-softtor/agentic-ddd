@@ -113,7 +113,7 @@ test('the pre-registration (0.3.1) states the P0 oracle and its limit; the six P
     '- M5, P0 tests visible (manager\'s choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.',
   );
   expect(text).toContain(
-    '- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API; later items import the accepted package through the API names.',
+    '- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API: a `tasks/` that answers the requests without the API names is accepted, as long as its behaviour on the drawn inputs is right.',
   );
   const expected = JSON.parse(await textOf('p0-tests/expected.json')) as Record<string, { sha256: string }>;
   expect(Object.values(expected).map((e) => e.sha256)).toEqual([

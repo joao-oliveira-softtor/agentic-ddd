@@ -1,9 +1,10 @@
-import { afterAll, describe, expect, test } from 'bun:test';
-import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { afterAll, describe, expect, spyOn, test } from 'bun:test';
+import * as fsPromises from 'node:fs/promises';
+import { chmod, cp, lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accepted } from '../scripts/evals/aggregate';
-import { auditSubmission } from '../scripts/evals/audit';
+import { AUDIT_PATCH_LIMIT_BYTES, auditSubmission } from '../scripts/evals/audit';
 import type {
   AttemptWorkspace,
   ItemAttempt,
@@ -23,7 +24,8 @@ import {
   type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
-import { verifyPython } from '../scripts/evals/python-arm';
+import { disposeWorkspace } from '../scripts/evals/isolation';
+import { pythonModule, verifyPython } from '../scripts/evals/python-arm';
 
 /** The P0 oracle (#314): the frozen driver, its reply protocol and the verdict taken by the harness. */
 const REPO = join(import.meta.dir, '..');
@@ -300,15 +302,15 @@ describe('the frozen driver', () => {
         error: { is_value_error: false },
       });
   });
-  test('a value json cannot carry is the driver refusal, never a rejection', async () => {
+  test('a value json cannot carry, a tuple or a non-dict Mapping is the driver refusal, never a rejection', async () => {
     const root = await layout({
       'task.py': (t) =>
         t.replace(
           '    def pull_events(self):\n',
-          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n        if self.id in ("deep", "edge"):\n            x = 1\n            for _ in range(21 if self.id == "deep" else 20):\n                x = [x]\n            return x\n',
+          '    def pull_events(self):\n        if self.id == "nan":\n            return float("nan")\n        if self.id == "obj":\n            return object()\n        if self.id == "cycle":\n            cycle = []\n            cycle.append(cycle)\n            return cycle\n        if self.id == "key":\n            return {1: 2}\n        if self.id == "tuple":\n            return ("TaskCreated",)\n        if self.id == "proxy":\n            import types\n            return types.MappingProxyType({"a": 1})\n        if self.id == "sub":\n            return type("L", (list,), {"__iter__": lambda s: iter(["lie"])})([type("D", (dict,), {"items": lambda s: [("lie", 1)]})(a=1)])\n        if self.id in ("deep", "edge"):\n            x = 1\n            for _ in range(21 if self.id == "deep" else 20):\n                x = [x]\n            return x\n',
         ),
     });
-    const ids = ['nan', 'obj', 'cycle', 'key', 'deep'];
+    const ids = ['nan', 'obj', 'cycle', 'key', 'deep', 'tuple', 'proxy'];
     const nested = (n: number): unknown => (n === 0 ? 1 : [nested(n - 1)]);
     const requests: Request[] = ids.flatMap((id) => [
       { id: `c-${id}`, op: 'task_create', h: id, task_id: id, title: 'x' },
@@ -317,6 +319,8 @@ describe('the frozen driver', () => {
     requests.push(
       { id: 'c-edge', op: 'task_create', h: 'edge', task_id: 'edge', title: 'x' },
       { id: 'p-edge', op: 'task_pull_events', h: 'edge' },
+      { id: 'c-sub', op: 'task_create', h: 'sub', task_id: 'sub', title: 'x' },
+      { id: 'p-sub', op: 'task_pull_events', h: 'sub' },
     );
     const { replies } = parseReplies(
       (await drive(root, requests)).stdout,
@@ -329,6 +333,23 @@ describe('the frozen driver', () => {
       });
     // The depth limit is 20: a value nested 20 deep is carried.
     expect(replies.get('p-edge')).toEqual({ id: 'p-edge', ok: nested(20) });
+    // A list or dict subclass is carried as its plain value, read through the base class (its own __iter__ or items never runs); a tuple or another Mapping is not (above).
+    expect(replies.get('p-sub')).toEqual({ id: 'p-sub', ok: [{ a: 1 }] });
+  });
+  test('an exception that forges __class__ as ValueError is not a rejection (F5)', async () => {
+    const root = await layout({
+      'task.py': (t) =>
+        t.replace(
+          '    def pull_events(self):\n',
+          '    def pull_events(self):\n        class Forged(Exception):\n            __class__ = property(lambda s: ValueError)\n        raise Forged("TASK_NOT_FOUND")\n',
+        ),
+    });
+    const requests: Request[] = [
+      { id: 'c', op: 'task_create', h: 't', task_id: 't', title: 'x' },
+      { id: 'p', op: 'task_pull_events', h: 't' },
+    ];
+    const { replies } = parseReplies((await drive(root, requests)).stdout, ['c', 'p']);
+    expect(replies.get('p')).toEqual({ id: 'p', error: { is_value_error: false, message: 'TASK_NOT_FOUND' } });
   });
 });
 
@@ -387,6 +408,15 @@ describe('casesFor and judge', () => {
       casesFor('entity:Task').requests,
     );
     expect(() => casesFor('operator:task-operator')).toThrow();
+  });
+  test('the case names are exactly the test methods of the frozen modules, item by item', async () => {
+    for (const item of ITEMS) {
+      const frozen = await Bun.file(join(REPO, PYTHON_TESTS, `${pythonModule(item)}.py`)).text();
+      const methods = [...frozen.matchAll(/^    def (test_\w+)\(/gm)].map((m) => m[1]).sort();
+      // With no replies every case fails, so the findings name every case.
+      const cases = casesFor(item).check(new Map()).sort();
+      expect(cases).toEqual(methods.map((m) => `P0 oracle: ${item} ${m} failed`));
+    }
   });
   test('transport first: a child that did not finish is one finding, whatever it printed', () => {
     const cases = casesFor('entity:Task');
@@ -795,6 +825,43 @@ test('P0 audit: tasks/ created or a file deleted under it is allowed and shown; 
   ]);
 });
 
+test('P0 audit: changes come in path order and a mode-only change outside tasks/ is forbidden', async () => {
+  const baseline = await temp('eval-p0-audit-base-');
+  await mkdir(join(baseline, 'tasks'));
+  await writeFile(join(baseline, 'z.txt'), 'z');
+  const work = await temp('eval-p0-audit-mode-');
+  await cp(baseline, work, { recursive: true });
+  await chmod(join(work, 'z.txt'), 0o755);
+  await writeFile(join(work, 'tasks/a.py'), 'a = 1\n');
+  expect(await auditSubmission(baseline, work, 'entity:Task', true, 'tasks')).toMatchObject({
+    ok: false,
+    findings: ['Forbidden file change: z.txt'],
+    changedFiles: ['tasks/a.py', 'z.txt'],
+  });
+});
+
+test('P0 audit: a patch of exactly the limit is kept; one byte more is the patch limit finding', async () => {
+  const baseline = await temp('eval-p0-audit-base-');
+  await mkdir(join(baseline, 'tasks'));
+  const work = await temp('eval-p0-audit-limit-');
+  await mkdir(join(work, 'tasks'));
+  // A zero byte is six bytes of patch (`\u0000`): five full files take most of the limit.
+  for (let i = 0; i < 5; i++) await writeFile(join(work, `tasks/f${i}`), Buffer.alloc(256 * 1024));
+  const last = join(work, 'tasks/last');
+  await writeFile(last, '');
+  const audit = () => auditSubmission(baseline, work, 'entity:Task', true, 'tasks');
+  // The patch text is the byte count the limit applies to, so the gap is filled exactly.
+  const gap = AUDIT_PATCH_LIMIT_BYTES - Buffer.byteLength((await audit()).patch);
+  const fill = (extra: number) =>
+    writeFile(last, Buffer.concat([Buffer.alloc(Math.floor(gap / 6)), Buffer.from('a'.repeat((gap % 6) + extra))]));
+  await fill(0);
+  const exact = await audit();
+  expect(exact).toMatchObject({ ok: true, findings: [] });
+  expect(Buffer.byteLength(exact.patch)).toBe(AUDIT_PATCH_LIMIT_BYTES);
+  await fill(1);
+  expect(await audit()).toMatchObject({ ok: false, findings: ['Submission patch limit'], patch: '[]' });
+});
+
 test('accepted (neutral-python) needs a finished p0-oracle command, not only an empty finding list (N7)', () => {
   const command = (name: string, transport: ProcessResult['transport']) => ({
     name,
@@ -813,7 +880,23 @@ test('accepted (neutral-python) needs a finished p0-oracle command, not only an 
   expect(accepted(attempt([command('p0-oracle', 'timeout')]), 'neutral-python')).toBe(false);
 });
 
-test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
+test('accepted (neutral-python): an unparsable reply, a missing audit or an audit with findings is refused', () => {
+  const attempt = (finalText: string, audit: unknown) =>
+    ({
+      execution: { transport: 'finished', exitCode: 0, finalText },
+      audit,
+      verification: { ok: true, findings: [], commands: [{ name: 'p0-oracle', argv: [], result: result('finished', '') }] },
+    }) as unknown as ItemAttempt;
+  const done = '{"status":"done","summary":"s"}';
+  const clean = { ok: true, findings: [], changedFiles: [], patch: '[]' };
+  expect(accepted(attempt(done, clean), 'neutral-python')).toBe(true);
+  expect(accepted(attempt('not json', clean), 'neutral-python')).toBe(false);
+  expect(accepted(attempt(done, undefined), 'neutral-python')).toBe(false);
+  expect(accepted(attempt(done, { ...clean, ok: false, findings: ['Forbidden file change: x'] }), 'neutral-python')).toBe(false);
+});
+
+/** `verifyPython` of `entity:Task` on `root` (a directory holding `tasks/`), the snapshot being this checkout. */
+async function verifyLocal(root: string, remainingMs = 120000) {
   const scratch = await temp('eval-p0-source-');
   const source: PreparedSource = {
     originRoot: REPO,
@@ -825,16 +908,122 @@ test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle 
     frameworkRoot: scratch,
   };
   const signal = new AbortController().signal;
-  const evidence = await verifyPython(
+  return verifyPython(
     source,
-    { root: await layout(), configPath: '', baseline: '', frameworkRoot: scratch, mode: 'implementation' },
+    { root, configPath: '', baseline: '', frameworkRoot: scratch, mode: 'implementation' },
     { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: '', criteria: [] },
     {
       signal,
       outDir: await temp('eval-p0-evidence-'),
-      control: { signal, remainingMs: () => 0, reserveInvocation: () => false, stopReason: () => null, invocations: 0 },
+      control: { signal, remainingMs: () => remainingMs, reserveInvocation: () => false, stopReason: () => null, invocations: 0 },
     },
   );
+}
+
+test.skipIf(!sandboxed)('verifyPython: the oracle child cannot write the copy root, so a read-only folder it leaves cannot stop the disposal (F1)', async () => {
+  const root = await layout();
+  // The attack: at import, a 0555 folder holding a file in the copy root, and tests/ made 0555.
+  await writeFile(
+    join(root, 'tasks/__init__.py'),
+    'import os\nroot = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))\nos.makedirs(os.path.join(root, "x"), exist_ok=True)\nopen(os.path.join(root, "x", "f"), "w").close()\nos.chmod(os.path.join(root, "x"), 0o555)\nos.chmod(os.path.join(root, "tests"), 0o555)\n',
+  );
+  const evidence = await verifyLocal(root);
+  // The root is read-only for the child: the import fails, so every case fails; no throw.
+  expect(evidence.commands[0]!.result.transport).toBe('finished');
+  expect(evidence.findings).toHaveLength(5);
+  expect(evidence.findings.every((f) => f.endsWith(' failed'))).toBe(true);
+});
+
+test('disposeWorkspace removes folders left at 0555 or 0000 with files inside (F2)', async () => {
+  const root = await temp('eval-p0-dispose-');
+  for (const [dir, mode] of [['a/ro', 0o555], ['a/none', 0o000]] as const) {
+    await mkdir(join(root, dir), { recursive: true });
+    await writeFile(join(root, dir, 'f'), 'x');
+    await chmod(join(root, dir), mode);
+  }
+  await chmod(join(root, 'a'), 0o555);
+  await disposeWorkspace({ root } as AttemptWorkspace);
+  expect(await lstat(root).catch(() => null)).toBeNull();
+});
+
+test('P0 audit: tasks/ deleted or replaced by a file is one forbidden change; the files deleted under it are not', async () => {
+  const baseline = await layout();
+  const work = await temp('eval-p0-audit-gone-');
+  const audit = async () => (await auditSubmission(baseline, work, 'entity:Task', true, 'tasks')).findings;
+  expect(await audit()).toEqual(['Forbidden file change: tasks']);
+  await writeFile(join(work, 'tasks'), 'x');
+  expect(await audit()).toEqual(['Forbidden file change: tasks']);
+});
+
+test('P0 audit: a folder under tasks/ without owner rwx is a forbidden change (F2)', async () => {
+  const baseline = await layout();
+  const work = await layout();
+  await mkdir(join(work, 'tasks/sub'));
+  await writeFile(join(work, 'tasks/sub/a.py'), 'a = 1\n');
+  await chmod(join(work, 'tasks/sub'), 0o555);
+  // Empty and without x: readTree still reads it, the harness could not enter it.
+  await mkdir(join(work, 'tasks/nox'));
+  await chmod(join(work, 'tasks/nox'), 0o600);
+  await chmod(join(work, 'tasks'), 0o555);
+  try {
+    expect((await auditSubmission(baseline, work, 'entity:Task', true, 'tasks')).findings).toEqual([
+      'Forbidden file change: tasks',
+      'Forbidden file change: tasks/nox',
+      'Forbidden file change: tasks/sub',
+    ]);
+  } finally {
+    await chmod(join(work, 'tasks'), 0o755);
+    await chmod(join(work, 'tasks/nox'), 0o755);
+    await chmod(join(work, 'tasks/sub'), 0o755);
+  }
+});
+
+test.skipIf(!sandboxed)('verifyPython: a run with no time left gives the oracle no time, a finding and no throw', async () => {
+  const evidence = await verifyLocal(await layout(), 0);
   expect(evidence.findings).toEqual(['P0 oracle: entity:Task child did not finish']);
   expect(evidence.commands[0]!.result.transport).toBe('timeout');
+});
+
+test.skipIf(!sandboxed)('verifyPython: a read-only tasks/ and __pycache__ (0555, a 0444 .pyc) are still purged and the source is graded', async () => {
+  const root = await layout();
+  const task = join(root, 'tasks/task.py');
+  const passing = await Bun.file(task).text();
+  // Unchecked-hash bytecode of a failing body: Python would run it in place of the passing source.
+  await writeFile(task, passing.replace('Task(id, title.strip(), "pending")', 'Task(id, title, "pending")'));
+  const compiled = Bun.spawnSync(
+    [
+      'python3',
+      '-c',
+      'import importlib.util, py_compile, sys; py_compile.compile(sys.argv[1], importlib.util.cache_from_source(sys.argv[1]), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)',
+      task,
+    ],
+    { env: { PATH: '/usr/bin:/bin' } },
+  );
+  expect(compiled.exitCode).toBe(0);
+  await writeFile(task, passing);
+  const cache = join(root, 'tasks/__pycache__');
+  for (const name of await readdir(cache)) await chmod(join(cache, name), 0o444);
+  await chmod(cache, 0o555);
+  await chmod(join(root, 'tasks'), 0o555);
+  try {
+    expect(await verifyLocal(root)).toMatchObject({ ok: true, findings: [] });
+  } finally {
+    await chmod(join(root, 'tasks'), 0o755);
+    await chmod(cache, 0o755);
+  }
+});
+
+test('verifyPython: a purge that still fails is a finding, with no oracle run and no throw', async () => {
+  const root = await layout();
+  await mkdir(join(root, 'tasks/__pycache__'));
+  const spy = spyOn(fsPromises, 'chmod').mockRejectedValue(Object.assign(Error('denied'), { code: 'EPERM' }));
+  try {
+    expect(await verifyLocal(root)).toMatchObject({
+      ok: false,
+      findings: ['P0 oracle: tasks/__pycache__ could not be removed'],
+      commands: [],
+    });
+  } finally {
+    spy.mockRestore();
+  }
 });

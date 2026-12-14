@@ -2,7 +2,7 @@
 
 Version: 0.3.2
 Date: 2026-12-14
-Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
+Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log), and in 0.3.1 by the owner's decision of 2026-12-14 that moves the P0 verdict out of the submitted process (change log). sourceRef and the money budget are set when the run is authorized.
 
 This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests are in `evals/campaigns/cycle-23-bundle/manifests` and are checked against this text by `test/evals-bundle-campaign.test.ts`. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
@@ -154,7 +154,7 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
 - B0 acceptance criteria (manager's choice, open for review): they are read from `changes/archive/0001-tasks/proposal.md`, because `agentic apply` archives the proposal.
 - B0 preparation on the host (manager's choice, open for review): `agentic compile`, the commit and `agentic apply` run outside the sandbox, because they process only the harness's versioned input, never executor code.
 - M5, P0 tests visible (manager's choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.
-- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API; later items import the accepted package through the API names.
+- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API: a `tasks/` that answers the requests without the API names is accepted, as long as its behaviour on the drawn inputs is right.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
 - Known limit (coordinator, 2026-12-14): the per-item verification can be forged by an executor that writes, on purpose, a test that changes the configuration during the item's run; the read-only final certification is what catches it. Tracked in #318, which predates this campaign and applies to every prompt mode.
 
