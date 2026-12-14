@@ -3,6 +3,8 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareBundleBaseline } from '../scripts/evals/bundle-baseline';
+import { certifyChange } from '../scripts/evals/implementation';
+import { finalVerificationState } from '../scripts/evals/final-verification';
 import { verifySubmission } from '../scripts/evals/reference';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
 import type { ProjectStatus } from '@agentic-ddd/compiler';
@@ -194,4 +196,46 @@ test('the B0 verifier refuses code that rewrites tsconfig.json while compile loa
     'Verifier workspace mutated by submitted code: tsconfig.json',
   );
   expect(evidence.ok).toBe(false);
+}, 600000);
+
+test('the B0 certification refuses code that rewrites tsconfig.json while compile loads it', async () => {
+  const { source, root } = await prepared();
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(certified?.report).toBeNull();
+  expect(certified?.command.name).toBe('compile-change');
+}, 600000);
+
+test('the B0 certification runs verify 0001 read-only: an accepted test that rewrites tsconfig.json fails', async () => {
+  const { source, root } = await prepared();
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+    false,
+  );
+  // An accepted executor test rewrites tsconfig.json while `verify 0001` runs it, before the typecheck;
+  // the type error only passes the typecheck if that write lands.
+  await writeFile(
+    join(root, 'app/test/rewrite.test.ts'),
+    `import { test } from 'bun:test';
+import { writeFileSync } from 'node:fs';
+const typeError: string = 1;
+test('rewrites tsconfig.json', () => {
+  writeFileSync('tsconfig.json', '{"compilerOptions":{"noCheck":true}}');
+});
+`,
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(finalVerificationState(certified)).toBe('behavior_failed');
 }, 600000);

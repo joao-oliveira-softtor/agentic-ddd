@@ -50,7 +50,12 @@ import {
 import { completeItem } from './solutions/matriculas';
 import { cliArgv, requireFinished, workspaceCommand } from './commands';
 import { parseImplementationReply } from './judge';
-import { oracleGreen, verifySubmission } from './reference';
+import {
+  compileOutput,
+  mutatedPaths,
+  oracleGreen,
+  verifySubmission,
+} from './reference';
 
 async function query(
   source: PreparedSource,
@@ -525,6 +530,77 @@ function syntheticFailure(message: string): AdapterResult {
     evidence: [],
     diagnostic: message,
   };
+}
+/**
+ * `verify 0001` on a read-only copy of the accepted baseline. B0 first compiles a writable copy (the
+ * accepted bodies moved the source coordinates); compile runs the accepted code, so any change outside
+ * its own outputs fails the certification, and `verify 0001`, which runs the accepted tests, reads a
+ * new read-only copy of the result.
+ */
+export async function certifyChange(
+  source: PreparedSource,
+  baseline: string,
+  bundle: boolean,
+  runOptions: RunOptions,
+): Promise<BenchmarkResult['finalVerification']> {
+  const verify = async (root: string) => {
+    // B0 masks the authored skill here too, as during the turn (M3).
+    const workspace = await createAttemptWorkspace(
+      source,
+      root,
+      'skills',
+      bundle ? [join(source.frameworkRoot, 'skills')] : undefined,
+    );
+    try {
+      const command = await workspaceCommand(
+        workspace,
+        'verify-change',
+        cliArgv(workspace, ['verify', '0001', '--json']),
+        runOptions,
+        join(runOptions.outDir, 'verify-change'),
+      );
+      try {
+        return {
+          report: parseFinalReport(JSON.parse(command.result.stdout)),
+          command,
+        };
+      } catch {
+        return { report: null, command };
+      }
+    } finally {
+      await disposeWorkspace(workspace);
+    }
+  };
+  if (!bundle) return verify(baseline);
+  const workspace = await createAttemptWorkspace(
+    source,
+    baseline,
+    'implementation',
+  );
+  try {
+    const compiled = await workspaceCommand(
+      workspace,
+      'compile-change',
+      cliArgv(workspace, ['compile']),
+      runOptions,
+      join(runOptions.outDir, 'compile-change'),
+    );
+    const mutated = await Promise.all([
+      readTree(baseline),
+      readTree(workspace.root),
+    ]).then(
+      ([before, after]) =>
+        mutatedPaths(before, after, compileOutput).length > 0,
+      () => true,
+    );
+    return compiled.result.transport !== 'finished' ||
+      compiled.result.exitCode !== 0 ||
+      mutated
+      ? { report: null, command: compiled }
+      : await verify(workspace.root);
+  } finally {
+    await disposeWorkspace(workspace);
+  }
 }
 export async function evaluateImplementation(
   manifest: RunManifest,
@@ -1020,50 +1096,12 @@ export async function evaluateImplementation(
       !options.signal.aborted &&
       !options.control?.stopReason()
     ) {
-      // B0: a writable copy, compiled first (the accepted bodies moved the source coordinates).
-      const workspace = await createAttemptWorkspace(
+      result.finalVerification = await certifyChange(
         source,
         baseline,
-        bundle ? 'implementation' : 'skills',
+        bundle,
+        runOptions,
       );
-      try {
-        const compiled = bundle
-          ? await workspaceCommand(
-              workspace,
-              'compile-change',
-              cliArgv(workspace, ['compile']),
-              runOptions,
-              join(runOptions.outDir, 'compile-change'),
-            )
-          : null;
-        const compileFailed =
-          compiled !== null &&
-          (compiled.result.transport !== 'finished' ||
-            compiled.result.exitCode !== 0);
-        const command =
-          compiled && compileFailed
-            ? compiled
-            : await workspaceCommand(
-                workspace,
-                'verify-change',
-                cliArgv(workspace, ['verify', '0001', '--json']),
-                runOptions,
-                join(runOptions.outDir, 'verify-change'),
-              );
-        let report: BenchmarkResult['finalVerification'] = null;
-        try {
-          if (compileFailed) throw Error('compile failed');
-          report = {
-            report: parseFinalReport(JSON.parse(command.result.stdout)),
-            command,
-          };
-        } catch {
-          report = { report: null, command };
-        }
-        result.finalVerification = report;
-      } finally {
-        await disposeWorkspace(workspace);
-      }
     }
     if (routing?.reviewer)
       result.review =
