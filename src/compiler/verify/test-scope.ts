@@ -17,6 +17,12 @@ function mayBeFlagValue(args: readonly string[], i: number): boolean {
   );
 }
 
+/** True when a path of the `bun test` command may be a flag's value (`--preload ./setup.ts`), so the command cannot be narrowed. */
+export const hasAmbiguousPath = (command: readonly string[]): boolean => {
+  const args = command.slice(2);
+  return args.some((_, i) => mayBeFlagValue(args, i));
+};
+
 /** No configured scope means every file is in scope; '' is the root itself. */
 const underAny = (file: string, scopes: readonly string[]): boolean =>
   scopes.length === 0 ||
@@ -37,8 +43,7 @@ export function scopedTestCommand(
   files: readonly string[],
 ): string[] | null {
   const args = command.slice(2);
-  if (command[1] !== 'test' || args.some((_, i) => mayBeFlagValue(args, i)))
-    return [...command];
+  if (command[1] !== 'test' || hasAmbiguousPath(command)) return [...command];
   const scopes = args
     .filter(isPath)
     .map((arg) => posix(relative(root, resolve(root, arg))));

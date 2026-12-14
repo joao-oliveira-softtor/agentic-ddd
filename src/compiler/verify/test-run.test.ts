@@ -210,6 +210,22 @@ describe('runTests', () => {
       expect(Date.now() - started).toBeLessThan(10_000);
       expect(run.collectionError).toContain('JUnit');
       expect(run.exitCode).toBe(1);
+      expect(run.timedOut).toBe(true);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a run that finishes in time, with or without a deadline, is not timedOut',
+    async () => {
+      await writeFile(
+        join(dir, 'a.test.ts'),
+        "import { test } from 'bun:test';\ntest('ok', () => {});\n",
+      );
+      expect((await runTests(['bun', 'test'], dir)).timedOut).toBeUndefined();
+      expect(
+        (await runTests(['bun', 'test'], dir, {}, 60_000)).timedOut,
+      ).toBeUndefined();
     },
     CLI_TEST_TIMEOUT_MS,
   );

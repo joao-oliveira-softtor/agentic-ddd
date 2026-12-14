@@ -21,6 +21,8 @@ export interface TestRun {
   readonly collectionError?: string;
   /** The run died or Bun printed an unhandled error: its result says nothing about the tests. */
   readonly crashed?: true;
+  /** The run hit its deadline and was killed (only a run given one). */
+  readonly timedOut?: true;
   readonly exitCode: number;
   readonly cases: TestCaseResult[];
 }
@@ -101,10 +103,14 @@ async function execute(
   cwd: string,
   env: Record<string, string>,
   timeoutMs: number | undefined,
-): Promise<{ exitCode: number; stderr: string }> {
+): Promise<{ exitCode: number; stderr: string; timedOut?: true }> {
   if (timeoutMs !== undefined) {
     const result = await run(args, cwd, { env, timeoutMs });
-    return { exitCode: result.code ?? 1, stderr: result.stderr };
+    return {
+      exitCode: result.code ?? 1,
+      stderr: result.stderr,
+      ...(result.timedOut ? { timedOut: true as const } : {}),
+    };
   }
   const proc = Bun.spawn(args, {
     cwd,
@@ -151,14 +157,17 @@ export async function runTests(
   const dir = await mkdtemp(join(tmpdir(), 'agentic-verify-'));
   const outfile = join(dir, 'junit.xml');
   try {
-    const { exitCode, stderr } = await execute(
+    const { exitCode, stderr, timedOut } = await execute(
       [...command, '--reporter=junit', `--reporter-outfile=${outfile}`],
       cwd,
       { ...process.env, [VERIFY_ENV]: '1', ...env },
       timeoutMs,
     );
     const xml = await readFile(outfile, 'utf8').catch(() => '');
-    return summarize(exitCode, stderr, xml);
+    return {
+      ...summarize(exitCode, stderr, xml),
+      ...(timedOut ? { timedOut } : {}),
+    };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
