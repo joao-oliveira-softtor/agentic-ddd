@@ -65,12 +65,15 @@ function useCaseTargets(ir: IR, root: string, id: string) {
 function invariantTargets(ir: IR, root: string, id: string) {
   const entity = ir.entities.find((e) => e.invariants.some((i) => i.id === id));
   const inv = entity?.invariants.find((i) => i.id === id);
+  // An entity that declares no method has no body to mutate: no outcome, as for operator and valueobject.
   if (entity && inv)
-    return ranges(
-      entity.methods
-        .filter((m) => inv.on === null || m.id === inv.on)
-        .map((m) => bodyOf(root, entity, m)),
-    );
+    return entity.methods.length === 0
+      ? null
+      : ranges(
+          entity.methods
+            .filter((m) => inv.on === null || m.id === inv.on)
+            .map((m) => bodyOf(root, entity, m)),
+        );
   const u = ir.useCases.find((x) => x.invariants?.some((i) => i.id === id));
   return u ? ranges([executeOf(root, u)]) : null;
 }

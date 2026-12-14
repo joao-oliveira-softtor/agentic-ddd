@@ -74,7 +74,7 @@ O corpo é achado na AST do TypeScript a partir da classe dona: a classe é a qu
 | `invariant:E/x` com `on` nulo | idem | os corpos de todos os métodos de `E` na IR, juntos, num mutante só |
 | `invariant:U/x` de um use-case | `ir.useCases[U].invariants[x]` | o corpo de `execute` de `U` |
 | `operator:`, `valueobject:`, `invariant:` de value object | — | sem corpo por desenho: a conferência não roda, não há aviso e nada muda para esse id |
-| método ou use-case que existe no IR mas cujo corpo não foi achado no código-fonte (nome entre aspas ou calculado, classe ausente, método sem corpo, entidade sem método) | — | corpo não achado: **aviso** `verify.rule-exercise-unsupported`, sem rodar mutante e sem mudar o status |
+| método ou use-case que existe no IR mas cujo corpo não foi achado no código-fonte (nome calculado, classe ausente, método sem corpo) | — | corpo não achado: **falha** `verify.rule-body-not-found`, sem rodar mutante |
 
 ### Como o mutante roda
 
@@ -91,7 +91,7 @@ Avaliado nesta ordem:
 | Resultado | Quando | Efeito |
 |---|---|---|
 | sem suporte | o `verify.test` não é `bun test` direto | **aviso** `verify.rule-exercise-unsupported` no G4 (ou no I4), sem mudar o status: é configuração do projeto, e a correção é usar `bun test` direto no `verify.test` |
-| corpo não achado | o dono da regra existe no IR, mas o corpo que a implementa não foi achado no código-fonte | **aviso** `verify.rule-exercise-unsupported` (mensagem própria), sem mudar o status: operator e valueobject não têm corpo por desenho e não geram aviso. Sem o aviso, a regra passaria sem ser conferida e sem ninguém saber; a correção é declarar o método com nome simples na classe decorada |
+| corpo não achado | o dono da regra existe no IR, mas o corpo que a implementa não foi achado no código-fonte (nome calculado, classe ausente, método sem corpo); o nome entre aspas é achado, porque o IR guarda `String(key)` | **falha** `verify.rule-body-not-found`, pelo mesmo critério de "mutante não aplicado": o autor pode corrigir, declarando o método com nome simples na classe decorada. operator, valueobject e entidade sem método não têm corpo por desenho e não geram resultado |
 | não aplicado | o marcador não existe: nenhum teste que cobre a regra carregou o código dela no processo de teste (o teste não importa o código, só importa o tipo, ou o roda num subprocesso) | finding `verify.rule-mutant-not-applied`: falha. Tem correção: um teste que cobre a regra e carrega o código dela no processo de teste. Um aviso aqui deixaria passar o teste vazio que nem importa a regra, que é o caso da #274 |
 | morto | algum caso que cobre o id não saiu `passed` no JUnit do mutante (falhou, foi pulado ou sumiu), ou a rodada morreu (JUnit ausente ou inválido, como no prazo estourado) ou o Bun acusou erro não tratado entre testes. Uma saída diferente de zero só por fora dos testes (limite de cobertura, um preload) não mata: a regra segue para "sobreviveu" | nada |
 | sobreviveu | todos os casos que cobrem o id saíram `passed` | finding `verify.rule-not-exercised`: falha |
@@ -126,7 +126,7 @@ Um projeto com uma regra em que nenhum teste com `covers` depende do corpo dela 
 - Regra cujos testes só rodam o código num subprocesso (CLI, servidor) falha com `verify.rule-mutant-not-applied` até ganhar um teste que carregue o código no processo de teste.
 - `verify.test` que não é `bun test` direto: nenhuma regra é conferida, com um aviso `verify.rule-exercise-unsupported` por regra.
 - Critérios de aceite (`criterion:`) não têm código próprio e não são mutados.
-- Sem alvo por desenho (`operator:`, `valueobject:`): continuam só com a cobertura declarada, sem aviso. Corpo não achado no código-fonte: aviso `verify.rule-exercise-unsupported`.
+- Sem alvo por desenho (`operator:`, `valueobject:`): continuam só com a cobertura declarada, sem aviso. Corpo não achado no código-fonte: falha `verify.rule-body-not-found`.
 - O Windows não foi medido localmente.
 
 ## O que fica com quem constrói

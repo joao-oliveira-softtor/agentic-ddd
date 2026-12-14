@@ -23,6 +23,10 @@ export function findDecoratedClass(
   return visit(sf) ?? null;
 }
 
+// O IR guarda `String(key)` do decorator: `'cancel'() {}` e `cancel() {}` são `cancel`.
+const nameText = (n: ts.PropertyName): string =>
+  'text' in n ? n.text : n.getText();
+
 // Acha a implementação (a que tem corpo; não uma assinatura de overload) do método pelo nome (e por ser estático ou não, se dado); a linha do @Invariant de um método não é a do @AgentMethod.
 export function findMethod(
   cls: ts.ClassDeclaration,
@@ -34,7 +38,7 @@ export function findMethod(
       (m): m is ts.MethodDeclaration =>
         ts.isMethodDeclaration(m) &&
         m.body !== undefined &&
-        m.name.getText() === name &&
+        nameText(m.name) === name &&
         (isStatic === undefined ||
           isStatic ===
             (ts.getModifiers(m) ?? []).some(

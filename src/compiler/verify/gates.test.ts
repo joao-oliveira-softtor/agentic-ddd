@@ -294,16 +294,14 @@ describe('evaluateGates', () => {
       ]);
     });
 
-    test('not-found only warns, with the unsupported code: G4 stays passed', () => {
+    test('not-found fails G4 with its own code: the author can fix it', () => {
       const result = g4('not-found');
-      expect(result.status).toBe('passed');
-      expect(
-        result.warnings.filter((w) => w.code !== 'verify.rule-modified-review'),
-      ).toEqual([
+      expect(result.status).toBe('failed');
+      expect(result.findings).toEqual([
         {
-          code: 'verify.rule-exercise-unsupported',
-          message: `${RULE}: the body that implements it was not found in its source, so it was not checked that a test exercises it`,
-          fix: 'declare it with a plain method name on its decorated class',
+          code: 'verify.rule-body-not-found',
+          message: `${RULE}: the body that implements it was not found in its source, so it could not be checked that a test exercises it`,
+          fix: 'declare it as a method with a plain name on its decorated class, then run agentic compile',
           source: 'examples/orders/test/order.test.ts:20',
         },
       ]);

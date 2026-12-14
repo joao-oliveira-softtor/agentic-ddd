@@ -87,6 +87,8 @@ describe('mutationTargets (two candidates of each kind)', () => {
     'class B { m1() { return 3; } m2() { return 4; } execute() { return 5; } }',
     '@Dec()',
     "class Q { 'cancel'() { return 6; } }",
+    '@Dec()',
+    'class K { [k]() { return 7; } }',
     '',
   ].join('\n');
   let dir: string;
@@ -125,13 +127,24 @@ describe('mutationTargets (two candidates of each kind)', () => {
       },
     ],
   } as unknown as IR;
-  // A quoted method name is not found by `findMethod`.
-  const quoted = {
+  // The IR records `String(key)`: a quoted name is `cancel`, a computed one has no plain name.
+  const names = {
     entities: [
       {
         source: 'a.ts:5',
         methods: [{ id: 'method:Q.cancel', name: 'cancel', static: false }],
         invariants: [{ id: 'invariant:Q/all', on: null }],
+      },
+      {
+        source: 'a.ts:7',
+        methods: [{ id: 'method:K.k', name: 'k', static: false }],
+        invariants: [{ id: 'invariant:K/all', on: null }],
+      },
+      // Declares no method: an entity invariant has no body to mutate.
+      {
+        source: 'a.ts:1',
+        methods: [],
+        invariants: [{ id: 'invariant:E/all', on: null }],
       },
     ],
     useCases: [],
@@ -167,10 +180,18 @@ describe('mutationTargets (two candidates of each kind)', () => {
     ])
       expect(mutationTargets(fake, dir, id)).toBeNull();
   });
-  test('a rule that is in the IR but whose body is not in the source has an empty target list', () => {
+  test('a quoted method name is found, a computed one is not', () => {
+    expect(
+      (mutationTargets(names, dir, 'method:Q.cancel') ?? []).map((r) =>
+        SRC.slice(r.start, r.end),
+      ),
+    ).toEqual(['{ return 6; }']);
+    expect(mutationTargets(names, dir, 'method:K.k')).toEqual([]);
+    expect(mutationTargets(names, dir, 'invariant:K/all')).toEqual([]);
     expect(mutationTargets(fake, dir, 'usecase:no-execute')).toEqual([]);
-    expect(mutationTargets(quoted, dir, 'method:Q.cancel')).toEqual([]);
-    expect(mutationTargets(quoted, dir, 'invariant:Q/all')).toEqual([]);
+  });
+  test('an entity invariant on an entity with no methods has no body by design', () => {
+    expect(mutationTargets(names, dir, 'invariant:E/all')).toBeNull();
   });
 });
 
