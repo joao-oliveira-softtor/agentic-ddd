@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { accepted, campaignSchema } from '../scripts/evals/aggregate';
+import { accepted, aggregateCampaign, campaignSchema } from '../scripts/evals/aggregate';
 import {
   createScriptedAdapter,
   type ScriptedAction,
@@ -17,9 +17,11 @@ import {
   type RunManifest,
   type Usage,
 } from '../scripts/evals/contracts';
+import { classifyBundle } from '../scripts/evals/bundle-reading';
 import { BUNDLE_HIDDEN } from '../scripts/evals/implementation';
 import { createAttemptWorkspace, disposeWorkspace } from '../scripts/evals/isolation';
 import { PYTHON_TESTS, pythonModule, verifyPython } from '../scripts/evals/python-arm';
+import { writeReport } from '../scripts/evals/report';
 import { runEvaluation } from '../scripts/evals/run';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
 import { B0_ITEMS } from '../scripts/evals/tutorials';
@@ -175,8 +177,8 @@ const usage = (): Usage => ({
   },
 });
 
-async function runRehearsal() {
-  const manifest = await rehearsalManifest('HEAD');
+async function runRehearsal(run = 'b0-r1') {
+  const manifest = await rehearsalManifest('HEAD', run);
   const tries = new Map<string, number>();
   const portHashes: string[] = [];
   const adapter: EvalAdapter = {
@@ -212,7 +214,7 @@ async function runRehearsal() {
   };
   const report: EvalReport = await runEvaluation(manifest, {
     sourceRoot: fixture.source.originRoot,
-    outDir: join(out, 'run'),
+    outDir: join(out, 'runs', run),
     real: false,
     signal: new AbortController().signal,
     adapters: new Map([['b0-haiku-bundle', adapter]]),
@@ -220,8 +222,11 @@ async function runRehearsal() {
   return { report, portHashes };
 }
 
-let cached: ReturnType<typeof runRehearsal> | undefined;
-const rehearse = () => (cached ??= runRehearsal());
+const cached = new Map<string, ReturnType<typeof runRehearsal>>();
+const rehearse = (run = 'b0-r1') => {
+  if (!cached.has(run)) cached.set(run, runRehearsal(run));
+  return cached.get(run)!;
+};
 
 test('rehearsal: 4 items accepted, one correction, 5 invocations, verify 0001 done, the port untouched', async () => {
   const { report, portHashes } = await rehearse();
@@ -291,8 +296,8 @@ for name, text in files.items():
 print(json.dumps({"status": "done", "summary": json.dumps(info)}))
 `;
 
-async function runPythonRehearsal() {
-  const manifest = await rehearsalManifest('HEAD', 'p0-r1');
+async function runPythonRehearsal(run = 'p0-r1') {
+  const manifest = await rehearsalManifest('HEAD', run);
   const reference = Object.fromEntries(
     await Promise.all(
       SOLUTION_FILES.map(async (f) => [f, await readFile(join(PYTHON_SOLUTION, f), 'utf8')] as const),
@@ -324,14 +329,17 @@ async function runPythonRehearsal() {
   };
   return runEvaluation(manifest, {
     sourceRoot: fixture.source.originRoot,
-    outDir: join(out, 'run-p0'),
+    outDir: join(out, 'runs', run),
     real: false,
     signal: new AbortController().signal,
     adapters: new Map([['p0-haiku-python-neutral', adapter]]),
   });
 }
-let cachedPython: Promise<EvalReport> | undefined;
-const rehearsePython = () => (cachedPython ??= runPythonRehearsal());
+const cachedPython = new Map<string, Promise<EvalReport>>();
+const rehearsePython = (run = 'p0-r1') => {
+  if (!cachedPython.has(run)) cachedPython.set(run, runPythonRehearsal(run));
+  return cachedPython.get(run)!;
+};
 
 test('P0 rehearsal: 4 items accepted, one correction, 5 invocations, no certification', async () => {
   const report = await rehearsePython();
@@ -397,3 +405,56 @@ test('a P0 test module changed by one byte in the snapshot is a hash-mismatch fi
     await rm(work, { recursive: true, force: true });
   }
 });
+
+/** The four rehearsal reports as `completed` results of a temp campaign, read by the bundle rule. */
+async function rehearsedIndex(name: string, notRun: string[] = []) {
+  const runs = [];
+  for (const id of IDS) {
+    const manifestText = JSON.stringify(await rehearsalManifest('HEAD', id));
+    await mkdir(join(out, 'manifests'), { recursive: true });
+    await writeFile(join(out, 'manifests', `${id}.json`), manifestText);
+    if (id.startsWith('b0')) await rehearse(id);
+    else await rehearsePython(id);
+    const report = join(out, 'runs', id, 'report.json');
+    runs.push({
+      id,
+      configuration: ARMS[id.slice(0, 2) as keyof typeof ARMS].id,
+      repetition: Number(id.slice(-1)),
+      plannedCases: 0,
+      manifest: { path: `manifests/${id}.json`, sha256: sha(manifestText) },
+      result: notRun.includes(id)
+        ? { status: 'not_run', reason: 'not_executed_yet' }
+        : { status: 'executed', report: { path: `runs/${id}/report.json`, sha256: sha(await readFile(report, 'utf8')) } },
+    });
+  }
+  const path = join(out, `index-${name}.json`);
+  await writeFile(
+    path,
+    JSON.stringify({ schemaVersion: 1, id: 'cycle-23-bundle-rehearsal', repetitionsPerConfiguration: 2, runs }),
+  );
+  return path;
+}
+
+test('rehearsal aggregate: 4 completed runs recommend with cost; a not_run slot or a run without usage is inconclusive', async () => {
+  const all = classifyBundle(await aggregateCampaign(await rehearsedIndex('all')));
+  expect(all).toMatchObject({ outcome: 'recommend', reasons: [] });
+  expect(all.thresholds.T1).toEqual({ value: 8, met: true });
+  expect(all.thresholds.T4).toEqual({ value: 2, met: true });
+  expect(all.thresholds.T5).toEqual({ value: 2, met: true });
+  expect(all.thresholds.T8).toEqual({ value: 8, met: true });
+  expect(all.thresholds.T2.value).toBeGreaterThan(0);
+  expect(all.thresholds.T2.met).toBe(true);
+
+  const skipped = classifyBundle(await aggregateCampaign(await rehearsedIndex('skip', ['p0-r2'])));
+  expect(skipped.outcome).toBe('inconclusive');
+  expect(skipped.reasons.length).toBeGreaterThan(0);
+
+  // One attempt without usage: the cost of the arm is unavailable, never estimated.
+  const file = join(out, 'runs', 'b0-r2', 'report.json');
+  const report = JSON.parse(await readFile(file, 'utf8')) as EvalReport;
+  report.benchmarks[0]!.items[1]!.attempts[0]!.execution.usage = emptyUsage();
+  await writeReport(report, join(out, 'runs', 'b0-r2'));
+  const noUsage = classifyBundle(await aggregateCampaign(await rehearsedIndex('usage')));
+  expect(noUsage.outcome).toBe('inconclusive');
+  expect(noUsage.reasons).toContain('b0-haiku-bundle: custo indisponível');
+}, 900000);
