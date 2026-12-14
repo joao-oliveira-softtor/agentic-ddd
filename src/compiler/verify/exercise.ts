@@ -96,6 +96,24 @@ const PRELOAD = fileURLToPath(
     import.meta.url,
   ),
 );
+// A manager's choice, recorded in ADR-0016: 30 s covers process start and compile, x10 covers a slower machine.
+const MUTANT_FLOOR_MS = 30_000;
+const MUTANT_FACTOR = 10;
+
+/** Deadline of a mutant run: a floor plus a multiple of the base time of the cases in its files, never beyond the command deadline. */
+export function mutantDeadline(
+  cases: readonly TestCaseResult[],
+  files: ReadonlySet<string>,
+): number {
+  const seconds = cases
+    .filter((c) => files.has(posix(c.file)))
+    .reduce((sum, c) => sum + (c.time ?? 0), 0);
+  return Math.min(
+    COMMAND_TIMEOUT_MS,
+    MUTANT_FLOOR_MS + MUTANT_FACTOR * 1000 * seconds,
+  );
+}
+
 const caseKey = (c: TestCaseResult) => `${c.file}:${c.line}:${c.name}`;
 
 const tally = (cases: readonly TestCaseResult[], status?: 'passed') => {
@@ -184,6 +202,10 @@ export async function exerciseRules(input: {
               root: input.root,
               covering,
               ranges,
+              timeoutMs: mutantDeadline(
+                input.tests.cases,
+                new Set(covering.map((c) => posix(c.file))),
+              ),
             }),
       );
   }

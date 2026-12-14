@@ -14,6 +14,8 @@ export interface TestCaseResult {
   readonly line: number;
   readonly status: TestStatus;
   readonly covers: string[];
+  /** Seconds the case took, from the JUnit `time` attribute; 0 when absent. */
+  readonly time?: number;
 }
 
 export interface TestRun {
@@ -70,6 +72,7 @@ export function parseJUnit(xml: string): TestCaseResult[] {
       line: Number(attributes.line ?? 0),
       status,
       covers: parseCovers(name),
+      time: Number(attributes.time ?? 0) || 0,
     });
   }
   return cases;

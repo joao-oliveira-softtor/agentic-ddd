@@ -8,7 +8,8 @@ import ts from 'typescript';
 import { findMethod } from '../ast';
 import { analyzeProject } from '../compile';
 import type { IR } from '../ir';
-import { exerciseRules, mutationTargets } from './exercise';
+import { exerciseRules, mutantDeadline, mutationTargets } from './exercise';
+import { COMMAND_TIMEOUT_MS } from './run-command';
 import { runTests, type TestCaseResult, type TestRun } from './test-run';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -203,6 +204,34 @@ describe('mutationTargets (static and instance method with one name)', () => {
   test('each id gets its own body', () => {
     expect(body('method:A.create#static')).toEqual(['{ return 1; }']);
     expect(body('method:A.create')).toEqual(['{ return 2; }']);
+  });
+});
+
+describe('mutantDeadline', () => {
+  const at = (file: string, time?: number): TestCaseResult => ({
+    name: 'x',
+    file,
+    line: 1,
+    status: 'passed',
+    covers: [],
+    ...(time === undefined ? {} : { time }),
+  });
+  const cases = [at('a.test.ts', 1.5), at('a.test.ts'), at('b.test.ts', 2)];
+
+  test('30 s plus ten times the base time of the mutant files', () => {
+    expect(mutantDeadline(cases, new Set(['a.test.ts']))).toBe(45_000);
+    expect(mutantDeadline(cases, new Set(['a.test.ts', 'b.test.ts']))).toBe(
+      65_000,
+    );
+  });
+  test('no time (or no file) leaves the 30 s floor', () => {
+    expect(mutantDeadline([], new Set(['a.test.ts']))).toBe(30_000);
+    expect(mutantDeadline(cases, new Set(['c.test.ts']))).toBe(30_000);
+  });
+  test('never beyond the command deadline', () => {
+    expect(mutantDeadline([at('a.test.ts', 1e6)], new Set(['a.test.ts']))).toBe(
+      COMMAND_TIMEOUT_MS,
+    );
   });
 });
 

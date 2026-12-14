@@ -4,7 +4,8 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
-import { runMutant, type MutationRange } from './exercise';
+import { exerciseRules, runMutant, type MutationRange } from './exercise';
+import type { IR } from '../ir';
 import { runTests, type TestCaseResult } from './test-run';
 
 const RULE = `export function double(n: number): number {
@@ -41,7 +42,7 @@ try {
 beforeAll(async () => {
   await writeFile(
     join(root, 'q.ts'),
-    'export class Q {\n  items = [1, 2];\n  isEmpty(): boolean {\n    return this.items.length === 0;\n  }\n  pop(): void {\n    this.items.pop();\n  }\n}\n',
+    'const Dec = () => (_c: unknown) => {};\n@Dec()\nexport class Q {\n  items = [1, 2];\n  isEmpty(): boolean {\n    return this.items.length === 0;\n  }\n  pop(): void {\n    this.items.pop();\n  }\n}\n',
   );
   await writeFile(
     join(root, 'q.test.ts'),
@@ -292,6 +293,32 @@ test(
   },
   CLI_TEST_TIMEOUT_MS,
 );
+
+test('exerciseRules gives an infinite-loop mutant a deadline from the base time, not ten minutes', async () => {
+  const tests = await runTests(['bun', 'test', './q.test.ts'], root);
+  const started = Date.now();
+  const outcomes = await exerciseRules({
+    ir: {
+      entities: [
+        {
+          source: 'q.ts:2',
+          methods: [{ id: 'method:Q.isEmpty', name: 'isEmpty', static: false }],
+          invariants: [],
+        },
+      ],
+      useCases: [],
+    } as unknown as IR,
+    root,
+    command: ['bun', 'test'],
+    ids: ['method:Q.isEmpty'],
+    tests: {
+      ...tests,
+      cases: tests.cases.map((c) => ({ ...c, covers: ['method:Q.isEmpty'] })),
+    },
+  });
+  expect(outcomes.get('method:Q.isEmpty')).toBe('killed');
+  expect(Date.now() - started).toBeLessThan(60_000);
+}, 90_000); // the 30 s floor plus the run's own time, above the usual limit
 
 test(
   'test.each rows under one key: a row failing under the mutant kills it even if another row passes',
