@@ -317,7 +317,7 @@ const ITEMS = [
   'usecase:complete_task',
 ] as const;
 const caseNames = (item: string) =>
-  [...new Set(casesFor(item).requests.map((r) => r.id.split('.')[0]))].length;
+  new Set(casesFor(item).requests.map((r) => r.id.split('.')[0])).size;
 /** `runOracle` on a hand-built workspace whose root is `root`; the snapshot is this checkout. */
 async function oracle(
   root: string,

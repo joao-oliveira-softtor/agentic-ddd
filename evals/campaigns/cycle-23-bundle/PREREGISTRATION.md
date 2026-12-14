@@ -1,12 +1,13 @@
 # Pre-registration: bundle measurement (#122, ADR-0007 D14)
 
-Version: 0.3.0
+Version: 0.3.1
 Date: 2026-12-14
 Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
 
 This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests come in a later wave. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
 Change log:
+- 0.3.1 (2026-12-14): the P0 verdict moves out of the submitted process (owner decision of 2026-12-14, "Corrigir de verdade antes de medir"; design choices by the manager). No number, threshold or hash changed.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
   - Owner, 2026-12-14, sample: "Medir com 4 itens" (`entity:Task`, `method:Task.complete`, `usecase:create_task`, `usecase:complete_task`). `operator:task-operator` leaves the items; the delta has no operator and the text refuses it with `lang.not-proposable`. 8 item-runs per arm (was 10).
@@ -35,7 +36,7 @@ All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrections
 |---|---|---|---|---|
 | B0 | `b0-haiku-bundle` | The compiled bundle, `nestjs-ts` target (BUNDLE.md, neutral layer, nestjs-ts target section), applied with `agentic apply`, and the bundle itself read-only. No other repository, no skills, no harness packet (see Deviations). | `claude-haiku-5-5` | none (CLI default, as the A3 Haiku rung) |
 | A0 | `a0-sonnet-medium` (baseline, not re-run) | cycle-21 A0 numbers, `promptMode: brief`, same as the pilot | `claude-sonnet-5-5` | `medium` |
-| P0 | `p0-haiku-python-neutral` | **Only** the neutral layer (no TypeScript, no `nestjs-ts` target). Implements in Python against the tests this pre-registration writes from the acceptance examples (visible to the model). | `claude-haiku-5-5` | none |
+| P0 | `p0-haiku-python-neutral` | **Only** the neutral layer (no TypeScript, no `nestjs-ts` target). Implements in Python against the tests this pre-registration writes from the acceptance examples (visible to the model); judged by the harness's out-of-process oracle, the visible tests define the API. | `claude-haiku-5-5` | none |
 
 - The A0 arm is the baseline already measured in cycle-21 (`docs/superpowers/validation/2026-10-22-cycle-21/RESULTADO.md`). It is **not** run again. Its numbers are the reference for every threshold below.
 
@@ -149,7 +150,8 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
   - (b) because source coordinates end up in generated files, in `bundle` mode the verifier takes the mutation snapshot from the audited tree, runs `agentic compile` in the verification copy, refuses any change outside the files `agentic compile` writes (its default outputs and the MCP snapshot folder), then runs `verify --item`, the tests and `compile-check`; the final certification runs `agentic compile` in a writable copy of the accepted baseline, applies the same rule, then runs `verify 0001` in a new read-only copy of the compiled tree, with `skills` masked as in M3. For B0, `compile-check` thus proves the code compiles into the IR, not that generated files are untouched.
   - (c) the audit keeps the scope rule (only the item's body, or for class-scope items the class bodies and `#private` members, plus the item test) without the equal-line-count rule, through an opt-in flag (default off) set only for `bundle` mode.
   - Cost to undo: judge B0 by `verify --item` alone (the literal D14), with one predicate.
-- M5, P0 tests visible (manager's choice, open for review): the arm row says P0 "implements in Python against the tests this pre-registration writes"; the tests are given to the model because they are what defines the Python API. So P0 is not judged by a hidden oracle as A0 and B0 are; T8 is descriptive and outside rule 2.
+- M5, P0 tests visible (manager's choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.
+- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API; later items import the accepted package through the API names.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
 
 ## Real execution

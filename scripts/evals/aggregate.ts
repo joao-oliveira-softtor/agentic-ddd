@@ -272,7 +272,7 @@ export function accepted(
     return false;
   }
   const v = attempt.verification;
-  // P0: no gates, executor tests or oracle; the verifier's own findings (hash, test count) stand in for them.
+  // P0: no gates or executor tests; the out-of-process oracle (`p0-oracle`) and the hash check decide, through the verifier's findings.
   if (mode === 'neutral-python')
     return (
       attempt.execution.transport === 'finished' &&
@@ -283,10 +283,7 @@ export function accepted(
       !!v &&
       v.findings.length === 0 &&
       v.commands.some(
-        (c) =>
-          c.name === 'python-tests' &&
-          c.result.transport === 'finished' &&
-          c.result.exitCode === 0,
+        (c) => c.name === 'p0-oracle' && c.result.transport === 'finished',
       )
     );
   return (
