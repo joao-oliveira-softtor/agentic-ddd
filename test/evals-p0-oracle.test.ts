@@ -17,6 +17,7 @@ import {
 import {
   HANDSHAKE,
   parseReplies,
+  type Reply,
   type Request,
 } from '../scripts/evals/p0-protocol';
 
@@ -80,7 +81,7 @@ describe('parseReplies', () => {
     ]);
     expect(parsed).toEqual({
       started: true,
-      replies: new Map<string, unknown>([
+      replies: new Map<string, Reply>([
         ['a', { id: 'a', ok: [1] }],
         ['b', { id: 'b', error: { is_value_error: true, message: 'X' } }],
       ]),
@@ -258,7 +259,7 @@ describe('the frozen driver', () => {
       expect(parsed.replies.get(request.id)).toEqual({
         id: request.id,
         ...(reply as object),
-      });
+      } as Reply);
   });
   test('a print inside the submitted code goes to stderr, not to the reply stream', async () => {
     const root = await layout({
