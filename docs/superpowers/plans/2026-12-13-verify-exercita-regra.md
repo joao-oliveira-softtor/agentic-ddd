@@ -1,5 +1,7 @@
 # Plano: `verify` confere que o teste exercita a regra (#274)
 
+> **Revisão de 14/12/2026 (decisão do dono):** a conferência virou **aviso** no `verify <NNNN>` (ADR-0016 revisada); a Task 5 (I4 do `verify --item`) saiu da 0.9.0 e está descrita na #317. As tarefas abaixo são o histórico do que foi feito.
+
 > **Para quem executa:** SUB-SKILL OBRIGATÓRIA: `superpowers:subagent-driven-development`, tarefa por tarefa, com TDD (`superpowers:test-driven-development`). Quem mexe em código segue antes a skill `ub-mode` e o Ponytail (menor mudança que resolve; proibido ampliar o escopo).
 
 > Situação: plano escrito em 2026-12-13 pelo gestor da #274, sobre `origin/main` = `b151e49`, depois da medição (resumo na spec). Revisado pela EGM antes de qualquer código (veredito na #274).

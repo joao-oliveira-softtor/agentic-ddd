@@ -1,5 +1,7 @@
 # `verify` confere que o teste exercita a regra (#274)
 
+> **Revisão de 14/12/2026 (decisão do dono):** a conferência virou **aviso** no `verify <NNNN>`; o `verify --item` não muda na 0.9.0, e o gate foi adiado para a #317. Onde este documento diz "falha", "reprova" ou "gate", vale a ADR-0016 revisada: o status do `verify` nunca muda por causa da conferência, só um teste que cobre a regra e falha de fato com o corpo esvaziado deixa a regra sem aviso, e há um orçamento total de 10 s. A medição e as abordagens abaixo continuam valendo como histórico.
+
 Status: proposta de 2026-12-13, decidida pelo gestor da fatia (o agente que conduz a #274) sem esperar a leitura do dono, porque o dono pediu decisões autônomas em 2026-12-11. O dono ratifica ao ler o comentário "Decisões para revisão" da [#274](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/274); até lá a [ADR-0016](../../adr/ADR-0016.md) fica "Proposed". Issues: #307 (mãe, 0.9.0), #274 (esta fatia). Plano: [2026-12-13-verify-exercita-regra.md](../plans/2026-12-13-verify-exercita-regra.md).
 
 ## Termos
