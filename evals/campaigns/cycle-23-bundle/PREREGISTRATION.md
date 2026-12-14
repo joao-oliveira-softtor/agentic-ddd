@@ -12,7 +12,8 @@ Change log:
   - Owner, 2026-12-14, sample: "Medir com 4 itens" (`entity:Task`, `method:Task.complete`, `usecase:create_task`, `usecase:complete_task`). `operator:task-operator` leaves the items; the delta has no operator and the text refuses it with `lang.not-proposable`. 8 item-runs per arm (was 10).
   - Owner, 2026-12-14, comprehension: "Tirar desta campanha". Part (a) of D14 is not measured here; T7, the comprehension questions, their call cap and the `unscored` outcome are out (the last one by the coordinator, 2026-12-14, because it follows from the removal).
   - Owner, 2026-12-14, A0 cost: "Aceito, com a ressalva escrita". T2 stays ≤ US$ 0.0488, as signed, source `aggregate.json`; the cycle-21 `aggregate.md` marks the A0 cost as unavailable.
-  - Coordinator, 2026-12-14, rescale to 4 items by "A0 minus 1" (T1, T3) and "A0 minus 2" (T8: 0.2.0 had ≥ 8 of 10 with no baseline, two below the item-runs; now two below A0 on the 4 items): T1 ≥ 9 of 10 → ≥ 7 of 8; T3 ≥ 8 of 10 → ≥ 6 of 8; T6 ≤ 1 of 10 → ≤ 1 of 8 (same value); T8 ≥ 8 of 10 → ≥ 6 of 8. T2, T4 (≤ 2) and T5 (= 2 of 2) keep their values.
+  - Owner, 2026-12-14: the thresholds are rewritten "pela mesma lógica do texto (tolerar 1 item abaixo do Sonnet)". Coordinator, 2026-12-14, applied that rule to the 4 items by "A0 minus 1" (T1, T3) and "A0 minus 2" (T8: 0.2.0 had ≥ 8 of 10 with no baseline, two below the item-runs; now two below A0 on the 4 items): T1 ≥ 9 of 10 → ≥ 7 of 8; T3 ≥ 8 of 10 → ≥ 6 of 8; T6 ≤ 1 of 10 → ≤ 1 of 8 (same value); T8 ≥ 8 of 10 → ≥ 6 of 8. T2, T4 (≤ 2) and T5 (= 2 of 2) keep their values.
+  - Manager, 2026-12-14: the P0 tests are visible to the model (Deviations, M5).
   - Coordinator, 2026-12-14, A0 on the 4 items, from `aggregate.json`, `configurations[configuration="a0-sonnet-medium"].runMetrics[].items[]`: r1 `entity:Task` has 2 attempts and the other three 1; r2 has 1 attempt on all four; all 8 are `accepted`; `timeouts` 0 and `certifiedRuns` 2. So final 8 of 8; initial 7 of 8 (only r1 `entity:Task` needed a second attempt); corrections 1; timeouts 0; certified 2 of 2. T1 = 8 − 1 = 7; T3 = 7 − 1 = 6; T4 = 1 + 1 = 2; T8 = 8 − 2 = 6.
   - A0 cost per item on the 4 items is unavailable (`aggregate.json` keeps cost per run only) and is never prorated. US$ 0.0976 and the A0 tokens are 5-item figures (with the operator) and are labelled so.
   - Coordinator, 2026-12-14, same configuration across stages: the r1 and r2 manifests are identical in every field (the repetition lives in `index.json`); the rehearsal changes only `adapter` to `scripted`, drops `authentication` and sets `sourceRef` to `HEAD`; a test checks this text against the manifests.
@@ -27,7 +28,7 @@ Can a low-cost model (Haiku) implement from the compiled bundle (D10) and reach 
 
 ## Arms
 
-All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrectionsPerItem: 1`, `skillDatasets: []`, `authentication: oauth-token`, `repetitions: 2` (r1 and r2), `concurrency: 1`, `sourceRef` set at authorization (drafted against `origin/main` f00dda1).
+All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrectionsPerItem: 1`, `skillDatasets: []`, `authentication: oauth-token`, `repetitions: 2` (r1 and r2), `concurrency: 1`, `sourceRef` set at authorization (drafted against `origin/main` f00dda1). The prompt mode (`bundle` for B0, `neutral-python` for P0) makes the harness plan the 4 items of Items, not the 5 of the `tasks` tutorial.
 
 | Arm | Configuration | Input given to the model | Model | Effort |
 |---|---|---|---|---|
@@ -84,7 +85,7 @@ Derived from the cycle-21 A0 numbers above, on the 4 items.
 | # | Metric (arm B0 unless noted) | Threshold | Baseline (cycle-21 A0, 4 items) |
 |---|---|---|---|
 | T1 | Final acceptance, out of 8 | ≥ 7 | 8 |
-| T2 | Cost per accepted item | ≤ US$ 0.0488 (50% of the 5-item A0, as signed) | US$ 0.0976 (5 items; 4-item cost unavailable) |
+| T2 | Cost per accepted item | ≤ US$ 0.0488 (50% of the 5-item A0, as signed) | US$ 0.0976 (5 items, operator included; the 4-item A0 cost is unavailable; kept as the gate by the owner, 2026-12-14) |
 | T3 | Initial acceptance, out of 8 | ≥ 6 | 7 |
 | T4 | Corrections | ≤ 2 | 1 |
 | T5 | Certified runs, out of 2 | = 2 | 2 |
@@ -139,13 +140,14 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
   - (a) the in-memory repository the oracle imports is a versioned file injected with the oracle tests under the verifier's reserved `.eval-reference/`; the oracle templates' import of the in-memory repository is rewritten to that injected path, the only text change; no assertion changes.
   - (b) because source coordinates end up in generated files, in `bundle` mode the verifier runs `agentic compile` in the verification copy first, takes the mutation snapshot from that copy, then runs `verify --item`, the tests and `compile-check`; the final certification copies the accepted baseline to a writable directory, runs `agentic compile`, then `verify 0001`. For B0, `compile-check` thus proves the code compiles into the IR, not that generated files are untouched.
   - (c) the audit keeps the scope rule (only the item's body, or for class-scope items the class bodies and `#private` members, plus the item test) without the equal-line-count rule, through an opt-in flag (default off) set only for `bundle` mode.
+- M5, P0 tests visible (manager's choice, open for review): the arm row says P0 "implements in Python against the tests this pre-registration writes"; the tests are given to the model because they are what defines the Python API. So P0 is not judged by a hidden oracle as A0 and B0 are; T8 is descriptive and outside rule 2.
   - Cost to undo: judge B0 by `verify --item` alone (the literal D14), with one predicate.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
 
 ## Real execution
 
 Requires two separate, explicit authorizations from the owner:
-1. The thresholds in this file: signed by the owner on 2026-12-13 and rescaled on 2026-12-14 (done).
+1. The thresholds in this file: signed by the owner on 2026-12-13; the rescale rule set by the owner and applied by the coordinator on 2026-12-14 (done).
 2. A **separately authorized budget** for real inference: **amount TBD by owner**. The budget covers the 40 implementation invocations and any authorized re-run.
 
 Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (neither exists yet), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
