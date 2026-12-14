@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "id": "cycle-23-bundle",
+  "repetitionsPerConfiguration": 2,
+  "runs": [
+    {
+      "id": "b0-r1",
+      "configuration": "b0-haiku-bundle",
+      "repetition": 1,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/b0-r1.json",
+        "sha256": "7f270da5ae855cd7ea826a192eeca0eeca5da9b7520f7f95607f656cc2ea8011"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "b0-r2",
+      "configuration": "b0-haiku-bundle",
+      "repetition": 2,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/b0-r2.json",
+        "sha256": "7f270da5ae855cd7ea826a192eeca0eeca5da9b7520f7f95607f656cc2ea8011"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    }
+  ]
+}

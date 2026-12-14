@@ -258,7 +258,7 @@ export const itemGatesGreen = (attempt: ItemAttempt, v: Verification) =>
     .sort()
     .join() === 'I1,I2,I3,I4,I5' &&
   v.itemReport.gates.every((g) => g.status === 'passed');
-function accepted(attempt: ItemAttempt | undefined) {
+export function accepted(attempt: ItemAttempt | undefined) {
   if (!attempt) return false;
   let reply;
   try {
