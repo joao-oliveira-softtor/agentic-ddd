@@ -1,4 +1,4 @@
-import type { RunManifest } from './contracts';
+import type { AdapterRequest, RunManifest } from './contracts';
 
 export interface TutorialItem {
   readonly id: string;
@@ -205,6 +205,13 @@ export const findItem = (id: string): TutorialItem | undefined =>
   Object.values(TUTORIALS)
     .flatMap((t) => t.items)
     .find((i) => i.id === id);
+
+/** What the executor may write: the request's directories, else the item's test and file. */
+export const writablePaths = (request: AdapterRequest): readonly string[] =>
+  request.writable ??
+  [findItem(request.id)].flatMap((i) =>
+    i ? [i.test, ...(i.file ? [i.file] : [])] : [],
+  );
 
 /** Trecho do `agentic ir` que importa para achar colaboradores. */
 export interface IrView {

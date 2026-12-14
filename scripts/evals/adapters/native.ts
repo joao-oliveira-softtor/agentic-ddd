@@ -27,7 +27,7 @@ import {
 } from '../isolation';
 import { runProcess } from '../process';
 import { readPrivateFile } from '../private-files';
-import { findItem } from '../tutorials';
+import { writablePaths } from '../tutorials';
 
 export function object(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -299,19 +299,16 @@ export function createNativeAdapter(
           });
         } else secrets.push(key!);
         options.onSecrets?.(secrets);
-        const assignment = findItem(request.id);
         const protectedPaths = await protectedWorkspacePaths(
           workspace,
-          assignment
-            ? [assignment.test, ...(assignment.file ? [assignment.file] : [])]
-            : [],
+          writablePaths(request),
         );
         const argv = await sandboxCommand(
           workspace,
           definition.argv(path, configuration, request),
           {
             network: true,
-            framework: request.mode === 'implementation',
+            framework: request.framework ?? request.mode === 'implementation',
             homeDir: home,
             extraReadOnly: [
               definition.bundle ? dirname(path) : path,

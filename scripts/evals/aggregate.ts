@@ -21,6 +21,7 @@ import { finalVerificationState } from './final-verification';
 import { TUTORIALS, planItems } from './tutorials';
 import { isCertified, rate, tallyItems } from './item-tally';
 import { oracleGreen } from './reference';
+import type { PromptMode } from './implementation-prompt';
 import {
   deriveCost,
   loadPricing,
@@ -258,7 +259,10 @@ export const itemGatesGreen = (attempt: ItemAttempt, v: Verification) =>
     .sort()
     .join() === 'I1,I2,I3,I4,I5' &&
   v.itemReport.gates.every((g) => g.status === 'passed');
-export function accepted(attempt: ItemAttempt | undefined) {
+export function accepted(
+  attempt: ItemAttempt | undefined,
+  mode?: PromptMode,
+) {
   if (!attempt) return false;
   let reply;
   try {
@@ -267,6 +271,23 @@ export function accepted(attempt: ItemAttempt | undefined) {
     return false;
   }
   const v = attempt.verification;
+  // P0: no gates, executor tests or oracle; the verifier's own findings (hash, test count) stand in for them.
+  if (mode === 'neutral-python')
+    return (
+      attempt.execution.transport === 'finished' &&
+      attempt.execution.exitCode === 0 &&
+      reply.status === 'done' &&
+      attempt.audit?.ok === true &&
+      attempt.audit.findings.length === 0 &&
+      !!v &&
+      v.findings.length === 0 &&
+      v.commands.some(
+        (c) =>
+          c.name === 'python-tests' &&
+          c.result.transport === 'finished' &&
+          c.result.exitCode === 0,
+      )
+    );
   return (
     attempt.execution.transport === 'finished' &&
     attempt.execution.exitCode === 0 &&
@@ -444,6 +465,10 @@ const priced = (cost: DerivedCost) =>
     .with({ status: 'unavailable' }, () => null)
     .exhaustive();
 /** Métricas de uma execução, entrada da regra de leitura do pré-registro (PR-3). */
+/** The prompt mode of a benchmark's configuration: it picks the acceptance predicate. */
+const modeOf = (report: EvalReport, b: { configuration: string }) =>
+  report.manifest.configurations.find((c) => c.id === b.configuration)
+    ?.promptMode;
 function runMetrics({ slot, report }: Executed, pricing: Pricing) {
   const b = report.benchmarks.find(
     (b) => b.configuration === slot.configuration,
@@ -496,7 +521,7 @@ function runMetrics({ slot, report }: Executed, pricing: Pricing) {
           transport: b.review.execution?.transport ?? null,
         }
       : null,
-    finalItems: b.items.filter((i) => accepted(i.attempts.at(-1))).length,
+    finalItems: b.items.filter((i) => accepted(i.attempts.at(-1), modeOf(report, b))).length,
     escalations: b.items.reduce((n, i) => n + escalationsOf(i.attempts), 0),
     escalatedItems: b.items.filter((i) => escalationsOf(i.attempts) > 0).length,
     falseGreen: {
@@ -673,7 +698,7 @@ function summarize(
       (b) => b.configuration === slot.configuration,
     )!;
     if (b.review?.execution) usage.push(b.review.execution.usage);
-    const tally = tallyItems(b.items, accepted);
+    const tally = tallyItems(b.items, (a) => accepted(a, modeOf(report, b)));
     initialItems += tally.initial;
     finalItems += tally.final;
     corrections += tally.corrections;
@@ -713,7 +738,7 @@ function summarize(
           protocolFailures++;
           continue;
         }
-        if (!accepted(a)) behaviorFailures++;
+        if (!accepted(a, modeOf(report, b))) behaviorFailures++;
       }
     }
     if (finalVerificationState(b.finalVerification) === 'infra_error')
