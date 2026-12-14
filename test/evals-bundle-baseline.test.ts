@@ -2,6 +2,7 @@ import { afterEach, expect, spyOn, test as bunTest } from 'bun:test';
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import * as audit from '../scripts/evals/audit';
 import * as bundleBaseline from '../scripts/evals/bundle-baseline';
 import { prepareBundleBaseline } from '../scripts/evals/bundle-baseline';
 import {
@@ -237,6 +238,25 @@ test('the B0 certification counts a tree it cannot read after compile as mutated
     signal: new AbortController().signal,
   });
   expect(certified?.command.name).toBe(COMPILE_MUTATED);
+}, 600000);
+
+test('the B0 certification lets a failure to read the baseline throw', async () => {
+  const { source, root } = await prepared();
+  const original = audit.readTree;
+  const spy = spyOn(audit, 'readTree').mockImplementation((path) =>
+    path === root ? Promise.reject(Error('unreadable')) : original(path),
+  );
+  try {
+    await expect(
+      certifyChange(source, root, true, {
+        outDir: await outDir(),
+        real: false,
+        signal: new AbortController().signal,
+      }),
+    ).rejects.toThrow('unreadable');
+  } finally {
+    spy.mockRestore();
+  }
 }, 600000);
 
 test('the B0 certification runs verify 0001 read-only: an accepted test that rewrites tsconfig.json fails', async () => {
