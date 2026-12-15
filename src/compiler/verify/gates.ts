@@ -159,7 +159,7 @@ const EXERCISE_WARNINGS: Record<
     message: notChecked(
       'its covering tests cannot be run alone, by file and by name, with this verify.test',
     ),
-    fix: 'so the covering tests can be run alone: write the paths of verify.test as `./path` and its flag values as `--flag=value`, drop any `-t` from it (the check filters by name itself), keep `coverage = true` out of the bunfig, and keep the tests that cover a rule at the top level of their file or in `describe`s that each hold a test covering it (other `describe`s go in another file)',
+    fix: 'so the covering tests can be run alone: write the paths of verify.test as `./path` and its flag values as `--flag=value`, drop any `-t`, `--config`, `-c` and `--cwd` from it (the check filters by name itself), keep `coverage = true` out of the bunfig, and keep the tests that cover a rule at the top level of their file or in `describe`s that each hold a test covering it (other `describe`s go in another file)',
   },
   timeout: {
     code: NOT_CHECKED,
@@ -232,6 +232,29 @@ const outOfReachWarning = (
         },
       ];
 };
+
+/** G4 warnings of one rule that has covering `cases`: what its mutant says, and a review note when the rule was modified. */
+function ruleWarnings(
+  id: string,
+  cases: readonly TestCaseResult[],
+  input: GateInput,
+): Finding[] {
+  const exercised =
+    cases.length > 0
+      ? exerciseWarning(id, input.exercise, cases[0], input.exerciseError)
+      : null;
+  const review = input.proposal.delta.modified.includes(id)
+    ? cases.map(
+        (c): Finding => ({
+          code: 'verify.rule-modified-review',
+          message: `review: ${c.name} covers ${id}, which was modified`,
+          fix: null,
+          source: at(c),
+        }),
+      )
+    : [];
+  return exercised ? [exercised, ...review] : review;
+}
 
 export function evaluateGates(input: GateInput): VerifyReport {
   const { proposal } = input;
@@ -330,20 +353,7 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
-    const exercised =
-      cases.length > 0
-        ? exerciseWarning(id, input.exercise, cases[0], input.exerciseError)
-        : null;
-    if (exercised) g4Warnings.push(exercised);
-    if (proposal.delta.modified.includes(id)) {
-      for (const c of cases)
-        g4Warnings.push({
-          code: 'verify.rule-modified-review',
-          message: `review: ${c.name} covers ${id}, which was modified`,
-          fix: null,
-          source: at(c),
-        });
-    }
+    g4Warnings.push(...ruleWarnings(id, cases, input));
   }
   g4Warnings.push(
     ...outOfReachWarning(

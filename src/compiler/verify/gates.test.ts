@@ -378,6 +378,20 @@ describe('evaluateGates', () => {
       ).toEqual([]);
     });
 
+    test('an out-of-reach id that no test covers gives no warning (verify.rule-untested says it)', () => {
+      const cases = goodTests.filter((c) => !c.covers.includes(OTHER));
+      const g4 = evaluateGates(
+        input({
+          tests: { exitCode: 0, cases },
+          exercise: new Map([[OTHER, 'out-of-reach']]),
+        }),
+      ).gates.find((g) => g.id === 'G4')!;
+      expect(g4.findings.map((f) => f.code)).toContain('verify.rule-untested');
+      expect(
+        g4.warnings.filter((w) => w.code === 'verify.rule-exercise-unsupported'),
+      ).toEqual([]);
+    });
+
     test('killed is silent', () => {
       expect(warning('killed')).toEqual([]);
     });
