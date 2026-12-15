@@ -995,6 +995,8 @@ export async function evaluateImplementation(
           cliArgv(workspace, ['verify', '0001', '--json']),
           runOptions,
           join(runOptions.outDir, 'verify-change'),
+          [],
+          true,
         );
         let report: ReturnType<typeof parseFinalReport> = null;
         try {

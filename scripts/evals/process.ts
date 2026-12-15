@@ -1,3 +1,4 @@
+import { closeSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProcessRequest, ProcessResult } from './contracts';
@@ -6,6 +7,15 @@ export const OUTPUT_LIMIT_BYTES = 8 * 1024 * 1024;
 const GRACE_MS = 2000;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
+// bwrap writes an `exit-code` object only after the sandbox reached exec.
+const reportsExit = (status = '') =>
+  status.split('\n').some((line) => {
+    try {
+      return 'exit-code' in JSON.parse(line);
+    } catch {
+      return false;
+    }
+  });
 
 /** Every invocation has a separate process group; evidence never records env values. */
 export async function runProcess(
@@ -23,6 +33,7 @@ export async function runProcess(
   let stopping: Promise<void> | undefined;
   const secrets = [...(request.secrets ?? [])];
   let streamsWithheld = false;
+  let status: string | undefined;
   const redact = (value: string) =>
     secrets
       .filter(Boolean)
@@ -75,9 +86,12 @@ export async function runProcess(
       child = Bun.spawn([setsid, executable, ...request.argv.slice(1)], {
         cwd: request.cwd,
         env: request.env,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
+        stdio: [
+          'ignore',
+          'pipe',
+          'pipe',
+          ...(request.statusChannel ? (['pipe'] as const) : []),
+        ],
       });
       signal.addEventListener('abort', abort, { once: true });
       if (signal.aborted) abort();
@@ -115,6 +129,16 @@ export async function runProcess(
           exitSignal = child!.signalCode ?? null;
           await cleanup();
         })(),
+        request.statusChannel &&
+          (async () => {
+            // Reading stdio[3] hands the fd to us: Bun does not close it.
+            const fd = child!.stdio[3]!;
+            try {
+              status = await new Response(Bun.file(fd).stream()).text();
+            } finally {
+              closeSync(fd);
+            }
+          })(),
       ]);
     }
   } catch (error) {
@@ -129,6 +153,15 @@ export async function runProcess(
     if (timer) clearTimeout(timer);
     signal.removeEventListener('abort', abort);
     await cleanup();
+  }
+  if (
+    request.statusChannel &&
+    transport === 'finished' &&
+    exitSignal === null &&
+    !reportsExit(status)
+  ) {
+    transport = 'infra_error';
+    diagnostic = 'sandbox_not_started';
   }
   try {
     secrets.push(...((await request.collectSecrets?.()) ?? []));
@@ -165,6 +198,7 @@ export async function runProcess(
         diagnostic,
         outputBytes: bytes,
         streamsWithheld,
+        status,
         redacted:
           stdout !== Buffer.concat(chunks[0]!).toString('utf8') ||
           stderr !== Buffer.concat(chunks[1]!).toString('utf8'),

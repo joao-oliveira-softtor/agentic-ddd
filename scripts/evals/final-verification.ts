@@ -31,8 +31,9 @@ const cutByOwnLimit = (result: ProcessResult, ownLimit: boolean) =>
  * The certification reruns the executor's accepted tests as children of the CLI.
  * Cut at its own time or output limit, or finished without a report, by a
  * signal or with an exit code that does not match the report: the executor's
- * code ended it. The run's budget, spawn failure and cancellation are not its
- * acts. The name is recorded at run time, so older evidence keeps its class.
+ * code ended it. The run's budget, spawn failure (a sandbox that never reached
+ * exec included) and cancellation are not its acts. The name is recorded at
+ * run time, so older evidence keeps its class.
  */
 export function certificationCommandName(
   result: ProcessResult,

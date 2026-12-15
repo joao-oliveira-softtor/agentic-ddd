@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
-import { appendFile, mkdtemp, rm } from 'node:fs/promises';
+import { afterAll, beforeAll, expect, spyOn, test as bunTest } from 'bun:test';
+import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { VerifyReport } from '@agentic-ddd/compiler';
@@ -15,7 +15,9 @@ import type { ProcessResult } from '../scripts/evals/contracts';
 import {
   COMMAND_TIMEOUT_MS,
   commandTimeoutMs,
+  workspaceCommand,
 } from '../scripts/evals/commands';
+import * as isolation from '../scripts/evals/isolation';
 import { classifyRunStatus } from '../scripts/evals/run';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 import { completeItem } from './helpers/tasks-solution';
@@ -224,7 +226,7 @@ const certifying = parent.includes('verify') && parent.includes('0001') && !pare
 const KILL_CERTIFIER = `${UNDER_CERTIFICATION}if (certifying) process.kill(process.ppid, 'SIGKILL');\n`;
 const HANG_CERTIFIER = `${UNDER_CERTIFICATION}if (certifying) await new Promise<void>(() => {});\n`;
 
-async function certifyWith(act: string, name: string) {
+async function certify(act: string, name: string) {
   const ids = [
     'entity:Task',
     'method:Task.complete',
@@ -255,14 +257,14 @@ async function certifyWith(act: string, name: string) {
   expect(benchmark!.items.map((i) => i.state)).toEqual(
     Array(5).fill('accepted'),
   );
-  expect(benchmark!.finalVerification?.command.name).toBe(
-    'verify-change-aborted',
-  );
-  expect(benchmark!.finalVerification?.report).toBeNull();
-  expect(finalVerificationState(benchmark!.finalVerification)).toBe(
-    'behavior_failed',
-  );
-  return benchmark!.finalVerification!.command.result;
+  return benchmark!.finalVerification!;
+}
+async function certifyWith(act: string, name: string) {
+  const final = await certify(act, name);
+  expect(final.command.name).toBe('verify-change-aborted');
+  expect(final.report).toBeNull();
+  expect(finalVerificationState(final)).toBe('behavior_failed');
+  return final.command.result;
 }
 test('an accepted test that kills the certifying CLI makes the final verification a behaviour failure', async () => {
   expect((await certifyWith(KILL_CERTIFIER, 'kill')).transport).toBe(
@@ -272,3 +274,78 @@ test('an accepted test that kills the certifying CLI makes the final verificatio
 test('an accepted test that hangs the certifying CLI to its own limit makes the final verification a behaviour failure', async () => {
   expect((await certifyWith(HANG_CERTIFIER, 'hang')).transport).toBe('timeout');
 }, 400000);
+test('a certification sandbox that fails to mount never starts the CLI and is an infrastructure failure', async () => {
+  const original = isolation.sandboxCommand;
+  // Only the final certification (`verify 0001` without `--item`) gets a source that does not exist.
+  const spy = spyOn(isolation, 'sandboxCommand').mockImplementation(
+    async (workspace, argv, options) => {
+      const args = await original(workspace, argv, options);
+      const certifying =
+        argv.includes('verify') &&
+        argv.includes('0001') &&
+        !argv.includes('--item');
+      return certifying
+        ? [
+            args[0]!,
+            '--ro-bind',
+            join(out, 'no-such-source'),
+            '/x',
+            ...args.slice(1),
+          ]
+        : args;
+    },
+  );
+  try {
+    const final = await certify('', 'mount');
+    expect(final.command.name).toBe('verify-change');
+    expect(final.command.result.diagnostic).toBe('sandbox_not_started');
+    expect(finalVerificationState(final)).toBe('infra_error');
+  } finally {
+    spy.mockRestore();
+  }
+}, 180000);
+test('the certification status channel reaches the harness and no process in the sandbox holds it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'eval-status-channel-'));
+  try {
+    const workspace = {
+      root: join(root, 'workspace'),
+      configPath: join(root, 'workspace/agentic.config.ts'),
+      baseline: root,
+      frameworkRoot: join(root, 'framework'),
+      mode: 'skills' as const,
+    };
+    await mkdir(workspace.root);
+    await mkdir(workspace.frameworkRoot);
+    const probe = [
+      // No command substitution: its own pipe would show up as a held descriptor.
+      "find /proc/[0-9]*/fd -mindepth 1 -maxdepth 1 -printf '%p %l\\n'",
+      '(echo x >&3) 2>/dev/null && echo WROTE',
+      'true',
+    ].join('\n');
+    const command = await workspaceCommand(
+      workspace,
+      'probe',
+      ['/bin/sh', '-c', probe],
+      { outDir: root, real: false, signal: new AbortController().signal },
+      join(root, 'evidence'),
+      [],
+      true,
+    );
+    expect(command.result.stdout).toContain('/proc/1/fd/0 ');
+    expect(command.result.stdout).not.toContain('WROTE');
+    const held = command.result.stdout
+      .split('\n')
+      .filter((line) => Number(/^\/proc\/\d+\/fd\/(\d+) /.exec(line)?.[1]) > 2)
+      .filter((line) => / (pipe|socket):/.test(line));
+    expect(held).toEqual([]);
+    expect(command.result.transport).toBe('finished');
+    expect(command.result.exitCode).toBe(0);
+    const status = JSON.parse(
+      await readFile(join(root, 'evidence/process.json'), 'utf8'),
+    ).status as string;
+    expect(status).toContain('"child-pid"');
+    expect(status).toContain('"exit-code": 0');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

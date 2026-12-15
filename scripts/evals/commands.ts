@@ -22,10 +22,12 @@ export async function workspaceCommand(
   options: RunOptions,
   evidenceDir: string,
   extraReadOnly: readonly string[] = [],
+  statusChannel = false,
 ): Promise<CommandEvidence> {
   const sandbox = await sandboxCommand(workspace, argv, {
     network: false,
     extraReadOnly,
+    statusChannel,
   });
   const result = await runProcess(
     {
@@ -38,6 +40,7 @@ export async function workspaceCommand(
       },
       timeoutMs: commandTimeoutMs(options),
       evidenceDir,
+      statusChannel,
     },
     { signal: options.control?.signal ?? options.signal },
   );
