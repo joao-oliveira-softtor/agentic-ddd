@@ -159,7 +159,7 @@ const EXERCISE_WARNINGS: Record<
     message: notChecked(
       'its covering tests cannot be run alone, by file and by name, with this verify.test',
     ),
-    fix: 'write the paths of verify.test as `./path` and its flag values as `--flag=value`, so the covering tests can be run alone, and drop any `-t` from it (the check filters by name itself)',
+    fix: 'so the covering tests can be run alone: write the paths of verify.test as `./path` and its flag values as `--flag=value`, drop any `-t` from it (the check filters by name itself), keep `coverage = true` out of the bunfig, and keep the tests that cover a rule at the top level of their file or in `describe`s that each hold a test covering it (other `describe`s go in another file)',
   },
   timeout: {
     code: NOT_CHECKED,

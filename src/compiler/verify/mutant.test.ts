@@ -1047,6 +1047,31 @@ describe('whatever else was loaded or ran is not the covering test: not-narrowed
   );
 
   test(
+    'a bare word that is an existing path (`x.test.ts`) is still a text filter for Bun: not-narrowed',
+    async () => {
+      expect(await scenario(KILLS, {}, ['bun', 'test', 'x.test.ts'])).toBe(
+        'not-narrowed',
+      );
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a command line over the Windows limit, with a small name pattern, is not-narrowed',
+    async () => {
+      expect(
+        await scenario(KILLS, {}, [
+          'bun',
+          'test',
+          `--env-file=./${'a'.repeat(31_000)}`,
+          './x.test.ts',
+        ]),
+      ).toBe('not-narrowed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
     'a bundled short flag (`-uu`) is not-narrowed',
     async () => {
       expect(await scenario(KILLS, {}, ['bun', 'test', '-uu'])).toBe(
@@ -1110,16 +1135,13 @@ describe('the check never writes a project file', () => {
           ];
         }),
     );
-  const fixture = async () => {
+  const fixture = async (bunfig = '[test]\ncoverageReporter = ["lcov"]\n') => {
     await rm(dir7, { recursive: true, force: true });
     await mkdir(join(dir7, '__snapshots__'), { recursive: true });
     await writeFile(join(dir7, 'rule.ts'), SRC);
     await writeFile(join(dir7, 'x.test.ts'), TEST);
     await writeFile(join(dir7, '__snapshots__', 'x.test.ts.snap'), SNAP);
-    await writeFile(
-      join(dir7, 'bunfig.toml'),
-      '[test]\ncoverage = true\ncoverageReporter = ["lcov"]\n',
-    );
+    await writeFile(join(dir7, 'bunfig.toml'), bunfig);
     // The covering cases come from a base run on a copy: the base run is the one allowed to write.
     const copy = `${dir7}-copy`;
     cpSync(dir7, copy, { recursive: true });
@@ -1129,6 +1151,36 @@ describe('the check never writes a project file', () => {
       await rm(copy, { recursive: true, force: true });
     }
   };
+
+  const RANGES = [
+    {
+      file: join(dir7, 'rule.ts'),
+      start: SRC.indexOf('{'),
+      end: SRC.lastIndexOf('}') + 1,
+    },
+  ];
+
+  // Bun lets a bunfig `coverage = true` and its `coverageDir` win over the command line, so no flag stops the write: the rule is not checked.
+  test(
+    'a bunfig that turns coverage on is not checked, and nothing is written',
+    async () => {
+      const covering = await fixture(
+        '[test]\ncoverage = true\ncoverageReporter = ["lcov"]\ncoverageDir = "cov"\n',
+      );
+      const before = hashes(dir7);
+      expect(
+        await runMutant({
+          command: ['bun', 'test', './x.test.ts'],
+          root: dir7,
+          covering,
+          ranges: RANGES,
+          timeoutMs: 10_000,
+        }),
+      ).toBe('not-narrowed');
+      expect(hashes(dir7)).toEqual(before);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 
   test.each([
     [['--coverage']],
@@ -1148,13 +1200,7 @@ describe('the check never writes a project file', () => {
         command: ['bun', 'test', './x.test.ts', ...flags],
         root: dir7,
         covering,
-        ranges: [
-          {
-            file: join(dir7, 'rule.ts'),
-            start: SRC.indexOf('{'),
-            end: SRC.lastIndexOf('}') + 1,
-          },
-        ],
+        ranges: RANGES,
         timeoutMs: 10_000,
       });
       expect(hashes(dir7)).toEqual(before);

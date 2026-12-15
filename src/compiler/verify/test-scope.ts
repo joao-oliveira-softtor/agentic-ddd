@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 
 const PATH_ARGUMENT = /^(\.\.?\/|\/)/;
@@ -24,21 +24,28 @@ export const hasAmbiguousPath = (command: readonly string[]): boolean => {
   return args.some((_, i) => mayBeFlagValue(args, i));
 };
 
+/** True when the bunfig of the project turns coverage on: Bun lets it (and its `coverageDir`) beat the command line, so a run would write the coverage report into the project. An unreadable bunfig is the base run's problem. */
+export const coverageOnInBunfig = (root: string): boolean => {
+  try {
+    const config = Bun.TOML.parse(
+      readFileSync(resolve(root, 'bunfig.toml'), 'utf8'),
+    ) as { test?: { coverage?: unknown } };
+    return config.test?.coverage === true;
+  } catch {
+    return false;
+  }
+};
+
 const BUNDLED_FLAGS = /^-[a-z]{2,}$/i;
 
 /**
- * True when the command has an argument that cannot be told from a name filter or a bundled flag: a bare word (`app`, or the value of a flag written with a space, `--coverage-dir out`) that is not an existing path, or `-uu`. A bare word loads every test file it matches, and a bundled flag can hide `-u`: the covering tests could not be run alone.
+ * True when the command has an argument that cannot be told from a name filter or a bundled flag: a bare word (`app`, or the value of a flag written with a space, `--coverage-dir out`), or `-uu`. Bun takes every argument that does not start with `./`, `../` or `/` as a filter on test file paths, even an existing path, and loads every test file it matches; and a bundled flag can hide `-u`: the covering tests could not be run alone.
  */
-export const hasLooseArgument = (
-  command: readonly string[],
-  root: string,
-): boolean =>
+export const hasLooseArgument = (command: readonly string[]): boolean =>
   command
     .slice(2)
     .some((arg) =>
-      arg.startsWith('-')
-        ? BUNDLED_FLAGS.test(arg)
-        : !isPath(arg) && !existsSync(resolve(root, arg)),
+      arg.startsWith('-') ? BUNDLED_FLAGS.test(arg) : !isPath(arg),
     );
 
 /** No configured scope means every file is in scope; '' is the root itself. */

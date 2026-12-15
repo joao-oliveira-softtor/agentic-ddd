@@ -46,7 +46,7 @@ async function project(dir: string) {
   );
   await writeFile(
     join(dir, 'agentic.config.ts'),
-    `export default { modules: [{ name: 'app', path: 'app' }], verify: { test: ['bun', 'test', 'app.test.ts'], commands: { typecheck: ['bun', '-e', 'process.exit(0)'] } } };`,
+    `export default { modules: [{ name: 'app', path: 'app' }], verify: { test: ['bun', 'test', './app.test.ts'], commands: { typecheck: ['bun', '-e', 'process.exit(0)'] } } };`,
   );
   await writeFile(join(dir, 'app/counter.ts'), COUNTER);
   await writeFile(join(dir, 'app.test.ts'), TEST(''));

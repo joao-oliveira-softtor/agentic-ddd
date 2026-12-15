@@ -14,6 +14,7 @@ import {
 } from './test-run';
 import {
   hasAmbiguousPath,
+  coverageOnInBunfig,
   hasLooseArgument,
   posix,
   scopedTestCommand,
@@ -152,14 +153,15 @@ const escapeRegExp = (text: string) =>
 export const namePattern = (covering: readonly TestCaseResult[]): string =>
   `^(?:${[...new Set(covering.map((c) => escapeRegExp(fullName(c))))].join('|')})$`;
 
-// One argument of the spawned `bun test` is the name pattern. Linux refuses one over 128 KiB (E2BIG) and a Windows command line is 32767 characters: past this the rule is not checked, and the next ones still are.
-const MAX_PATTERN_BYTES = 30_000;
+// A Windows command line is 32767 characters in all, and Linux refuses one argument over 128 KiB (E2BIG): past this the rule is not checked, and the next ones still are.
+const MAX_COMMAND_BYTES = 30_000;
 
 const NAME_FILTER = /^(-t|--test-name-pattern)(=|$)/;
 
 const canNarrow = (command: readonly string[], root: string) =>
+  !coverageOnInBunfig(root) &&
   !hasAmbiguousPath(command) &&
-  !hasLooseArgument(command, root) &&
+  !hasLooseArgument(command) &&
   !command.some((a) => NAME_FILTER.test(a));
 
 // A case that was not asked for shows that something else was loaded or ran. A non-covering case that ran, or one in a file with no covering case, means another file's code ran. A skipped one in a covering file is fine if every `describe` around it also holds a covering case: its body is the covering test's own setup (ADR-0016); the body of any other `describe` ran for nothing.
@@ -197,9 +199,8 @@ function judge(
     : 'inconclusive';
 }
 
-// The mutant and control runs write no project file. `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots or timings are dropped; coverage (the flags and a `coverage = true` in a bunfig alike) goes to `--coverage-dir=<temp dir>`, which overrides both. The space forms (`--coverage-dir out`) and bundled flags (`-uu`) are not narrowed.
+// The mutant and control runs write no project file. `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
 const WRITES_FILES = /^(-u|--update-snapshots|--update-timings|--coverage.*)$/;
-const COVERAGE_DIR = '--coverage-dir=';
 const NO_WRITES_ENV = { CI: 'true' };
 
 /** Control runs of one `exerciseRules` call, by command (covering files and names): the same covering tests are run once. */
@@ -215,8 +216,8 @@ async function confirmKill(
   const left =
     deadline === undefined ? undefined : deadline - performance.now();
   if (left !== undefined && left <= 0) return 'timeout';
-  // The command carries the name pattern: rules with other covering tests need their own control run. The coverage dir is per rule and says nothing about what ran.
-  const key = command.filter((a) => !a.startsWith(COVERAGE_DIR)).join('\0');
+  // The command carries the name pattern: rules with other covering tests need their own control run.
+  const key = command.join('\0');
   const control =
     controls.get(key) ?? runTests(command, input.root, NO_WRITES_ENV, left);
   controls.set(key, control);
@@ -260,8 +261,20 @@ export async function runMutant(input: {
   const scoped = scopedTestCommand(input.command, input.root, files);
   // A path that may be a flag's value, a bare word or a bundled flag leaves the command whole: the covering tests could not be run alone.
   if (!scoped || !canNarrow(input.command, input.root)) return 'not-narrowed';
-  const pattern = namePattern(input.covering);
-  if (Buffer.byteLength(pattern) > MAX_PATTERN_BYTES) return 'not-narrowed';
+  // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
+  const plain = [
+    ...scoped.slice(0, 2),
+    '-t',
+    namePattern(input.covering),
+    ...scoped.slice(2).filter((a) => !WRITES_FILES.test(a)),
+  ];
+  const command = [
+    ...plain.slice(0, 2),
+    `--preload=${PRELOAD}`,
+    ...plain.slice(2),
+  ];
+  if (Buffer.byteLength(command.join(' ')) > MAX_COMMAND_BYTES)
+    return 'not-narrowed';
   const deadline =
     input.timeoutMs === undefined
       ? undefined
@@ -269,19 +282,6 @@ export async function runMutant(input: {
   const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
   const marker = join(dir, 'applied');
   try {
-    // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
-    const plain = [
-      ...scoped.slice(0, 2),
-      '-t',
-      pattern,
-      `${COVERAGE_DIR}${join(dir, 'coverage')}`,
-      ...scoped.slice(2).filter((a) => !WRITES_FILES.test(a)),
-    ];
-    const command = [
-      ...plain.slice(0, 2),
-      `--preload=${PRELOAD}`,
-      ...plain.slice(2),
-    ];
     const run = await runTests(
       command,
       input.root,
