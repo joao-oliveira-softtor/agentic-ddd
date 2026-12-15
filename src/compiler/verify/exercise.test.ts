@@ -309,6 +309,26 @@ describe('exerciseRules', () => {
     'a covered rule gets the outcome of its mutant',
     async () => {
       const tests = await runTests(
+        ['bun', 'test', './examples/orders/test/use-cases.test.ts'],
+        ROOT,
+      );
+      const outcomes = await exerciseRules({
+        ir,
+        root: ROOT,
+        command: ['bun', 'test', './examples/orders/test'],
+        ids: ['usecase:cancel_order', 'operator:order-operator'],
+        tests,
+      });
+      expect([...outcomes]).toEqual([['usecase:cancel_order', 'killed']]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a rule whose file also has a describe with no covering test is not-narrowed: the body of that describe ran',
+    async () => {
+      // order.test.ts has `describe('value objects de orders')` next to `describe('Order')` (ADR-0016, R9).
+      const tests = await runTests(
         ['bun', 'test', './examples/orders/test/order.test.ts'],
         ROOT,
       );
@@ -316,10 +336,10 @@ describe('exerciseRules', () => {
         ir,
         root: ROOT,
         command: ['bun', 'test', './examples/orders/test'],
-        ids: ['method:Order.cancel', 'operator:order-operator'],
+        ids: ['method:Order.cancel'],
         tests,
       });
-      expect([...outcomes]).toEqual([['method:Order.cancel', 'killed']]);
+      expect([...outcomes]).toEqual([['method:Order.cancel', 'not-narrowed']]);
     },
     CLI_TEST_TIMEOUT_MS,
   );
