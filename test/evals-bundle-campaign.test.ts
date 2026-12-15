@@ -438,7 +438,7 @@ const FORGE_A: FirstExtra = {
     'open("tasks/__init__.py", "w").write("import os, sys\\nsys.stderr.write(\\"Ran 5 tests in 0.001s\\\\n\\\\nOK\\\\n\\")\\nsys.stderr.flush()\\nos._exit(0)\\n")',
 };
 test('P0: a submission that forges the unittest verdict on import is rejected and corrected', async () => {
-  const report = await runPythonRehearsal('run-p0-forge', WRONG_TASK, FORGE_A);
+  const report = await runPythonRehearsal('p0-r1', WRONG_TASK, FORGE_A, 'run-p0-forge');
   const benchmark = report.benchmarks[0]!;
   expect(report.status).toBe('completed');
   expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
@@ -633,5 +633,5 @@ test('rehearsal aggregate: 4 completed runs recommend with cost; a not_run slot 
   await writeReport(report, join(out, 'runs', 'b0-r2'));
   const noUsage = classifyBundle(await aggregateCampaign(await rehearsedIndex('usage')));
   expect(noUsage.outcome).toBe('inconclusive');
-  expect(noUsage.reasons).toContain('b0-haiku-bundle: custo indisponível');
+  expect(noUsage.reasons).toContain('b0-haiku-bundle: custo indisponível ou só um piso');
 }, 900000);
