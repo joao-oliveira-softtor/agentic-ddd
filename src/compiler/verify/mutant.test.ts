@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, symlinkSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+} from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1075,6 +1082,136 @@ describe('whatever else was loaded or ran is not the covering test: not-narrowed
       expect(await scenario(`describe('a > b', () => {\n  ${KILLS}});\n`)).toBe(
         'killed',
       );
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('the check never writes a project file', () => {
+  const dir7 = mkdtempSync(join(tmpdir(), 'agentic-mutant-w5w-'));
+  afterAll(() => rm(dir7, { recursive: true, force: true }));
+  const SRC = 'export function double(n: number) {\n  return n * 2;\n}\n';
+  // A snapshot with a key the .snap file lacks, and an inline snapshot with no argument: a plain run writes both.
+  const TEST =
+    "import { expect, test } from 'bun:test';\nimport { double } from './rule';\ntest('snap', () => { expect({ n: double(1) }).toMatchSnapshot(); });\ntest('inline', () => { expect({ n: double(1) }).toMatchInlineSnapshot(); });\n";
+  const SNAP =
+    '// Bun Snapshot v1, https://bun.sh/docs/test/snapshots\n\nexports[`other 1`] = `1`;\n';
+  const hashes = (dir: string): Record<string, string> =>
+    Object.fromEntries(
+      readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((e) => e.isFile())
+        .map((e) => {
+          const file = join(e.parentPath, e.name);
+          return [
+            file.slice(dir.length),
+            new Bun.CryptoHasher('sha256')
+              .update(readFileSync(file))
+              .digest('hex'),
+          ];
+        }),
+    );
+  const fixture = async () => {
+    await rm(dir7, { recursive: true, force: true });
+    await mkdir(join(dir7, '__snapshots__'), { recursive: true });
+    await writeFile(join(dir7, 'rule.ts'), SRC);
+    await writeFile(join(dir7, 'x.test.ts'), TEST);
+    await writeFile(join(dir7, '__snapshots__', 'x.test.ts.snap'), SNAP);
+    await writeFile(
+      join(dir7, 'bunfig.toml'),
+      '[test]\ncoverage = true\ncoverageReporter = ["lcov"]\n',
+    );
+    // The covering cases come from a base run on a copy: the base run is the one allowed to write.
+    const copy = `${dir7}-copy`;
+    cpSync(dir7, copy, { recursive: true });
+    try {
+      return (await runTests(['bun', 'test', './x.test.ts'], copy)).cases;
+    } finally {
+      await rm(copy, { recursive: true, force: true });
+    }
+  };
+
+  test.each([
+    [['--coverage']],
+    [['--coverage-dir=out', '--coverage-reporter=lcov']],
+    [['-u']],
+    [['--update-snapshots']],
+    [['--update-timings', '--timings=t.json']],
+    [['-uu']],
+    [['--coverage-dir', 'out']],
+    [[]],
+  ])(
+    'bun test ./x.test.ts %j leaves every file of the project as it was',
+    async (flags) => {
+      const covering = await fixture();
+      const before = hashes(dir7);
+      await runMutant({
+        command: ['bun', 'test', './x.test.ts', ...flags],
+        root: dir7,
+        covering,
+        ranges: [
+          {
+            file: join(dir7, 'rule.ts'),
+            start: SRC.indexOf('{'),
+            end: SRC.lastIndexOf('}') + 1,
+          },
+        ],
+        timeoutMs: 10_000,
+      });
+      expect(hashes(dir7)).toEqual(before);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('a name pattern too large for the OS', () => {
+  const dir8 = mkdtempSync(join(tmpdir(), 'agentic-mutant-w5s-'));
+  afterAll(() => rm(dir8, { recursive: true, force: true }));
+
+  test(
+    'only that rule is not checked; the next rule still is',
+    async () => {
+      await writeFile(
+        join(dir8, 'pair.ts'),
+        'const Dec = () => (_c: unknown) => {};\n@Dec()\nexport class P {\n  f() {\n    return 1;\n  }\n  g() {\n    return 2;\n  }\n}\n',
+      );
+      await writeFile(
+        join(dir8, 'pair.test.ts'),
+        "import { expect, test } from 'bun:test';\nimport { P } from './pair';\ntest('[covers: method:P.g] g', () => expect(new P().g()).toBe(2));\n",
+      );
+      const real = await runTests(['bun', 'test', './pair.test.ts'], dir8);
+      // 2000 names of 100 characters: a pattern of about 200 KB, beyond the 128 KiB of one argument on Linux.
+      const huge = Array.from({ length: 2000 }, (_, i) => ({
+        name: `${String(i).padStart(4, '0')} ${'x'.repeat(95)}`,
+        file: 'pair.test.ts',
+        line: 100 + i,
+        status: 'passed' as const,
+        covers: ['method:P.f'],
+      }));
+      const method = (id: string, name: string) => ({
+        id,
+        name,
+        static: false,
+      });
+      const out = await exerciseRules({
+        ir: {
+          entities: [
+            {
+              source: 'pair.ts:2',
+              methods: [method('method:P.f', 'f'), method('method:P.g', 'g')],
+              invariants: [],
+            },
+          ],
+          useCases: [],
+        } as unknown as IR,
+        root: dir8,
+        command: ['bun', 'test', './pair.test.ts'],
+        ids: ['method:P.f', 'method:P.g'],
+        tests: { ...real, cases: [...huge, ...real.cases] },
+      });
+      expect([...out]).toEqual([
+        ['method:P.f', 'not-narrowed'],
+        ['method:P.g', 'killed'],
+      ]);
     },
     CLI_TEST_TIMEOUT_MS,
   );

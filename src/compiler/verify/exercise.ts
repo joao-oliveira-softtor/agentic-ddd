@@ -152,6 +152,9 @@ const escapeRegExp = (text: string) =>
 export const namePattern = (covering: readonly TestCaseResult[]): string =>
   `^(?:${[...new Set(covering.map((c) => escapeRegExp(fullName(c))))].join('|')})$`;
 
+// One argument of the spawned `bun test` is the name pattern. Linux refuses one over 128 KiB (E2BIG) and a Windows command line is 32767 characters: past this the rule is not checked, and the next ones still are.
+const MAX_PATTERN_BYTES = 30_000;
+
 const NAME_FILTER = /^(-t|--test-name-pattern)(=|$)/;
 
 const canNarrow = (command: readonly string[], root: string) =>
@@ -194,8 +197,10 @@ function judge(
     : 'inconclusive';
 }
 
-// The mutant and control runs write no project file: no snapshot update, no coverage report (a `coverage = true` in a bunfig cannot be undone by a flag).
-const WRITES_FILES = /^(-u|--update-snapshots|--coverage.*)$/;
+// The mutant and control runs write no project file. `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots or timings are dropped; coverage (the flags and a `coverage = true` in a bunfig alike) goes to `--coverage-dir=<temp dir>`, which overrides both. The space forms (`--coverage-dir out`) and bundled flags (`-uu`) are not narrowed.
+const WRITES_FILES = /^(-u|--update-snapshots|--update-timings|--coverage.*)$/;
+const COVERAGE_DIR = '--coverage-dir=';
+const NO_WRITES_ENV = { CI: 'true' };
 
 /** Control runs of one `exerciseRules` call, by command (covering files and names): the same covering tests are run once. */
 type Controls = Map<string, Promise<TestRun>>;
@@ -210,9 +215,10 @@ async function confirmKill(
   const left =
     deadline === undefined ? undefined : deadline - performance.now();
   if (left !== undefined && left <= 0) return 'timeout';
-  // The command carries the name pattern: rules with other covering tests need their own control run.
-  const key = command.join('\0');
-  const control = controls.get(key) ?? runTests(command, input.root, {}, left);
+  // The command carries the name pattern: rules with other covering tests need their own control run. The coverage dir is per rule and says nothing about what ran.
+  const key = command.filter((a) => !a.startsWith(COVERAGE_DIR)).join('\0');
+  const control =
+    controls.get(key) ?? runTests(command, input.root, NO_WRITES_ENV, left);
   controls.set(key, control);
   const run = await control;
   if (run.timedOut) return 'timeout';
@@ -254,13 +260,8 @@ export async function runMutant(input: {
   const scoped = scopedTestCommand(input.command, input.root, files);
   // A path that may be a flag's value, a bare word or a bundled flag leaves the command whole: the covering tests could not be run alone.
   if (!scoped || !canNarrow(input.command, input.root)) return 'not-narrowed';
-  // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
-  const plain = [
-    ...scoped.slice(0, 2),
-    '-t',
-    namePattern(input.covering),
-    ...scoped.slice(2).filter((a) => !WRITES_FILES.test(a)),
-  ];
+  const pattern = namePattern(input.covering);
+  if (Buffer.byteLength(pattern) > MAX_PATTERN_BYTES) return 'not-narrowed';
   const deadline =
     input.timeoutMs === undefined
       ? undefined
@@ -268,6 +269,14 @@ export async function runMutant(input: {
   const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
   const marker = join(dir, 'applied');
   try {
+    // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
+    const plain = [
+      ...scoped.slice(0, 2),
+      '-t',
+      pattern,
+      `${COVERAGE_DIR}${join(dir, 'coverage')}`,
+      ...scoped.slice(2).filter((a) => !WRITES_FILES.test(a)),
+    ];
     const command = [
       ...plain.slice(0, 2),
       `--preload=${PRELOAD}`,
@@ -277,6 +286,7 @@ export async function runMutant(input: {
       command,
       input.root,
       {
+        ...NO_WRITES_ENV,
         [MUTANT_ENV]: JSON.stringify({ ranges: input.ranges, marker }),
       },
       input.timeoutMs,
