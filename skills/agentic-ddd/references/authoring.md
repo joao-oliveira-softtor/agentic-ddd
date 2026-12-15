@@ -42,6 +42,8 @@ Fill in the complete delta (events/use-cases/operators and the `valueobject:`/`p
 
 Tests: `test(covers(['method:Task.create', 'invariant:Task/titulo-obrigatorio', 'criterion:0001/titulo-invalido'], 'rejects an empty title'), () => { ... });`. The packet's IDs set the obligations; do not use coverage without real assertions.
 
+So that `verify` can run a rule's covering tests alone (the mutant check, warning `verify.rule-exercise-unsupported`), keep them at the top level of their file or in `describe`s that each hold a test covering that rule; other `describe`s go in another file. Write the paths of `verify.test` as `./path` and keep `coverage = true` out of the bunfig.
+
 ## Value objects
 
 A value object (defined by its values, with no identity of its own) uses `@AgentValueObject({ description })` on a class that extends `ValueObject` from `@agentic-ddd/core`. It becomes the item `valueobject:<Name>` of the `domain` layer.
