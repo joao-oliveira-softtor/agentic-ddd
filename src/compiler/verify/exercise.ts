@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { findDecoratedClass, findMethod } from '../ast';
@@ -156,13 +156,23 @@ export const namePattern = (covering: readonly TestCaseResult[]): string =>
 // A Windows command line is 32767 characters in all, and Linux refuses one argument over 128 KiB (E2BIG): past this the rule is not checked, and the next ones still are.
 const MAX_COMMAND_BYTES = 30_000;
 
-const NAME_FILTER = /^(-t|--test-name-pattern)(=|$)/;
+// An upper bound of the Windows command line: Windows quotes an argument (2 quotes and a space) and writes `"` as `\"` and a `\` before it as `\\`, so each one counts twice.
+const commandSize = (command: readonly string[]) =>
+  command.reduce(
+    (total, arg) =>
+      total + Buffer.byteLength(arg) + 3 + (arg.match(/["\\]/g)?.length ?? 0),
+    0,
+  );
+
+// A name filter, and a config file or working directory (which can switch coverage on where the check does not look): the covering tests could not be run alone.
+const NOT_NARROWABLE_FLAG =
+  /^(-[tc]|--test-name-pattern(=|$)|--config(=|$)|--cwd(=|$))/;
 
 const canNarrow = (command: readonly string[], root: string) =>
   !coverageOnInBunfig(root) &&
   !hasAmbiguousPath(command) &&
   !hasLooseArgument(command) &&
-  !command.some((a) => NAME_FILTER.test(a));
+  !command.some((a) => NOT_NARROWABLE_FLAG.test(a));
 
 // A case that was not asked for shows that something else was loaded or ran. A non-covering case that ran, or one in a file with no covering case, means another file's code ran. A skipped one in a covering file is fine if every `describe` around it also holds a covering case: its body is the covering test's own setup (ADR-0016); the body of any other `describe` ran for nothing.
 function notNarrowed(
@@ -246,6 +256,33 @@ async function settle(
   return run.crashed ? 'crashed' : verdict;
 }
 
+// Bun creates `__snapshots__/<file>.snap` (header only) when a test reaches `toMatchSnapshot()` for the first time, and `CI=true` does not stop that. Note what exists next to the covering files before the runs, so only what they made is removed.
+type Snapshot = { dir: string; snap: string; hadDir: boolean; hadSnap: boolean };
+
+function snapshotsBefore(root: string, files: readonly string[]): Snapshot[] {
+  const snaps = new Map<string, Snapshot>();
+  for (const f of files) {
+    const file = resolve(root, f);
+    const dir = join(dirname(file), '__snapshots__');
+    const snap = join(dir, `${basename(file)}.snap`);
+    snaps.set(snap, {
+      dir,
+      snap,
+      hadDir: existsSync(dir),
+      hadSnap: existsSync(snap),
+    });
+  }
+  return [...snaps.values()];
+}
+
+// Never touches a file or folder that was there before; a folder that still holds something is left.
+async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
+  for (const { dir, snap, hadDir, hadSnap } of snapshots) {
+    if (!hadSnap) await rm(snap, { force: true });
+    if (!hadDir) await rmdir(dir).catch(() => undefined);
+  }
+}
+
 /** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
 export async function runMutant(input: {
   command: readonly string[];
@@ -273,14 +310,14 @@ export async function runMutant(input: {
     `--preload=${PRELOAD}`,
     ...plain.slice(2),
   ];
-  if (Buffer.byteLength(command.join(' ')) > MAX_COMMAND_BYTES)
-    return 'not-narrowed';
+  if (commandSize(command) > MAX_COMMAND_BYTES) return 'not-narrowed';
   const deadline =
     input.timeoutMs === undefined
       ? undefined
       : performance.now() + input.timeoutMs;
   const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
   const marker = join(dir, 'applied');
+  const snapshots = snapshotsBefore(input.root, files);
   try {
     const run = await runTests(
       command,
@@ -296,6 +333,7 @@ export async function runMutant(input: {
     return settle(plain, input, run, deadline);
   } finally {
     await rm(dir, { recursive: true, force: true });
+    await removeNewSnapshots(snapshots);
   }
 }
 

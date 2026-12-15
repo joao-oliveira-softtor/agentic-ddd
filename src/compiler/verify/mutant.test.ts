@@ -1207,11 +1207,127 @@ describe('the check never writes a project file', () => {
     },
     CLI_TEST_TIMEOUT_MS,
   );
+
+  // A config file or a working directory the command points at can switch coverage on where the check does not look.
+  test.each([
+    [['--config=./cov.toml']],
+    [['-c=./cov.toml']],
+    [['--cwd=./sub']],
+  ])(
+    'bun test %j is not narrowed, and nothing is written',
+    async (flags) => {
+      const covering = await fixture();
+      const cov =
+        '[test]\ncoverage = true\ncoverageReporter = ["lcov"]\ncoverageDir = "cov"\n';
+      await writeFile(join(dir7, 'cov.toml'), cov);
+      await mkdir(join(dir7, 'sub'), { recursive: true });
+      await writeFile(join(dir7, 'sub', 'bunfig.toml'), cov);
+      await writeFile(join(dir7, 'sub', 'rule.ts'), SRC);
+      await writeFile(join(dir7, 'sub', 'x.test.ts'), TEST);
+      const before = hashes(dir7);
+      expect(
+        await runMutant({
+          command: ['bun', 'test', ...flags, './x.test.ts'],
+          root: dir7,
+          covering,
+          ranges: RANGES,
+          timeoutMs: 10_000,
+        }),
+      ).toBe('not-narrowed');
+      expect(hashes(dir7)).toEqual(before);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  // A covering test that reaches `toMatchSnapshot()` only with the rule emptied: the base run never made the .snap, the mutant run would.
+  describe('a snapshot reached only by the mutant', () => {
+    const REACHED =
+      "import { test, expect } from 'bun:test';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (double(1) === undefined) expect('mutant-only').toMatchSnapshot(); expect(1).toBe(1); });\n";
+    const snapFixture = async (before?: (snapDir: string) => Promise<void>) => {
+      await rm(dir7, { recursive: true, force: true });
+      await mkdir(dir7, { recursive: true });
+      await writeFile(join(dir7, 'rule.ts'), SRC);
+      await writeFile(join(dir7, 'x.test.ts'), REACHED);
+      await before?.(join(dir7, '__snapshots__'));
+      const copy = `${dir7}-copy`;
+      cpSync(dir7, copy, { recursive: true });
+      try {
+        return (await runTests(['bun', 'test', './x.test.ts'], copy)).cases;
+      } finally {
+        await rm(copy, { recursive: true, force: true });
+      }
+    };
+    const mutate = async (covering: TestCaseResult[]) =>
+      runMutant({
+        command: ['bun', 'test', './x.test.ts'],
+        root: dir7,
+        covering,
+        ranges: RANGES,
+        timeoutMs: 10_000,
+      });
+
+    test(
+      'leaves no .snap and no __snapshots__ folder behind',
+      async () => {
+        const covering = await snapFixture();
+        const before = hashes(dir7);
+        await mutate(covering);
+        expect(hashes(dir7)).toEqual(before);
+        expect(existsSync(join(dir7, '__snapshots__'))).toBe(false);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'keeps a folder that was already there, and removes only the .snap it made',
+      async () => {
+        const covering = await snapFixture((d) => mkdir(d));
+        await mutate(covering);
+        expect(existsSync(join(dir7, '__snapshots__'))).toBe(true);
+        expect(readdirSync(join(dir7, '__snapshots__'))).toEqual([]);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'leaves a .snap that was already there byte for byte',
+      async () => {
+        const covering = await snapFixture(async (d) => {
+          await mkdir(d);
+          await writeFile(join(d, 'x.test.ts.snap'), SNAP);
+        });
+        const before = hashes(dir7);
+        await mutate(covering);
+        expect(hashes(dir7)).toEqual(before);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+  });
 });
 
 describe('a name pattern too large for the OS', () => {
   const dir8 = mkdtempSync(join(tmpdir(), 'agentic-mutant-w5s-'));
   afterAll(() => rm(dir8, { recursive: true, force: true }));
+
+  // Windows writes `"` as `\"` (and doubles a `\` before it) when it builds the command line, so a name full of quotes passes 32,767 characters while the plain command is far under the limit.
+  test('a name full of quotes that the Windows quoting would make too long is not narrowed', async () => {
+    const quoted = Array.from({ length: 200 }, (_, i) => ({
+      name: `${'"'.repeat(90)}${i}`,
+      file: 'a.test.ts',
+      line: 1 + i,
+      status: 'passed' as const,
+      covers: ['R'],
+    }));
+    expect(
+      await runMutant({
+        command: ['bun', 'test', './a.test.ts'],
+        root: dir8,
+        covering: quoted,
+        ranges: [],
+        timeoutMs: 10_000,
+      }),
+    ).toBe('not-narrowed');
+  });
 
   test(
     'only that rule is not checked; the next rule still is',
