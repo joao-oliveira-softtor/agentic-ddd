@@ -6,8 +6,18 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { findDecoratedClass, findMethod } from '../ast';
 import type { IR } from '../ir';
-import { runTests, type TestCaseResult, type TestRun } from './test-run';
-import { hasAmbiguousPath, posix, scopedTestCommand } from './test-scope';
+import {
+  runTests,
+  scopeOf,
+  type TestCaseResult,
+  type TestRun,
+} from './test-run';
+import {
+  hasAmbiguousPath,
+  hasLooseArgument,
+  posix,
+  scopedTestCommand,
+} from './test-scope';
 
 /** What the mutant of a rule says. Only `killed` is silent; every other outcome is a warning that says what was not checked. */
 export type MutantOutcome =
@@ -131,9 +141,9 @@ const passedPerKey = (cases: readonly TestCaseResult[]) => {
   return counts;
 };
 
-// What `bun test -t` matches: the labels of the enclosing `describe`s (outermost first) and the test name, joined by a space. JUnit lists the labels innermost first, joined by ` > `.
+// What `bun test -t` matches: the labels of the enclosing `describe`s (outermost first) and the test name, joined by a space.
 const fullName = (c: TestCaseResult) =>
-  [...(c.suite ? c.suite.split(' > ').reverse() : []), c.name].join(' ');
+  [...scopeOf(c).labels, c.name].join(' ');
 
 const escapeRegExp = (text: string) =>
   text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -144,7 +154,29 @@ export const namePattern = (covering: readonly TestCaseResult[]): string =>
 
 const NAME_FILTER = /^(-t|--test-name-pattern)(=|$)/;
 
-// A covering case that failed is the only kill; every covering key passing as often as in the base run is a survivor; anything else (a case missing or skipped, no failure) says nothing. A case that ran and is not covering means the name filter did not isolate the covering tests: the run says nothing about them.
+const canNarrow = (command: readonly string[], root: string) =>
+  !hasAmbiguousPath(command) &&
+  !hasLooseArgument(command, root) &&
+  !command.some((a) => NAME_FILTER.test(a));
+
+// A case that was not asked for shows that something else was loaded or ran. A non-covering case that ran, or one in a file with no covering case, means another file's code ran. A skipped one in a covering file is fine if every `describe` around it also holds a covering case: its body is the covering test's own setup (ADR-0016); the body of any other `describe` ran for nothing.
+function notNarrowed(
+  mutant: readonly TestCaseResult[],
+  wanted: ReadonlyMap<string, number>,
+  files: ReadonlySet<string>,
+): boolean {
+  const own = new Set(
+    mutant.filter((c) => wanted.has(caseKey(c))).flatMap((c) => scopeOf(c).ids),
+  );
+  return mutant.some(
+    (c) =>
+      !files.has(c.file) ||
+      (!wanted.has(caseKey(c)) &&
+        (c.status !== 'skipped' || !scopeOf(c).ids.every((id) => own.has(id)))),
+  );
+}
+
+// A covering case that failed is the only kill; every covering key passing as often as in the base run is a survivor; anything else (a case missing or skipped, no failure) says nothing.
 function judge(
   covering: readonly TestCaseResult[],
   mutant: readonly TestCaseResult[],
@@ -152,7 +184,7 @@ function judge(
   const wanted = new Map<string, number>();
   for (const c of covering)
     wanted.set(caseKey(c), (wanted.get(caseKey(c)) ?? 0) + 1);
-  if (mutant.some((c) => c.status !== 'skipped' && !wanted.has(caseKey(c))))
+  if (notNarrowed(mutant, wanted, new Set(covering.map((c) => c.file))))
     return 'not-narrowed';
   if (mutant.some((c) => c.status === 'failed' && wanted.has(caseKey(c))))
     return 'killed';
@@ -220,13 +252,8 @@ export async function runMutant(input: {
   if (input.command[1] !== 'test') return 'unsupported';
   const files = [...new Set(input.covering.map((c) => posix(c.file)))];
   const scoped = scopedTestCommand(input.command, input.root, files);
-  // A path that may be a flag's value leaves the command whole: the covering tests could not be run alone.
-  if (
-    !scoped ||
-    hasAmbiguousPath(input.command) ||
-    input.command.some((a) => NAME_FILTER.test(a))
-  )
-    return 'not-narrowed';
+  // A path that may be a flag's value, a bare word or a bundled flag leaves the command whole: the covering tests could not be run alone.
+  if (!scoped || !canNarrow(input.command, input.root)) return 'not-narrowed';
   // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
   const plain = [
     ...scoped.slice(0, 2),

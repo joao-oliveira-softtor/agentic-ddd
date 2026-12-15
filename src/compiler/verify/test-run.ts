@@ -12,8 +12,6 @@ export interface TestCaseResult {
   readonly name: string;
   readonly file: string;
   readonly line: number;
-  /** The JUnit `classname`: the labels of the enclosing `describe`s, innermost first, joined by ` > `. */
-  readonly suite?: string;
   readonly status: TestStatus;
   readonly covers: string[];
 }
@@ -36,7 +34,9 @@ const NAMED: Readonly<Record<string, string>> = {
   quot: '"',
   apos: "'",
 };
-const TESTCASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+// Document order: a `<testsuite>` opens a file or a `describe`, a `<testcase>` is a test. A `<testsuites` root does not match (`\b`).
+const TOKEN =
+  /<testsuite\b([^>]*?)(\/)?>|<\/testsuite>|<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
 const ATTRIBUTE = /(\w+)="([^"]*)"/g;
 
 export function unescapeXml(text: string): string {
@@ -52,30 +52,61 @@ export function unescapeXml(text: string): string {
   );
 }
 
+/** Where a case sits in the JUnit nesting. Kept off `TestCaseResult` so that type, and everything `verify --item` and the evals harness serialize, keep the keys of main. */
+export interface CaseScope {
+  /** Labels of the enclosing `describe`s, outermost first (what `bun test -t` joins). */
+  readonly labels: readonly string[];
+  /** One id per enclosing `describe` (its order in the document), unique within one run. */
+  readonly ids: readonly number[];
+}
+
+const scopes = new WeakMap<TestCaseResult, CaseScope>();
+
+/** The `describe` nesting of a case parsed from JUnit; empty for a case built by hand. */
+export const scopeOf = (c: TestCaseResult): CaseScope =>
+  scopes.get(c) ?? { labels: [], ids: [] };
+
+const attributesOf = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    [...text.matchAll(ATTRIBUTE)].map((a) => [a[1]!, unescapeXml(a[2]!)]),
+  );
+
+function caseOf(attrs: string, body: string): TestCaseResult {
+  const attributes = attributesOf(attrs);
+  const status: TestStatus = /<(failure|error)\b/.test(body)
+    ? 'failed'
+    : /<skipped\b/.test(body)
+      ? 'skipped'
+      : 'passed';
+  const name = attributes.name ?? '';
+  return {
+    name,
+    file: attributes.file ?? '',
+    line: Number(attributes.line ?? 0),
+    status,
+    covers: parseCovers(name),
+  };
+}
+
 export function parseJUnit(xml: string): TestCaseResult[] {
   const cases: TestCaseResult[] = [];
-  for (const match of xml.matchAll(TESTCASE)) {
-    const attributes = Object.fromEntries(
-      [...match[1]!.matchAll(ATTRIBUTE)].map((a) => [
-        a[1]!,
-        unescapeXml(a[2]!),
-      ]),
-    );
-    const body = match[2] ?? '';
-    const status: TestStatus = /<(failure|error)\b/.test(body)
-      ? 'failed'
-      : /<skipped\b/.test(body)
-        ? 'skipped'
-        : 'passed';
-    const name = attributes.name ?? '';
-    cases.push({
-      name,
-      file: attributes.file ?? '',
-      line: Number(attributes.line ?? 0),
-      suite: attributes.classname ?? '',
-      status,
-      covers: parseCovers(name),
-    });
+  // Open `<testsuite>`s: the first is the file, the rest are `describe`s.
+  const open: { id: number; label: string }[] = [];
+  let next = 0;
+  for (const match of xml.matchAll(TOKEN)) {
+    if (match[0].startsWith('</')) open.pop();
+    else if (match[0].startsWith('<testsuite')) {
+      if (!match[2])
+        open.push({ id: next++, label: attributesOf(match[1]!).name ?? '' });
+    } else {
+      const result = caseOf(match[3]!, match[4] ?? '');
+      const describes = open.slice(1);
+      scopes.set(result, {
+        labels: describes.map((d) => d.label),
+        ids: describes.map((d) => d.id),
+      });
+      cases.push(result);
+    }
   }
   return cases;
 }

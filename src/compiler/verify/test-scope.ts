@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 
 const PATH_ARGUMENT = /^(\.\.?\/|\/)/;
@@ -23,6 +24,23 @@ export const hasAmbiguousPath = (command: readonly string[]): boolean => {
   return args.some((_, i) => mayBeFlagValue(args, i));
 };
 
+const BUNDLED_FLAGS = /^-[a-z]{2,}$/i;
+
+/**
+ * True when the command has an argument that cannot be told from a name filter or a bundled flag: a bare word (`app`, or the value of a flag written with a space, `--coverage-dir out`) that is not an existing path, or `-uu`. A bare word loads every test file it matches, and a bundled flag can hide `-u`: the covering tests could not be run alone.
+ */
+export const hasLooseArgument = (
+  command: readonly string[],
+  root: string,
+): boolean =>
+  command
+    .slice(2)
+    .some((arg) =>
+      arg.startsWith('-')
+        ? BUNDLED_FLAGS.test(arg)
+        : !isPath(arg) && !existsSync(resolve(root, arg)),
+    );
+
 /** No configured scope means every file is in scope; '' is the root itself. */
 const underAny = (file: string, scopes: readonly string[]): boolean =>
   scopes.length === 0 ||
@@ -33,8 +51,6 @@ const underAny = (file: string, scopes: readonly string[]): boolean =>
  * files that sit under one of its configured paths (`test/evals-*` stay out).
  * Returns null when nothing is left to run. Any other command, or one where a
  * path may be the value of a flag (`--preload ./setup.ts`), is returned whole.
- * shortcut: a bare name filter (`app.test.ts`) stays in the command and keeps
- * running; write the path as `./app.test.ts` to narrow it.
  * shortcut: an ambiguous command runs whole; write `--flag=value` to narrow it.
  */
 export function scopedTestCommand(

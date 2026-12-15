@@ -791,9 +791,12 @@ describe('the mutant and control runs execute only the covering tests, picked by
     async () => {
       const { outcome, ran } = await scenario(
         `test('top', () => { ${logs('top')} });\ndescribe('outer', () => {\n  describe('inner', () => {\n    test('deep', () => { ${kills('deep')} });\n  });\n});\ndescribe('other', () => {\n  test('deep', () => { ${logs('other deep')} });\n});\n`,
-        (c) => c.name === 'deep' && c.suite === 'inner > outer',
+        (c) =>
+          c.name === 'deep' &&
+          testRun.scopeOf(c).labels.join('/') === 'outer/inner',
       );
-      expect([outcome, [...ran]]).toEqual(['killed', ['deep']]);
+      // The body of `describe('other')` ran, so the kill is not trusted; its tests did not.
+      expect([outcome, [...ran]]).toEqual(['not-narrowed', ['deep']]);
     },
     CLI_TEST_TIMEOUT_MS,
   );
@@ -803,9 +806,9 @@ describe('the mutant and control runs execute only the covering tests, picked by
     async () => {
       const { outcome, ran } = await scenario(
         `describe('A', () => {\n  test('same', () => { ${kills('A same')} });\n});\ndescribe('B', () => {\n  test('same', () => { ${logs('B same')} });\n});\n`,
-        (c) => c.name === 'same' && c.suite === 'A',
+        (c) => c.name === 'same' && testRun.scopeOf(c).labels[0] === 'A',
       );
-      expect([outcome, [...ran]]).toEqual(['killed', ['A same']]);
+      expect([outcome, [...ran]]).toEqual(['not-narrowed', ['A same']]);
     },
     CLI_TEST_TIMEOUT_MS,
   );
@@ -948,13 +951,130 @@ describe('the mutant and control runs execute only the covering tests, picked by
         `test('covers', () => { ${kills('covers')} });\ndescribe('other', () => {\n  beforeAll(() => { ${logs('other hook')} });\n  test('nothing', () => {});\n});\n`,
         named('covers'),
       );
-      expect([outcome, ran.has('other hook')]).toEqual(['killed', false]);
+      expect([outcome, ran.has('other hook')]).toEqual(['not-narrowed', false]);
       // A file-level hook applies to the covering test: if its setup calls the rule and schedules an error, that is the test's own setup using the rule.
       const hooked = await scenario(
         "beforeEach(() => {\n  const r = double(1);\n  setTimeout(() => { (r as number).toFixed(); }, 20);\n});\ntest('covers', async () => {\n  await Bun.sleep(100);\n  expect(true).toBe(true);\n});\n",
         named('covers'),
       );
       expect(hooked.outcome).toBe('killed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('whatever else was loaded or ran is not the covering test: not-narrowed, never killed', () => {
+  const dir6 = mkdtempSync(join(tmpdir(), 'agentic-mutant-w5-'));
+  afterAll(() => rm(dir6, { recursive: true, force: true }));
+  const SRC = 'export function double(n: number) {\n  return n * 2;\n}\n';
+  const HEAD =
+    "import { describe, expect, test } from 'bun:test';\nimport { double } from './rule';\n";
+  // An error scheduled with the rule's result: it fires inside whichever test is running 20 ms later.
+  const LATER =
+    'const r = double(1);\nsetTimeout(() => { (r as number).toFixed(); }, 20);\n';
+  const SLOW =
+    "test('covers', async () => {\n  double(1);\n  await Bun.sleep(100);\n  expect(true).toBe(true);\n});\n";
+  const KILLS = "test('covers', () => { expect(double(2)).toBe(4); });\n";
+  // Runs x.test.ts (and `extra`, other files of the project); `covers` is the covering case.
+  const scenario = async (
+    body: string,
+    extra: Record<string, string> = {},
+    command: string[] = ['bun', 'test'],
+  ) => {
+    await rm(dir6, { recursive: true, force: true });
+    await mkdir(dir6);
+    await writeFile(join(dir6, 'rule.ts'), SRC);
+    await writeFile(join(dir6, 'x.test.ts'), HEAD + body);
+    for (const [name, text] of Object.entries(extra))
+      await writeFile(join(dir6, name), HEAD + text);
+    const base = await runTests(['bun', 'test', './x.test.ts'], dir6);
+    return runMutant({
+      command,
+      root: dir6,
+      covering: base.cases.filter((c) => c.name === 'covers'),
+      ranges: [
+        {
+          file: join(dir6, 'rule.ts'),
+          start: SRC.indexOf('{'),
+          end: SRC.lastIndexOf('}') + 1,
+        },
+      ],
+      timeoutMs: 10_000,
+    });
+  };
+
+  test(
+    'R9: an error scheduled in the body of a describe with no covering test cannot blame the covering test',
+    async () => {
+      expect(
+        await scenario(
+          `describe('other', () => {\n${LATER}  test('nothing', () => {});\n});\n${SLOW}`,
+        ),
+      ).toBe('not-narrowed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'F4: a bare word that loads another test file, whose module code breaks the covering test only with the rule emptied, is not-narrowed',
+    async () => {
+      expect(
+        await scenario(
+          SLOW,
+          { 'other.test.ts': `${LATER}test('nothing', () => {});\n` },
+          ['bun', 'test', 'other'],
+        ),
+      ).toBe('not-narrowed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'F4: a flag value in the space form (`--coverage-dir out`) is a bare word: not-narrowed',
+    async () => {
+      expect(
+        await scenario(KILLS, {}, ['bun', 'test', '--coverage-dir', 'out']),
+      ).toBe('not-narrowed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a bundled short flag (`-uu`) is not-narrowed',
+    async () => {
+      expect(await scenario(KILLS, {}, ['bun', 'test', '-uu'])).toBe(
+        'not-narrowed',
+      );
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a non-covering top-level test of the covering file does not stop a real kill',
+    async () => {
+      expect(await scenario(`test('top', () => {});\n${KILLS}`)).toBe('killed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a non-covering test in a describe that also holds the covering test does not stop a real kill',
+    async () => {
+      expect(
+        await scenario(
+          `describe('d', () => {\n  test('sibling', () => {});\n  ${KILLS}});\n`,
+        ),
+      ).toBe('killed');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a describe label with " > " gives no false warning',
+    async () => {
+      expect(await scenario(`describe('a > b', () => {\n  ${KILLS}});\n`)).toBe(
+        'killed',
+      );
     },
     CLI_TEST_TIMEOUT_MS,
   );

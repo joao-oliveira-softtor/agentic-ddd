@@ -3,7 +3,13 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
-import { isEmptySuite, parseJUnit, runTests, unescapeXml } from './test-run';
+import {
+  isEmptySuite,
+  parseJUnit,
+  runTests,
+  scopeOf,
+  unescapeXml,
+} from './test-run';
 
 // Empty-suite phrases observed on Bun 1.4.2+744846f84 (`bun --revision`).
 // These are synthetic; src/cli/coordination.test.ts and
@@ -50,7 +56,6 @@ describe('parseJUnit', () => {
         name: '[covers: method:A.b] passa & "ok" <x>',
         file: 'a/x.test.ts',
         line: 2,
-        suite: 'Order',
         status: 'passed',
         covers: ['method:A.b'],
       },
@@ -58,7 +63,6 @@ describe('parseJUnit', () => {
         name: '[covers: method:A.c, criterion:0002/x] falha',
         file: 'a/x.test.ts',
         line: 5,
-        suite: '',
         status: 'failed',
         covers: ['method:A.c', 'criterion:0002/x'],
       },
@@ -66,17 +70,32 @@ describe('parseJUnit', () => {
         name: 'sem covers pulado',
         file: 'a/x.test.ts',
         line: 8,
-        suite: '',
         status: 'skipped',
         covers: [],
       },
     ]);
   });
 
-  test('guarda o classname do JUnit como suite', () => {
+  test('a parsed case has exactly the keys of main, whatever the nesting', () => {
+    // These keys are serialized by `verify --item` and checked by a strict schema in the evals harness: a new one breaks both.
+    for (const c of parseJUnit(XML))
+      expect(Object.keys(c).sort()).toEqual([
+        'covers',
+        'file',
+        'line',
+        'name',
+        'status',
+      ]);
+  });
+
+  test('scopeOf gives the describe labels outermost first, from the testsuite nesting, and a label with " > " stays whole', () => {
     const xml =
-      '<testsuites><testsuite><testcase name="t" classname="inner &gt; outer" file="f" line="1" /></testsuite></testsuites>';
-    expect(parseJUnit(xml)[0]?.suite).toBe('inner > outer');
+      '<testsuites><testsuite name="f.test.ts"><testcase name="top" file="f" line="1" /><testsuite name="a &gt; b"><testsuite name="in"><testcase name="t" classname="in &gt; a &gt; b" file="f" line="2" /></testsuite></testsuite><testsuite name="empty" /><testsuite name="other"><testcase name="o" file="f" line="3" /></testsuite></testsuite></testsuites>';
+    const [top, t, o] = parseJUnit(xml);
+    expect(scopeOf(top!).labels).toEqual([]);
+    expect(scopeOf(t!).labels).toEqual(['a > b', 'in']);
+    expect(scopeOf(t!).ids).toHaveLength(2);
+    expect(scopeOf(o!).ids).not.toContain(scopeOf(t!).ids[0]!);
   });
 
   test('unescapeXml trata entidades nomeadas e numéricas', () => {
