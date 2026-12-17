@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { lstatSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -209,7 +209,7 @@ function judge(
     : 'inconclusive';
 }
 
-// The mutant and control runs write no project file. `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
+// The mutant and control runs undo or prevent Bun's own writes (a test's own writes happen again, as in the base run). `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
 const WRITES_FILES = /^(-u|--update-snapshots|--update-timings|--coverage.*)$/;
 const NO_WRITES_ENV = { CI: 'true' };
 
@@ -257,7 +257,22 @@ async function settle(
 }
 
 // Bun creates `__snapshots__/<file>.snap` (header only) when a test reaches `toMatchSnapshot()` for the first time, and `CI=true` does not stop that. Note what exists next to the covering files before the runs, so only what they made is removed.
-type Snapshot = { dir: string; snap: string; hadDir: boolean; hadSnap: boolean };
+type Snapshot = {
+  dir: string;
+  snap: string;
+  hadDir: boolean;
+  hadSnap: boolean;
+};
+
+// `lstat`, not `stat`: a broken link existed, and nothing follows it.
+const existsInAnyForm = (path: string) => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 function snapshotsBefore(root: string, files: readonly string[]): Snapshot[] {
   const snaps = new Map<string, Snapshot>();
@@ -268,17 +283,17 @@ function snapshotsBefore(root: string, files: readonly string[]): Snapshot[] {
     snaps.set(snap, {
       dir,
       snap,
-      hadDir: existsSync(dir),
-      hadSnap: existsSync(snap),
+      hadDir: existsInAnyForm(dir),
+      hadSnap: existsInAnyForm(snap),
     });
   }
   return [...snaps.values()];
 }
 
-// Never touches a file or folder that was there before; a folder that still holds something is left.
+// Never touches a file or folder that was there before; a folder that still holds something is left. A removal that fails does not stop the others.
 async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
   for (const { dir, snap, hadDir, hadSnap } of snapshots) {
-    if (!hadSnap) await rm(snap, { force: true });
+    if (!hadSnap) await rm(snap, { force: true }).catch(() => undefined);
     if (!hadDir) await rmdir(dir).catch(() => undefined);
   }
 }
@@ -310,29 +325,32 @@ export async function runMutant(input: {
     `--preload=${PRELOAD}`,
     ...plain.slice(2),
   ];
-  if (commandSize(command) > MAX_COMMAND_BYTES) return 'not-narrowed';
   const deadline =
     input.timeoutMs === undefined
       ? undefined
       : performance.now() + input.timeoutMs;
-  const dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
-  const marker = join(dir, 'applied');
-  const snapshots = snapshotsBefore(input.root, files);
+  let dir: string | undefined;
+  let snapshots: Snapshot[] = [];
   try {
+    dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
+    snapshots = snapshotsBefore(input.root, files);
+    const marker = join(dir, 'applied');
+    const mutantEnv = JSON.stringify({ ranges: input.ranges, marker });
+    // The environment block has the same OS limits as the arguments.
+    if (commandSize([...command, mutantEnv]) > MAX_COMMAND_BYTES)
+      return 'not-narrowed';
     const run = await runTests(
       command,
       input.root,
-      {
-        ...NO_WRITES_ENV,
-        [MUTANT_ENV]: JSON.stringify({ ranges: input.ranges, marker }),
-      },
+      { ...NO_WRITES_ENV, [MUTANT_ENV]: mutantEnv },
       input.timeoutMs,
     );
     if (run.timedOut) return 'timeout';
     if (!(await Bun.file(marker).exists())) return 'not-applied';
-    return settle(plain, input, run, deadline);
+    // `await`: the control run is part of this call, and the cleanup comes after it.
+    return await settle(plain, input, run, deadline);
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    if (dir) await rm(dir, { recursive: true, force: true });
     await removeNewSnapshots(snapshots);
   }
 }

@@ -6,6 +6,7 @@ import {
   readdirSync,
   readFileSync,
   symlinkSync,
+  lstatSync,
 } from 'node:fs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1241,6 +1242,7 @@ describe('the check never writes a project file', () => {
 
   // A covering test that reaches `toMatchSnapshot()` only with the rule emptied: the base run never made the .snap, the mutant run would.
   describe('a snapshot reached only by the mutant', () => {
+    let linked7 = true;
     const REACHED =
       "import { test, expect } from 'bun:test';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (double(1) === undefined) expect('mutant-only').toMatchSnapshot(); expect(1).toBe(1); });\n";
     const snapFixture = async (before?: (snapDir: string) => Promise<void>) => {
@@ -1302,6 +1304,62 @@ describe('the check never writes a project file', () => {
       },
       CLI_TEST_TIMEOUT_MS,
     );
+
+    // Reached only with CI on and no mutant: the base run (no CI) never makes the .snap; the control run, which follows the kill, does.
+    const CI_ONLY =
+      "import { test, expect } from 'bun:test';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (process.env.CI && !process.env.AGENTIC_DDD_MUTANT) expect('ci-only').toMatchSnapshot(); expect(double(2)).toBe(4); });\n";
+    const ciFixture = async (before?: (d: string) => Promise<void>) => {
+      await snapFixture(before);
+      await writeFile(join(dir7, 'x.test.ts'), CI_ONLY);
+      return (await runTests(['bun', 'test', './x.test.ts'], dir7, { CI: '' }))
+        .cases;
+    };
+
+    test(
+      'a snapshot made by the control run is removed too',
+      async () => {
+        const covering = await ciFixture();
+        const before = hashes(dir7);
+        expect(await mutate(covering)).not.toBe('error');
+        expect(hashes(dir7)).toEqual(before);
+        expect(existsSync(join(dir7, '__snapshots__'))).toBe(false);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'a plain file named __snapshots__ is left alone and does not throw',
+      async () => {
+        const covering = await snapFixture();
+        await writeFile(join(dir7, '__snapshots__'), 'not a folder');
+        const before = hashes(dir7);
+        await mutate(covering);
+        expect(hashes(dir7)).toEqual(before);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'a broken symbolic link where the .snap goes still exists afterwards',
+      async () => {
+        const covering = await snapFixture(async (d) => {
+          await mkdir(d);
+          try {
+            symlinkSync('missing.snap', join(d, 'x.test.ts.snap'));
+          } catch {
+            linked7 = false; // e.g. Windows without the privilege
+          }
+        });
+        if (!linked7) return;
+        await mutate(covering);
+        expect(
+          lstatSync(
+            join(dir7, '__snapshots__', 'x.test.ts.snap'),
+          ).isSymbolicLink(),
+        ).toBe(true);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
   });
 });
 
@@ -1324,6 +1382,32 @@ describe('a name pattern too large for the OS', () => {
         root: dir8,
         covering: quoted,
         ranges: [],
+        timeoutMs: 10_000,
+      }),
+    ).toBe('not-narrowed');
+  });
+
+  // The ranges travel in an environment variable, which counts toward the same limit.
+  test('ranges too large for the OS are not narrowed', async () => {
+    const ranges = Array.from({ length: 1000 }, (_, i) => ({
+      file: join(dir8, `${'d'.repeat(30)}${i}.ts`),
+      start: 0,
+      end: 1,
+    }));
+    expect(
+      await runMutant({
+        command: ['bun', 'test', './a.test.ts'],
+        root: dir8,
+        covering: [
+          {
+            name: 'n',
+            file: 'a.test.ts',
+            line: 1,
+            status: 'passed',
+            covers: [],
+          },
+        ],
+        ranges,
         timeoutMs: 10_000,
       }),
     ).toBe('not-narrowed');
