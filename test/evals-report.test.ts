@@ -175,6 +175,48 @@ test('final done requires a matching complete report and successful process; inf
   final.report = null;
   expect(classifyRunStatus(report, null)).toBe('infra_error');
 });
+test('an aborted certification has no completion, even with a readable report', () => {
+  const report = reportFixture([]);
+  const gates = Array.from({ length: 7 }, (_, i) => ({
+    id: `G${i + 1}`,
+    name: 'offline gate',
+    status: 'passed',
+    findings: [],
+    warnings: [],
+  }));
+  report.benchmarks = [
+    {
+      configuration: 'scripted',
+      baselineHash: 'a'.repeat(64),
+      items: [],
+      finalVerification: {
+        report: {
+          change: '0001',
+          title: 'Tasks',
+          status: 'done',
+          gates,
+        } as import('@agentic-ddd/compiler').VerifyReport,
+        command: {
+          name: 'verify-change-aborted',
+          argv: [],
+          result: {
+            transport: 'finished',
+            exitCode: 137,
+            signal: null,
+            stdout: '',
+            stderr: '',
+            durationMs: 1,
+            evidence: [],
+            diagnostic: null,
+          },
+        },
+      },
+    },
+  ];
+  expect(computeMetrics(report).benchmarks[0]?.completion).toEqual(
+    unavailable('final_verification_aborted'),
+  );
+});
 test('agreement counts identical wrong answers separately from correctness; Fleiss kappa uses binary complete rows', () => {
   const ratings = [
     ['correct', 'correct'],

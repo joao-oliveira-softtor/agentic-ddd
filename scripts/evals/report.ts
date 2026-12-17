@@ -13,7 +13,10 @@ import { available, unavailable } from './contracts';
 import { judge } from './judge';
 import { sha256, within } from './isolation';
 import { reportSchema } from './report-schema';
-import { finalVerificationState } from './final-verification';
+import {
+  CERTIFICATION_ABORTED,
+  finalVerificationState,
+} from './final-verification';
 import { TUTORIALS } from './tutorials';
 
 export interface Rate {
@@ -121,6 +124,19 @@ function routingMetrics(b: BenchmarkResult): RoutingMetrics {
       : null,
   };
 }
+function completion(final: BenchmarkResult['finalVerification']) {
+  if (final?.command.name === CERTIFICATION_ABORTED)
+    return unavailable<string>('final_verification_aborted');
+  const state = finalVerificationState(final);
+  return ['verified', 'behavior_failed'].includes(state) && final?.report
+    ? available(final.report.status, 'independent_verify_change')
+    : unavailable<string>(
+        state === 'infra_error'
+          ? 'final_verification_infrastructure'
+          : 'verification_unavailable',
+      );
+}
+
 export function computeMetrics(report: EvalReport) {
   const skills: {
     configuration: string;
@@ -201,19 +217,7 @@ export function computeMetrics(report: EvalReport) {
       (n, i) => n + Math.max(0, i.attempts.length - 1),
       0,
     ),
-    completion:
-      ['verified', 'behavior_failed'].includes(
-        finalVerificationState(b.finalVerification),
-      ) && b.finalVerification?.report
-        ? available(
-            b.finalVerification.report.status,
-            'independent_verify_change',
-          )
-        : unavailable<string>(
-            finalVerificationState(b.finalVerification) === 'infra_error'
-              ? 'final_verification_infrastructure'
-              : 'verification_unavailable',
-          ),
+    completion: completion(b.finalVerification),
     agentDurationMs: b.items.reduce(
       (n, i) => n + i.attempts.reduce((m, a) => m + a.execution.durationMs, 0),
       0,
