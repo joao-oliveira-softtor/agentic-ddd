@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseCovers } from '@agentic-ddd/testing';
+import { run } from '../bundle/candidate';
 
 export const VERIFY_ENV = 'AGENTIC_DDD_VERIFY';
 
@@ -18,6 +19,10 @@ export interface TestCaseResult {
 export interface TestRun {
   readonly emptySuite?: boolean;
   readonly collectionError?: string;
+  /** The run died or Bun printed an unhandled error: its result says nothing about the tests. */
+  readonly crashed?: true;
+  /** The run hit its deadline and was killed (only a run given one). */
+  readonly timedOut?: true;
   readonly exitCode: number;
   readonly cases: TestCaseResult[];
 }
@@ -29,7 +34,9 @@ const NAMED: Readonly<Record<string, string>> = {
   quot: '"',
   apos: "'",
 };
-const TESTCASE = /<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
+// Document order: a `<testsuite>` opens a file or a `describe`, a `<testcase>` is a test. A `<testsuites` root does not match (`\b`).
+const TOKEN =
+  /<testsuite\b([^>]*?)(\/)?>|<\/testsuite>|<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g;
 const ATTRIBUTE = /(\w+)="([^"]*)"/g;
 
 export function unescapeXml(text: string): string {
@@ -45,29 +52,61 @@ export function unescapeXml(text: string): string {
   );
 }
 
+/** Where a case sits in the JUnit nesting. Kept off `TestCaseResult` so that type, and everything `verify --item` and the evals harness serialize, keep the keys of main. */
+export interface CaseScope {
+  /** Labels of the enclosing `describe`s, outermost first (what `bun test -t` joins). */
+  readonly labels: readonly string[];
+  /** One id per enclosing `describe` (its order in the document), unique within one run. */
+  readonly ids: readonly number[];
+}
+
+const scopes = new WeakMap<TestCaseResult, CaseScope>();
+
+/** The `describe` nesting of a case parsed from JUnit; empty for a case built by hand. */
+export const scopeOf = (c: TestCaseResult): CaseScope =>
+  scopes.get(c) ?? { labels: [], ids: [] };
+
+const attributesOf = (text: string): Record<string, string> =>
+  Object.fromEntries(
+    [...text.matchAll(ATTRIBUTE)].map((a) => [a[1]!, unescapeXml(a[2]!)]),
+  );
+
+function caseOf(attrs: string, body: string): TestCaseResult {
+  const attributes = attributesOf(attrs);
+  const status: TestStatus = /<(failure|error)\b/.test(body)
+    ? 'failed'
+    : /<skipped\b/.test(body)
+      ? 'skipped'
+      : 'passed';
+  const name = attributes.name ?? '';
+  return {
+    name,
+    file: attributes.file ?? '',
+    line: Number(attributes.line ?? 0),
+    status,
+    covers: parseCovers(name),
+  };
+}
+
 export function parseJUnit(xml: string): TestCaseResult[] {
   const cases: TestCaseResult[] = [];
-  for (const match of xml.matchAll(TESTCASE)) {
-    const attributes = Object.fromEntries(
-      [...match[1]!.matchAll(ATTRIBUTE)].map((a) => [
-        a[1]!,
-        unescapeXml(a[2]!),
-      ]),
-    );
-    const body = match[2] ?? '';
-    const status: TestStatus = /<(failure|error)\b/.test(body)
-      ? 'failed'
-      : /<skipped\b/.test(body)
-        ? 'skipped'
-        : 'passed';
-    const name = attributes.name ?? '';
-    cases.push({
-      name,
-      file: attributes.file ?? '',
-      line: Number(attributes.line ?? 0),
-      status,
-      covers: parseCovers(name),
-    });
+  // Open `<testsuite>`s: the first is the file, the rest are `describe`s.
+  const open: { id: number; label: string }[] = [];
+  let next = 0;
+  for (const match of xml.matchAll(TOKEN)) {
+    if (match[0].startsWith('</')) open.pop();
+    else if (match[0].startsWith('<testsuite')) {
+      if (!match[2])
+        open.push({ id: next++, label: attributesOf(match[1]!).name ?? '' });
+    } else {
+      const result = caseOf(match[3]!, match[4] ?? '');
+      const describes = open.slice(1);
+      scopes.set(result, {
+        labels: describes.map((d) => d.label),
+        ids: describes.map((d) => d.id),
+      });
+      cases.push(result);
+    }
   }
   return cases;
 }
@@ -92,45 +131,76 @@ export function isEmptySuite(run: {
   );
 }
 
+// With a deadline, `run` kills the whole process tree and does not wait for a grandchild that holds the pipes; without one the spawn is the plain one, so a base run keeps its old interrupt behavior.
+async function execute(
+  args: string[],
+  cwd: string,
+  env: Record<string, string>,
+  timeoutMs: number | undefined,
+): Promise<{ exitCode: number; stderr: string; timedOut?: true }> {
+  if (timeoutMs !== undefined) {
+    const result = await run(args, cwd, { env, timeoutMs });
+    return {
+      exitCode: result.code ?? 1,
+      stderr: result.stderr,
+      ...(result.timedOut ? { timedOut: true as const } : {}),
+    };
+  }
+  const proc = Bun.spawn(args, {
+    cwd,
+    env,
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  // Drain concurrently: a large suite can fill the pipe before exiting.
+  const stderr = new Response(proc.stderr).text();
+  return { exitCode: await proc.exited, stderr: await stderr };
+}
+
+// What the run says about itself, from its JUnit file and stderr.
+function summarize(exitCode: number, stderr: string, xml: string): TestRun {
+  const cases = parseJUnit(xml);
+  const valid =
+    /<testsuites?\b/.test(xml) && /<\/testsuites?>\s*$/.test(xml.trim());
+  // Bun omits import/setup errors from JUnit, even when other tests pass.
+  const unhandled = UNHANDLED_ERROR.test(stderr);
+  const crashed = !valid || unhandled;
+  const incomplete =
+    crashed || (exitCode !== 0 && !cases.some((c) => c.status === 'failed'));
+  const emptySuite = isEmptySuite({ stderr, cases });
+  return {
+    exitCode,
+    cases,
+    ...(emptySuite ? { emptySuite: true } : {}),
+    ...(crashed ? { crashed: true as const } : {}),
+    ...(incomplete || emptySuite
+      ? {
+          collectionError:
+            'JUnit collection is missing, invalid or incomplete; cannot verify completion',
+        }
+      : {}),
+  };
+}
+
 export async function runTests(
   command: readonly string[],
   cwd: string,
+  env: Record<string, string> = {},
+  timeoutMs?: number,
 ): Promise<TestRun> {
   const dir = await mkdtemp(join(tmpdir(), 'agentic-verify-'));
   const outfile = join(dir, 'junit.xml');
   try {
-    const proc = Bun.spawn(
+    const { exitCode, stderr, timedOut } = await execute(
       [...command, '--reporter=junit', `--reporter-outfile=${outfile}`],
-      {
-        cwd,
-        env: { ...process.env, [VERIFY_ENV]: '1' },
-        stdout: 'ignore',
-        stderr: 'pipe',
-      },
+      cwd,
+      { ...process.env, [VERIFY_ENV]: '1', ...env },
+      timeoutMs,
     );
-    // Drain concurrently: a large suite can fill the pipe before exiting.
-    const stderrPromise = new Response(proc.stderr).text();
-    const exitCode = await proc.exited;
-    const stderr = await stderrPromise;
     const xml = await readFile(outfile, 'utf8').catch(() => '');
-    const cases = parseJUnit(xml);
-    const valid =
-      /<testsuites?\b/.test(xml) && /<\/testsuites?>\s*$/.test(xml.trim());
-    // Bun omits import/setup errors from JUnit, even when other tests pass.
-    const incomplete =
-      UNHANDLED_ERROR.test(stderr) ||
-      (exitCode !== 0 && !cases.some((c) => c.status === 'failed'));
-    const emptySuite = isEmptySuite({ stderr, cases });
     return {
-      exitCode,
-      cases,
-      ...(emptySuite ? { emptySuite: true } : {}),
-      ...(!valid || incomplete || emptySuite
-        ? {
-            collectionError:
-              'JUnit collection is missing, invalid or incomplete; cannot verify completion',
-          }
-        : {}),
+      ...summarize(exitCode, stderr, xml),
+      ...(timedOut ? { timedOut } : {}),
     };
   } finally {
     await rm(dir, { recursive: true, force: true });

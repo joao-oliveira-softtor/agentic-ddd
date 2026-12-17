@@ -4,6 +4,7 @@ import type { DiffItem } from '../diff';
 import type { Coded, ErrorCode } from '../ir';
 import type { DomainLock } from '../lock';
 import { commandCode, commandMessage } from './run-command';
+import type { MutantOutcome } from './exercise';
 import type { TestCaseResult, TestRun } from './test-run';
 
 export type GateId =
@@ -64,6 +65,9 @@ export interface GateInput {
   readonly tests: TestRun;
   readonly commands: readonly CommandResult[];
   readonly knownIds: ReadonlySet<string>;
+  readonly exercise?: ReadonlyMap<string, MutantOutcome>;
+  /** One line of the error that stopped the exercise check; says why the `error` outcomes happened. */
+  readonly exerciseError?: string;
 }
 
 const RULE_PREFIXES = [
@@ -73,6 +77,11 @@ const RULE_PREFIXES = [
   'operator:',
   'valueobject:',
 ];
+/** The rules G4 checks: added or modified ids with a rule prefix. */
+export const ruleIds = (proposal: Proposal): string[] =>
+  [...new Set([...proposal.delta.added, ...proposal.delta.modified])]
+    .filter((id) => RULE_PREFIXES.some((prefix) => id.startsWith(prefix)))
+    .sort();
 const MAX_FAILING_NAMED = 3;
 const at = (testCase: TestCaseResult): string =>
   `${testCase.file}:${testCase.line}`;
@@ -107,6 +116,145 @@ const failingTestsSuffix = (failing: TestCaseResult[]): string => {
     ? `; failing: ${named.join('; ')}${more > 0 ? `; and ${more} more` : ''}`
     : '';
 };
+
+type ExerciseWarning = {
+  readonly code: Finding['code'];
+  readonly message: (id: string, detail: string) => string;
+  readonly fix: string;
+};
+
+const NOT_CHECKED = 'verify.rule-not-checked';
+const UNSUPPORTED = 'verify.rule-exercise-unsupported';
+const notChecked = (what: string) => (id: string) =>
+  `${id}: not checked: ${what}`;
+
+// One entry per outcome that is not `killed`, always a warning: the check never changes the status of `verify`. The Record keeps it exhaustive: a new outcome without an entry breaks typecheck.
+const EXERCISE_WARNINGS: Record<
+  Exclude<MutantOutcome, 'killed' | 'out-of-reach'>,
+  ExerciseWarning
+> = {
+  survived: {
+    code: 'verify.rule-not-exercised',
+    message: (id) =>
+      `${id}: every covering test still passes with its body removed`,
+    fix: 'make a test that covers it fail when the rule is not applied',
+  },
+  'not-applied': {
+    code: 'verify.rule-mutant-not-applied',
+    message: notChecked('no covering test loaded its code in the test process'),
+    fix: 'make a test that covers it import and call its code in the test process; a test that runs it only in a subprocess cannot be checked',
+  },
+  'not-found': {
+    code: 'verify.rule-body-not-found',
+    message: notChecked('the body was not found'),
+    fix: 'declare it as a method with a plain name on its decorated class, then run agentic compile',
+  },
+  unsupported: {
+    code: UNSUPPORTED,
+    message: notChecked('verify.test is not a direct bun test'),
+    fix: 'set verify.test to a direct `bun test` command',
+  },
+  'not-narrowed': {
+    code: UNSUPPORTED,
+    message: notChecked(
+      'its covering tests cannot be run alone, by file and by name, with this verify.test',
+    ),
+    fix: 'so the covering tests can be run alone: write the paths of verify.test as `./path` and its flag values as `--flag=value`, drop any `-t`, `--config`, `-c` and `--cwd` from it (the check filters by name itself), keep `coverage = true` out of the bunfig, do not keep a `.snap` that is a broken link next to a covering test file, and keep the tests that cover a rule at the top level of their file or in `describe`s that each hold a test covering it (other `describe`s go in another file)',
+  },
+  timeout: {
+    code: NOT_CHECKED,
+    message: notChecked('the run with its body removed did not finish in time'),
+    fix: 'check that no test of the suite hangs when the code of the rule changes',
+  },
+  crashed: {
+    code: NOT_CHECKED,
+    message: notChecked('the run with its body removed crashed'),
+    fix: 'check that the suite runs when the code of the rule changes',
+  },
+  inconclusive: {
+    code: NOT_CHECKED,
+    message: notChecked(
+      'its covering tests did not run to a result, or do not pass when run alone',
+    ),
+    fix: 'check that its covering tests are not skipped when the code of the rule changes, and that they pass when their files run alone',
+  },
+  budget: {
+    code: NOT_CHECKED,
+    message: notChecked('the time budget of the check ran out'),
+    fix: 'speed up the covering tests or check fewer rules at once',
+  },
+  'base-failed': {
+    code: NOT_CHECKED,
+    message: notChecked('its covering tests did not all pass in the base run'),
+    fix: 'fix the covering tests first',
+  },
+  error: {
+    code: NOT_CHECKED,
+    message: (id, detail) =>
+      notChecked(`the check itself failed (${detail})`)(id),
+    fix: 'report it: the check should not fail',
+  },
+};
+
+/** G4 warning for the mutant of a rule that has covering tests: silent only when `killed`. With an exercise map, a rule that has no entry is a warning too, so silence always comes from a positive `killed`. */
+export function exerciseWarning(
+  id: string,
+  exercise: ReadonlyMap<string, MutantOutcome> | undefined,
+  firstCase: TestCaseResult | undefined,
+  detail = 'no result for this rule',
+): Finding | null {
+  if (exercise === undefined) return null;
+  const outcome = exercise.get(id) ?? 'error';
+  if (outcome === 'killed' || outcome === 'out-of-reach') return null;
+  const { code, message, fix } = EXERCISE_WARNINGS[outcome];
+  return {
+    code,
+    message: message(id, detail),
+    fix,
+    source: firstCase ? at(firstCase) : null,
+  };
+}
+
+/** At most one warning per run for the rules this check cannot reach (a warning the author cannot resolve, repeated per rule, only teaches people to ignore warnings). */
+const outOfReachWarning = (
+  ids: readonly string[],
+  exercise: ReadonlyMap<string, MutantOutcome> | undefined,
+): Finding[] => {
+  const out = ids.filter((id) => exercise?.get(id) === 'out-of-reach');
+  return out.length === 0
+    ? []
+    : [
+        {
+          code: UNSUPPORTED,
+          message: `not checked: this check does not reach rules of these kinds (operators, value objects): ${out.join(', ')}`,
+          fix: 'nothing to do',
+          source: null,
+        },
+      ];
+};
+
+/** G4 warnings of one rule that has covering `cases`: what its mutant says, and a review note when the rule was modified. */
+function ruleWarnings(
+  id: string,
+  cases: readonly TestCaseResult[],
+  input: GateInput,
+): Finding[] {
+  const exercised =
+    cases.length > 0
+      ? exerciseWarning(id, input.exercise, cases[0], input.exerciseError)
+      : null;
+  const review = input.proposal.delta.modified.includes(id)
+    ? cases.map(
+        (c): Finding => ({
+          code: 'verify.rule-modified-review',
+          message: `review: ${c.name} covers ${id}, which was modified`,
+          fix: null,
+          source: at(c),
+        }),
+      )
+    : [];
+  return exercised ? [exercised, ...review] : review;
+}
 
 export function evaluateGates(input: GateInput): VerifyReport {
   const { proposal } = input;
@@ -195,12 +343,7 @@ export function evaluateGates(input: GateInput): VerifyReport {
 
   const g4: Finding[] = [];
   const g4Warnings: Finding[] = [];
-  const rules = [
-    ...new Set([...proposal.delta.added, ...proposal.delta.modified]),
-  ]
-    .filter((id) => RULE_PREFIXES.some((prefix) => id.startsWith(prefix)))
-    .sort();
-  for (const id of rules) {
+  for (const id of ruleIds(proposal)) {
     const cases = covering(id);
     if (cases.length === 0)
       g4.push({
@@ -210,16 +353,14 @@ export function evaluateGates(input: GateInput): VerifyReport {
         source: null,
       });
     g4.push(...cases.filter((c) => c.status !== 'passed').map(failure));
-    if (proposal.delta.modified.includes(id)) {
-      for (const c of cases)
-        g4Warnings.push({
-          code: 'verify.rule-modified-review',
-          message: `review: ${c.name} covers ${id}, which was modified`,
-          fix: null,
-          source: at(c),
-        });
-    }
+    g4Warnings.push(...ruleWarnings(id, cases, input));
   }
+  g4Warnings.push(
+    ...outOfReachWarning(
+      ruleIds(proposal).filter((id) => covering(id).length > 0),
+      input.exercise,
+    ),
+  );
   for (const c of sortedCases) {
     for (const id of c.covers) {
       if (!input.knownIds.has(id))
