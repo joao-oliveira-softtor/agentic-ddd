@@ -689,6 +689,15 @@ test('D31: an unwritable copy root at the oracle mkdir is a mutation finding', a
     await verifyRefused('refused-mkdir', 'mkdir', '/.eval-reference'),
   );
 }, 60000);
+test('D31: a refused write of the oracle file is a mutation finding', async () => {
+  expectOracleSkipped(
+    await verifyRefused(
+      'refused-oracle-write',
+      'writeFile',
+      '/.eval-reference/behavior.test.ts',
+    ),
+  );
+}, 60000);
 test('D31: a refused check of .eval-reference is a mutation finding', async () => {
   expectOracleSkipped(
     await verifyRefused('refused-lstat', 'lstat', '/.eval-reference'),
