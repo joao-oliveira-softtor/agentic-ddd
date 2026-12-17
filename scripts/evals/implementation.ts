@@ -661,7 +661,13 @@ export async function certifyChange(
     // A baseline the harness cannot read is an infrastructure error, so it throws; only the copy compile ran in counts.
     const before = await readTree(baseline);
     const mutated = await readTree(workspace.root).then(
-      (after) => mutatedPaths(before, after, compileOutput).length > 0,
+      (after) =>
+        // A new or changed link inside the outputs too: the verify copy refuses the tree.
+        mutatedPaths(
+          before,
+          after,
+          (p) => compileOutput(p) && after.get(p)?.kind !== 'link',
+        ).length > 0,
       () => true,
     );
     // Checked first: code that writes and then makes compile fail must not turn a failure into infra_error.

@@ -271,6 +271,44 @@ test('the B0 certification counts a tree it cannot read after compile as mutated
   expect(certified?.command.name).toBe(COMPILE_MUTATED);
 }, 600000);
 
+// After compile wrote its outputs, the executor's class leaves a link among them: the verify copy would refuse it.
+for (const [name, dir, target] of [
+  ['an absolute', '.agents/skills/zz', '/etc/hostname'],
+  ['a dangling', '.agentic/runtime/zz', '/nonexistent/x'],
+] as const)
+  test(`the B0 certification counts ${name} link written inside the compile outputs as mutated`, async () => {
+    const { source, root } = await prepared();
+    await solvedWithAttack(
+      root,
+      B0_ITEMS.map((i) => i.id),
+      `\n  static #x = process.on('exit', () => { const fs = require('node:fs'); fs.mkdirSync('${dir}', { recursive: true }); fs.symlinkSync('${target}', '${dir}/l'); });`,
+    );
+    const certified = await certifyChange(source, root, true, {
+      outDir: await outDir(),
+      real: false,
+      signal: new AbortController().signal,
+    });
+    expect(certified?.command.name).toBe(COMPILE_MUTATED);
+    expect(finalVerificationState(certified)).toBe('behavior_failed');
+  }, 600000);
+
+test('the B0 certification leaves an output the compile deleted to verify 0001', async () => {
+  const { source, root } = await prepared();
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+    `\n  static #x = process.on('exit', () => require('node:fs').rmSync('.agentic/domain.lock.json'));`,
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  // Not a mutation: verify 0001 ran and judged the stale outputs.
+  expect(certified?.command.name).toMatch(/^verify-change/);
+  expect(finalVerificationState(certified)).toBe('behavior_failed');
+}, 600000);
+
 test('the B0 certification lets a failure to read the baseline throw', async () => {
   const { source, root } = await prepared();
   const original = audit.readTree;
