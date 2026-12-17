@@ -38,7 +38,7 @@ async function readStatus(fd: number | null | undefined, seen: string[]) {
   const decoder = new TextDecoder();
   try {
     for await (const chunk of Bun.file(fd).stream())
-      seen.push(decoder.decode(chunk, { stream: true }));
+      seen.push(decoder.decode(chunk)); // bwrap's status is ASCII JSON.
     return seen.join('');
   } finally {
     closeSync(fd);
@@ -50,8 +50,8 @@ async function stopSandboxChild(
   status: string,
 ) {
   const pid = statusField(status, 'child-pid');
-  if (!bwrap || typeof pid !== 'number' || reportsExit(status)) return;
-  // The status names the pid; the kernel must still show it as bwrap's own child.
+  if (!bwrap || typeof pid !== 'number') return;
+  // The status names the pid; the kernel must still show it as bwrap's own child, so a reaped or reused pid is left alone.
   const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
   if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) !== bwrap.pid)
     return;
