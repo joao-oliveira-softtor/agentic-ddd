@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isEmptySuite, parseJUnit, runTests, unescapeXml } from './test-run';
+import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
+import {
+  isEmptySuite,
+  parseJUnit,
+  runTests,
+  scopeOf,
+  unescapeXml,
+} from './test-run';
 
 // Empty-suite phrases observed on Bun 1.4.2+744846f84 (`bun --revision`).
 // These are synthetic; src/cli/coordination.test.ts and
@@ -67,6 +74,28 @@ describe('parseJUnit', () => {
         covers: [],
       },
     ]);
+  });
+
+  test('a parsed case has exactly the keys of main, whatever the nesting', () => {
+    // These keys are serialized by `verify --item` and checked by a strict schema in the evals harness: a new one breaks both.
+    for (const c of parseJUnit(XML))
+      expect(Object.keys(c).sort()).toEqual([
+        'covers',
+        'file',
+        'line',
+        'name',
+        'status',
+      ]);
+  });
+
+  test('scopeOf gives the describe labels outermost first, from the testsuite nesting, and a label with " > " stays whole', () => {
+    const xml =
+      '<testsuites><testsuite name="f.test.ts"><testcase name="top" file="f" line="1" /><testsuite name="a &gt; b"><testsuite name="in"><testcase name="t" classname="in &gt; a &gt; b" file="f" line="2" /></testsuite></testsuite><testsuite name="empty" /><testsuite name="other"><testcase name="o" file="f" line="3" /></testsuite></testsuite></testsuites>';
+    const [top, t, o] = parseJUnit(xml);
+    expect(scopeOf(top!).labels).toEqual([]);
+    expect(scopeOf(t!).labels).toEqual(['a > b', 'in']);
+    expect(scopeOf(t!).ids).toHaveLength(2);
+    expect(scopeOf(o!).ids).not.toContain(scopeOf(t!).ids[0]!);
   });
 
   test('unescapeXml trata entidades nomeadas e numéricas', () => {
@@ -189,6 +218,45 @@ describe('runTests', () => {
       ['method:A.env', 'passed'],
     ]);
   });
+
+  test(
+    'um neto que segura o stderr não prende o prazo: volta logo com collectionError',
+    async () => {
+      await writeFile(
+        join(dir, 'a.test.ts'),
+        [
+          "import { test } from 'bun:test';",
+          "test('grand', () => {",
+          "  Bun.spawn(['sleep', '30'], { stdio: ['ignore', 'inherit', 'inherit'] });",
+          '  while (true);',
+          '});',
+          '',
+        ].join('\n'),
+      );
+      const started = Date.now();
+      const run = await runTests(['bun', 'test'], dir, {}, 3000);
+      expect(Date.now() - started).toBeLessThan(10_000);
+      expect(run.collectionError).toContain('JUnit');
+      expect(run.exitCode).toBe(1);
+      expect(run.timedOut).toBe(true);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'a run that finishes in time, with or without a deadline, is not timedOut',
+    async () => {
+      await writeFile(
+        join(dir, 'a.test.ts'),
+        "import { test } from 'bun:test';\ntest('ok', () => {});\n",
+      );
+      expect((await runTests(['bun', 'test'], dir)).timedOut).toBeUndefined();
+      expect(
+        (await runTests(['bun', 'test'], dir, {}, 60_000)).timedOut,
+      ).toBeUndefined();
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
 });
 
 test('coleta ausente não pode certificar conclusão', async () => {
