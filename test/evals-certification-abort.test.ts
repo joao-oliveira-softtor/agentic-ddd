@@ -345,6 +345,17 @@ test('the certification status channel reaches the harness and no process in the
     ).status as string;
     expect(status).toContain('"child-pid"');
     expect(status).toContain('"exit-code": 0');
+    // Every other workspace command runs without the channel.
+    await workspaceCommand(
+      workspace,
+      'plain',
+      ['/bin/sh', '-c', 'true'],
+      { outDir: root, real: false, signal: new AbortController().signal },
+      join(root, 'plain'),
+    );
+    expect(
+      JSON.parse(await readFile(join(root, 'plain/process.json'), 'utf8')),
+    ).not.toHaveProperty('status');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
