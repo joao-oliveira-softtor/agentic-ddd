@@ -73,7 +73,8 @@ async function stopSandboxChild(
     return false; // Already gone.
   }
   await Promise.race([bwrap.exited, delay(GRACE_MS)]);
-  // A zombie init already ran and lost its command; one held before exec never exits.
+  // A zombie init is no longer held before exec: its command ran, or its setup failed
+  // (bwrap reaps that at once without exit-code; only a bwrap stalled past the grace leaves it to the executor).
   return children === '' && state !== 'Z';
 }
 type Outcome = Pick<ProcessResult, 'transport' | 'diagnostic'>;
