@@ -1,12 +1,15 @@
 # Pre-registration: bundle measurement (#122, ADR-0007 D14)
 
-Version: 0.3.1
+Version: 0.3.2
 Date: 2026-12-14
 Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log), and in 0.3.1 by the owner's decision of 2026-12-14 that moves the P0 verdict out of the submitted process (change log). sourceRef and the money budget are set when the run is authorized.
 
-This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests come in a later wave. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
+This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests are in `evals/campaigns/cycle-23-bundle/manifests` and are checked against this text by `test/evals-bundle-campaign.test.ts`. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
 Change log:
+- 0.3.2 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
+  - Coordinator, 2026-12-17: one more check at authorization, with no code: the harness that runs the campaign must be the same version as the `sourceRef`, or newer. Since `verify` reports warnings (#310), an older harness does not know their codes and would record a correct run as a behaviour failure.
+  - Coordinator, 2026-12-17 (D27): reading rule 1 now says "any run or attempt `infra_error`" (was "any run `infra_error`"). It is only more conservative: it adds a reason to be inconclusive and changes no number. In this campaign's harness every attempt-level infrastructure failure already ends the run as `infra_error`; the sentence makes it explicit. Open for the owner's signature.
 - 0.3.1 (2026-12-14): the P0 verdict moves out of the submitted process (owner decision of 2026-12-14, "Corrigir de verdade antes de medir"; design choices by the manager). No number, threshold or hash changed.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
@@ -100,7 +103,7 @@ Rationale: T1 allows one item below A0 with 8 item-runs. T2 asks Haiku to cost a
 
 Reading rule (mirrors the cycle-21 I/S/P/M shape, simplified):
 
-1. **Inconclusive**: any run `infra_error`, a run not `completed` (budget exhausted, timeout, cancellation), a slot `not_run` or missing, or unavailable cost. Recommendation: no change; the owner decides whether to authorize a re-run.
+1. **Inconclusive**: any run or attempt `infra_error` (an attempt counts even inside a `completed` run), a run not `completed` (budget exhausted, timeout, cancellation), a slot `not_run` or missing, or unavailable cost. A cost that is only a lower bound (a timed-out attempt, or requests not reconciled) counts as unavailable. Recommendation: no change; the owner decides whether to authorize a re-run.
 2. **Recommend the bundle for Haiku** (a recommendation only): T1, T2, T4 and T5 all met. A next pre-registration and budget would then be proposed.
 3. **No change** otherwise: the owner chooses between a further measurement and closing #122.
 
@@ -123,7 +126,7 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 ## Offline rehearsal (Phase 3, zero inference cost)
 
-- Scripted adapter only. The rehearsal is meant to run the whole pipeline end to end: arms, manifests, aggregation, the reading rule, and the check that this text matches the manifests (as `test/evals-control-rehearsal.test.ts` does). Only the first part exists in 0.2.0; see "Done" and "Still to come" below.
+- Scripted adapter only. As of 0.3.2 the rehearsal covers the whole pipeline end to end: the B0 and P0 arms run from the real manifests (`test/evals-bundle-campaign.test.ts`), aggregation of the four runs and the reading rule (`classifyBundle`: `recommend` with cost, `inconclusive` with a slot not run or an attempt without usage), the checks that this text matches the manifests and the reading constants (`test/evals-bundle-reading.test.ts`), and token usage with the derived cost.
 - The P0 tests (written from the acceptance examples) are created in the rehearsal wave, frozen, and their hashes recorded in this file before any real run.
 - The frozen P0 tests (`evals/campaigns/cycle-23-bundle/p0-tests/`, `expected.json`), recorded here as that line asks; no threshold or number changes:
   - `test_entity_task.py`: 5 tests, sha256 `8f022d653390a22275477f19a72f92b9ad7085e124c677ea2805fdee79f8b6c7`
@@ -136,7 +139,7 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 Done in 0.2.0 (`test/evals-bundle-rehearsal.test.ts`, in the evals suite, Linux with bubblewrap): the pipeline from `compileBundle` to `verify 0001` returning `done`, with the scripted adapter standing in for the executor on each item in wave order, and the per-run record (`bundleRunSchema` in `scripts/evals/bundle-rehearsal.ts`) carrying initial and final acceptance, corrections, certified runs and timeouts, as in the cycle-21 aggregate. Offline proof: the scripted adapter's executor process runs under bubblewrap with no network and an empty environment, and the test checks both with planted sentinels; the `agentic` children get an environment without variables named like credentials (a denylist, not a network restriction), and the harness's own git and tar helpers still inherit the test's environment. The executor is a fixed solution per item, written by the adapter's `before` callback in the test process from the item, not from the packet: the rehearsal shows the pipeline works with a correct executor, not that a packet is enough for a model. The per-run record counts like the cycle-21 aggregate: rates over the planned items, and a run is certified only with every planned item accepted, `verify NNNN` `done` and the origin unchanged.
 
-Still to come before any real run, none of it covered by 0.2.0: the manifests and arms above, aggregation and the reading rule, the P0 tests and their hashes, token usage and cost in the record, and the same configuration across stages.
+Still to come before any real run, only the authorization steps: the `sourceRef`, the money budget, the bundle hash at that `sourceRef`, and a check that the harness running the campaign is the same version as the `sourceRef` or newer (coordinator, 2026-12-17).
 
 Out of this campaign: the comprehension questions, their call cap and the `unscored` outcome (owner and coordinator, 2026-12-14).
 
@@ -155,6 +158,7 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
 - M5, P0 tests visible (manager's choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.
 - P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API: a `tasks/` that answers the requests without the API names is accepted, as long as its behaviour on the drawn inputs is right.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
+- Known limit (coordinator, 2026-12-14): the per-item verification can be forged by an executor that writes, on purpose, a test that changes the configuration during the item's run; the read-only final certification is what catches it. Tracked in #318, which predates this campaign and applies to every prompt mode.
 
 ## Real execution
 
@@ -162,4 +166,4 @@ Requires two separate, explicit authorizations from the owner:
 1. The thresholds in this file: signed by the owner on 2026-12-13; the rescale rule set by the owner and applied by the coordinator on 2026-12-14 (done).
 2. A **separately authorized budget** for real inference: **amount TBD by owner**. The budget covers the 40 implementation invocations and any authorized re-run.
 
-Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (neither exists yet), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
+Before the first slot: write the manifests, and a test that checks this text against them as `test/evals-control-rehearsal.test.ts` does for cycle-22 (both now exist), then set `sourceRef` in the manifests and in this text to the merge SHA. Credential: `claude setup-token`, run by the owner, exported as `CLAUDE_CODE_OAUTH_TOKEN` only in the run's shell session, never in a file.
