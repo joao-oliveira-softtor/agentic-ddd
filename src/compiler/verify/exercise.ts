@@ -209,7 +209,7 @@ function judge(
     : 'inconclusive';
 }
 
-// The mutant and control runs refuse or drop most of Bun's own writes (the header-only .snap is removed afterwards) (a test's own writes happen again, as in the base run). `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
+// The mutant and control runs refuse or drop most of Bun's own writes (the header-only or empty .snap is removed afterwards) (a test's own writes happen again, as in the base run). `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
 const WRITES_FILES = /^(-u|--update-snapshots|--update-timings|--coverage.*)$/;
 const NO_WRITES_ENV = { CI: 'true' };
 
@@ -256,7 +256,7 @@ async function settle(
   return run.crashed ? 'crashed' : verdict;
 }
 
-// Bun creates `__snapshots__/<file>.snap` (header only) when a test reaches `toMatchSnapshot()` for the first time, and `CI=true` does not stop that. Note what exists next to the covering files before the runs, so only what they made is removed.
+// Bun creates `__snapshots__/<file>.snap` (header only, or 0 bytes if the run dies first) when a test reaches `toMatchSnapshot()` for the first time, and `CI=true` does not stop that. Note what exists next to the covering files before the runs, so only what they made is removed.
 type Snapshot = {
   dir: string;
   snap: string;
@@ -303,10 +303,11 @@ const isBrokenLink = (path: string) => {
   }
 };
 
-// A .snap that Bun made is the header and nothing else; anything more was written by someone else.
+// A .snap that Bun made is the header and nothing else, or empty (a run that died after `toMatchSnapshot()` leaves 0 bytes); anything more was written by someone else.
 const isBunsOwnSnapshot = (snap: string) => {
   try {
-    return readFileSync(snap, 'utf8') === BUN_SNAPSHOT_HEADER;
+    const text = readFileSync(snap, 'utf8');
+    return text === '' || text === BUN_SNAPSHOT_HEADER;
   } catch {
     return false;
   }
@@ -318,7 +319,7 @@ const ignorable = (e: unknown) =>
     (e as NodeJS.ErrnoException).code ?? '',
   );
 
-// Removes only what this run made: the header-only `.snap`, and a `__snapshots__` that was not there and is now empty. A removal that fails does not stop the others; the first failure is thrown at the end (the check then says `error`).
+// Removes only what this run made: the header-only or empty `.snap`, and a `__snapshots__` that was not there and is now empty. A removal that fails does not stop the others; the first failure is thrown at the end (the check then says `error`).
 async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
   const failures: unknown[] = [];
   const attempt = async (remove: () => Promise<unknown>) => {

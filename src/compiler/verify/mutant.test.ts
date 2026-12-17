@@ -1380,6 +1380,129 @@ describe('the check never writes a project file', () => {
       CLI_TEST_TIMEOUT_MS,
     );
 
+    // The mutant run reaches `toMatchSnapshot()` and then dies: Bun leaves a 0-byte .snap, which is not the header either.
+    test.each([['process.exit(1)'], ['process.abort()']])(
+      'a 0-byte .snap left by a run that ended with %s is removed',
+      async (how) => {
+        const covering = await snapFixture();
+        await writeFile(
+          join(dir7, 'x.test.ts'),
+          `import { test, expect } from 'bun:test';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (double(1) === undefined) { try { expect('m').toMatchSnapshot(); } catch {} ${how}; } expect(1).toBe(1); });\n`,
+        );
+        const before = hashes(dir7);
+        await mutate(covering);
+        expect(hashes(dir7)).toEqual(before);
+        expect(existsSync(join(dir7, '__snapshots__'))).toBe(false);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    // The header is not the whole test: a .snap that starts with it and holds more was not made empty by Bun.
+    test(
+      'a .snap that starts with the header but holds more is left as it is',
+      async () => {
+        const covering = await snapFixture();
+        const snap = join(dir7, '__snapshots__', 'x.test.ts.snap');
+        await writeFile(
+          join(dir7, 'x.test.ts'),
+          `import { test, expect } from 'bun:test';\nimport { mkdirSync, writeFileSync } from 'node:fs';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (double(1) === undefined) { mkdirSync(${JSON.stringify(dirname(snap))}, { recursive: true }); writeFileSync(${JSON.stringify(snap)}, ${JSON.stringify(SNAP)}); } expect(1).toBe(1); });\n`,
+        );
+        await mutate(covering);
+        expect(readFileSync(snap, 'utf8')).toBe(SNAP);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    test(
+      'a header-only .snap that was already there stays',
+      async () => {
+        const header = SNAP.split('\n')[0] + '\n';
+        const covering = await snapFixture(async (d) => {
+          await mkdir(d);
+          await writeFile(join(d, 'x.test.ts.snap'), header);
+        });
+        const before = hashes(dir7);
+        await mutate(covering);
+        expect(hashes(dir7)).toEqual(before);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    // A link that points at something is not a broken one.
+    test(
+      'a .snap that is a valid link is not blocked',
+      async () => {
+        const covering = await snapFixture(async (d) => {
+          await mkdir(d);
+          await writeFile(join(d, 'x.test.ts.snap'), SNAP);
+        });
+        const snap = join(dir7, '__snapshots__', 'x.test.ts.snap');
+        const real = fs.lstatSync;
+        const spy = spyOn(fs, 'lstatSync').mockImplementation(((
+          path: string,
+          ...rest: unknown[]
+        ) =>
+          path === snap
+            ? { isSymbolicLink: () => true }
+            : (real as (...a: unknown[]) => unknown)(path, ...rest)) as never);
+        try {
+          expect(await mutate(covering)).not.toBe('not-narrowed');
+        } finally {
+          spy.mockRestore();
+        }
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    // The snapshot cleanup runs before the temporary folder is removed, so a failure of that `rm` does not skip it.
+    test(
+      'a failing rm of the temp folder does not skip the snapshot cleanup',
+      async () => {
+        const covering = await snapFixture();
+        const real = fsp.rm;
+        let temp: string | undefined;
+        const spy = spyOn(fsp, 'rm').mockImplementation(((
+          path: string,
+          opts?: { recursive?: boolean },
+        ) => {
+          if (
+            opts?.recursive &&
+            path.includes('agentic-mutant-') &&
+            !path.startsWith(dir7)
+          ) {
+            temp = path;
+            return Promise.reject(new Error('EBUSY'));
+          }
+          return (real as (...a: unknown[]) => Promise<void>)(path, opts);
+        }) as never);
+        try {
+          await expect(mutate(covering)).rejects.toThrow('EBUSY');
+        } finally {
+          spy.mockRestore();
+          if (temp) await rm(temp, { recursive: true, force: true });
+        }
+        expect(existsSync(join(dir7, '__snapshots__'))).toBe(false);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    // `test.each` rows share one key; the mutant run has one row fewer, so it is not a survivor.
+    test(
+      'fewer test.each rows passing under the mutant than in the base run is inconclusive',
+      async () => {
+        await snapFixture();
+        await writeFile(
+          join(dir7, 'x.test.ts'),
+          "import { test, expect } from 'bun:test';\nimport { double } from './rule';\nfor (let i = 0; i < 2; i++) { if (i === 0 || !process.env.AGENTIC_DDD_MUTANT) test('[covers: fn] each', () => { double(2); expect(1).toBe(1); }); }\n",
+        );
+        const covering = (await runTests(['bun', 'test', './x.test.ts'], dir7))
+          .cases;
+        expect(covering).toHaveLength(2);
+        expect(await mutate(covering)).toBe('inconclusive');
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
     // A failed removal is an `error` (verify reports it), and the other removals still run.
     test(
       'a removal that fails throws, and the other snapshots are still removed',
