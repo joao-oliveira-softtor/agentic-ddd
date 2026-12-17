@@ -27,6 +27,7 @@ const arm = (id: string, patch: Record<string, unknown> = {}) => ({
   corrections: 1,
   certifiedRuns: 2,
   timeouts: 0,
+  infrastructureFailures: 0,
   runMetrics: [okRun(`${id}-r1`), okRun(`${id}-r2`)],
   cost: {
     available: true,
