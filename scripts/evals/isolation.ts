@@ -274,8 +274,6 @@ export interface SandboxOptions {
   homeDir?: string;
   extraReadOnly?: readonly string[];
   extraWritable?: readonly string[];
-  /** bwrap reports to fd 3; the caller opens it (runProcess `statusChannel`). */
-  statusChannel?: boolean;
 }
 export async function protectedWorkspacePaths(
   workspace: AttemptWorkspace,
@@ -316,7 +314,6 @@ export async function sandboxCommand(
     '--unshare-ipc',
     '--unshare-uts',
   ];
-  if (options.statusChannel) args.push('--json-status-fd', '3');
   if (!options.network) args.push('--unshare-net');
   for (const path of ['/usr', '/bin', '/lib', '/lib64'])
     if (await lstat(path).catch(() => null)) args.push('--ro-bind', path, path);

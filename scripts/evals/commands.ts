@@ -27,7 +27,6 @@ export async function workspaceCommand(
   const sandbox = await sandboxCommand(workspace, argv, {
     network: false,
     extraReadOnly,
-    statusChannel,
   });
   const result = await runProcess(
     {

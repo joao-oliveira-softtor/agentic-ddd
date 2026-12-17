@@ -318,7 +318,7 @@ export interface ProcessRequest {
   evidenceDir: string;
   secrets?: readonly string[];
   collectSecrets?: () => Promise<readonly string[]>;
-  /** Reads bwrap's `--json-status-fd 3`; a run that never reached exec is `sandbox_not_started`. */
+  /** Adds bwrap's `--json-status-fd 3` after argv[0] and reads it; a run that never reached exec is `sandbox_not_started`. */
   statusChannel?: boolean;
 }
 export interface ProcessResult {

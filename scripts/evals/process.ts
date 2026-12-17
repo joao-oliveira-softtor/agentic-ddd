@@ -16,6 +16,41 @@ const reportsExit = (status = '') =>
       return false;
     }
   });
+/** One switch: the status pipe opens only with bwrap's option to write on it, so fd 3 never reaches the sandbox open. */
+const withStatusChannel = (request: ProcessRequest) =>
+  request.statusChannel
+    ? {
+        argv: [
+          request.argv[0],
+          '--json-status-fd',
+          '3',
+          ...request.argv.slice(1),
+        ],
+        stdio: ['ignore', 'pipe', 'pipe', 'pipe'] as const,
+      }
+    : { argv: request.argv, stdio: ['ignore', 'pipe', 'pipe'] as const };
+/** Reading stdio[3] hands the fd to us: Bun does not close it. */
+async function readStatus(fd: number | null | undefined) {
+  if (fd == null) return undefined;
+  try {
+    return await new Response(Bun.file(fd).stream()).text();
+  } finally {
+    closeSync(fd);
+  }
+}
+type Outcome = Pick<ProcessResult, 'transport' | 'diagnostic'>;
+/** Ended by itself without bwrap's `exit-code`: the sandbox never reached exec. */
+const startOutcome = (
+  outcome: Outcome,
+  exitSignal: string | null,
+  status: string | undefined,
+): Outcome =>
+  status !== undefined &&
+  outcome.transport === 'finished' &&
+  exitSignal === null &&
+  !reportsExit(status)
+    ? { transport: 'infra_error', diagnostic: 'sandbox_not_started' }
+    : outcome;
 
 /** Every invocation has a separate process group; evidence never records env values. */
 export async function runProcess(
@@ -23,6 +58,7 @@ export async function runProcess(
   { signal }: { signal: AbortSignal },
 ): Promise<ProcessResult> {
   const started = performance.now();
+  const { argv, stdio } = withStatusChannel(request);
   let transport: ProcessResult['transport'] = 'finished';
   let diagnostic: string | null = null;
   let exitCode: number | null = null;
@@ -75,23 +111,18 @@ export async function runProcess(
       if (process.platform !== 'linux')
         throw new Error('Linux process groups are required');
       const executable =
-        request.argv[0] &&
-        Bun.which(request.argv[0], {
+        argv[0] &&
+        Bun.which(argv[0], {
           cwd: request.cwd,
           PATH: request.env.PATH ?? '',
         });
       const setsid = Bun.which('setsid', { PATH: '/usr/bin:/bin' });
       if (!executable || !setsid)
         throw new Error('executable or setsid unavailable');
-      child = Bun.spawn([setsid, executable, ...request.argv.slice(1)], {
+      child = Bun.spawn([setsid, executable, ...argv.slice(1)], {
         cwd: request.cwd,
         env: request.env,
-        stdio: [
-          'ignore',
-          'pipe',
-          'pipe',
-          ...(request.statusChannel ? (['pipe'] as const) : []),
-        ],
+        stdio: [...stdio],
       });
       signal.addEventListener('abort', abort, { once: true });
       if (signal.aborted) abort();
@@ -129,16 +160,9 @@ export async function runProcess(
           exitSignal = child!.signalCode ?? null;
           await cleanup();
         })(),
-        request.statusChannel &&
-          (async () => {
-            // Reading stdio[3] hands the fd to us: Bun does not close it.
-            const fd = child!.stdio[3]!;
-            try {
-              status = await new Response(Bun.file(fd).stream()).text();
-            } finally {
-              closeSync(fd);
-            }
-          })(),
+        (async () => {
+          status = await readStatus(child!.stdio[3]);
+        })(),
       ]);
     }
   } catch (error) {
@@ -154,15 +178,11 @@ export async function runProcess(
     signal.removeEventListener('abort', abort);
     await cleanup();
   }
-  if (
-    request.statusChannel &&
-    transport === 'finished' &&
-    exitSignal === null &&
-    !reportsExit(status)
-  ) {
-    transport = 'infra_error';
-    diagnostic = 'sandbox_not_started';
-  }
+  ({ transport, diagnostic } = startOutcome(
+    { transport, diagnostic },
+    exitSignal,
+    status,
+  ));
   try {
     secrets.push(...((await request.collectSecrets?.()) ?? []));
   } catch {
@@ -189,7 +209,7 @@ export async function runProcess(
       {
         argv: streamsWithheld
           ? ['[WITHHELD: credential collection failed]']
-          : request.argv.map(redact),
+          : argv.map(redact),
         cwd: request.cwd,
         transport,
         exitCode,
