@@ -329,6 +329,18 @@ export async function verifySubmission(
       'utf8',
     );
     const referenceDir = join(workspace.root, '.eval-reference');
+    // An entry here was planted by the executor suite: report it, do not delete it or run the oracle.
+    const planted = await lstat(referenceDir).then(
+      () => true,
+      (error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return false;
+        throw error;
+      },
+    );
+    if (planted) {
+      evidence.findings.push(MUTATED + '.eval-reference');
+      return evidence;
+    }
     await mkdir(referenceDir);
     const referencePath = join(referenceDir, 'behavior.test.ts');
     await writeOracle(template, workspace.root, referencePath, bundle);

@@ -585,6 +585,25 @@ test('planta o relatório do oráculo', () => {});
   expectOracleRejected(planted);
 }, 60000);
 
+test('an .eval-reference planted by the executor suite is a mutation finding, not an infra error', async () => {
+  const evidence = await verifyForged('planted-eval-reference', async (root) => {
+    const { mkdir } = await import('node:fs/promises');
+    await mkdir(join(root, 'app/test'), { recursive: true });
+    await writeFile(
+      join(root, 'app/test/entity-Task.test.ts'),
+      `import { mkdirSync } from 'node:fs';
+import { test } from 'bun:test';
+mkdirSync('.eval-reference');
+test('planta a pasta do oráculo', () => {});
+`,
+    );
+  });
+  expect(evidence.ok).toBe(false);
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: .eval-reference',
+  );
+}, 60000);
+
 test('a bunfig.toml planted by the executor suite cannot preload code ahead of the guard', async () => {
   const evidence = await verifyForged('planted-bunfig', async (root) => {
     const { mkdir } = await import('node:fs/promises');
