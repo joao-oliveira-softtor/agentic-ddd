@@ -332,7 +332,8 @@ async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
   for (const { dir, snap, hadDir, hadSnap } of snapshots) {
     if (!hadSnap && isBunsOwnSnapshot(snap))
       await attempt(() => rm(snap, { force: true }));
-    if (!hadDir) await attempt(() => rmdir(dir));
+    // Only a folder the run made: on a read-only project there is none, and `rmdir` of a missing path gives EROFS, not ENOENT.
+    if (!hadDir && existsInAnyForm(dir)) await attempt(() => rmdir(dir));
   }
   if (failures.length > 0) throw failures[0];
 }
