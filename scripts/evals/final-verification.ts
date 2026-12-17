@@ -79,7 +79,7 @@ export function finalVerificationState(
   final: BenchmarkResult['finalVerification'],
 ): 'verified' | 'behavior_failed' | 'infra_error' | 'not_run' {
   if (!final) return 'not_run';
-  // Both name an act of the executor's code during the certification.
+  // Each names an act of the executor's code during the certification.
   if (
     [COMPILE_MUTATED, COMPILE_ABORTED, CERTIFICATION_ABORTED].includes(
       final.command.name,
