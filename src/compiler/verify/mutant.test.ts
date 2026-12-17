@@ -1503,6 +1503,45 @@ describe('the check never writes a project file', () => {
       CLI_TEST_TIMEOUT_MS,
     );
 
+    // On a read-only project every removal fails with EROFS, even of a path that is not there: the cleanup must not try what the run did not create.
+    test(
+      'on a read-only project a run that made no snapshot gives its real outcome',
+      async () => {
+        await snapFixture();
+        await writeFile(
+          join(dir7, 'x.test.ts'),
+          "import { test, expect } from 'bun:test';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { expect(double(2)).toBe(4); });\n",
+        );
+        const covering = (await runTests(['bun', 'test', './x.test.ts'], dir7))
+          .cases;
+        const erofs = () =>
+          Object.assign(new Error('EROFS: read-only file system'), {
+            code: 'EROFS',
+          });
+        const real = fsp.rm;
+        const spies = [
+          spyOn(fsp, 'rmdir').mockImplementation((() =>
+            Promise.reject(erofs())) as never),
+          spyOn(fsp, 'rm').mockImplementation(((
+            path: string,
+            ...rest: unknown[]
+          ) =>
+            String(path).startsWith(dir7)
+              ? Promise.reject(erofs())
+              : (real as (...a: unknown[]) => Promise<void>)(
+                  path,
+                  ...rest,
+                )) as never),
+        ];
+        try {
+          expect(await mutate(covering)).toBe('killed');
+        } finally {
+          for (const spy of spies) spy.mockRestore();
+        }
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
     // A failed removal is an `error` (verify reports it), and the other removals still run.
     test(
       'a removal that fails throws, and the other snapshots are still removed',
