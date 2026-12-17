@@ -1,5 +1,5 @@
 import { closeSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ProcessRequest, ProcessResult } from './contracts';
 
@@ -7,15 +7,18 @@ export const OUTPUT_LIMIT_BYTES = 8 * 1024 * 1024;
 const GRACE_MS = 2000;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
+const statusField = (status: string, key: string): unknown => {
+  for (const line of status.split('\n'))
+    try {
+      const entry = JSON.parse(line);
+      if (key in entry) return entry[key];
+    } catch {
+      // Not a bwrap status object.
+    }
+};
 // bwrap writes an `exit-code` object only after the sandbox reached exec (tested on bwrap 0.6.1 in CI and 0.11.1 locally).
 const reportsExit = (status = '') =>
-  status.split('\n').some((line) => {
-    try {
-      return 'exit-code' in JSON.parse(line);
-    } catch {
-      return false;
-    }
-  });
+  statusField(status, 'exit-code') !== undefined;
 /** One switch: the status pipe opens only with bwrap's option to write on it, so fd 3 never reaches the sandbox open. */
 const withStatusChannel = (request: ProcessRequest) =>
   request.statusChannel
@@ -29,24 +32,45 @@ const withStatusChannel = (request: ProcessRequest) =>
         stdio: ['ignore', 'pipe', 'pipe', 'pipe'] as const,
       }
     : { argv: request.argv, stdio: ['ignore', 'pipe', 'pipe'] as const };
-/** Reading stdio[3] hands the fd to us: Bun does not close it. */
-async function readStatus(fd: number | null | undefined) {
+/** Keeps what arrived in `seen` while reading; reading stdio[3] hands the fd to us: Bun does not close it. */
+async function readStatus(fd: number | null | undefined, seen: string[]) {
   if (fd == null) return undefined;
+  const decoder = new TextDecoder();
   try {
-    return await new Response(Bun.file(fd).stream()).text();
+    for await (const chunk of Bun.file(fd).stream())
+      seen.push(decoder.decode(chunk, { stream: true }));
+    return seen.join('');
   } finally {
     closeSync(fd);
   }
 }
+/** Kills bwrap's child before bwrap, so bwrap still reports whether that child reached exec. */
+async function stopSandboxChild(
+  bwrap: ReturnType<typeof Bun.spawn> | undefined,
+  status: string,
+) {
+  const pid = statusField(status, 'child-pid');
+  if (!bwrap || typeof pid !== 'number' || reportsExit(status)) return;
+  // The status names the pid; the kernel must still show it as bwrap's own child.
+  const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
+  if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) !== bwrap.pid)
+    return;
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    return; // Already gone.
+  }
+  await Promise.race([bwrap.exited, delay(GRACE_MS)]);
+}
 type Outcome = Pick<ProcessResult, 'transport' | 'diagnostic'>;
-/** Ended by itself without bwrap's `exit-code`: the sandbox never reached exec. */
+/** Ended by itself, or by the deadline with bwrap left to report, without its `exit-code`: the sandbox never reached exec. */
 const startOutcome = (
   outcome: Outcome,
   exitSignal: string | null,
   status: string | undefined,
 ): Outcome =>
   status !== undefined &&
-  outcome.transport === 'finished' &&
+  (outcome.transport === 'finished' || outcome.transport === 'timeout') &&
   exitSignal === null &&
   !reportsExit(status)
     ? { transport: 'infra_error', diagnostic: 'sandbox_not_started' }
@@ -70,6 +94,7 @@ export async function runProcess(
   const secrets = [...(request.secrets ?? [])];
   let streamsWithheld = false;
   let status: string | undefined;
+  const seen: string[] = [];
   const redact = (value: string) =>
     secrets
       .filter(Boolean)
@@ -86,6 +111,7 @@ export async function runProcess(
   };
   const cleanup = () =>
     (stopping ??= (async () => {
+      await stopSandboxChild(child, seen.join(''));
       if (!killGroup('SIGTERM')) return;
       const end = performance.now() + GRACE_MS;
       while (performance.now() < end) {
@@ -161,7 +187,7 @@ export async function runProcess(
           await cleanup();
         })(),
         (async () => {
-          status = await readStatus(child!.stdio[3]);
+          status = await readStatus(child!.stdio[3], seen);
         })(),
       ]);
     }

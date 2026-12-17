@@ -116,7 +116,17 @@ test('a certification that started and ended without its report is recorded as a
   expect(
     name({ transport: 'timeout', exitCode: 0 }, report('done'), false),
   ).toBe('verify-change');
-  // Spawn failure and cancellation stay infrastructure.
+  // Spawn failure, a sandbox that never reached exec, and cancellation stay infrastructure.
+  expect(
+    name(
+      {
+        transport: 'infra_error',
+        diagnostic: 'sandbox_not_started',
+        exitCode: 137,
+      },
+      null,
+    ),
+  ).toBe('verify-change');
   expect(
     name(
       {
@@ -304,18 +314,22 @@ test('a certification sandbox that fails to mount never starts the CLI and is an
     spy.mockRestore();
   }
 }, 180000);
-test('the certification status channel reaches the harness and no process in the sandbox holds it', async () => {
+async function probeWorkspace() {
   const root = await mkdtemp(join(tmpdir(), 'eval-status-channel-'));
+  const workspace = {
+    root: join(root, 'workspace'),
+    configPath: join(root, 'workspace/agentic.config.ts'),
+    baseline: root,
+    frameworkRoot: join(root, 'framework'),
+    mode: 'skills' as const,
+  };
+  await mkdir(workspace.root);
+  await mkdir(workspace.frameworkRoot);
+  return { root, workspace };
+}
+test('the certification status channel reaches the harness and no process in the sandbox holds it', async () => {
+  const { root, workspace } = await probeWorkspace();
   try {
-    const workspace = {
-      root: join(root, 'workspace'),
-      configPath: join(root, 'workspace/agentic.config.ts'),
-      baseline: root,
-      frameworkRoot: join(root, 'framework'),
-      mode: 'skills' as const,
-    };
-    await mkdir(workspace.root);
-    await mkdir(workspace.frameworkRoot);
     const probe = [
       // No command substitution: its own pipe would show up as a held descriptor.
       "find /proc/[0-9]*/fd -mindepth 1 -maxdepth 1 -printf '%p %l\\n'",
@@ -360,3 +374,51 @@ test('the certification status channel reaches the harness and no process in the
     await rm(root, { recursive: true, force: true });
   }
 });
+test("a certification sandbox held before exec to the deadline is an infrastructure failure; one that started is the executor's", async () => {
+  const { root, workspace } = await probeWorkspace();
+  const original = isolation.sandboxCommand;
+  // `--block-fd 1` holds bwrap before exec: the harness never writes to the child's stdout.
+  const spy = spyOn(isolation, 'sandboxCommand').mockImplementation(
+    async (w, argv, options) => {
+      const args = await original(w, argv, options);
+      return argv[0] === '/bin/true'
+        ? [args[0]!, '--block-fd', '1', ...args.slice(1)]
+        : args;
+    },
+  );
+  const cut = async (name: string, argv: string[]) => {
+    const command = await workspaceCommand(
+      workspace,
+      'verify-change',
+      argv,
+      {
+        outDir: root,
+        real: false,
+        signal: new AbortController().signal,
+        control: { remainingMs: () => 1000 },
+      } as never,
+      join(root, name),
+      [],
+      true,
+    );
+    const final = {
+      report: null,
+      command: {
+        ...command,
+        name: certificationCommandName(command.result, null, true),
+      },
+    };
+    return { result: command.result, state: finalVerificationState(final) };
+  };
+  try {
+    const held = await cut('held', ['/bin/true']);
+    expect(held.result.diagnostic).toBe('sandbox_not_started');
+    expect(held.state).toBe('infra_error');
+    const started = await cut('started', ['/bin/sleep', '30']);
+    expect(started.result.transport).toBe('timeout');
+    expect(started.state).toBe('behavior_failed');
+  } finally {
+    spy.mockRestore();
+    await rm(root, { recursive: true, force: true });
+  }
+}, 30000);
