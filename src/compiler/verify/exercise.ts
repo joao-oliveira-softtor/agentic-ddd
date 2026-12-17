@@ -209,7 +209,7 @@ function judge(
     : 'inconclusive';
 }
 
-// The mutant and control runs undo or prevent Bun's own writes (a test's own writes happen again, as in the base run). `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
+// The mutant and control runs refuse or drop most of Bun's own writes (the header-only .snap is removed afterwards) (a test's own writes happen again, as in the base run). `CI=true` makes Bun refuse a new snapshot key and an inline snapshot with no argument instead of writing them; the flags that update snapshots, timings or coverage are dropped. A bunfig with `coverage = true` beats the command line (Bun writes the report where the bunfig says), so it is not narrowed, and neither are the space forms (`--coverage-dir out`) and bundled flags (`-uu`).
 const WRITES_FILES = /^(-u|--update-snapshots|--update-timings|--coverage.*)$/;
 const NO_WRITES_ENV = { CI: 'true' };
 
