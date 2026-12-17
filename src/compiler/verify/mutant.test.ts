@@ -1486,9 +1486,9 @@ describe('the check never writes a project file', () => {
       CLI_TEST_TIMEOUT_MS,
     );
 
-    // `test.each` rows share one key; the mutant run has one row fewer, so it is not a survivor.
+    // Rows from a `for` loop share one key; the mutant run has one row fewer, so it is not a survivor.
     test(
-      'fewer test.each rows passing under the mutant than in the base run is inconclusive',
+      'fewer same-key cases (from a for loop) passing under the mutant than in the base run is inconclusive',
       async () => {
         await snapFixture();
         await writeFile(
