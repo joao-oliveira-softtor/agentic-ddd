@@ -344,6 +344,12 @@ describe('evaluateGates', () => {
       },
     );
 
+    test('the not-narrowed fix names the flags to drop and the broken-link .snap', () => {
+      const fix = warning('not-narrowed')[0]!.fix;
+      for (const text of ['`--config`', '`-c`', '`--cwd`', 'broken link'])
+        expect(fix).toContain(text);
+    });
+
     test('out-of-reach rules give ONE warning listing every id, in ruleIds order', () => {
       const out = (map: Map<string, MutantOutcome>) =>
         evaluateGates(input({ exercise: map }))
