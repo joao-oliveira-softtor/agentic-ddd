@@ -7,6 +7,14 @@ import type {
 import { sandboxCommand } from './isolation';
 import { runProcess } from './process';
 
+export const COMMAND_TIMEOUT_MS = 120000;
+/** The command's own limit, or less when the run's budget has less left. */
+export const commandTimeoutMs = (options: RunOptions) =>
+  Math.min(
+    COMMAND_TIMEOUT_MS,
+    options.control?.remainingMs() ?? COMMAND_TIMEOUT_MS,
+  );
+
 export async function workspaceCommand(
   workspace: AttemptWorkspace,
   name: string,
@@ -15,6 +23,7 @@ export async function workspaceCommand(
   evidenceDir: string,
   extraReadOnly: readonly string[] = [],
   framework = true,
+  statusChannel = false,
 ): Promise<CommandEvidence> {
   const sandbox = await sandboxCommand(workspace, argv, {
     network: false,
@@ -30,8 +39,9 @@ export async function workspaceCommand(
         HOME: '/home/eval',
         AGENTIC_DDD_VERIFY: '1',
       },
-      timeoutMs: Math.min(120000, options.control?.remainingMs() ?? 120000),
+      timeoutMs: commandTimeoutMs(options),
       evidenceDir,
+      statusChannel,
     },
     { signal: options.control?.signal ?? options.signal },
   );
