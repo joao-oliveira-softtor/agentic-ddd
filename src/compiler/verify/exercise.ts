@@ -337,21 +337,18 @@ async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
   if (failures.length > 0) throw failures[0];
 }
 
-/** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
-export async function runMutant(input: {
-  command: readonly string[];
-  root: string;
-  covering: readonly TestCaseResult[];
-  ranges: readonly MutationRange[];
-  timeoutMs?: number;
-  controls?: Controls;
-}): Promise<MutantOutcome> {
-  // Only a direct `bun test` takes the preload; `bun run test` would start another process.
-  if (input.command[1] !== 'test') return 'unsupported';
-  const files = [...new Set(input.covering.map((c) => posix(c.file)))];
+// The covering tests alone, by file and by name; `plain` is that command, `command` adds the preload. Null when they could not be run alone.
+function narrowedCommands(
+  input: {
+    command: readonly string[];
+    root: string;
+    covering: readonly TestCaseResult[];
+  },
+  files: readonly string[],
+) {
   const scoped = scopedTestCommand(input.command, input.root, files);
   // A path that may be a flag's value, a bare word or a bundled flag leaves the command whole: the covering tests could not be run alone.
-  if (!scoped || !canNarrow(input.command, input.root)) return 'not-narrowed';
+  if (!scoped || !canNarrow(input.command, input.root)) return null;
   // By file and by name: another test of the same file (or one that shares a name) must not run, or an error it schedules could be blamed on a covering test.
   const plain = [
     ...scoped.slice(0, 2),
@@ -364,6 +361,24 @@ export async function runMutant(input: {
     `--preload=${PRELOAD}`,
     ...plain.slice(2),
   ];
+  return { plain, command };
+}
+
+/** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
+export async function runMutant(input: {
+  command: readonly string[];
+  root: string;
+  covering: readonly TestCaseResult[];
+  ranges: readonly MutationRange[];
+  timeoutMs?: number;
+  controls?: Controls;
+}): Promise<MutantOutcome> {
+  // Only a direct `bun test` takes the preload; `bun run test` would start another process.
+  if (input.command[1] !== 'test') return 'unsupported';
+  const files = [...new Set(input.covering.map((c) => posix(c.file)))];
+  const commands = narrowedCommands(input, files);
+  if (!commands) return 'not-narrowed';
+  const { plain, command } = commands;
   const deadline =
     input.timeoutMs === undefined
       ? undefined
