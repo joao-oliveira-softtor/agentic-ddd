@@ -319,7 +319,7 @@ const ignorable = (e: unknown) =>
     (e as NodeJS.ErrnoException).code ?? '',
   );
 
-// Removes only what this run made: the header-only or empty `.snap`, and a `__snapshots__` that was not there and is now empty. A removal that fails does not stop the others; the first failure is thrown at the end (the check then says `error`).
+// Removes only what this run made, except the limits listed in ADR-0016: the header-only or empty `.snap`, and a `__snapshots__` that was not there and is now empty. A removal that fails does not stop the others; the first failure is thrown at the end (the check then says `error`).
 async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
   const failures: unknown[] = [];
   const attempt = async (remove: () => Promise<unknown>) => {
