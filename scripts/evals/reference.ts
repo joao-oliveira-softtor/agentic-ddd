@@ -189,22 +189,26 @@ async function oracleFiles(
   ];
 }
 /**
- * Creates `dir` in the copy with the oracle's files. False when an entry was already there (planted
- * by the executor suite; not deleted, it may be unwritable) or the copy refused the check or a write
- * (D31: submitted code ran there, so the refusal is its act).
+ * Creates `.eval-reference` in the copy with the oracle's files. False, with a finding, when an entry
+ * was already there (planted by the executor suite; not deleted, it may be unwritable) or the copy
+ * refused the check or a write (D31: submitted code ran there, so the refusal is its act).
  */
 async function placeOracle(
   dir: string,
   files: readonly [string, string][],
+  findings: string[],
 ): Promise<boolean> {
   try {
-    if (await exists(dir)) return false;
-    await mkdir(dir);
-    for (const [path, text] of files) await writeFile(path, text);
-    return true;
+    if (!(await exists(dir))) {
+      await mkdir(dir);
+      for (const [path, text] of files) await writeFile(path, text);
+      return true;
+    }
   } catch {
-    return false;
+    // Refused: same finding as a planted entry.
   }
+  findings.push(MUTATED + '.eval-reference');
+  return false;
 }
 /** Runs the placed oracle (`bun`: the test command without its reporter); the JUnit is kept as evidence. */
 async function runOracle(
@@ -413,9 +417,11 @@ export async function verifySubmission(
       bundle,
     );
     // Without the oracle in place only its run is skipped: it counts as not collected.
-    const placed = await placeOracle(referenceDir, files);
-    if (!placed) evidence.findings.push(MUTATED + '.eval-reference');
-    evidence.referenceTests = placed
+    evidence.referenceTests = (await placeOracle(
+      referenceDir,
+      files,
+      evidence.findings,
+    ))
       ? await runOracle(
           record,
           workspace.root,
