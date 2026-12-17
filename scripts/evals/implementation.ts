@@ -21,6 +21,7 @@ import { decideAttempt } from '../orchestrate';
 import { parseReviewerReport } from '../reviewer-report';
 import {
   certificationCommandName,
+  compileCommandName,
   COMPILE_MUTATED,
   parseFinalReport,
 } from './final-verification';
@@ -647,12 +648,15 @@ export async function certifyChange(
     'implementation',
   );
   try {
+    const ownLimit = commandTimeoutMs(runOptions) === COMMAND_TIMEOUT_MS;
     const compiled = await workspaceCommand(
       workspace,
       'compile-change',
       cliArgv(workspace, ['compile']),
       runOptions,
       join(runOptions.outDir, 'compile-change'),
+      [],
+      true,
     );
     // A baseline the harness cannot read is an infrastructure error, so it throws; only the copy compile ran in counts.
     const before = await readTree(baseline);
@@ -665,7 +669,13 @@ export async function certifyChange(
       return { report: null, command: { ...compiled, name: COMPILE_MUTATED } };
     return compiled.result.transport !== 'finished' ||
       compiled.result.exitCode !== 0
-      ? { report: null, command: compiled }
+      ? {
+          report: null,
+          command: {
+            ...compiled,
+            name: compileCommandName(compiled.result, ownLimit),
+          },
+        }
       : await verify(workspace.root);
   } finally {
     await disposeWorkspace(workspace);

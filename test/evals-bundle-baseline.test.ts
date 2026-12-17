@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as audit from '../scripts/evals/audit';
 import * as bundleBaseline from '../scripts/evals/bundle-baseline';
+import * as isolation from '../scripts/evals/isolation';
 import { prepareBundleBaseline } from '../scripts/evals/bundle-baseline';
 import {
   certifyChange,
@@ -12,6 +13,7 @@ import {
   prepareTasksBaseline,
 } from '../scripts/evals/implementation';
 import {
+  COMPILE_ABORTED,
   COMPILE_MUTATED,
   finalVerificationState,
 } from '../scripts/evals/final-verification';
@@ -343,7 +345,83 @@ test('B0: a compile that fails without writing is a compile failure, in the veri
     real: false,
     signal: new AbortController().signal,
   });
+  expect(certified?.command.name).toBe(COMPILE_ABORTED);
+}, 600000);
+
+test('the B0 certification counts an executor module that makes compile exit non-zero as a behaviour failure', async () => {
+  const { source, root } = await prepared();
+  // Compile loads the accepted class; its initializer ends the CLI without writing anything.
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+    `\n  static #x = process.exit(3);`,
+  );
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal: new AbortController().signal,
+  });
+  expect(certified?.command.result.exitCode).toBe(3);
+  expect(certified?.command.name).toBe(COMPILE_ABORTED);
+  expect(certified?.report).toBeNull();
+  expect(finalVerificationState(certified)).toBe('behavior_failed');
+}, 600000);
+
+test("a certification compile cut by the run's budget, not its own limit, is an infrastructure failure", async () => {
+  const { source, root } = await prepared();
+  await solvedWithAttack(
+    root,
+    B0_ITEMS.map((i) => i.id),
+    `\n  static #x = (() => { for (;;); })();`,
+  );
+  const signal = new AbortController().signal;
+  const certified = await certifyChange(source, root, true, {
+    outDir: await outDir(),
+    real: false,
+    signal,
+    control: {
+      signal,
+      reserveInvocation: () => true,
+      stopReason: () => null,
+      remainingMs: () => 2000,
+      invocations: 0,
+    },
+  });
+  expect(certified?.command.result.transport).toBe('timeout');
   expect(certified?.command.name).toBe('compile-change');
+  expect(finalVerificationState(certified)).toBe('infra_error');
+}, 600000);
+
+test('a certification compile sandbox that fails to mount never starts the CLI and is an infrastructure failure', async () => {
+  const { source, root } = await prepared();
+  const out = await outDir();
+  const original = isolation.sandboxCommand;
+  const spy = spyOn(isolation, 'sandboxCommand').mockImplementation(
+    async (workspace, argv, options) => {
+      const args = await original(workspace, argv, options);
+      return argv.includes('compile')
+        ? [
+            args[0]!,
+            '--ro-bind',
+            join(out, 'no-such-source'),
+            '/x',
+            ...args.slice(1),
+          ]
+        : args;
+    },
+  );
+  try {
+    const certified = await certifyChange(source, root, true, {
+      outDir: out,
+      real: false,
+      signal: new AbortController().signal,
+    });
+    expect(certified?.command.name).toBe('compile-change');
+    expect(certified?.command.result.diagnostic).toBe('sandbox_not_started');
+    expect(finalVerificationState(certified)).toBe('infra_error');
+  } finally {
+    spy.mockRestore();
+  }
 }, 600000);
 
 test('a failed bundle preparation command is named by its program and first arguments', async () => {
