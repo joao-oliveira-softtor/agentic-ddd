@@ -3,7 +3,8 @@ import { sha256 } from '../canonical';
 import { EMPTY_IR } from '../diff';
 import { markApplied, parseProposal } from '../changes/proposal';
 import type { DomainLock } from '../lock';
-import { evaluateGates, type GateInput } from './gates';
+import { evaluateGates, ruleIds, type GateInput } from './gates';
+import type { MutantOutcome } from './exercise';
 import type { TestCaseResult } from './test-run';
 
 const RAW = markApplied(`---
@@ -242,6 +243,220 @@ describe('evaluateGates', () => {
     expect(ok.status).toBe('passed');
   });
 
+  describe('G4: mutant outcome of a rule (always a warning)', () => {
+    const RULE = 'usecase:cancel_order';
+    const OTHER = 'invariant:Order/cancelamento-exige-motivo';
+    const OUTCOMES: MutantOutcome[] = [
+      'killed',
+      'survived',
+      'not-applied',
+      'not-found',
+      'unsupported',
+      'not-narrowed',
+      'out-of-reach',
+      'timeout',
+      'crashed',
+      'inconclusive',
+      'budget',
+      'base-failed',
+      'error',
+    ];
+    const withOutcome = (outcome: MutantOutcome) =>
+      evaluateGates(
+        input({
+          exercise: new Map([
+            [RULE, outcome],
+            [OTHER, 'killed'],
+          ]),
+        }),
+      );
+    const warning = (outcome: MutantOutcome) =>
+      withOutcome(outcome)
+        .gates.find((g) => g.id === 'G4')!
+        .warnings.filter((w) => w.code !== 'verify.rule-modified-review');
+
+    test.each([
+      [
+        'survived',
+        'verify.rule-not-exercised',
+        'every covering test still passes with its body removed',
+      ],
+      [
+        'not-applied',
+        'verify.rule-mutant-not-applied',
+        'not checked: no covering test loaded its code in the test process',
+      ],
+      [
+        'not-found',
+        'verify.rule-body-not-found',
+        'not checked: the body was not found',
+      ],
+      [
+        'unsupported',
+        'verify.rule-exercise-unsupported',
+        'not checked: verify.test is not a direct bun test',
+      ],
+      [
+        'not-narrowed',
+        'verify.rule-exercise-unsupported',
+        'not checked: its covering tests cannot be run alone, by file and by name, with this verify.test',
+      ],
+      [
+        'timeout',
+        'verify.rule-not-checked',
+        'not checked: the run with its body removed did not finish in time',
+      ],
+      [
+        'crashed',
+        'verify.rule-not-checked',
+        'not checked: the run with its body removed crashed',
+      ],
+      [
+        'inconclusive',
+        'verify.rule-not-checked',
+        'not checked: its covering tests did not run to a result, or do not pass when run alone',
+      ],
+      [
+        'budget',
+        'verify.rule-not-checked',
+        'not checked: the time budget of the check ran out',
+      ],
+      [
+        'base-failed',
+        'verify.rule-not-checked',
+        'not checked: its covering tests did not all pass in the base run',
+      ],
+      [
+        'error',
+        'verify.rule-not-checked',
+        'not checked: the check itself failed (no result for this rule)',
+      ],
+    ] as const)(
+      '%s warns with its code and what was not checked',
+      (outcome, code, text) => {
+        expect(warning(outcome)).toMatchObject([
+          {
+            code,
+            message: `${RULE}: ${text}`,
+            source: 'examples/orders/test/order.test.ts:20',
+          },
+        ]);
+      },
+    );
+
+    test('the not-narrowed fix names the flags to drop and the broken-link .snap', () => {
+      const fix = warning('not-narrowed')[0]!.fix;
+      for (const text of ['`--config`', '`-c`', '`--cwd`', 'broken link'])
+        expect(fix).toContain(text);
+    });
+
+    test('out-of-reach rules give ONE warning listing every id, in ruleIds order', () => {
+      const out = (map: Map<string, MutantOutcome>) =>
+        evaluateGates(input({ exercise: map }))
+          .gates.find((g) => g.id === 'G4')!
+          .warnings.filter(
+            (w) => w.code === 'verify.rule-exercise-unsupported',
+          );
+      const both = out(
+        new Map([
+          [RULE, 'out-of-reach'],
+          [OTHER, 'out-of-reach'],
+        ]),
+      );
+      const order = ruleIds(archived);
+      expect(both).toEqual([
+        {
+          code: 'verify.rule-exercise-unsupported',
+          message: `not checked: this check does not reach rules of these kinds (operators, value objects): ${order.filter((id) => [RULE, OTHER].includes(id)).join(', ')}`,
+          fix: 'nothing to do',
+          source: null,
+        },
+      ]);
+      expect(both[0]!.message).toContain(RULE);
+      expect(both[0]!.message).toContain(OTHER);
+      expect(
+        out(
+          new Map([
+            [RULE, 'killed'],
+            [OTHER, 'killed'],
+          ]),
+        ),
+      ).toEqual([]);
+    });
+
+    test('an out-of-reach id that no test covers gives no warning (verify.rule-untested says it)', () => {
+      const cases = goodTests.filter((c) => !c.covers.includes(OTHER));
+      const g4 = evaluateGates(
+        input({
+          tests: { exitCode: 0, cases },
+          exercise: new Map([[OTHER, 'out-of-reach']]),
+        }),
+      ).gates.find((g) => g.id === 'G4')!;
+      expect(g4.findings.map((f) => f.code)).toContain('verify.rule-untested');
+      expect(
+        g4.warnings.filter((w) => w.code === 'verify.rule-exercise-unsupported'),
+      ).toEqual([]);
+    });
+
+    test('killed is silent', () => {
+      expect(warning('killed')).toEqual([]);
+    });
+
+    test('whatever the outcomes, status and findings are those of a verify with no exercise check', () => {
+      const plain = evaluateGates(input());
+      for (const outcome of OUTCOMES) {
+        const report = withOutcome(outcome);
+        expect(report.status).toBe(plain.status);
+        expect(report.gates.map((g) => g.findings)).toEqual(
+          plain.gates.map((g) => g.findings),
+        );
+        expect(statusOf(report)).toEqual(statusOf(plain));
+      }
+    });
+
+    test('with an exercise map, a rule that has covering tests and no entry warns (totality)', () => {
+      const messages = evaluateGates(input({ exercise: new Map() }))
+        .gates.find((g) => g.id === 'G4')!
+        .warnings.filter((w) => w.code === 'verify.rule-not-checked')
+        .map((w) => w.message.split(': not checked')[0]);
+      expect(messages.sort()).toEqual([OTHER, RULE].sort());
+    });
+
+    test('a rule with no covering test keeps verify.rule-untested and gets no exercise warning', () => {
+      const cases = [goodTests[0]!];
+      const g4 = evaluateGates(
+        input({ tests: { exitCode: 0, cases }, exercise: new Map() }),
+      ).gates.find((g) => g.id === 'G4')!;
+      expect(g4.findings.map((f) => f.code)).toEqual(['verify.rule-untested']);
+      expect(g4.warnings.some((w) => w.message.startsWith(`${RULE}:`))).toBe(
+        false,
+      );
+    });
+
+    test('the error outcome says why, in one line', () => {
+      const g4 = evaluateGates(
+        input({
+          exercise: new Map([
+            [RULE, 'error'],
+            [OTHER, 'error'],
+          ]),
+          exerciseError: 'EACCES: cannot read a.ts',
+        }),
+      ).gates.find((g) => g.id === 'G4')!;
+      expect(g4.warnings.map((w) => w.message)).toContain(
+        `${RULE}: not checked: the check itself failed (EACCES: cannot read a.ts)`,
+      );
+    });
+
+    test('no exercise map: no warning at all', () => {
+      expect(
+        evaluateGates(input())
+          .gates.find((g) => g.id === 'G4')!
+          .warnings.map((w) => w.code),
+      ).toEqual(['verify.rule-modified-review']);
+    });
+  });
+
   describe('G1: archived proposal hash across line endings', () => {
     const archivedFrom = (text: string) =>
       parseProposal(text, '0002-cancelamento-exige-motivo', PATH, true)
@@ -316,6 +531,42 @@ describe('evaluateGates', () => {
       'added invariant:Order/cancelamento-exige-motivo',
     );
     expect(g1.findings[1]!.message).toContain('modified usecase:cancel_order');
+  });
+
+  test('G2: a dirty check with no problem listed says compile --check failed', () => {
+    const g2 = evaluateGates(
+      input({ checkOk: false, checkProblems: [] }),
+    ).gates.find((g) => g.id === 'G2')!;
+    expect(g2.findings.map((f) => f.code)).toEqual(['verify.docs-outdated']);
+    expect(g2.findings[0]!.message).toBe('compile --check failed');
+  });
+
+  test('failing cases of a rule are reported sorted by file, line and name', () => {
+    const at = (file: string, line: number, name: string): TestCaseResult => ({
+      name,
+      file,
+      line,
+      status: 'failed',
+      covers: ['usecase:cancel_order'],
+    });
+    const cases = [
+      at('b.test.ts', 1, 'x'),
+      at('a.test.ts', 9, 'x'),
+      at('a.test.ts', 2, 'z'),
+      at('a.test.ts', 2, 'y'),
+    ];
+    const g4 = evaluateGates(
+      input({ tests: { exitCode: 1, cases: [...goodTests, ...cases] } }),
+    ).gates.find((g) => g.id === 'G4')!;
+    const order = g4.findings
+      .filter((f) => f.code === 'verify.test-failed')
+      .map((f) => `${f.source} ${f.message}`);
+    expect(order).toEqual([
+      'a.test.ts:2 test failed: y',
+      'a.test.ts:2 test failed: z',
+      'a.test.ts:9 test failed: x',
+      'b.test.ts:1 test failed: x',
+    ]);
   });
 
   test('G2 and G5: dirty check, failing command and failing suite', () => {

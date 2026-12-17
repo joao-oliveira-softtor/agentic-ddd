@@ -456,8 +456,18 @@ export const ERROR_CODES = {
   'verify.item-typecheck-failed': 'The typecheck command exited non-zero.',
   'verify.proposal-not-found':
     'The proposal does not exist in changes or archive.',
+  'verify.rule-body-not-found':
+    'Warning: the body that implements a rule was not found in its source, so verify could not check that a test exercises it.',
+  'verify.rule-exercise-unsupported':
+    'Warning: verify could not check that a test exercises a rule (verify.test is not a direct bun test, its covering tests cannot be run alone by file and by name, or the rule has no body to remove).',
   'verify.rule-modified-review':
     'A test covers a modified rule and needs review.',
+  'verify.rule-mutant-not-applied':
+    'Warning: the mutant of a rule could not be loaded, so verify could not check that a test exercises the rule.',
+  'verify.rule-not-checked':
+    'Warning: verify did not finish checking that a test exercises a rule (timeout, crash, no result, time budget spent, failing base run or an error of the check).',
+  'verify.rule-not-exercised':
+    'Warning: every test that covers a rule still passes with the rule body removed.',
   'verify.rule-untested': 'A rule added or modified by the change has no test.',
   'verify.suite-failed': 'The test suite exited non-zero.',
   'verify.tactical-class-missing':
