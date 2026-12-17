@@ -8,6 +8,7 @@ This file is versioned **before any real run**. The campaign produces a **measur
 
 Change log:
 - 0.3.2 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
+  - Coordinator, 2026-12-17: one more check at authorization, with no code: the harness that runs the campaign must be the same version as the `sourceRef`, or newer. Since `verify` reports warnings (#310), an older harness does not know their codes and would record a correct run as a behaviour failure.
 - 0.3.1 (2026-12-14): the P0 verdict moves out of the submitted process (owner decision of 2026-12-14, "Corrigir de verdade antes de medir"; design choices by the manager). No number, threshold or hash changed.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
@@ -137,7 +138,7 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 Done in 0.2.0 (`test/evals-bundle-rehearsal.test.ts`, in the evals suite, Linux with bubblewrap): the pipeline from `compileBundle` to `verify 0001` returning `done`, with the scripted adapter standing in for the executor on each item in wave order, and the per-run record (`bundleRunSchema` in `scripts/evals/bundle-rehearsal.ts`) carrying initial and final acceptance, corrections, certified runs and timeouts, as in the cycle-21 aggregate. Offline proof: the scripted adapter's executor process runs under bubblewrap with no network and an empty environment, and the test checks both with planted sentinels; the `agentic` children get an environment without variables named like credentials (a denylist, not a network restriction), and the harness's own git and tar helpers still inherit the test's environment. The executor is a fixed solution per item, written by the adapter's `before` callback in the test process from the item, not from the packet: the rehearsal shows the pipeline works with a correct executor, not that a packet is enough for a model. The per-run record counts like the cycle-21 aggregate: rates over the planned items, and a run is certified only with every planned item accepted, `verify NNNN` `done` and the origin unchanged.
 
-Still to come before any real run, only the authorization steps: the `sourceRef`, the money budget, and the bundle hash at that `sourceRef`.
+Still to come before any real run, only the authorization steps: the `sourceRef`, the money budget, the bundle hash at that `sourceRef`, and a check that the harness running the campaign is the same version as the `sourceRef` or newer (coordinator, 2026-12-17).
 
 Out of this campaign: the comprehension questions, their call cap and the `unscored` outcome (owner and coordinator, 2026-12-14).
 
