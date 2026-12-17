@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
+import { afterAll, beforeAll, expect, spyOn, test as bunTest } from 'bun:test';
+import * as fsPromises from 'node:fs/promises';
 import {
   cp,
   mkdir,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { statSync } from 'node:fs';
 import { auditSubmission, scopeFindings } from '../scripts/evals/audit';
 import {
   BARE_HIDDEN,
@@ -583,6 +585,198 @@ test('planta o relatório do oráculo', () => {});
   expect(planted.executorTests?.collectionError).toContain('before the run');
   expect(planted.referenceTests?.collectionError).toContain('before the run');
   expectOracleRejected(planted);
+}, 60000);
+
+test('an .eval-reference planted by the executor suite is a mutation finding, not an infra error', async () => {
+  const evidence = await verifyForged(
+    'planted-eval-reference',
+    async (root) => {
+      const { mkdir } = await import('node:fs/promises');
+      await mkdir(join(root, 'app/test'), { recursive: true });
+      await writeFile(
+        join(root, 'app/test/entity-Task.test.ts'),
+        `import { mkdirSync } from 'node:fs';
+import { test } from 'bun:test';
+mkdirSync('.eval-reference');
+test('planta a pasta do oráculo', () => {});
+`,
+      );
+    },
+  );
+  expectOracleSkipped(evidence);
+}, 60000);
+/** The oracle did not run and counts as not collected; the rest of the verifier did run. */
+function expectOracleSkipped(
+  evidence: Awaited<ReturnType<typeof verifyForged>>,
+) {
+  expect(evidence.ok).toBe(false);
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: .eval-reference',
+  );
+  expect(evidence.referenceTests?.collectionError).toBeString();
+  const commands = evidence.commands.map((c) => c.name);
+  expect(commands).not.toContain('reference-tests');
+  expect(commands).toContain('compile-check');
+}
+type FsOp = 'lstat' | 'mkdir' | 'rm' | 'writeFile';
+/**
+ * D31: the executor's code can make a harness write or removal inside the copy fail (an unwritable
+ * root, a locked planted folder). The CI runs as root, where chmod does not bar anything, so the
+ * failure is injected on the one path; every other call goes through.
+ */
+async function verifyRefused(name: string, op: FsOp, path: string) {
+  const original = fsPromises[op] as (...args: unknown[]) => Promise<unknown>;
+  const spy = spyOn(fsPromises, op).mockImplementation(((
+    target: unknown,
+    ...rest: unknown[]
+  ) =>
+    String(target).endsWith(path)
+      ? Promise.reject(
+          Object.assign(
+            Error(`EACCES: permission denied, ${op} '${String(target)}'`),
+            {
+              code: 'EACCES',
+            },
+          ),
+        )
+      : original(target, ...rest)) as never);
+  try {
+    return await verifyForged(name, async () => {});
+  } finally {
+    spy.mockRestore();
+  }
+}
+test('an unlocked folder planted as the oracle JUnit outfile is removed and marked, with no mutation finding', async () => {
+  const evidence = await verifyForged('planted-junit-folder', async (root) => {
+    await mkdir(join(root, 'app/test'), { recursive: true });
+    await writeFile(
+      join(root, 'app/test/entity-Task.test.ts'),
+      `import { mkdirSync, writeFileSync } from 'node:fs';
+import { test } from 'bun:test';
+mkdirSync('.reference-junit.xml/sub', { recursive: true });
+writeFileSync('.reference-junit.xml/sub/f', '');
+test('planta uma pasta no relatório do oráculo', () => {});
+`,
+    );
+  });
+  expect(evidence.referenceTests?.collectionError).toContain('before the run');
+  expect(evidence.findings).not.toContain(
+    'Verifier workspace mutated by submitted code: .reference-junit.xml',
+  );
+  expect(evidence.commands.map((c) => c.name)).toContain('reference-tests');
+}, 60000);
+test('the B0 oracle gets the in-memory adapter next to it and imports it from there', async () => {
+  const { oracleFiles } = await import('../scripts/evals/reference');
+  const template =
+    "import { X } from '__WORKSPACE__/app/infrastructure/in-memory-task.repository';";
+  const path = '/w/.eval-reference/behavior.test.ts';
+  expect(await oracleFiles(template, '/w', path, false)).toEqual([
+    [
+      path,
+      "import { X } from '/w/app/infrastructure/in-memory-task.repository';",
+    ],
+  ]);
+  const [adapter, oracle] = await oracleFiles(template, '/w', path, true);
+  expect(adapter![0]).toBe('/w/.eval-reference/in-memory-task.repository.ts');
+  expect(adapter![1]).not.toContain('__WORKSPACE__');
+  expect(oracle).toEqual([
+    path,
+    "import { X } from '/w/.eval-reference/in-memory-task.repository';",
+  ]);
+});
+test('D31: an unwritable copy root at the oracle mkdir is a mutation finding', async () => {
+  expectOracleSkipped(
+    await verifyRefused('refused-mkdir', 'mkdir', '/.eval-reference'),
+  );
+}, 60000);
+test('D31: a refused write of the oracle file is a mutation finding', async () => {
+  expectOracleSkipped(
+    await verifyRefused(
+      'refused-oracle-write',
+      'writeFile',
+      '/.eval-reference/behavior.test.ts',
+    ),
+  );
+}, 60000);
+test('D31: a refused check of .eval-reference is a mutation finding', async () => {
+  expectOracleSkipped(
+    await verifyRefused('refused-lstat', 'lstat', '/.eval-reference'),
+  );
+}, 60000);
+test('D31: an oracle JUnit outfile the harness cannot remove is a mutation finding', async () => {
+  const evidence = await verifyRefused(
+    'refused-oracle-junit',
+    'rm',
+    '/.reference-junit.xml',
+  );
+  expect(evidence.ok).toBe(false);
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: .reference-junit.xml',
+  );
+  expect(evidence.referenceTests?.collectionError).toContain('before the run');
+}, 60000);
+test('D31: an executor JUnit outfile the harness cannot remove is a mutation finding', async () => {
+  const evidence = await verifyRefused(
+    'refused-executor-junit',
+    'rm',
+    '/.executor-junit.xml',
+  );
+  expect(evidence.ok).toBe(false);
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: .executor-junit.xml',
+  );
+  expect(evidence.executorTests?.collectionError).toContain('before the run');
+}, 60000);
+test('D32: a copy root the executor suite locks is a mutation finding and every later command still starts', async () => {
+  const { verifierInfraError } = await import('../scripts/evals/process');
+  // As root (the CI) a 0o000 folder still lets a process start in it: refuse the start from the
+  // folder's real mode, as the kernel does for a normal user (posix_spawn EACCES).
+  const spawn = Bun.spawn;
+  const spy = spyOn(Bun, 'spawn').mockImplementation(((
+    cmd: string[],
+    options?: { cwd?: string },
+  ) => {
+    if (options?.cwd && !(statSync(options.cwd).mode & 0o100))
+      throw Object.assign(Error(`EACCES: permission denied, posix_spawn`), {
+        code: 'EACCES',
+      });
+    return spawn.call(Bun, cmd, options);
+  }) as never);
+  const evidence = await verifyForged('locked-root', async (root) => {
+    await mkdir(join(root, 'app/test'), { recursive: true });
+    await writeFile(
+      join(root, 'app/test/entity-Task.test.ts'),
+      `import { chmodSync } from 'node:fs';
+import { test } from 'bun:test';
+test('trava a raiz', () => { chmodSync('.', 0o000); });
+`,
+    );
+  }).finally(() => spy.mockRestore());
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: .',
+  );
+  expect(evidence.commands.map((c) => c.name)).toContain('compile-check');
+  expect(evidence.commands.filter((c) => verifierInfraError(c.result))).toEqual(
+    [],
+  );
+}, 60000);
+test('D32: a copy root that starts at another mode and stays untouched is no finding', async () => {
+  // Every other test makes the root under umask 022 (0o755); here it starts at 0o750.
+  const umask = process.umask(0o027);
+  try {
+    const evidence = await verifyForged('root-0750', async () => {});
+    expect(evidence.findings).not.toContain(
+      'Verifier workspace mutated by submitted code: .',
+    );
+  } finally {
+    process.umask(umask);
+  }
+}, 60000);
+test('D31 boundary: a failed write to the evidence folder outside the copy still throws', async () => {
+  const path = join(out, 'refused-evidence', 'executor-junit.xml');
+  await expect(
+    verifyRefused('refused-evidence', 'writeFile', path),
+  ).rejects.toThrow('EACCES');
 }, 60000);
 
 test('a bunfig.toml planted by the executor suite cannot preload code ahead of the guard', async () => {

@@ -1,4 +1,5 @@
 import {
+  chmod,
   copyFile,
   lstat,
   mkdir,
@@ -8,7 +9,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { DEFAULT_OUT, parseJUnit, type TestRun } from '@agentic-ddd/compiler';
 import { SNAPSHOT_PATH } from '../../src/compiler/snapshot';
 import type {
@@ -85,17 +86,33 @@ export function testRunOf(
       : {}),
   };
 }
-/** Removes a JUnit outfile before its run; true when one was already there. */
-async function clearOutfile(path: string): Promise<boolean> {
-  const existed = await lstat(path).then(
+/** True when an entry is at `path`, without following a link. */
+const exists = (path: string) =>
+  lstat(path).then(
     () => true,
     (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT') return false;
       throw error;
     },
   );
-  await rm(path, { force: true, recursive: true });
-  return existed;
+/**
+ * Removes a JUnit outfile before its run; true when one was already there. Submitted code ran in
+ * this copy, so a check or removal that fails is its act (D31): a finding, and the outfile counts
+ * as planted.
+ */
+async function clearOutfile(
+  root: string,
+  path: string,
+  findings: string[],
+): Promise<boolean> {
+  try {
+    const existed = await exists(path);
+    await rm(path, { force: true, recursive: true });
+    return existed;
+  } catch {
+    findings.push(MUTATED + relative(root, path));
+    return true;
+  }
 }
 /** Oráculo privado verde: coletado por inteiro e sem caso reprovado. */
 export const oracleGreen = (v: VerificationEvidence | null) =>
@@ -105,6 +122,11 @@ export const oracleGreen = (v: VerificationEvidence | null) =>
   v.referenceTests.cases.length > 0 &&
   v.referenceTests.cases.every((c) => c.status === 'passed');
 const PLANTED = { collectionError: 'JUnit output existed before the run' };
+const NOT_PLACED: TestRun = {
+  exitCode: 1,
+  cases: [],
+  collectionError: 'Hidden oracle not placed: the verifier copy was mutated',
+};
 /** 5 gates, ou 6 quando o sexto é o T (matriculas). */
 export const gateCountValid = (gates: readonly { id: string }[]) =>
   gates.length === 5 || (gates.length === 6 && gates.some((g) => g.id === 'T'));
@@ -133,37 +155,102 @@ async function compileCopy(
   return after;
 }
 /**
- * Writes the hidden oracle at `path` for the workspace `root`. The bundle has no in-memory adapter:
- * B0 writes one next to the oracle, and the oracle's import is the only text that changes.
+ * The hidden oracle's files at `path` for the workspace `root`, read from this repository. The bundle
+ * has no in-memory adapter: B0 writes one next to the oracle, and the oracle's import is the only
+ * text that changes.
  */
-async function writeOracle(
+export async function oracleFiles(
   template: string,
   root: string,
   path: string,
   bundle: boolean,
-) {
+): Promise<[string, string][]> {
   const toWorkspace = (text: string) => text.replaceAll('__WORKSPACE__', root);
-  if (bundle) {
-    await writeFile(
-      join(dirname(path), 'in-memory-task.repository.ts'),
+  if (!bundle) return [[path, toWorkspace(template)]];
+  const adapter = await readFile(
+    resolve(
+      import.meta.dir,
+      '../../',
+      BUNDLE_SOURCE,
+      'oracle/in-memory-task.repository.ts.txt',
+    ),
+    'utf8',
+  );
+  return [
+    [join(dirname(path), 'in-memory-task.repository.ts'), toWorkspace(adapter)],
+    [
+      path,
       toWorkspace(
-        await readFile(
-          resolve(
-            import.meta.dir,
-            '../../',
-            BUNDLE_SOURCE,
-            'oracle/in-memory-task.repository.ts.txt',
-          ),
-          'utf8',
+        template.replaceAll(
+          '__WORKSPACE__/app/infrastructure/in-memory-task.repository',
+          '__WORKSPACE__/.eval-reference/in-memory-task.repository',
         ),
       ),
-    );
-    template = template.replaceAll(
-      '__WORKSPACE__/app/infrastructure/in-memory-task.repository',
-      '__WORKSPACE__/.eval-reference/in-memory-task.repository',
-    );
+    ],
+  ];
+}
+/**
+ * Creates `.eval-reference` in the copy with the oracle's files. False, with a finding, when an entry
+ * was already there (planted by the executor suite; not deleted, it may be unwritable) or the copy
+ * refused the check or a write (D31: submitted code ran there, so the refusal is its act).
+ */
+async function placeOracle(
+  dir: string,
+  files: readonly [string, string][],
+  findings: string[],
+): Promise<boolean> {
+  try {
+    if (!(await exists(dir))) {
+      await mkdir(dir);
+      for (const [path, text] of files) await writeFile(path, text);
+      return true;
+    }
+  } catch {
+    // Refused: same finding as a planted entry.
   }
-  await writeFile(path, toWorkspace(template));
+  findings.push(MUTATED + '.eval-reference');
+  return false;
+}
+/**
+ * D32: every verifier command starts in the copy's root, and the tree scan does not list the root
+ * itself. A mode the submitted code left there is a finding; the root gets its starting mode back so
+ * the next command, the oracle and the final scan can still run.
+ */
+async function restoreRoot(root: string, mode: number, findings: string[]) {
+  if ((await lstat(root)).mode === mode) return;
+  findings.push(MUTATED + '.');
+  await chmod(root, mode);
+}
+/** Runs the placed oracle (`bun`: the test command without its reporter); the JUnit is kept as evidence. */
+async function runOracle(
+  record: (
+    name: string,
+    argv: readonly string[],
+    readOnly: readonly string[],
+  ) => Promise<CommandEvidence>,
+  root: string,
+  bun: readonly string[],
+  readOnly: readonly string[],
+  evidenceDir: string,
+  expected: readonly string[],
+  findings: string[],
+): Promise<TestRun> {
+  const outfile = join(root, '.reference-junit.xml');
+  // The executor suite ran in this workspace and may have left it there.
+  const planted = await clearOutfile(root, outfile, findings);
+  const oracle = await record(
+    'reference-tests',
+    [...bun, '--reporter=junit', `--reporter-outfile=${outfile}`],
+    readOnly,
+  );
+  const xml = await readPrivateFile(root, outfile, OUTPUT_LIMIT_BYTES).catch(
+    () => '',
+  );
+  await writeFile(join(evidenceDir, 'reference-junit.xml'), xml);
+  return {
+    ...testRunOf(oracle.result, xml, expected),
+    ...(planted ? PLANTED : {}),
+  };
 }
 export async function verifySubmission(
   source: PreparedSource,
@@ -188,6 +275,7 @@ export async function verifySubmission(
     'implementation',
     skillMask(source, bundle),
   );
+  const rootMode = (await lstat(workspace.root)).mode;
   const evidenceDir =
     options.outDir ?? join(source.root, 'verification-evidence');
   const runOptions = { ...options, outDir: evidenceDir, real: false };
@@ -220,6 +308,7 @@ export async function verifySubmission(
       readOnly,
     );
     evidence.commands.push(command);
+    await restoreRoot(workspace.root, rootMode, evidence.findings);
     return command;
   };
   try {
@@ -275,7 +364,11 @@ export async function verifySubmission(
     )
       evidence.findings.push('Individual verify did not certify done');
     const junit = join(workspace.root, '.executor-junit.xml');
-    const plantedExecutor = await clearOutfile(junit);
+    const plantedExecutor = await clearOutfile(
+      workspace.root,
+      junit,
+      evidence.findings,
+    );
     const executor = await record(
       'executor-tests',
       [
@@ -329,42 +422,38 @@ export async function verifySubmission(
       'utf8',
     );
     const referenceDir = join(workspace.root, '.eval-reference');
-    await mkdir(referenceDir);
     const referencePath = join(referenceDir, 'behavior.test.ts');
-    await writeOracle(template, workspace.root, referencePath, bundle);
-    const oracleJunit = join(workspace.root, '.reference-junit.xml');
-    // The executor suite ran in this workspace and may have left it there.
-    const plantedOracle = await clearOutfile(oracleJunit);
-    const oracle = await record(
-      'reference-tests',
-      [
-        process.execPath,
-        'test',
-        `--config=${config}`,
-        `--preload=${guard}`,
-        referencePath,
-        '--reporter=junit',
-        `--reporter-outfile=${oracleJunit}`,
-      ],
-      [referenceDir, guardDir],
-    );
-    const oracleXml = await readPrivateFile(
+    const files = await oracleFiles(
+      template,
       workspace.root,
-      oracleJunit,
-      OUTPUT_LIMIT_BYTES,
-    ).catch(() => '');
-    await writeFile(join(evidenceDir, 'reference-junit.xml'), oracleXml);
-    evidence.referenceTests = {
-      ...testRunOf(
-        oracle.result,
-        oracleXml,
-        tutorial.oracleCases[handoff.item] ?? [],
-      ),
-      ...(plantedOracle ? PLANTED : {}),
-    };
+      referencePath,
+      bundle,
+    );
+    // Without the oracle in place only its run is skipped: it counts as not collected.
+    evidence.referenceTests = (await placeOracle(
+      referenceDir,
+      files,
+      evidence.findings,
+    ))
+      ? await runOracle(
+          record,
+          workspace.root,
+          [
+            process.execPath,
+            'test',
+            `--config=${config}`,
+            `--preload=${guard}`,
+            referencePath,
+          ],
+          [referenceDir, guardDir],
+          evidenceDir,
+          tutorial.oracleCases[handoff.item] ?? [],
+          evidence.findings,
+        )
+      : NOT_PLACED;
     if (
       evidence.referenceTests.collectionError ||
-      oracle.result.exitCode !== 0 ||
+      evidence.referenceTests.exitCode !== 0 ||
       evidence.referenceTests.cases.some((c) => c.status !== 'passed')
     )
       evidence.findings.push(
