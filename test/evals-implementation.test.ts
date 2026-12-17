@@ -645,6 +645,25 @@ async function verifyRefused(name: string, op: FsOp, path: string) {
     spy.mockRestore();
   }
 }
+test('an unlocked folder planted as the oracle JUnit outfile is removed and marked, with no mutation finding', async () => {
+  const evidence = await verifyForged('planted-junit-folder', async (root) => {
+    await mkdir(join(root, 'app/test'), { recursive: true });
+    await writeFile(
+      join(root, 'app/test/entity-Task.test.ts'),
+      `import { mkdirSync, writeFileSync } from 'node:fs';
+import { test } from 'bun:test';
+mkdirSync('.reference-junit.xml/sub', { recursive: true });
+writeFileSync('.reference-junit.xml/sub/f', '');
+test('planta uma pasta no relatório do oráculo', () => {});
+`,
+    );
+  });
+  expect(evidence.referenceTests?.collectionError).toContain('before the run');
+  expect(evidence.findings).not.toContain(
+    'Verifier workspace mutated by submitted code: .reference-junit.xml',
+  );
+  expect(evidence.commands.map((c) => c.name)).toContain('reference-tests');
+}, 60000);
 test('the B0 oracle gets the in-memory adapter next to it and imports it from there', async () => {
   const { oracleFiles } = await import('../scripts/evals/reference');
   const template =
@@ -669,7 +688,7 @@ test('D31: an unwritable copy root at the oracle mkdir is a mutation finding', a
     await verifyRefused('refused-mkdir', 'mkdir', '/.eval-reference'),
   );
 }, 60000);
-test('D31: an unreadable copy root at the .eval-reference check is a mutation finding', async () => {
+test('D31: a refused check of .eval-reference is a mutation finding', async () => {
   expectOracleSkipped(
     await verifyRefused('refused-lstat', 'lstat', '/.eval-reference'),
   );
