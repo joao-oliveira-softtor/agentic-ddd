@@ -14,7 +14,13 @@ import { additionObligations } from '../item-spec';
 import { readLock } from '../lock';
 import { statusFromEvidence } from '../project-state';
 import { workItemFindings } from './work-items';
-import { evaluateGates, type CommandResult, type VerifyReport } from './gates';
+import {
+  evaluateGates,
+  ruleIds,
+  type CommandResult,
+  type VerifyReport,
+} from './gates';
+import { exerciseRules, type MutantOutcome } from './exercise';
 import { runCommand } from './run-command';
 import { runTests } from './test-run';
 
@@ -25,6 +31,29 @@ export interface VerifyOptions {
 
 const formatErrors = (errors: readonly CompileError[]): string =>
   errors.map((e) => `- ${e.source ?? '-'}: ${formatCoded(e)}`).join('\n');
+
+// The exercise check only warns: if it throws, the outcomes already produced stay and the covered rules without one warn, and `verify` goes on as without it.
+async function exerciseOutcomes(input: Parameters<typeof exerciseRules>[0]) {
+  const exercise = new Map<string, MutantOutcome>();
+  try {
+    await exerciseRules({ ...input, outcomes: exercise });
+    return { exercise, exerciseError: undefined };
+  } catch (error) {
+    for (const id of input.ids)
+      if (
+        !exercise.has(id) &&
+        input.tests.cases.some((c) => c.covers.includes(id))
+      )
+        exercise.set(id, 'error');
+    return {
+      exercise,
+      exerciseError: (error instanceof Error
+        ? error.message
+        : String(error)
+      ).split('\n')[0],
+    };
+  }
+}
 
 export async function verify(options: VerifyOptions): Promise<VerifyReport> {
   if (!/^\d{4}$/.test(options.change))
@@ -72,6 +101,13 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
       ...(await runCommand(command, config.root)),
     });
   }
+  const { exercise, exerciseError } = await exerciseOutcomes({
+    ir: check.ir,
+    root: config.root,
+    command: config.verify.test,
+    ids: ruleIds(proposal),
+    tests,
+  });
   const checkProblems: Coded[] = [
     ...check.errors.map((e) => ({
       code: e.code,
@@ -114,5 +150,7 @@ export async function verify(options: VerifyOptions): Promise<VerifyReport> {
     tests,
     commands,
     knownIds,
+    exercise,
+    exerciseError,
   });
 }
