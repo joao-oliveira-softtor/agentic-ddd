@@ -444,7 +444,30 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
       ],
       2000,
     );
+    // Its own session keeps bwrap running: it reports the exit itself, before the deadline.
+    expect(stopper.result.transport).toBe('finished');
     expect(stopper.state).toBe('behavior_failed');
+    // bwrap stalls (here: stopped by the test) after its child ran and exited: the init is a zombie at the deadline.
+    const done = `1.${process.pid}`;
+    const stalled = cut('stalled', ['/bin/sleep', done], 2500);
+    const read = (path: string) => readFile(path, 'utf8').catch(() => '');
+    let stopped = false;
+    for (let tries = 0; tries < 40 && !stopped; tries++) {
+      await Bun.sleep(25);
+      let bwrap: string | undefined;
+      for (const pid of await readdir('/proc')) {
+        const stat = await read(`/proc/${pid}/stat`);
+        if (
+          stat.includes('(bwrap) ') &&
+          stat.split(') ')[1]!.split(' ')[1] === String(process.pid) &&
+          (await read(`/proc/${pid}/cmdline`)).includes(done)
+        )
+          bwrap = pid;
+      }
+      if (bwrap) stopped = process.kill(Number(bwrap), 'SIGSTOP');
+    }
+    expect(stopped).toBe(true);
+    expect((await stalled).state).toBe('behavior_failed');
     const tag = `100.${process.pid}`;
     const survivors = async () => {
       const found: string[] = [];
