@@ -645,6 +645,25 @@ async function verifyRefused(name: string, op: FsOp, path: string) {
     spy.mockRestore();
   }
 }
+test('the B0 oracle gets the in-memory adapter next to it and imports it from there', async () => {
+  const { oracleFiles } = await import('../scripts/evals/reference');
+  const template =
+    "import { X } from '__WORKSPACE__/app/infrastructure/in-memory-task.repository';";
+  const path = '/w/.eval-reference/behavior.test.ts';
+  expect(await oracleFiles(template, '/w', path, false)).toEqual([
+    [
+      path,
+      "import { X } from '/w/app/infrastructure/in-memory-task.repository';",
+    ],
+  ]);
+  const [adapter, oracle] = await oracleFiles(template, '/w', path, true);
+  expect(adapter![0]).toBe('/w/.eval-reference/in-memory-task.repository.ts');
+  expect(adapter![1]).not.toContain('__WORKSPACE__');
+  expect(oracle).toEqual([
+    path,
+    "import { X } from '/w/.eval-reference/in-memory-task.repository';",
+  ]);
+});
 test('D31: an unwritable copy root at the oracle mkdir is a mutation finding', async () => {
   expectOracleSkipped(
     await verifyRefused('refused-mkdir', 'mkdir', '/.eval-reference'),

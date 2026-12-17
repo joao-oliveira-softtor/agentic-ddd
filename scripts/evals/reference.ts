@@ -158,7 +158,7 @@ async function compileCopy(
  * has no in-memory adapter: B0 writes one next to the oracle, and the oracle's import is the only
  * text that changes.
  */
-async function oracleFiles(
+export async function oracleFiles(
   template: string,
   root: string,
   path: string,
