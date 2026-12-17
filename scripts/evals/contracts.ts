@@ -328,6 +328,8 @@ export interface ProcessRequest {
   evidenceDir: string;
   secrets?: readonly string[];
   collectSecrets?: () => Promise<readonly string[]>;
+  /** Adds bwrap's `--new-session` and `--json-status-fd 3` after argv[0] and reads the status; a run that never reached exec is `sandbox_not_started`. */
+  statusChannel?: boolean;
 }
 export interface ProcessResult {
   transport: AdapterResult['transport'];

@@ -19,7 +19,11 @@ import { isMatching, match, P } from 'ts-pattern';
 import { renderReviewerBrief } from '../agent-briefs';
 import { decideAttempt } from '../orchestrate';
 import { parseReviewerReport } from '../reviewer-report';
-import { COMPILE_MUTATED, parseFinalReport } from './final-verification';
+import {
+  certificationCommandName,
+  COMPILE_MUTATED,
+  parseFinalReport,
+} from './final-verification';
 import type {
   AdapterResult,
   BenchmarkResult,
@@ -54,7 +58,13 @@ import {
   type TutorialItem,
 } from './tutorials';
 import { completeItem } from './solutions/matriculas';
-import { cliArgv, requireFinished, workspaceCommand } from './commands';
+import {
+  COMMAND_TIMEOUT_MS,
+  cliArgv,
+  commandTimeoutMs,
+  requireFinished,
+  workspaceCommand,
+} from './commands';
 import { parseImplementationReply } from './judge';
 import {
   compileOutput,
@@ -602,21 +612,30 @@ export async function certifyChange(
       skillMask(source, bundle),
     );
     try {
+      // A timeout counts against the executor only when the command's own limit applied, not the run's budget.
+      const ownLimit = commandTimeoutMs(runOptions) === COMMAND_TIMEOUT_MS;
       const command = await workspaceCommand(
         workspace,
         'verify-change',
         cliArgv(workspace, ['verify', '0001', '--json']),
         runOptions,
         join(runOptions.outDir, 'verify-change'),
+        [],
+        true,
       );
+      let report: ReturnType<typeof parseFinalReport> = null;
       try {
-        return {
-          report: parseFinalReport(JSON.parse(command.result.stdout)),
-          command,
-        };
+        report = parseFinalReport(JSON.parse(command.result.stdout));
       } catch {
-        return { report: null, command };
+        // No readable report; certificationCommandName classifies why.
       }
+      return {
+        report,
+        command: {
+          ...command,
+          name: certificationCommandName(command.result, report, ownLimit),
+        },
+      };
     } finally {
       await disposeWorkspace(workspace);
     }
