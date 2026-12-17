@@ -377,13 +377,16 @@ test('the certification status channel reaches the harness and no process in the
 test("a certification sandbox held before exec to the deadline is an infrastructure failure; one that started is the executor's", async () => {
   const { root, workspace } = await probeWorkspace();
   const original = isolation.sandboxCommand;
-  // `--block-fd 1` holds bwrap before exec: the harness never writes to the child's stdout.
+  // Both read the child's stdout, which the harness never writes: `--args 1`
+  // holds bwrap before its clone, `--block-fd 1` after the mounts, before exec.
+  const hold: Record<string, string[]> = {
+    '/bin/false': ['--args', '1'],
+    '/bin/true': ['--block-fd', '1'],
+  };
   const spy = spyOn(isolation, 'sandboxCommand').mockImplementation(
     async (w, argv, options) => {
       const args = await original(w, argv, options);
-      return argv[0] === '/bin/true'
-        ? [args[0]!, '--block-fd', '1', ...args.slice(1)]
-        : args;
+      return [args[0]!, ...(hold[argv[0]!] ?? []), ...args.slice(1)];
     },
   );
   const cut = async (name: string, argv: string[]) => {
@@ -419,8 +422,27 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
     // bwrap outlived its child and reported the exit, instead of dying to the group's signal.
     expect(started.result.signal).toBeNull();
     expect(started.state).toBe('behavior_failed');
+    const unborn = await cut('unborn', ['/bin/false']);
+    expect(unborn.result.signal).toBe('SIGTERM');
+    expect(unborn.result.diagnostic).toBe('sandbox_not_started');
+    expect(unborn.state).toBe('infra_error');
+    // bwrap outlives the grace: the child's SIGKILL is lost, the group's SIGTERM ends bwrap unreported.
+    const kill = process.kill.bind(process);
+    const lost = spyOn(process, 'kill').mockImplementation((pid, sig) =>
+      pid > 0 && sig === 'SIGKILL' ? true : kill(pid, sig),
+    );
+    try {
+      const stuck = await cut('stuck-held', ['/bin/true']);
+      expect(stuck.result.signal).toBe('SIGTERM');
+      expect(stuck.state).toBe('infra_error');
+      const busy = await cut('stuck-started', ['/bin/sleep', '30']);
+      expect(busy.result.signal).toBe('SIGTERM');
+      expect(busy.state).toBe('behavior_failed');
+    } finally {
+      lost.mockRestore();
+    }
   } finally {
     spy.mockRestore();
     await rm(root, { recursive: true, force: true });
   }
-}, 30000);
+}, 60000);

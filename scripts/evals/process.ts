@@ -44,35 +44,51 @@ async function readStatus(fd: number | null | undefined, seen: string[]) {
     closeSync(fd);
   }
 }
-/** Kills bwrap's child before bwrap, so bwrap still reports whether that child reached exec. */
+/**
+ * Kills bwrap's child before bwrap, so bwrap still reports whether that child reached exec.
+ * True only when the child was seen still held before exec.
+ */
 async function stopSandboxChild(
   bwrap: ReturnType<typeof Bun.spawn> | undefined,
   status: string,
 ) {
   const pid = statusField(status, 'child-pid');
-  if (!bwrap || typeof pid !== 'number') return;
+  if (!bwrap || typeof pid !== 'number') return false;
   // The status names the pid; the kernel must still show it as bwrap's own child, so a reaped or reused pid is left alone.
   const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
   if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) !== bwrap.pid)
-    return;
+    return false;
+  // Under --unshare-pid (always set by sandboxCommand) bwrap's child forks the command only after the mounts,
+  // right before exec, and stays its parent; an unreadable list counts as started.
+  const children = await readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')
+    .then((list) => list.trim())
+    .catch(() => 'unknown');
   try {
     process.kill(pid, 'SIGKILL');
   } catch {
-    return; // Already gone.
+    return false; // Already gone.
   }
   await Promise.race([bwrap.exited, delay(GRACE_MS)]);
+  return children === '';
 }
 type Outcome = Pick<ProcessResult, 'transport' | 'diagnostic'>;
-/** Ended by itself, or by the deadline with bwrap left to report, without its `exit-code`: the sandbox never reached exec. */
+/**
+ * Ended by itself or by the deadline without bwrap's `exit-code`, and either bwrap
+ * exited unsignalled, or never named its child, or the child was seen held before
+ * exec: the sandbox never reached exec. Only bwrap writes these, before the code under test runs.
+ */
 const startOutcome = (
   outcome: Outcome,
   exitSignal: string | null,
   status: string | undefined,
+  held: boolean,
 ): Outcome =>
   status !== undefined &&
   (outcome.transport === 'finished' || outcome.transport === 'timeout') &&
-  exitSignal === null &&
-  !reportsExit(status)
+  !reportsExit(status) &&
+  (exitSignal === null ||
+    held ||
+    statusField(status, 'child-pid') === undefined)
     ? { transport: 'infra_error', diagnostic: 'sandbox_not_started' }
     : outcome;
 
@@ -95,6 +111,7 @@ export async function runProcess(
   let streamsWithheld = false;
   let status: string | undefined;
   const seen: string[] = [];
+  let held = false;
   const redact = (value: string) =>
     secrets
       .filter(Boolean)
@@ -111,7 +128,7 @@ export async function runProcess(
   };
   const cleanup = () =>
     (stopping ??= (async () => {
-      await stopSandboxChild(child, seen.join(''));
+      held = await stopSandboxChild(child, seen.join(''));
       if (!killGroup('SIGTERM')) return;
       const end = performance.now() + GRACE_MS;
       while (performance.now() < end) {
@@ -208,6 +225,7 @@ export async function runProcess(
     { transport, diagnostic },
     exitSignal,
     status,
+    held,
   ));
   try {
     secrets.push(...((await request.collectSecrets?.()) ?? []));
