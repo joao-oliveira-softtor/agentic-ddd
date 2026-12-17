@@ -19,7 +19,12 @@ import { isMatching, match, P } from 'ts-pattern';
 import { renderReviewerBrief } from '../agent-briefs';
 import { decideAttempt } from '../orchestrate';
 import { parseReviewerReport } from '../reviewer-report';
-import { COMPILE_MUTATED, parseFinalReport } from './final-verification';
+import {
+  certificationCommandName,
+  compileCommandName,
+  COMPILE_MUTATED,
+  parseFinalReport,
+} from './final-verification';
 import type {
   AdapterResult,
   BenchmarkResult,
@@ -64,7 +69,13 @@ import {
   type TutorialItem,
 } from './tutorials';
 import { completeItem } from './solutions/matriculas';
-import { cliArgv, requireFinished, workspaceCommand } from './commands';
+import {
+  COMMAND_TIMEOUT_MS,
+  cliArgv,
+  commandTimeoutMs,
+  requireFinished,
+  workspaceCommand,
+} from './commands';
 import { verifierInfraError } from './process';
 import { parseImplementationReply } from './judge';
 import {
@@ -639,21 +650,31 @@ export async function certifyChange(
       skillMask(source, bundle),
     );
     try {
+      // A timeout counts against the executor only when the command's own limit applied, not the run's budget.
+      const ownLimit = commandTimeoutMs(runOptions) === COMMAND_TIMEOUT_MS;
       const command = await workspaceCommand(
         workspace,
         'verify-change',
         cliArgv(workspace, ['verify', '0001', '--json']),
         runOptions,
         join(runOptions.outDir, 'verify-change'),
+        [],
+        true,
+        true,
       );
+      let report: ReturnType<typeof parseFinalReport> = null;
       try {
-        return {
-          report: parseFinalReport(JSON.parse(command.result.stdout)),
-          command,
-        };
+        report = parseFinalReport(JSON.parse(command.result.stdout));
       } catch {
-        return { report: null, command };
+        // No readable report; certificationCommandName classifies why.
       }
+      return {
+        report,
+        command: {
+          ...command,
+          name: certificationCommandName(command.result, report, ownLimit),
+        },
+      };
     } finally {
       await disposeWorkspace(workspace);
     }
@@ -665,17 +686,27 @@ export async function certifyChange(
     'implementation',
   );
   try {
+    const ownLimit = commandTimeoutMs(runOptions) === COMMAND_TIMEOUT_MS;
     const compiled = await workspaceCommand(
       workspace,
       'compile-change',
       cliArgv(workspace, ['compile']),
       runOptions,
       join(runOptions.outDir, 'compile-change'),
+      [],
+      true,
+      true,
     );
     // A baseline the harness cannot read is an infrastructure error, so it throws; only the copy compile ran in counts.
     const before = await readTree(baseline);
     const mutated = await readTree(workspace.root).then(
-      (after) => mutatedPaths(before, after, compileOutput).length > 0,
+      (after) =>
+        // A new or changed link inside the outputs too: the verify copy refuses the tree.
+        mutatedPaths(
+          before,
+          after,
+          (p) => compileOutput(p) && after.get(p)?.kind !== 'link',
+        ).length > 0,
       () => true,
     );
     // Checked first: code that writes and then makes compile fail must not turn a failure into infra_error.
@@ -683,7 +714,13 @@ export async function certifyChange(
       return { report: null, command: { ...compiled, name: COMPILE_MUTATED } };
     return compiled.result.transport !== 'finished' ||
       compiled.result.exitCode !== 0
-      ? { report: null, command: compiled }
+      ? {
+          report: null,
+          command: {
+            ...compiled,
+            name: compileCommandName(compiled.result, ownLimit),
+          },
+        }
       : await verify(workspace.root);
   } finally {
     await disposeWorkspace(workspace);
