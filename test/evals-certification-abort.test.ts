@@ -416,6 +416,8 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
     expect(held.state).toBe('infra_error');
     const started = await cut('started', ['/bin/sleep', '30']);
     expect(started.result.transport).toBe('timeout');
+    // bwrap outlived its child and reported the exit, instead of dying to the group's signal.
+    expect(started.result.signal).toBeNull();
     expect(started.state).toBe('behavior_failed');
   } finally {
     spy.mockRestore();
