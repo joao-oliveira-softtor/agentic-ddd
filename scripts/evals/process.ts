@@ -19,12 +19,16 @@ const statusField = (status: string, key: string): unknown => {
 // bwrap writes an `exit-code` object only after the sandbox reached exec (tested on bwrap 0.6.1 in CI and 0.11.1 locally).
 const reportsExit = (status = '') =>
   statusField(status, 'exit-code') !== undefined;
-/** One switch: the status pipe opens only with bwrap's option to write on it, so fd 3 never reaches the sandbox open. */
+/**
+ * One switch: the status pipe opens only with bwrap's option to write on it, so fd 3 never reaches the sandbox open.
+ * The sandbox gets its own session, so the code under test cannot signal (stop) bwrap, whose report decides the class.
+ */
 const withStatusChannel = (request: ProcessRequest) =>
   request.statusChannel
     ? {
         argv: [
           request.argv[0],
+          '--new-session',
           '--json-status-fd',
           '3',
           ...request.argv.slice(1),
@@ -56,8 +60,8 @@ async function stopSandboxChild(
   if (!bwrap || typeof pid !== 'number') return false;
   // The status names the pid; the kernel must still show it as bwrap's own child, so a reaped or reused pid is left alone.
   const stat = await readFile(`/proc/${pid}/stat`, 'utf8').catch(() => '');
-  if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) !== bwrap.pid)
-    return false;
+  const [state, ppid] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  if (Number(ppid) !== bwrap.pid) return false;
   // Under --unshare-pid (always set by sandboxCommand) bwrap's child forks the command only after the mounts,
   // right before exec, and stays its parent; an unreadable list counts as started.
   const children = await readFile(`/proc/${pid}/task/${pid}/children`, 'utf8')
@@ -69,7 +73,8 @@ async function stopSandboxChild(
     return false; // Already gone.
   }
   await Promise.race([bwrap.exited, delay(GRACE_MS)]);
-  return children === '';
+  // A zombie init already ran and lost its command; one held before exec never exits.
+  return children === '' && state !== 'Z';
 }
 type Outcome = Pick<ProcessResult, 'transport' | 'diagnostic'>;
 /**

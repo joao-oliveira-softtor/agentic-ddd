@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, expect, spyOn, test as bunTest } from 'bun:test';
-import { appendFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  rm,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { VerifyReport } from '@agentic-ddd/compiler';
@@ -389,7 +396,7 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
       return [args[0]!, ...(hold[argv[0]!] ?? []), ...args.slice(1)];
     },
   );
-  const cut = async (name: string, argv: string[]) => {
+  const cut = async (name: string, argv: string[], deadline = 1000) => {
     const command = await workspaceCommand(
       workspace,
       'verify-change',
@@ -398,7 +405,7 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
         outDir: root,
         real: false,
         signal: new AbortController().signal,
-        control: { remainingMs: () => 1000 },
+        control: { remainingMs: () => deadline },
       } as never,
       join(root, name),
       [],
@@ -426,18 +433,49 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
     expect(unborn.result.signal).toBe('SIGTERM');
     expect(unborn.result.diagnostic).toBe('sandbox_not_started');
     expect(unborn.state).toBe('infra_error');
+    // Security audit 4 (B1): the code under test stops its process group, a helper
+    // outside it empties the namespace, and the init is left a zombie.
+    const stopper = await cut(
+      'stopper',
+      [
+        process.execPath,
+        '-e',
+        "Bun.spawn(['/bin/sh','-c','sleep 1; kill -9 -1'],{detached:true,stdio:['ignore','ignore','ignore']}); await Bun.sleep(300); process.kill(0,'SIGSTOP'); await Bun.sleep(100000);",
+      ],
+      2000,
+    );
+    expect(stopper.state).toBe('behavior_failed');
+    const tag = `100.${process.pid}`;
+    const survivors = async () => {
+      const found: string[] = [];
+      for (const pid of await readdir('/proc'))
+        if (
+          (
+            await readFile(`/proc/${pid}/cmdline`, 'utf8').catch(() => '')
+          ).includes(tag)
+        )
+          found.push(pid);
+      return found;
+    };
     // bwrap outlives the grace: the child's SIGKILL is lost, the group's SIGTERM ends bwrap unreported.
     const kill = process.kill.bind(process);
     const lost = spyOn(process, 'kill').mockImplementation((pid, sig) =>
       pid > 0 && sig === 'SIGKILL' ? true : kill(pid, sig),
     );
     try {
-      const stuck = await cut('stuck-held', ['/bin/true']);
+      const stuck = await cut('stuck-held', ['/bin/true', tag]);
       expect(stuck.result.signal).toBe('SIGTERM');
       expect(stuck.state).toBe('infra_error');
-      const busy = await cut('stuck-started', ['/bin/sleep', '30']);
+      expect(await survivors()).toEqual([]);
+      // Both ignore SIGTERM: only the sandbox's own teardown can end them.
+      const busy = await cut('stuck-started', [
+        '/bin/sh',
+        '-c',
+        `trap "" TERM; (trap "" TERM; sleep ${tag}) & sleep ${tag}`,
+      ]);
       expect(busy.result.signal).toBe('SIGTERM');
       expect(busy.state).toBe('behavior_failed');
+      expect(await survivors()).toEqual([]);
     } finally {
       lost.mockRestore();
     }
