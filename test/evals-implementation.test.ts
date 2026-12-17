@@ -717,6 +717,27 @@ test('D31: an executor JUnit outfile the harness cannot remove is a mutation fin
   );
   expect(evidence.executorTests?.collectionError).toContain('before the run');
 }, 60000);
+test('D32: a copy root the executor suite locks is a mutation finding and every later command still starts', async () => {
+  const { verifierInfraError } = await import('../scripts/evals/process');
+  const evidence = await verifyForged('locked-root', async (root) => {
+    await mkdir(join(root, 'app/test'), { recursive: true });
+    await writeFile(
+      join(root, 'app/test/entity-Task.test.ts'),
+      `import { chmodSync } from 'node:fs';
+import { test } from 'bun:test';
+test('trava a raiz', () => { chmodSync('.', 0o000); });
+`,
+    );
+  });
+  // As root (the CI) chmod bars nothing, but the mode still changes: the finding holds there too.
+  expect(evidence.findings).toContain(
+    'Verifier workspace mutated by submitted code: .',
+  );
+  expect(evidence.commands.map((c) => c.name)).toContain('compile-check');
+  expect(evidence.commands.filter((c) => verifierInfraError(c.result))).toEqual(
+    [],
+  );
+}, 60000);
 test('D31 boundary: a failed write to the evidence folder outside the copy still throws', async () => {
   const path = join(out, 'refused-evidence', 'executor-junit.xml');
   await expect(

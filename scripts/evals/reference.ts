@@ -1,4 +1,5 @@
 import {
+  chmod,
   copyFile,
   lstat,
   mkdir,
@@ -210,6 +211,16 @@ async function placeOracle(
   findings.push(MUTATED + '.eval-reference');
   return false;
 }
+/**
+ * D32: every verifier command starts in the copy's root, and the tree scan does not list the root
+ * itself. A mode the submitted code left there is a finding; the root gets its starting mode back so
+ * the next command, the oracle and the final scan can still run.
+ */
+async function restoreRoot(root: string, mode: number, findings: string[]) {
+  if ((await lstat(root)).mode === mode) return;
+  findings.push(MUTATED + '.');
+  await chmod(root, mode);
+}
 /** Runs the placed oracle (`bun`: the test command without its reporter); the JUnit is kept as evidence. */
 async function runOracle(
   record: (
@@ -264,6 +275,7 @@ export async function verifySubmission(
     'implementation',
     skillMask(source, bundle),
   );
+  const rootMode = (await lstat(workspace.root)).mode;
   const evidenceDir =
     options.outDir ?? join(source.root, 'verification-evidence');
   const runOptions = { ...options, outDir: evidenceDir, real: false };
@@ -296,6 +308,7 @@ export async function verifySubmission(
       readOnly,
     );
     evidence.commands.push(command);
+    await restoreRoot(workspace.root, rootMode, evidence.findings);
     return command;
   };
   try {
