@@ -1,4 +1,4 @@
-import { lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm, rmdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -290,12 +290,50 @@ function snapshotsBefore(root: string, files: readonly string[]): Snapshot[] {
   return [...snaps.values()];
 }
 
-// Never touches a file or folder that was there before; a folder that still holds something is left. A removal that fails does not stop the others.
-async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
-  for (const { dir, snap, hadDir, hadSnap } of snapshots) {
-    if (!hadSnap) await rm(snap, { force: true }).catch(() => undefined);
-    if (!hadDir) await rmdir(dir).catch(() => undefined);
+// What Bun writes (checked with Bun 1.4.5) when a test reaches `toMatchSnapshot()` with `CI=true`: only this line.
+const BUN_SNAPSHOT_HEADER =
+  '// Bun Snapshot v1, https://bun.sh/docs/test/snapshots\n';
+
+// A `.snap` that is a broken link: Bun would follow it and write the target, which would stay.
+const isBrokenLink = (path: string) => {
+  try {
+    return lstatSync(path).isSymbolicLink() && !existsSync(path);
+  } catch {
+    return false;
   }
+};
+
+// A .snap that Bun made is the header and nothing else; anything more was written by someone else.
+const isBunsOwnSnapshot = (snap: string) => {
+  try {
+    return readFileSync(snap, 'utf8') === BUN_SNAPSHOT_HEADER;
+  } catch {
+    return false;
+  }
+};
+
+// A missing path or a folder that still holds something is not a failure; any other error is.
+const ignorable = (e: unknown) =>
+  ['ENOENT', 'ENOTEMPTY', 'EEXIST', 'ENOTDIR'].includes(
+    (e as NodeJS.ErrnoException).code ?? '',
+  );
+
+// Removes only what this run made: the header-only `.snap`, and a `__snapshots__` that was not there and is now empty. A removal that fails does not stop the others; the first failure is thrown at the end (the check then says `error`).
+async function removeNewSnapshots(snapshots: readonly Snapshot[]) {
+  const failures: unknown[] = [];
+  const attempt = async (remove: () => Promise<unknown>) => {
+    try {
+      await remove();
+    } catch (e) {
+      if (!ignorable(e)) failures.push(e);
+    }
+  };
+  for (const { dir, snap, hadDir, hadSnap } of snapshots) {
+    if (!hadSnap && isBunsOwnSnapshot(snap))
+      await attempt(() => rm(snap, { force: true }));
+    if (!hadDir) await attempt(() => rmdir(dir));
+  }
+  if (failures.length > 0) throw failures[0];
 }
 
 /** Roda os testes que cobrem a regra com os corpos-alvo esvaziados, só em memória. */
@@ -334,6 +372,7 @@ export async function runMutant(input: {
   try {
     dir = await mkdtemp(join(tmpdir(), 'agentic-mutant-'));
     snapshots = snapshotsBefore(input.root, files);
+    if (snapshots.some((s) => isBrokenLink(s.snap))) return 'not-narrowed';
     const marker = join(dir, 'applied');
     const mutantEnv = JSON.stringify({ ranges: input.ranges, marker });
     // The environment block has the same OS limits as the arguments.
@@ -350,8 +389,12 @@ export async function runMutant(input: {
     // `await`: the control run is part of this call, and the cleanup comes after it.
     return await settle(plain, input, run, deadline);
   } finally {
-    if (dir) await rm(dir, { recursive: true, force: true });
-    await removeNewSnapshots(snapshots);
+    // The snapshot cleanup first: a failing `rm` of the temporary folder must not skip it.
+    try {
+      await removeNewSnapshots(snapshots);
+    } finally {
+      if (dir) await rm(dir, { recursive: true, force: true });
+    }
   }
 }
 

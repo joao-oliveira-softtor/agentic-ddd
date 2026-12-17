@@ -6,11 +6,13 @@ import {
   readdirSync,
   readFileSync,
   symlinkSync,
-  lstatSync,
+  rmSync,
 } from 'node:fs';
+import * as fs from 'node:fs';
+import * as fsp from 'node:fs/promises';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../../test/helpers/timeouts';
 import { exerciseRules, runMutant, type MutationRange } from './exercise';
 import type { IR } from '../ir';
@@ -1242,7 +1244,6 @@ describe('the check never writes a project file', () => {
 
   // A covering test that reaches `toMatchSnapshot()` only with the rule emptied: the base run never made the .snap, the mutant run would.
   describe('a snapshot reached only by the mutant', () => {
-    let linked7 = true;
     const REACHED =
       "import { test, expect } from 'bun:test';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (double(1) === undefined) expect('mutant-only').toMatchSnapshot(); expect(1).toBe(1); });\n";
     const snapFixture = async (before?: (snapDir: string) => Promise<void>) => {
@@ -1339,24 +1340,88 @@ describe('the check never writes a project file', () => {
       CLI_TEST_TIMEOUT_MS,
     );
 
+    // Bun follows a broken link and writes the file at its target, which would stay. The link is simulated with `spyOn` (a real one behaves differently on Windows).
     test(
-      'a broken symbolic link where the .snap goes still exists afterwards',
+      'a .snap that is a broken link is not narrowed: nothing runs and nothing is created',
       async () => {
-        const covering = await snapFixture(async (d) => {
-          await mkdir(d);
-          try {
-            symlinkSync('missing.snap', join(d, 'x.test.ts.snap'));
-          } catch {
-            linked7 = false; // e.g. Windows without the privilege
-          }
-        });
-        if (!linked7) return;
+        const covering = await snapFixture((d) => mkdir(d));
+        const snap = join(dir7, '__snapshots__', 'x.test.ts.snap');
+        const real = fs.lstatSync;
+        const spy = spyOn(fs, 'lstatSync').mockImplementation(((
+          path: string,
+          ...rest: unknown[]
+        ) =>
+          path === snap
+            ? { isSymbolicLink: () => true }
+            : (real as (...a: unknown[]) => unknown)(path, ...rest)) as never);
+        try {
+          expect(await mutate(covering)).toBe('not-narrowed');
+        } finally {
+          spy.mockRestore();
+        }
+        expect(readdirSync(join(dir7, '__snapshots__'))).toEqual([]);
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    // A .snap that someone else wrote during the run is not the empty one Bun made.
+    test(
+      'a .snap with content written during the run is left as it is',
+      async () => {
+        const covering = await snapFixture();
+        const snap = join(dir7, '__snapshots__', 'x.test.ts.snap');
+        await writeFile(
+          join(dir7, 'x.test.ts'),
+          `import { test, expect } from 'bun:test';\nimport { mkdirSync, writeFileSync } from 'node:fs';\nimport { double } from './rule';\ntest('[covers: fn] cov', () => { if (double(1) === undefined) { mkdirSync(${JSON.stringify(dirname(snap))}, { recursive: true }); writeFileSync(${JSON.stringify(snap)}, 'written by someone else'); } expect(1).toBe(1); });\n`,
+        );
         await mutate(covering);
-        expect(
-          lstatSync(
-            join(dir7, '__snapshots__', 'x.test.ts.snap'),
-          ).isSymbolicLink(),
-        ).toBe(true);
+        expect(readFileSync(snap, 'utf8')).toBe('written by someone else');
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+
+    // A failed removal is an `error` (verify reports it), and the other removals still run.
+    test(
+      'a removal that fails throws, and the other snapshots are still removed',
+      async () => {
+        const covering = await snapFixture();
+        await writeFile(join(dir7, 'y.test.ts'), REACHED);
+        const both = [
+          ...covering,
+          ...(await runTests(['bun', 'test', './y.test.ts'], dir7, { CI: '' }))
+            .cases,
+        ];
+        rmSync(join(dir7, '__snapshots__'), { recursive: true, force: true });
+        const first = join(dir7, '__snapshots__', 'x.test.ts.snap');
+        const real = fsp.rm;
+        let thrown = false;
+        const spy = spyOn(fsp, 'rm').mockImplementation(((
+          path: string,
+          ...rest: unknown[]
+        ) => {
+          if (path === first && !thrown) {
+            thrown = true;
+            return Promise.reject(new Error('EBUSY'));
+          }
+          return (real as (...a: unknown[]) => Promise<void>)(path, ...rest);
+        }) as never);
+        try {
+          await expect(
+            runMutant({
+              command: ['bun', 'test', './x.test.ts', './y.test.ts'],
+              root: dir7,
+              covering: both,
+              ranges: RANGES,
+              timeoutMs: 10_000,
+            }),
+          ).rejects.toThrow('EBUSY');
+        } finally {
+          spy.mockRestore();
+        }
+        expect(thrown).toBe(true);
+        expect(existsSync(join(dir7, '__snapshots__', 'y.test.ts.snap'))).toBe(
+          false,
+        );
       },
       CLI_TEST_TIMEOUT_MS,
     );
