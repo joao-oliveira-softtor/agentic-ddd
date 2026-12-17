@@ -760,6 +760,18 @@ test('trava a raiz', () => { chmodSync('.', 0o000); });
     [],
   );
 }, 60000);
+test('D32: a copy root that starts at another mode and stays untouched is no finding', async () => {
+  // Every other test makes the root under umask 022 (0o755); here it starts at 0o750.
+  const umask = process.umask(0o027);
+  try {
+    const evidence = await verifyForged('root-0750', async () => {});
+    expect(evidence.findings).not.toContain(
+      'Verifier workspace mutated by submitted code: .',
+    );
+  } finally {
+    process.umask(umask);
+  }
+}, 60000);
 test('D31 boundary: a failed write to the evidence folder outside the copy still throws', async () => {
   const path = join(out, 'refused-evidence', 'executor-junit.xml');
   await expect(
