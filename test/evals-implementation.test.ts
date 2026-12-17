@@ -11,6 +11,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { statSync } from 'node:fs';
 import { auditSubmission, scopeFindings } from '../scripts/evals/audit';
 import {
   BARE_HIDDEN,
@@ -719,6 +720,19 @@ test('D31: an executor JUnit outfile the harness cannot remove is a mutation fin
 }, 60000);
 test('D32: a copy root the executor suite locks is a mutation finding and every later command still starts', async () => {
   const { verifierInfraError } = await import('../scripts/evals/process');
+  // As root (the CI) a 0o000 folder still lets a process start in it: refuse the start from the
+  // folder's real mode, as the kernel does for a normal user (posix_spawn EACCES).
+  const spawn = Bun.spawn;
+  const spy = spyOn(Bun, 'spawn').mockImplementation(((
+    cmd: string[],
+    options?: { cwd?: string },
+  ) => {
+    if (options?.cwd && !(statSync(options.cwd).mode & 0o100))
+      throw Object.assign(Error(`EACCES: permission denied, posix_spawn`), {
+        code: 'EACCES',
+      });
+    return spawn.call(Bun, cmd, options);
+  }) as never);
   const evidence = await verifyForged('locked-root', async (root) => {
     await mkdir(join(root, 'app/test'), { recursive: true });
     await writeFile(
@@ -728,8 +742,7 @@ import { test } from 'bun:test';
 test('trava a raiz', () => { chmodSync('.', 0o000); });
 `,
     );
-  });
-  // As root (the CI) chmod bars nothing, but the mode still changes: the finding holds there too.
+  }).finally(() => spy.mockRestore());
   expect(evidence.findings).toContain(
     'Verifier workspace mutated by submitted code: .',
   );
