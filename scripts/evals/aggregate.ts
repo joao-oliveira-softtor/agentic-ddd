@@ -13,12 +13,12 @@ import {
   type Measured,
   type Usage,
 } from './contracts';
-import { reportSchema } from './report-schema';
+import { PLAN_MESSAGE, matchesPlan, reportObject } from './report-schema';
 import { sha256 } from './isolation';
 import { readPrivateBytes } from './private-files';
 import { parseImplementationReply, verdictOf } from './judge';
 import { finalVerificationState } from './final-verification';
-import { TUTORIALS } from './tutorials';
+import { TUTORIALS, planItems } from './tutorials';
 import { isCertified, rate, tallyItems } from './item-tally';
 import { oracleGreen } from './reference';
 import {
@@ -98,9 +98,9 @@ interface Executed {
   report: EvalReport;
 }
 // Metrics are derived output; older reports without this field remain readable.
-const inputReportSchema = reportSchema.extend({
-  metrics: reportSchema.shape.metrics.optional(),
-});
+export const inputReportSchema = reportObject
+  .extend({ metrics: reportObject.shape.metrics.optional() })
+  .refine(matchesPlan, PLAN_MESSAGE);
 async function bytes(path: string, limit = 32 * 1024 * 1024) {
   const parent = await realpath(dirname(path));
   return readPrivateBytes(parent, join(parent, path.split('/').at(-1)!), limit);
@@ -119,7 +119,7 @@ async function verifyArtifacts(path: string, report: EvalReport) {
   const ledger = z
     .strictObject({
       schemaVersion: z.literal(1),
-      artifacts: reportSchema.shape.artifacts,
+      artifacts: reportObject.shape.artifacts,
     })
     .parse(
       JSON.parse(
@@ -223,7 +223,7 @@ function validateRows(report: EvalReport, slot: Slot) {
         .map((i) => i.item)
         .sort()
         .join() !==
-      TUTORIALS[report.manifest.benchmark].items
+      planItems(report.manifest)
         .map((i) => i.id)
         .sort()
         .join()
@@ -258,7 +258,7 @@ export const itemGatesGreen = (attempt: ItemAttempt, v: Verification) =>
     .sort()
     .join() === 'I1,I2,I3,I4,I5' &&
   v.itemReport.gates.every((g) => g.status === 'passed');
-function accepted(attempt: ItemAttempt | undefined) {
+export function accepted(attempt: ItemAttempt | undefined) {
   if (!attempt) return false;
   let reply;
   try {
@@ -721,7 +721,7 @@ function summarize(
     if (
       isCertified({
         finalItems: tally.final,
-        plannedItems: TUTORIALS[report.manifest.benchmark].items.length,
+        plannedItems: planItems(report.manifest).length,
         verifiedDone:
           finalVerificationState(b.finalVerification) === 'verified' &&
           b.finalVerification?.report?.status === 'done',
@@ -868,7 +868,7 @@ export async function aggregateCampaign(path: string) {
     );
     if (!manifest.configurations.some((c) => c.id === slot.configuration))
       throw Error('Configuration absent from planned manifest');
-    itemCounts.set(slot.id, TUTORIALS[manifest.benchmark].items.length);
+    itemCounts.set(slot.id, planItems(manifest).length);
     if (slot.result.status === 'not_run') continue;
     const report = inputReportSchema.parse(
       JSON.parse((await checkedFile(root, slot.result.report)).toString()),

@@ -132,7 +132,9 @@ export const manifestSchema = z
             reasoningEffort: reasoningEffortSchema.optional(),
           }),
           /** Ausente = `legacy`, para não mudar manifestos e relatórios já gerados. */
-          promptMode: z.enum(['legacy', 'brief', 'bare']).optional(),
+          promptMode: z
+            .enum(['legacy', 'brief', 'bare', 'bundle', 'neutral-python'])
+            .optional(),
           routing: routingSchema.optional(),
         }),
       )
@@ -204,6 +206,14 @@ export const manifestSchema = z
         (c) => !c.routing || c.routing.byLayer.infrastructure !== undefined,
       ),
     'matriculas: routing.byLayer.infrastructure is required',
+  )
+  .refine(
+    (m) =>
+      !m.configurations.some(
+        (c) => c.promptMode === 'bundle' || c.promptMode === 'neutral-python',
+      ) ||
+      (m.benchmark === 'tasks' && m.configurations.length === 1),
+    'bundle and neutral-python need benchmark tasks and exactly one configuration',
   );
 export type RunManifest = z.infer<typeof manifestSchema>;
 export type EvalConfiguration = RunManifest['configurations'][number];
@@ -346,6 +356,8 @@ export interface AttemptWorkspace {
   baseline: string;
   frameworkRoot: string;
   mode: AdapterRequest['mode'];
+  /** Paths hidden under the read-only framework mount (an empty tmpfs on top); the B0 masks `skills`. */
+  masked?: readonly string[] | undefined;
 }
 export interface ContextBundle {
   root: string;

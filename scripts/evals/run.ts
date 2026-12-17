@@ -11,7 +11,7 @@ import type {
 } from './contracts';
 import { available, manifestSchema, unavailable } from './contracts';
 import { buildSkillContext, evaluateSkills } from './skills';
-import { evaluateImplementation, prepareBaseline } from './implementation';
+import { evaluateImplementation, prepareRunBaseline } from './implementation';
 import {
   disposeSource,
   fingerprintOrigin,
@@ -19,7 +19,7 @@ import {
   reserveOutput,
   sha256,
 } from './isolation';
-import { TUTORIALS } from './tutorials';
+import { planItems } from './tutorials';
 import { loadDataset } from './dataset';
 import { createScriptedAdapter } from './adapters/scripted';
 import { createCodexAdapter } from './adapters/codex';
@@ -167,7 +167,7 @@ export async function runEvaluation(
       benchmarks: manifest.configurations.map((c) => ({
         configuration: c.id,
         baselineHash: null,
-        items: TUTORIALS[manifest.benchmark].items.map((item) => ({
+        items: planItems(manifest).map((item) => ({
           item: item.id,
           specHash: null,
           state: 'not_run',
@@ -233,7 +233,7 @@ export async function runEvaluation(
       },
     };
     if (!control.stopReason()) {
-      await prepareBaseline(manifest.benchmark, source, {
+      await prepareRunBaseline(manifest, source, {
         ...runOptions,
         outDir: join(outDir, 'startup'),
       });

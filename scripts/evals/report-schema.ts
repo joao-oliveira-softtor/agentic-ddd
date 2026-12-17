@@ -7,7 +7,7 @@ import {
   reasoningEffortSchema,
   relativePathSchema,
 } from './contracts';
-import { TUTORIALS } from './tutorials';
+import { B0_ITEMS, TUTORIALS, planItems } from './tutorials';
 const strings = z.array(z.string());
 const number = z.number().finite().nonnegative();
 const integer = number.int();
@@ -209,13 +209,8 @@ const item = z.strictObject({
 const benchmark = z.strictObject({
   configuration: z.string(),
   baselineHash: hash.nullable(),
-  // O agregado confere os ids; aqui só o tamanho de algum tutorial.
-  items: z
-    .array(item)
-    .refine(
-      (a) => Object.values(TUTORIALS).some((t) => t.items.length === a.length),
-      'items must match the size of a tutorial',
-    ),
+  // O agregado confere os ids; o tamanho é conferido no relatório (`matchesPlan`), que vê o manifesto.
+  items: z.array(item),
   finalVerification: z
     .strictObject({ report: changeReportSchema.nullable(), command })
     .nullable(),
@@ -313,7 +308,7 @@ const metrics = z.strictObject({
   }),
   usage: z.record(z.string(), usage),
 });
-export const reportSchema = z.strictObject({
+export const reportObject = z.strictObject({
   schemaVersion: z.literal(1),
   id: z.string().min(1),
   mode: z.enum(['real', 'scripted']),
@@ -354,7 +349,11 @@ export const reportSchema = z.strictObject({
   cases: z.array(cases),
   benchmarks: z.array(benchmark),
   artifacts: z.array(
-    z.strictObject({ path: relativePathSchema, sha256: hash, bytes: integer }),
+    z.strictObject({
+      path: relativePathSchema,
+      sha256: hash,
+      bytes: integer,
+    }),
   ),
   metrics,
   redaction: z.strictObject({
@@ -363,3 +362,20 @@ export const reportSchema = z.strictObject({
     marker: z.literal('[REDACTED]'),
   }),
 });
+/**
+ * B0 and P0 list exactly the items their manifest plans; the older modes keep the old rule, the size
+ * of some tutorial (the aggregate checks the ids).
+ */
+export const matchesPlan = (r: {
+  manifest: z.infer<typeof manifestSchema>;
+  benchmarks: readonly { items: readonly unknown[] }[];
+}) => {
+  const plan = planItems(r.manifest);
+  const sizes =
+    plan === B0_ITEMS
+      ? [plan.length]
+      : Object.values(TUTORIALS).map((t) => t.items.length);
+  return r.benchmarks.every((b) => sizes.includes(b.items.length));
+};
+export const PLAN_MESSAGE = 'items must match the size of the manifest plan';
+export const reportSchema = reportObject.refine(matchesPlan, PLAN_MESSAGE);

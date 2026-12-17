@@ -1,0 +1,63 @@
+module tasks
+
+entity Task "Tarefa com título e ciclo de vida pendente ou concluído." {
+  states pending | completed
+
+  rule titulo-obrigatorio "Toda tarefa precisa de título não vazio."
+    example given "um título vazio ou com apenas espaços" when "criar uma tarefa" then "rejeita com TASK_TITLE_REQUIRED"
+
+  static create(id: string, title: string): Task "Cria uma tarefa pendente e remove espaços nas extremidades do título." {
+    emits TaskCreated
+  }
+
+  complete() "Conclui uma tarefa pendente; repetição falha com TASK_ALREADY_COMPLETED." {
+    pending -> completed
+    emits TaskCompleted
+  }
+}
+
+event TaskCreated of Task "Uma tarefa foi criada." {
+  taskId: string
+  title: string
+}
+
+event TaskCompleted of Task "Uma tarefa foi concluída." {
+  taskId: string
+}
+
+port TaskRepository of Task "Guarda tarefas." {
+  save(task: Task) "Salva a tarefa."
+  findById(id: string): Task "Busca a tarefa pelo id."
+}
+
+usecase create_task "Cria, salva e publica uma tarefa pendente; id repetido falha com TASK_ALREADY_EXISTS." {
+  when "Quando o usuário deseja criar uma tarefa."
+  unless "Para concluir tarefa existente."
+  input {
+    task_id: string min 1
+    title: string min 1
+  }
+  output {
+    task_id: string
+    title: string
+    status: string values "pending"
+  }
+  uses Task.create
+  emits TaskCreated
+  needs TaskRepository
+}
+
+usecase complete_task "Carrega, conclui, salva e publica a tarefa; id ausente falha com TASK_NOT_FOUND." {
+  when "Quando o usuário terminou uma tarefa."
+  unless "Para criar uma nova tarefa."
+  input {
+    task_id: string min 1
+  }
+  output {
+    task_id: string
+    status: string values "completed"
+  }
+  uses Task.complete
+  emits TaskCompleted
+  needs TaskRepository
+}

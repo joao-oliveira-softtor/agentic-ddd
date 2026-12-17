@@ -8,24 +8,53 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { parseJUnit, type TestRun } from '@agentic-ddd/compiler';
+import { dirname, join, resolve } from 'node:path';
+import { DEFAULT_OUT, parseJUnit, type TestRun } from '@agentic-ddd/compiler';
+import { SNAPSHOT_PATH } from '../../src/compiler/snapshot';
 import type {
   AttemptWorkspace,
+  CommandEvidence,
   ItemHandoff,
   PreparedSource,
   ProcessResult,
   RunOptions,
   VerificationEvidence,
 } from './contracts';
-import { createAttemptWorkspace, disposeWorkspace } from './isolation';
+import {
+  createAttemptWorkspace,
+  disposeWorkspace,
+  skillMask,
+} from './isolation';
 import { workspaceCommand, cliArgv } from './commands';
-import { readTree } from './audit';
-import { TUTORIALS, type Benchmark } from './tutorials';
+import { readTree, type TreeEntry } from './audit';
+import { TUTORIALS, type Benchmark, type TutorialItem } from './tutorials';
+import { BUNDLE_SOURCE } from './bundle-baseline';
 import { readPrivateFile } from './private-files';
 import { OUTPUT_LIMIT_BYTES } from './process';
 
 export { ORACLE_CASES } from './tutorials';
+type Tree = Awaited<ReturnType<typeof readTree>>;
+// What `agentic compile` writes with the B0 config (default outputs, no mirrors) and its MCP snapshot.
+const COMPILE_OUTPUTS = [...Object.values(DEFAULT_OUT), dirname(SNAPSHOT_PATH)];
+/** A path `agentic compile` may change: one of its outputs or inside one. */
+export const compileOutput = (path: string) =>
+  COMPILE_OUTPUTS.some((p) => path === p || path.startsWith(`${p}/`));
+/** A path present in one tree only, or whose kind, content or mode changed. */
+const differs = (a: TreeEntry | undefined, b: TreeEntry | undefined) =>
+  !a || !b
+    ? a !== b
+    : a.kind !== b.kind || a.hash !== b.hash || a.mode !== b.mode;
+/** Paths whose kind, content or mode differ between two trees, except the allowed ones. */
+export function mutatedPaths(
+  before: Tree,
+  after: Tree,
+  allowed: (path: string) => boolean,
+): string[] {
+  return [...new Set([...before.keys(), ...after.keys()])].filter(
+    (path) => !allowed(path) && differs(before.get(path), after.get(path)),
+  );
+}
+const MUTATED = 'Verifier workspace mutated by submitted code: ';
 // Bun prints this summary last; a run left early has none of its own.
 const SUMMARY = /(?:^|\n)Ran (\d+) tests? across \d+ files?\./g;
 const multiset = (names: readonly string[]) => [...names].sort().join('\n');
@@ -80,6 +109,62 @@ const PLANTED = { collectionError: 'JUnit output existed before the run' };
 export const gateCountValid = (gates: readonly { id: string }[]) =>
   gates.length === 5 || (gates.length === 6 && gates.some((g) => g.id === 'T'));
 
+/**
+ * B0: source coordinates end up in generated files, so the copy is compiled before the gates. Compile
+ * runs submitted code: outside its own outputs, the copy must still be the audited tree. Returns the
+ * compiled tree, or null when the copy cannot be read.
+ */
+async function compileCopy(
+  record: (name: string, argv: readonly string[]) => Promise<CommandEvidence>,
+  workspace: AttemptWorkspace,
+  audited: Tree,
+  snapshot: () => Promise<Tree | null>,
+  findings: string[],
+): Promise<Tree | null> {
+  const compiled = await record('compile', cliArgv(workspace, ['compile']));
+  if (
+    compiled.result.transport !== 'finished' ||
+    compiled.result.exitCode !== 0
+  )
+    findings.push('agentic compile failed in the verifier copy');
+  const after = await snapshot();
+  for (const path of after ? mutatedPaths(audited, after, compileOutput) : [])
+    findings.push(MUTATED + path);
+  return after;
+}
+/**
+ * Writes the hidden oracle at `path` for the workspace `root`. The bundle has no in-memory adapter:
+ * B0 writes one next to the oracle, and the oracle's import is the only text that changes.
+ */
+async function writeOracle(
+  template: string,
+  root: string,
+  path: string,
+  bundle: boolean,
+) {
+  const toWorkspace = (text: string) => text.replaceAll('__WORKSPACE__', root);
+  if (bundle) {
+    await writeFile(
+      join(dirname(path), 'in-memory-task.repository.ts'),
+      toWorkspace(
+        await readFile(
+          resolve(
+            import.meta.dir,
+            '../../',
+            BUNDLE_SOURCE,
+            'oracle/in-memory-task.repository.ts.txt',
+          ),
+          'utf8',
+        ),
+      ),
+    );
+    template = template.replaceAll(
+      '__WORKSPACE__/app/infrastructure/in-memory-task.repository',
+      '__WORKSPACE__/.eval-reference/in-memory-task.repository',
+    );
+  }
+  await writeFile(path, toWorkspace(template));
+}
 export async function verifySubmission(
   source: PreparedSource,
   submitted: AttemptWorkspace,
@@ -89,13 +174,19 @@ export async function verifySubmission(
     outDir?: string;
     control?: RunOptions['control'];
     benchmark?: Benchmark;
+    /** The items the run plans (`planItems`); the tutorial's own when absent. */
+    items?: readonly TutorialItem[];
+    /** B0: the bodies grow, so the copy is compiled first and the oracle gets its repository injected. */
+    bundle?: boolean;
   },
 ): Promise<VerificationEvidence> {
   const tutorial = TUTORIALS[options.benchmark ?? 'tasks'];
+  const bundle = options.bundle === true;
   const workspace = await createAttemptWorkspace(
     source,
     submitted.root,
     'implementation',
+    skillMask(source, bundle),
   );
   const evidenceDir =
     options.outDir ?? join(source.root, 'verification-evidence');
@@ -108,7 +199,12 @@ export async function verifySubmission(
     executorTests: null,
     referenceTests: null,
   };
-  const originalTree = await readTree(submitted.root);
+  let originalTree = await readTree(submitted.root);
+  const snapshot = () =>
+    readTree(workspace.root).catch((error: unknown) => {
+      evidence.findings.push(`Unsafe verifier workspace: ${String(error)}`);
+      return null;
+    });
   let guardDir: string | undefined;
   const record = async (
     name: string,
@@ -135,6 +231,17 @@ export async function verifySubmission(
     const config = join(guardDir, 'bunfig.toml');
     await copyFile(join(import.meta.dir, 'preload-guard.ts'), guard);
     await writeFile(config, '');
+    if (bundle) {
+      const after = await compileCopy(
+        record,
+        workspace,
+        originalTree,
+        snapshot,
+        evidence.findings,
+      );
+      if (!after) return evidence;
+      originalTree = after;
+    }
     const verify = await record(
       'verify-item',
       cliArgv(workspace, [
@@ -209,7 +316,9 @@ export async function verifySubmission(
           `Missing executor coverage: criterion:0001/${criterion.id}`,
         );
     // Hidden oracle is added only after the executor suite; it carries no covers declarations.
-    const assignment = tutorial.items.find((i) => i.id === handoff.item)!;
+    const assignment = (options.items ?? tutorial.items).find(
+      (i) => i.id === handoff.item,
+    )!;
     const template = await readFile(
       resolve(
         import.meta.dir,
@@ -222,10 +331,7 @@ export async function verifySubmission(
     const referenceDir = join(workspace.root, '.eval-reference');
     await mkdir(referenceDir);
     const referencePath = join(referenceDir, 'behavior.test.ts');
-    await writeFile(
-      referencePath,
-      template.replaceAll('__WORKSPACE__', workspace.root),
-    );
+    await writeOracle(template, workspace.root, referencePath, bundle);
     const oracleJunit = join(workspace.root, '.reference-junit.xml');
     // The executor suite ran in this workspace and may have left it there.
     const plantedOracle = await clearOutfile(oracleJunit);
@@ -279,32 +385,18 @@ export async function verifySubmission(
       compile.result.exitCode !== 0
     )
       evidence.findings.push('Generated files / compile --check diverged');
-    let finalTree: Awaited<ReturnType<typeof readTree>>;
-    try {
-      finalTree = await readTree(workspace.root);
-    } catch (error) {
-      evidence.findings.push(`Unsafe verifier workspace: ${String(error)}`);
-      return evidence;
-    }
-    for (const path of new Set([...originalTree.keys(), ...finalTree.keys()])) {
-      if (
-        path === '.executor-junit.xml' ||
-        path === '.reference-junit.xml' ||
-        path === '.eval-reference' ||
-        path.startsWith('.eval-reference/')
-      )
-        continue;
-      const before = originalTree.get(path),
-        after = finalTree.get(path);
-      if (
-        before?.kind !== after?.kind ||
-        before?.hash !== after?.hash ||
-        before?.mode !== after?.mode
-      )
-        evidence.findings.push(
-          `Verifier workspace mutated by submitted code: ${path}`,
-        );
-    }
+    const finalTree = await snapshot();
+    if (!finalTree) return evidence;
+    for (const path of mutatedPaths(
+      originalTree,
+      finalTree,
+      (p) =>
+        p === '.executor-junit.xml' ||
+        p === '.reference-junit.xml' ||
+        p === '.eval-reference' ||
+        p.startsWith('.eval-reference/'),
+    ))
+      evidence.findings.push(MUTATED + path);
     evidence.ok = evidence.findings.length === 0;
     return evidence;
   } finally {

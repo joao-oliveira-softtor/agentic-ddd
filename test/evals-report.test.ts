@@ -7,7 +7,9 @@ import {
   renderMarkdown,
   writeReport,
 } from '../scripts/evals/report';
+import { inputReportSchema } from '../scripts/evals/aggregate';
 import {
+  PLAN_MESSAGE,
   changeReportSchema,
   reportSchema,
 } from '../scripts/evals/report-schema';
@@ -345,8 +347,7 @@ test('finding code rejects inherited prototype keys', () => {
   ).toBe(false);
 });
 
-test('benchmark.items aceita só o tamanho de um tutorial (5 ou 7)', async () => {
-  const items = reportSchema.shape.benchmarks.element.shape.items;
+test('o relatório aceita só o tamanho do plano: um tutorial (5 ou 7) nos modos antigos, 4 em bundle', async () => {
   const reference = (await Bun.file(
     join(
       import.meta.dir,
@@ -354,11 +355,41 @@ test('benchmark.items aceita só o tamanho de um tutorial (5 ou 7)', async () =>
     ),
   ).json()) as EvalReport;
   const valid = reference.benchmarks[0]!.items[0]!;
-  const sized = (n: number) => items.safeParse(Array(n).fill(valid)).error;
-  const messages = (n: number) =>
-    sized(n)?.issues.filter((i) => i.path.length === 0) ?? [];
-  expect(messages(4)).toHaveLength(1);
-  expect(messages(6)).toHaveLength(1);
-  expect(sized(5)).toBeUndefined();
-  expect(sized(7)).toBeUndefined();
+  const withMode = (promptMode: 'brief' | 'bundle') =>
+    ({
+      ...reference.manifest,
+      configurations: [
+        { ...reference.manifest.configurations[0]!, promptMode },
+      ],
+    }) as EvalReport['manifest'];
+  const [brief, bundle] = [withMode('brief'), withMode('bundle')];
+  const sized = (manifest: EvalReport['manifest'], n: number) => ({
+    ...reference,
+    manifest,
+    benchmarks: reference.benchmarks.map((b) => ({
+      ...b,
+      items: Array(n).fill(valid),
+    })),
+  });
+  for (const schema of [reportSchema, inputReportSchema]) {
+    const accepts = (manifest: EvalReport['manifest'], n: number) => {
+      const issues = schema.safeParse(sized(manifest, n)).error?.issues ?? [];
+      if (issues.some((i) => i.message !== PLAN_MESSAGE))
+        throw Error('fixture');
+      return issues.length === 0;
+    };
+    // brief (tasks): the base rule, any tutorial size, is kept.
+    expect([4, 5, 6, 7].map((n) => accepts(brief, n))).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
+    // bundle: exactly `planItems(manifest).length`.
+    expect([4, 5, 7].map((n) => accepts(bundle, n))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  }
 });

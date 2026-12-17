@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import type { VerifyReport } from '@agentic-ddd/compiler';
 import {
   certificationCommandName,
+  compileCommandName,
   finalVerificationState,
 } from '../scripts/evals/final-verification';
 import {
@@ -147,6 +148,39 @@ test('a certification that started and ended without its report is recorded as a
   expect(name({ transport: 'cancelled', exitCode: null }, null)).toBe(
     'verify-change',
   );
+});
+
+test('a certification compile that started and ended without success is recorded as aborted', () => {
+  const aborted = 'compile-change-aborted';
+  const name = (over: Partial<ProcessResult>, ownLimit = true) =>
+    compileCommandName(result(over), ownLimit);
+  expect(name({})).toBe('compile-change');
+  // Exit code, signal, own time limit or output limit: the executor's modules ended it.
+  expect(name({ exitCode: 1 })).toBe(aborted);
+  expect(name({ exitCode: 0, signal: 'SIGTERM' })).toBe(aborted);
+  expect(name({ transport: 'timeout', exitCode: null })).toBe(aborted);
+  expect(name({ transport: 'infra_error', diagnostic: 'output_limit' })).toBe(
+    aborted,
+  );
+  // The run's budget, a sandbox that never reached exec, spawn failure and cancellation stay infrastructure.
+  expect(name({ transport: 'timeout', exitCode: null }, false)).toBe(
+    'compile-change',
+  );
+  expect(
+    name({ transport: 'infra_error', diagnostic: 'sandbox_not_started' }),
+  ).toBe('compile-change');
+  expect(
+    name({ transport: 'infra_error', diagnostic: 'spawn_or_collection: x' }),
+  ).toBe('compile-change');
+  expect(name({ transport: 'cancelled', exitCode: null })).toBe(
+    'compile-change',
+  );
+  expect(
+    finalVerificationState({
+      report: null,
+      command: { name: aborted, argv: [], result: result({ exitCode: 1 }) },
+    }),
+  ).toBe('behavior_failed');
 });
 
 test('an aborted certification is a behaviour failure; other unreadable ends stay infrastructure', () => {
