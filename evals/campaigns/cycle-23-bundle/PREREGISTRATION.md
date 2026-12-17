@@ -9,6 +9,7 @@ This file is versioned **before any real run**. The campaign produces a **measur
 Change log:
 - 0.3.2 (2026-12-14): rehearsal complete; no number changed. The Offline rehearsal section says what the rehearsal now covers, and "Still to come" keeps only the authorization steps.
   - Coordinator, 2026-12-17: one more check at authorization, with no code: the harness that runs the campaign must be the same version as the `sourceRef`, or newer. Since `verify` reports warnings (#310), an older harness does not know their codes and would record a correct run as a behaviour failure.
+  - Coordinator, 2026-12-17 (D27): reading rule 1 now says "any run or attempt `infra_error`" (was "any run `infra_error`"). It is only more conservative: it adds a reason to be inconclusive and changes no number. In this campaign's harness every attempt-level infrastructure failure already ends the run as `infra_error`; the sentence makes it explicit. Open for the owner's signature.
 - 0.3.1 (2026-12-14): the P0 verdict moves out of the submitted process (owner decision of 2026-12-14, "Corrigir de verdade antes de medir"; design choices by the manager). No number, threshold or hash changed.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
@@ -102,7 +103,7 @@ Rationale: T1 allows one item below A0 with 8 item-runs. T2 asks Haiku to cost a
 
 Reading rule (mirrors the cycle-21 I/S/P/M shape, simplified):
 
-1. **Inconclusive**: any run `infra_error`, a run not `completed` (budget exhausted, timeout, cancellation), a slot `not_run` or missing, or unavailable cost. A cost that is only a lower bound (a timed-out attempt, or requests not reconciled) counts as unavailable. Recommendation: no change; the owner decides whether to authorize a re-run.
+1. **Inconclusive**: any run or attempt `infra_error` (an attempt counts even inside a `completed` run), a run not `completed` (budget exhausted, timeout, cancellation), a slot `not_run` or missing, or unavailable cost. A cost that is only a lower bound (a timed-out attempt, or requests not reconciled) counts as unavailable. Recommendation: no change; the owner decides whether to authorize a re-run.
 2. **Recommend the bundle for Haiku** (a recommendation only): T1, T2, T4 and T5 all met. A next pre-registration and budget would then be proposed.
 3. **No change** otherwise: the owner chooses between a further measurement and closing #122.
 

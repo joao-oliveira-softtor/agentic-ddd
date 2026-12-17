@@ -162,6 +162,7 @@ test.each([
     },
   ],
   ['slot ausente', { executedRuns: 1 }],
+  ['tentativa infra_error numa run completed', { infrastructureFailures: 1 }],
   [
     'custo indisponível',
     { cost: { available: false, lowerBound: false, total: null } },

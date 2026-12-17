@@ -82,6 +82,10 @@ function armReasons(id: string, c: Configuration | undefined): string[] {
     ...c.runMetrics
       .filter((run) => inconclusiveRun(run, false))
       .map((run) => `${run.id}: run não concluída ou item sem resultado`),
+    // D27: regra 1 vale também para falha de infraestrutura de tentativa, mesmo em run `completed`.
+    ...(c.infrastructureFailures > 0
+      ? [`${id}: falha de infraestrutura em tentativa`]
+      : []),
     ...(pilotArm(c).cost === null || c.cost.lowerBound
       ? [`${id}: custo indisponível ou só um piso`]
       : []),
