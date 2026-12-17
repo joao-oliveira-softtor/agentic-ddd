@@ -1,0 +1,26 @@
+{
+  "test_entity_task": {
+    "sha256": "8f022d653390a22275477f19a72f92b9ad7085e124c677ea2805fdee79f8b6c7",
+    "tests": 5
+  },
+  "test_method_task_complete": {
+    "sha256": "735d2f5e18aceb67c46c6dd30dfb09b48639a3e484032980a950a561a09b5e72",
+    "tests": 4
+  },
+  "test_usecase_create_task": {
+    "sha256": "692517f8059a73a36d1a3e1575c42cc8bd857c74c3918a8512e83c8e1892aefc",
+    "tests": 4
+  },
+  "test_usecase_complete_task": {
+    "sha256": "47ef9e2c9c0174ed613a5d04bc573f5263c1ee1de81df004ad26d2f93da36fd4",
+    "tests": 4
+  },
+  "fixtures": {
+    "sha256": "6ab6fb2830f9a21195dcbc1cfe28cf1b239b6a5b876cc1a50136702bd1d7a894",
+    "tests": 0
+  },
+  "__init__": {
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "tests": 0
+  }
+}

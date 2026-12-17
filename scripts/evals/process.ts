@@ -4,6 +4,9 @@ import { join } from 'node:path';
 import type { ProcessRequest, ProcessResult } from './contracts';
 
 export const OUTPUT_LIMIT_BYTES = 8 * 1024 * 1024;
+/** A verifier command's infrastructure failure. Output over the limit is the submitted code's act: a failed verification. */
+export const verifierInfraError = (result: ProcessResult) =>
+  result.transport === 'infra_error' && result.diagnostic !== 'output_limit';
 const GRACE_MS = 2000;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));

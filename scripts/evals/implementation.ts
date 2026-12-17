@@ -44,8 +44,18 @@ import {
 } from './implementation-prompt';
 import { prepareBundleBaseline } from './bundle-baseline';
 import {
+  PYTHON_WRITABLE,
+  acceptPythonTasks,
+  pythonBriefText,
+  pythonModule,
+  preparePythonBaseline,
+  pythonStatus,
+  verifyPython,
+} from './python-arm';
+import {
   createAttemptWorkspace,
   disposeWorkspace,
+  ownerWritable,
   skillMask,
 } from './isolation';
 import { auditSubmission, treeHash, readTree } from './audit';
@@ -66,6 +76,7 @@ import {
   requireFinished,
   workspaceCommand,
 } from './commands';
+import { verifierInfraError } from './process';
 import { parseImplementationReply } from './judge';
 import {
   compileOutput,
@@ -207,7 +218,11 @@ export async function prepareRunBaseline(
   source: PreparedSource,
   options: RunOptions,
 ): Promise<string> {
-  if (!manifest.configurations.some((c) => c.promptMode === 'bundle'))
+  if (
+    !manifest.configurations.some(
+      (c) => c.promptMode === 'bundle' || c.promptMode === 'neutral-python',
+    )
+  )
     return prepareBaseline(manifest.benchmark, source, options);
   const { root } = await prepareBundleBaseline(source, options);
   const status = JSON.parse(
@@ -272,12 +287,14 @@ export async function withoutAgentFiles<T>(
 ): Promise<T> {
   const stash = await mkdtemp(join(dirname(root), 'hidden-'));
   const moved: string[] = [];
-  // Devolve o que saiu; lança só se a restauração falhar (e o stash fica para recuperação).
+  // Devolve o que saiu. Se a restauração falhar, o stash fica para recuperação e nada é lançado: o que o
+  // executor deixou no lugar do original é uma mudança que a auditoria recusa (tentativa rejeitada, não infra).
   const restore = async () => {
     const errors: unknown[] = [];
     for (const name of moved)
       try {
-        // O adapter pode ter recriado o nome no workspace; o original volta por cima.
+        // O adapter pode ter recriado o nome no workspace (até só leitura); o original volta por cima.
+        await ownerWritable(join(root, name)).catch(() => {});
         await rm(join(root, name), { recursive: true, force: true });
         await rename(join(stash, name), join(root, name));
       } catch (error) {
@@ -285,7 +302,9 @@ export async function withoutAgentFiles<T>(
       }
     if (errors.length === 0) await rm(stash, { recursive: true, force: true });
     else
-      throw new AggregateError(errors, 'falha ao restaurar arquivos de agente');
+      console.error(
+        `Agent files not restored (kept in ${stash}): ${errors.map(String).join('; ')}`,
+      );
   };
   let result: T;
   try {
@@ -299,11 +318,29 @@ export async function withoutAgentFiles<T>(
     result = await run();
   } catch (error) {
     // O erro da execução continua o principal; falha de restauração não o esconde.
-    await restore().catch(() => {});
+    await restore();
     throw error;
   }
   await restore();
   return result;
+}
+
+/** P0: an accepted `tasks/` the baseline cannot take is a refused attempt (audit finding), not infrastructure. */
+export async function intoPythonBaseline(
+  attempt: ItemAttempt,
+  workspaceRoot: string,
+  baseline: string,
+): Promise<void> {
+  if (!attempt.accepted || !attempt.audit) return;
+  const refused = await acceptPythonTasks(workspaceRoot, baseline);
+  if (refused.length === 0) return;
+  attempt.audit = {
+    ...attempt.audit,
+    ok: false,
+    findings: [...attempt.audit.findings, ...refused],
+  };
+  attempt.accepted = false;
+  attempt.reason = 'submission_boundary_violation';
 }
 
 /** `default`: tasks; `framework`: F no matriculas; `transport`: C0 (`bare`) no matriculas. */
@@ -623,6 +660,7 @@ export async function certifyChange(
         join(runOptions.outDir, 'verify-change'),
         [],
         true,
+        true,
       );
       let report: ReturnType<typeof parseFinalReport> = null;
       try {
@@ -656,6 +694,7 @@ export async function certifyChange(
       runOptions,
       join(runOptions.outDir, 'compile-change'),
       [],
+      true,
       true,
     );
     // A baseline the harness cannot read is an infrastructure error, so it throws; only the copy compile ran in counts.
@@ -754,7 +793,23 @@ export async function evaluateImplementation(
     if (!adapter) throw Error(`Adapter missing: ${configuration.id}`);
     const parent = await mkdtemp(join(source.root, 'accepted-'));
     const baseline = join(parent, 'tasks');
-    await cp(initial, baseline, { recursive: true, verbatimSymlinks: true });
+    const python = configuration.promptMode === 'neutral-python';
+    // P0: `neutral/`, `tests/` and `tasks/` replace the bundle project; its status and waves are read once.
+    if (python) await preparePythonBaseline(source, initial, baseline);
+    else await cp(initial, baseline, { recursive: true, verbatimSymlinks: true });
+    const pythonNext = python
+      ? (JSON.parse(
+          (
+            await query(
+              source,
+              initial,
+              ['next', '--change', '0001', '--json'],
+              'implementation/initial-next',
+              options,
+            )
+          ).result.stdout,
+        ) as NextReport)
+      : undefined;
     const result: BenchmarkResult = {
       configuration: configuration.id,
       baselineHash,
@@ -830,28 +885,32 @@ export async function evaluateImplementation(
             ).result.stdout,
           ) as ProjectStatus;
         } else {
-          status = JSON.parse(
-            (
-              await query(
-                source,
-                baseline,
-                ['status', '--json'],
-                `query-${queryIndex}/status`,
-                runOptions,
-              )
-            ).result.stdout,
-          ) as ProjectStatus;
-          const next = JSON.parse(
-            (
-              await query(
-                source,
-                baseline,
-                ['next', '--change', '0001', '--json'],
-                `query-${queryIndex++}/next`,
-                runOptions,
-              )
-            ).result.stdout,
-          ) as NextReport;
+          status = python
+            ? pythonStatus(initialStatus, done)
+            : (JSON.parse(
+                (
+                  await query(
+                    source,
+                    baseline,
+                    ['status', '--json'],
+                    `query-${queryIndex}/status`,
+                    runOptions,
+                  )
+                ).result.stdout,
+              ) as ProjectStatus);
+          const next =
+            pythonNext ??
+            (JSON.parse(
+              (
+                await query(
+                  source,
+                  baseline,
+                  ['next', '--change', '0001', '--json'],
+                  `query-${queryIndex++}/next`,
+                  runOptions,
+                )
+              ).result.stdout,
+            ) as NextReport);
           // A terminal failure can remain in wave 1. Remove it from scheduling, but
           // never release its dependents; independent items are selected by dynamic deps.
           eligible = next.waves
@@ -877,22 +936,21 @@ export async function evaluateImplementation(
           item.specHash
         )
           throw Error('Original specHash changed before dispatch');
-        const packet = await itemPacket(
-          source,
-          itemBaseline,
-          eligible,
-          bundle,
-          runOptions,
-        );
-        if (!packet.includes(item.specHash))
+        // P0: the item's neutral brief; B0: the bundle's own packet, only for its verify command.
+        const packet = python
+          ? await pythonBriefText(initial, eligible)
+          : await itemPacket(source, itemBaseline, eligible, bundle, runOptions);
+        if (!python && !packet.includes(item.specHash))
           throw Error('Packet omitted original specHash');
         const handoff: ItemHandoff = {
           item: eligible,
           packet,
           specHash: item.specHash!,
           configPath: join(itemBaseline, 'agentic.config.ts'),
-          testFile: assignment.test,
-          criteria: assignment.criteria.map((id) => {
+          testFile: python
+            ? `tests/${pythonModule(eligible)}.py`
+            : assignment.test,
+          criteria: (python ? [] : assignment.criteria).map((id) => {
             const criterion = proposal.acceptance.find((c) => c.id === id);
             if (!criterion || criterion.manual)
               throw Error(`Criterion unavailable: ${id}`);
@@ -939,7 +997,7 @@ export async function evaluateImplementation(
             file: assignment.file,
             className: assignment.className,
             method: assignment.method,
-            test: assignment.test,
+            test: handoff.testFile,
             criteria: handoff.criteria,
             correction: correctionFor(policy, previous),
           });
@@ -985,6 +1043,9 @@ export async function evaluateImplementation(
                       }
                     : {}),
                   cwd: workspace.root,
+                  ...(python
+                    ? { writable: [PYTHON_WRITABLE], framework: false }
+                    : {}),
                   prompt,
                   timeoutMs: Math.min(
                     manifest.budget.implementationTimeoutMs,
@@ -1003,6 +1064,7 @@ export async function evaluateImplementation(
               workspace.root,
               eligible,
               bundle,
+              python ? PYTHON_WRITABLE : undefined,
             );
             await writeFile(
               join(evidenceDir, 'submission.json'),
@@ -1029,26 +1091,26 @@ export async function evaluateImplementation(
                   )
                 : attempt.reply?.status === 'done' && attempt.audit.ok;
               if (measure) {
-                attempt.verification = await verifySubmission(
-                  source,
-                  workspace,
-                  handoff,
-                  {
-                    signal: options.signal,
-                    control: options.control,
-                    outDir: join(evidenceDir, 'verification'),
-                    benchmark: manifest.benchmark,
-                    items,
-                    bundle,
-                  },
-                );
+                const verifying = {
+                  signal: options.signal,
+                  control: options.control,
+                  outDir: join(evidenceDir, 'verification'),
+                };
+                attempt.verification = python
+                  ? await verifyPython(source, workspace, handoff, verifying)
+                  : await verifySubmission(source, workspace, handoff, {
+                      ...verifying,
+                      benchmark: manifest.benchmark,
+                      items,
+                      bundle,
+                    });
                 attempt.accepted =
                   attempt.verification.ok &&
                   attempt.audit.ok &&
                   attempt.reply?.status === 'done';
                 if (
-                  attempt.verification.commands.some(
-                    (c) => c.result.transport === 'infra_error',
+                  attempt.verification.commands.some((c) =>
+                    verifierInfraError(c.result),
                   )
                 ) {
                   infra = true;
@@ -1058,13 +1120,14 @@ export async function evaluateImplementation(
                   attempt.reason ??= 'independent_verification_failed';
               } else if (!attempt.reason)
                 attempt.reason = `declared_${attempt.reply?.status ?? 'malformed'}`;
+              if (python) await intoPythonBaseline(attempt, workspace.root, baseline);
               if (bare ? oracleGreen(attempt.verification) : attempt.accepted) {
-                if (assignment.file && !seeded)
-                  await cp(
-                    join(workspace.root, assignment.file),
-                    join(baseline, assignment.file),
-                  );
-                if (!seeded) {
+                if (!seeded && !python) {
+                  if (assignment.file)
+                    await cp(
+                      join(workspace.root, assignment.file),
+                      join(baseline, assignment.file),
+                    );
                   await mkdir(join(baseline, 'app/test'), { recursive: true });
                   await cp(
                     join(workspace.root, assignment.test),
@@ -1168,6 +1231,7 @@ export async function evaluateImplementation(
     if (
       !infra &&
       !seeded &&
+      !python &&
       !options.signal.aborted &&
       !options.control?.stopReason()
     ) {

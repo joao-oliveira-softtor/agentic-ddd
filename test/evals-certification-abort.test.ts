@@ -385,6 +385,7 @@ test('the certification status channel reaches the harness and no process in the
       join(root, 'evidence'),
       [],
       true,
+      true,
     );
     expect(command.result.stdout).toContain('/proc/1/fd/0 ');
     expect(command.result.stdout).not.toContain('WROTE');
@@ -443,6 +444,7 @@ test("a certification sandbox held before exec to the deadline is an infrastruct
       } as never,
       join(root, name),
       [],
+      true,
       true,
     );
     const final = {

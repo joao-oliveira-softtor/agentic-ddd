@@ -1,12 +1,13 @@
 # Pre-registration: bundle measurement (#122, ADR-0007 D14)
 
-Version: 0.3.0
+Version: 0.3.1
 Date: 2026-12-14
-Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log). sourceRef and the money budget are set when the run is authorized.
+Status: SIGNED by the owner on 2026-12-13 (thresholds T1 to T8 as written in 0.2.0, and the 20 comprehension questions; on 2026-12-14 the questions and T7 were withdrawn and T1, T3, T6 and T8 rescaled, see the change log); amended on 2026-12-14 by four owner resolutions and the coordinator's rescale (change log), and in 0.3.1 by the owner's decision of 2026-12-14 that moves the P0 verdict out of the submitted process (change log). sourceRef and the money budget are set when the run is authorized.
 
 This file is versioned **before any real run**. The campaign produces a **measurement**; the decision is the owner's. The offline rehearsal (scripted adapter, zero inference cost) is the only run allowed in Phase 3. Its code is `test/evals-bundle-rehearsal.test.ts` and `scripts/evals/bundle-rehearsal.ts`; the manifests come in a later wave. This file mirrors the structure of `evals/campaigns/cycle-21-pilot/PREREGISTRATION.md` and `evals/campaigns/cycle-22-control/PREREGISTRATION.md`.
 
 Change log:
+- 0.3.1 (2026-12-14): the P0 verdict moves out of the submitted process (owner decision of 2026-12-14, "Corrigir de verdade antes de medir"; design choices by the manager). No number, threshold or hash changed.
 - 0.3.0 (2026-12-14): signature registered and four owner resolutions applied; no value changes except those listed here.
   - Owner, 2026-12-14, cap: "10 por rodada, 40 no total". The cap was 10 per arm; it is now 10 per run (per manifest), 20 per arm, 40 in total (was 20). `totalTimeoutMs` 9600000 = 10 × 10 min + 60 min slack, in ms (was cap × 10 min + 60 min with the cap per arm).
   - Owner, 2026-12-14, sample: "Medir com 4 itens" (`entity:Task`, `method:Task.complete`, `usecase:create_task`, `usecase:complete_task`). `operator:task-operator` leaves the items; the delta has no operator and the text refuses it with `lang.not-proposable`. 8 item-runs per arm (was 10).
@@ -35,7 +36,7 @@ All arms: `benchmark: tasks` (the cycle-21 item set, see Items), `maxCorrections
 |---|---|---|---|---|
 | B0 | `b0-haiku-bundle` | The compiled bundle, `nestjs-ts` target (BUNDLE.md, neutral layer, nestjs-ts target section), applied with `agentic apply`, and the bundle itself read-only. No other repository, no skills, no harness packet (see Deviations). | `claude-haiku-5-5` | none (CLI default, as the A3 Haiku rung) |
 | A0 | `a0-sonnet-medium` (baseline, not re-run) | cycle-21 A0 numbers, `promptMode: brief`, same as the pilot | `claude-sonnet-5-5` | `medium` |
-| P0 | `p0-haiku-python-neutral` | **Only** the neutral layer (no TypeScript, no `nestjs-ts` target). Implements in Python against the tests this pre-registration writes from the acceptance examples (visible to the model). | `claude-haiku-5-5` | none |
+| P0 | `p0-haiku-python-neutral` | **Only** the neutral layer (no TypeScript, no `nestjs-ts` target). Implements in Python against the tests this pre-registration writes from the acceptance examples (visible to the model); judged by the harness's out-of-process oracle, the visible tests define the API. | `claude-haiku-5-5` | none |
 
 - The A0 arm is the baseline already measured in cycle-21 (`docs/superpowers/validation/2026-10-22-cycle-21/RESULTADO.md`). It is **not** run again. Its numbers are the reference for every threshold below.
 
@@ -124,6 +125,13 @@ T8 is reported but does not enter rule 2. No result of this campaign changes the
 
 - Scripted adapter only. The rehearsal is meant to run the whole pipeline end to end: arms, manifests, aggregation, the reading rule, and the check that this text matches the manifests (as `test/evals-control-rehearsal.test.ts` does). Only the first part exists in 0.2.0; see "Done" and "Still to come" below.
 - The P0 tests (written from the acceptance examples) are created in the rehearsal wave, frozen, and their hashes recorded in this file before any real run.
+- The frozen P0 tests (`evals/campaigns/cycle-23-bundle/p0-tests/`, `expected.json`), recorded here as that line asks; no threshold or number changes:
+  - `test_entity_task.py`: 5 tests, sha256 `8f022d653390a22275477f19a72f92b9ad7085e124c677ea2805fdee79f8b6c7`
+  - `test_method_task_complete.py`: 4 tests, sha256 `735d2f5e18aceb67c46c6dd30dfb09b48639a3e484032980a950a561a09b5e72`
+  - `test_usecase_create_task.py`: 4 tests, sha256 `692517f8059a73a36d1a3e1575c42cc8bd857c74c3918a8512e83c8e1892aefc`
+  - `test_usecase_complete_task.py`: 4 tests, sha256 `47ef9e2c9c0174ed613a5d04bc573f5263c1ee1de81df004ad26d2f93da36fd4`
+  - `fixtures.py` (the in-memory repository the use-case tests use): no tests, sha256 `6ab6fb2830f9a21195dcbc1cfe28cf1b239b6a5b876cc1a50136702bd1d7a894`
+  - `__init__.py` (empty): no tests, sha256 `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`
 - No real inference is allowed in Phase 3.
 
 Done in 0.2.0 (`test/evals-bundle-rehearsal.test.ts`, in the evals suite, Linux with bubblewrap): the pipeline from `compileBundle` to `verify 0001` returning `done`, with the scripted adapter standing in for the executor on each item in wave order, and the per-run record (`bundleRunSchema` in `scripts/evals/bundle-rehearsal.ts`) carrying initial and final acceptance, corrections, certified runs and timeouts, as in the cycle-21 aggregate. Offline proof: the scripted adapter's executor process runs under bubblewrap with no network and an empty environment, and the test checks both with planted sentinels; the `agentic` children get an environment without variables named like credentials (a denylist, not a network restriction), and the harness's own git and tar helpers still inherit the test's environment. The executor is a fixed solution per item, written by the adapter's `before` callback in the test process from the item, not from the packet: the rehearsal shows the pipeline works with a correct executor, not that a packet is enough for a model. The per-run record counts like the cycle-21 aggregate: rates over the planned items, and a run is certified only with every planned item accepted, `verify NNNN` `done` and the origin unchanged.
@@ -144,7 +152,8 @@ Out of this campaign: the comprehension questions, their call cap and the `unsco
   - Cost to undo: judge B0 by `verify --item` alone (the literal D14), with one predicate.
 - B0 acceptance criteria (manager's choice, open for review): they are read from `changes/archive/0001-tasks/proposal.md`, because `agentic apply` archives the proposal.
 - B0 preparation on the host (manager's choice, open for review): `agentic compile`, the commit and `agentic apply` run outside the sandbox, because they process only the harness's versioned input, never executor code.
-- M5, P0 tests visible (manager's choice, open for review): the arm row says P0 "implements in Python against the tests this pre-registration writes"; the tests are given to the model because they are what defines the Python API. So P0 is not judged by a hidden oracle as A0 and B0 are; T8 is descriptive and outside rule 2.
+- M5, P0 tests visible (manager's choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.
+- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API: a `tasks/` that answers the requests without the API names is accepted, as long as its behaviour on the drawn inputs is right.
 - The P0 tests are the pre-registration's own, so P0 is judged against tests written by the same people as the rehearsal. The tests are frozen before any run.
 
 ## Real execution

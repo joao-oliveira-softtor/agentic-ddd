@@ -12,7 +12,7 @@ import {
   sha256,
   protectedWorkspacePaths,
 } from '../isolation';
-import { findItem } from '../tutorials';
+import { writablePaths } from '../tutorials';
 
 export interface ScriptedAction {
   finalText?: string;
@@ -66,12 +66,10 @@ export function createScriptedAdapter(
         action.argv ?? [process.execPath, '-e', code],
         {
           network: false,
-          framework: request.mode === 'implementation',
+          framework: request.framework ?? request.mode === 'implementation',
           extraReadOnly: await protectedWorkspacePaths(
             workspace,
-            [findItem(request.id)].flatMap((i) =>
-              i ? [i.test, ...(i.file ? [i.file] : [])] : [],
-            ),
+            writablePaths(request),
           ),
         },
       );

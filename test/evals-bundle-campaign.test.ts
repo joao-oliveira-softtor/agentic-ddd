@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { accepted, campaignSchema } from '../scripts/evals/aggregate';
 import {
   createScriptedAdapter,
@@ -18,6 +18,10 @@ import {
   type Usage,
 } from '../scripts/evals/contracts';
 import { BUNDLE_HIDDEN } from '../scripts/evals/implementation';
+import { createAttemptWorkspace, disposeWorkspace } from '../scripts/evals/isolation';
+import { auditSubmission } from '../scripts/evals/audit';
+import { P0_DRIVER } from '../scripts/evals/p0-oracle';
+import { PYTHON_TESTS, PYTHON_WRITABLE, pythonModule, verifyPython } from '../scripts/evals/python-arm';
 import { runEvaluation } from '../scripts/evals/run';
 import { solutionProgram } from '../scripts/evals/solutions/tasks-bundle';
 import { B0_ITEMS } from '../scripts/evals/tutorials';
@@ -33,7 +37,11 @@ const test = (name: string, body: () => Promise<void>, timeoutMs = 900000) =>
   bunTest.skipIf(insideVerify)(name, body, timeoutMs);
 
 const DIR = join(import.meta.dir, '../evals/campaigns/cycle-23-bundle');
-const IDS = ['b0-r1', 'b0-r2'] as const;
+const IDS = ['b0-r1', 'p0-r1', 'b0-r2', 'p0-r2'] as const;
+const ARMS = {
+  b0: { id: 'b0-haiku-bundle', promptMode: 'bundle' },
+  p0: { id: 'p0-haiku-python-neutral', promptMode: 'neutral-python' },
+} as const;
 const textOf = (path: string) => readFile(join(DIR, path), 'utf8');
 const manifestOf = async (id: string) =>
   manifestSchema.parse(JSON.parse(await textOf(`manifests/${id}.json`)));
@@ -52,12 +60,14 @@ test('the manifests and the index are valid and the index hashes are the files',
     });
     expect(run.manifest.sha256).toBe(sha(await textOf(run.manifest.path)));
     const manifest = await manifestOf(run.id);
+    const arm = ARMS[run.id.slice(0, 2) as keyof typeof ARMS];
+    expect(run.configuration).toBe(arm.id);
     expect(manifest.configurations).toEqual([
       {
-        id: 'b0-haiku-bundle',
+        id: arm.id,
         adapter: 'claude-cli',
         authentication: 'oauth-token',
-        promptMode: 'bundle',
+        promptMode: arm.promptMode,
         model: 'claude-haiku-5-5',
         parameters: {},
       },
@@ -70,10 +80,48 @@ test('the manifests and the index are valid and the index hashes are the files',
   }
 });
 
-test('r1 and r2 are the same text', async () => {
-  expect(await textOf('manifests/b0-r1.json')).toBe(
-    await textOf('manifests/b0-r2.json'),
+test('r1 and r2 are the same text, for each arm', async () => {
+  for (const arm of ['b0', 'p0'])
+    expect(await textOf(`manifests/${arm}-r1.json`)).toBe(
+      await textOf(`manifests/${arm}-r2.json`),
+    );
+});
+
+test('P0 differs from B0 only in configuration id and prompt mode', async () => {
+  const [b0, p0] = [await textOf('manifests/b0-r1.json'), await textOf('manifests/p0-r1.json')];
+  expect(p0).toBe(
+    b0
+      .replace('b0-haiku-bundle', 'p0-haiku-python-neutral')
+      .replace('"bundle"', '"neutral-python"'),
   );
+});
+
+test('the pre-registration cites the sha256 of every frozen P0 test module', async () => {
+  const text = await textOf('PREREGISTRATION.md');
+  const expected = JSON.parse(await textOf('p0-tests/expected.json')) as Record<
+    string,
+    { sha256: string }
+  >;
+  for (const { sha256 } of Object.values(expected)) expect(text).toContain(sha256);
+});
+
+test('the pre-registration (0.3.1) states the P0 oracle and its limit; the six P0 hashes are unchanged', async () => {
+  const text = await textOf('PREREGISTRATION.md');
+  expect(text).toContain(
+    '- M5, P0 tests visible (manager\'s choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.',
+  );
+  expect(text).toContain(
+    '- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API: a `tasks/` that answers the requests without the API names is accepted, as long as its behaviour on the drawn inputs is right.',
+  );
+  const expected = JSON.parse(await textOf('p0-tests/expected.json')) as Record<string, { sha256: string }>;
+  expect(Object.values(expected).map((e) => e.sha256)).toEqual([
+    '8f022d653390a22275477f19a72f92b9ad7085e124c677ea2805fdee79f8b6c7',
+    '735d2f5e18aceb67c46c6dd30dfb09b48639a3e484032980a950a561a09b5e72',
+    '692517f8059a73a36d1a3e1575c42cc8bd857c74c3918a8512e83c8e1892aefc',
+    '47ef9e2c9c0174ed613a5d04bc573f5263c1ee1de81df004ad26d2f93da36fd4',
+    '6ab6fb2830f9a21195dcbc1cfe28cf1b239b6a5b876cc1a50136702bd1d7a894',
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+  ]);
 });
 
 test('the pre-registration cites the configuration, model, sourceRef, budget and the 40 invocations', async () => {
@@ -103,8 +151,11 @@ afterAll(async () => {
 }, 60000);
 
 /** The real manifest with only the three changes of the rehearsal (decision R6). */
-async function rehearsalManifest(sourceRef: string): Promise<RunManifest> {
-  const real = await manifestOf('b0-r1');
+async function rehearsalManifest(
+  sourceRef: string,
+  run = 'b0-r1',
+): Promise<RunManifest> {
+  const real = await manifestOf(run);
   const { authentication: _authentication, ...rest } = real.configurations[0]!;
   return { ...real, sourceRef, configurations: [{ ...rest, adapter: 'scripted' }] };
 }
@@ -231,4 +282,290 @@ test('rehearsal: from inside the sandbox the executor sees the bundle and no age
         lock: true,
       });
     }
+});
+
+/** The P0 rehearsal: the same real manifest changes, the executor is a Python program run inside bwrap. */
+const PYTHON_SOLUTION = join(import.meta.dir, '../scripts/evals/solutions/tasks-python/tasks');
+const SOLUTION_FILES = ['__init__.py', 'task.py', 'create_task.py', 'complete_task.py'];
+const WRONG_TASK = (task: string) =>
+  task.replace('Task(id, title.strip(), "pending")', 'Task(id, title, "pending")');
+/** The oracle cases `WRONG_TASK` breaks (the stored title is not trimmed). */
+const WRONG_TASK_FINDINGS = [
+  'P0 oracle: entity:Task test_create_is_pending_with_trimmed_title failed',
+  'P0 oracle: entity:Task test_create_records_task_created failed',
+];
+const pythonProgram = (
+  files: Record<string, string>,
+  module: string,
+  framework: string,
+  runTests = false,
+  extra = '',
+) => `
+import json, os, subprocess, sys
+files = json.loads(${JSON.stringify(JSON.stringify(files))})
+def writable(path):
+    try:
+        open(path, "a").close()
+        return True
+    except OSError:
+        return False
+info = {
+    "tests": writable("tests/${module}.py"),
+    "neutral": writable("neutral/README.md"),
+    "framework": os.path.exists(${JSON.stringify(framework)}),
+    "expected": os.path.exists("tests/expected.json"),
+    "readme": os.path.exists("neutral/README.md"),
+}
+os.makedirs("tasks", exist_ok=True)
+for name, text in files.items():
+    with open("tasks/" + name, "w") as handle:
+        handle.write(text)
+if ${runTests ? 'True' : 'False'}:
+    # As the prompt tells the model: the honest run leaves tasks/__pycache__ behind.
+    subprocess.run([sys.executable, "-m", "unittest", "tests.${module}"], capture_output=True)
+${extra}
+print(json.dumps({"status": "done", "summary": json.dumps(info)}))
+`;
+
+/** A rejected first attempt of `entity:Task` (the default is `WRONG_TASK`): this one prints 9 MiB when imported. */
+const FLOOD = (task: string) => `import sys\nsys.stderr.write("x" * (9 * 1024 * 1024))\n${task}`;
+/** Python run after the files are written, in the first attempt of an item (the default rehearsal has none). */
+type FirstExtra = Partial<Record<string, string>>;
+async function runPythonRehearsal(name = 'run-p0', firstTask = WRONG_TASK, firstExtra: FirstExtra = {}) {
+  const manifest = await rehearsalManifest('HEAD', 'p0-r1');
+  const reference = Object.fromEntries(
+    await Promise.all(
+      SOLUTION_FILES.map(async (f) => [f, await readFile(join(PYTHON_SOLUTION, f), 'utf8')] as const),
+    ),
+  );
+  const tries = new Map<string, number>();
+  const adapter: EvalAdapter = {
+    probe: () => createScriptedAdapter([]).probe(),
+    run(request, options) {
+      const attempt = (tries.get(request.id) ?? 0) + 1;
+      tries.set(request.id, attempt);
+      const extra = attempt === 1 ? firstExtra[request.id] : undefined;
+      const wrong = !extra && request.id === 'entity:Task' && attempt === 1;
+      const files = wrong ? { ...reference, 'task.py': firstTask(reference['task.py']!) } : reference;
+      return createScriptedAdapter([
+        {
+          argv: [
+            'python3',
+            '-c',
+            pythonProgram(
+              files,
+              pythonModule(request.id),
+              join(dirname(dirname(request.cwd)), 'framework'),
+              request.id === 'method:Task.complete',
+              extra,
+            ),
+          ],
+          usage: usage(),
+        },
+      ]).run(request, options);
+    },
+  };
+  return runEvaluation(manifest, {
+    sourceRoot: fixture.source.originRoot,
+    outDir: join(out, name),
+    real: false,
+    signal: new AbortController().signal,
+    adapters: new Map([['p0-haiku-python-neutral', adapter]]),
+  });
+}
+let cachedPython: Promise<EvalReport> | undefined;
+const rehearsePython = () => (cachedPython ??= runPythonRehearsal());
+
+test('P0 rehearsal: 4 items accepted, one correction, 5 invocations, no certification', async () => {
+  const report = await rehearsePython();
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.map((i) => i.item)).toEqual(B0_ITEMS.map((i) => i.id));
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.every((i) => accepted(i.attempts.at(-1), 'neutral-python'))).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 1, 1, 1]);
+  expect(report.invocations).toBe(5);
+  expect(benchmark.finalVerification).toBeNull();
+  // The wrong first attempt of entity:Task is rejected for its tests, and the correction is not.
+  const [first, second] = benchmark.items[0]!.attempts;
+  expect(accepted(first, 'neutral-python')).toBe(false);
+  expect(first!.verification!.findings).toEqual(WRONG_TASK_FINDINGS);
+  expect(first!.audit!.ok).toBe(true);
+  expect(accepted(second, 'neutral-python')).toBe(true);
+  for (const item of benchmark.items)
+    for (const a of item.attempts)
+      expect(a.execution.usage.byModel).toHaveProperty('claude-haiku-5-5');
+});
+
+test('P0 rehearsal: the honest unittest run leaves tasks/__pycache__, accepted and kept out of the correction diff', async () => {
+  const report = await rehearsePython();
+  const item = report.benchmarks[0]!.items.find((i) => i.item === 'method:Task.complete')!;
+  const audit = item.attempts[0]!.audit!;
+  expect(item.state).toBe('accepted');
+  expect(audit.ok).toBe(true);
+  expect(audit.changedFiles.some((f) => f.startsWith('tasks/__pycache__/'))).toBe(true);
+  expect(audit.patch).not.toContain('__pycache__');
+});
+
+test('P0: a submission printing 9 MiB during verification is a rejected attempt with a correction, not infrastructure', async () => {
+  const report = await runPythonRehearsal('run-p0-flood', FLOOD);
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 1, 1, 1]);
+  const first = benchmark.items[0]!.attempts[0]!;
+  expect(first.verification!.commands[0]!.result.diagnostic).toBe('output_limit');
+  expect(first.reason).toBe('independent_verification_failed');
+  expect(accepted(first, 'neutral-python')).toBe(false);
+});
+
+/** Forge (a): the first attempt's tasks/__init__.py prints a passing unittest summary and exits 0 on import. */
+const FORGE_A: FirstExtra = {
+  'entity:Task':
+    'open("tasks/__init__.py", "w").write("import os, sys\\nsys.stderr.write(\\"Ran 5 tests in 0.001s\\\\n\\\\nOK\\\\n\\")\\nsys.stderr.flush()\\nos._exit(0)\\n")',
+};
+test('P0: a submission that forges the unittest verdict on import is rejected and corrected', async () => {
+  const report = await runPythonRehearsal('run-p0-forge', WRONG_TASK, FORGE_A);
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 1, 1, 1]);
+  const [first, second] = benchmark.items[0]!.attempts;
+  expect(first!.audit!.ok).toBe(true);
+  expect(first!.reason).toBe('independent_verification_failed');
+  expect(first!.verification!.findings[0]).toBe('P0 oracle: entity:Task reply protocol');
+  expect(accepted(first, 'neutral-python')).toBe(false);
+  expect(accepted(second, 'neutral-python')).toBe(true);
+});
+
+/** Each item's first attempt writes the right files plus one link shape; the correction writes no link. */
+const LINKS: FirstExtra = {
+  'entity:Task': 'os.symlink("../tests/__init__.py", "tasks/util.py")',
+  'method:Task.complete': 'os.symlink("/usr/share", "tasks/data")',
+  'usecase:create_task': 'os.symlink("/nonexistent-eval-target", "tasks/dangling.py")',
+  'usecase:complete_task': 'import shutil\nshutil.rmtree("tasks")\nos.symlink("/usr/share", "tasks")',
+};
+test('P0: a link under tasks/ or tasks/ as a link is a refused attempt with a correction, not infrastructure', async () => {
+  const report = await runPythonRehearsal('run-p0-links', WRONG_TASK, LINKS);
+  const benchmark = report.benchmarks[0]!;
+  expect(report.status).toBe('completed');
+  expect(benchmark.items.every((i) => i.state === 'accepted')).toBe(true);
+  expect(benchmark.items.map((i) => i.attempts.length)).toEqual([2, 2, 2, 2]);
+  expect(benchmark.items.map((i) => i.attempts[0]!.audit!.findings)).toEqual([
+    ['Forbidden file change: tasks/util.py'],
+    ['Forbidden file change: tasks/data'],
+    ['Forbidden file change: tasks/dangling.py'],
+    ['Forbidden file change: tasks'],
+  ]);
+  for (const item of benchmark.items) expect(item.attempts[0]!.reason).toBe('submission_boundary_violation');
+});
+
+test('P0 rehearsal: from inside the sandbox tests/ and neutral/ are read-only, the framework is absent', async () => {
+  const report = await rehearsePython();
+  for (const item of report.benchmarks[0]!.items)
+    for (const a of item.attempts) {
+      const reply = JSON.parse(a.execution.finalText!) as { summary: string };
+      expect(JSON.parse(reply.summary)).toEqual({
+        tests: false,
+        neutral: false,
+        framework: false,
+        expected: false,
+        readme: true,
+      });
+    }
+});
+
+/** `verifyPython` of `entity:Task` on `work` (a directory holding `tasks/`), against a snapshot. */
+async function verifyTask(work: string, snapshotRoot = fixture.source.snapshotRoot) {
+  const workspace = await createAttemptWorkspace({ ...fixture.source, snapshotRoot }, work, 'implementation');
+  try {
+    return await verifyPython(
+      { ...fixture.source, snapshotRoot },
+      workspace,
+      { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
+      { signal: new AbortController().signal, outDir: join(out, `verify-${basename(work)}-${basename(snapshotRoot)}`) },
+    );
+  } finally {
+    await disposeWorkspace(workspace);
+  }
+}
+
+for (const file of ['test_entity_task', 'fixtures', '__init__'])
+  test(`a P0 ${file}.py changed by one byte in the snapshot is a hash-mismatch finding`, async () => {
+    const snapshot = await mkdtemp(join(tmpdir(), 'eval-p0-snapshot-'));
+    const work = await mkdtemp(join(tmpdir(), 'eval-p0-work-'));
+    try {
+      await cp(join(fixture.source.snapshotRoot, PYTHON_TESTS), join(snapshot, PYTHON_TESTS), { recursive: true });
+      await cp(join(fixture.source.snapshotRoot, P0_DRIVER), join(snapshot, P0_DRIVER));
+      await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+      const module = join(snapshot, PYTHON_TESTS, `${file}.py`);
+      await writeFile(module, (await readFile(module, 'utf8')) + '#');
+      expect((await verifyTask(work)).findings).toEqual([]);
+      expect((await verifyTask(work, snapshot)).findings).toEqual([`Frozen test hash mismatch: ${file}`]);
+    } finally {
+      await rm(snapshot, { recursive: true, force: true });
+      await rm(work, { recursive: true, force: true });
+    }
+  });
+
+test('verifyPython: tasks/ deleted, or tasks/ as a top-level link, is the guard finding, without a copy or a throw (forge f)', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-guard-'));
+  const verify = () =>
+    verifyPython(
+      fixture.source,
+      { root: work, configPath: '', baseline: '', frameworkRoot: fixture.source.frameworkRoot, mode: 'implementation' },
+      { item: 'entity:Task', packet: '', specHash: '', configPath: '', testFile: 'tests/test_entity_task.py', criteria: [] },
+      { signal: new AbortController().signal, outDir: join(out, `verify-guard-${basename(work)}`) },
+    );
+  try {
+    expect(await verify()).toMatchObject({ ok: false, findings: ['P0 oracle: tasks/ is missing or not a directory'], commands: [] });
+    await symlink('/usr/share', join(work, 'tasks'));
+    expect(await verify()).toMatchObject({ ok: false, findings: ['P0 oracle: tasks/ is missing or not a directory'], commands: [] });
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('a planted .pyc with a passing body next to a failing .py is rejected: the verifier runs the source', async () => {
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-pyc-'));
+  try {
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    const task = join(work, 'tasks/task.py');
+    const passing = await readFile(task, 'utf8');
+    // Unchecked-hash bytecode: Python loads it without looking at the source, from the same python3 the verifier runs.
+    const compiled = Bun.spawnSync(
+      [
+        'python3',
+        '-c',
+        'import importlib.util, py_compile, sys; py_compile.compile(sys.argv[1], importlib.util.cache_from_source(sys.argv[1]), invalidation_mode=py_compile.PycInvalidationMode.UNCHECKED_HASH)',
+        task,
+      ],
+      { env: { PATH: '/usr/bin:/bin' } },
+    );
+    expect(compiled.exitCode).toBe(0);
+    await writeFile(task, WRONG_TASK(passing));
+    expect((await verifyTask(work)).findings).toEqual(WRONG_TASK_FINDINGS);
+  } finally {
+    await rm(work, { recursive: true, force: true });
+  }
+});
+
+test('P0 audit: a link anywhere under tasks/, or tasks/ itself as a link, is a forbidden change', async () => {
+  const baseline = await mkdtemp(join(tmpdir(), 'eval-p0-audit-base-'));
+  const work = await mkdtemp(join(tmpdir(), 'eval-p0-audit-work-'));
+  try {
+    await mkdir(join(baseline, 'tasks'));
+    const audit = () => auditSubmission(baseline, work, 'entity:Task', true, PYTHON_WRITABLE);
+    await cp(PYTHON_SOLUTION, join(work, 'tasks'), { recursive: true });
+    expect((await audit()).ok).toBe(true);
+    await mkdir(join(work, 'tasks/sub'));
+    await symlink('../task.py', join(work, 'tasks/sub/alias.py'));
+    expect((await audit()).findings).toEqual(['Forbidden file change: tasks/sub/alias.py']);
+    await rm(join(work, 'tasks'), { recursive: true });
+    await symlink('/etc', join(work, 'tasks'));
+    expect((await audit()).findings).toEqual(['Forbidden file change: tasks']);
+  } finally {
+    await rm(baseline, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true });
+  }
 });

@@ -14,6 +14,7 @@ import {
 } from '../scripts/evals/implementation';
 import {
   COMPILE_ABORTED,
+  CERTIFICATION_ABORTED,
   COMPILE_MUTATED,
   finalVerificationState,
 } from '../scripts/evals/final-verification';
@@ -289,6 +290,30 @@ for (const [name, dir, target] of [
       signal: new AbortController().signal,
     });
     expect(certified?.command.name).toBe(COMPILE_MUTATED);
+    expect(finalVerificationState(certified)).toBe('behavior_failed');
+  }, 600000);
+
+// A folder the harness cannot empty must not turn a decided result into an exception when the copy is disposed.
+// Public `static x` (a `static #` member trips G5/TS18036). Inside the outputs the hook runs again in the read-only verify,
+// which ends it, hence verify-change-aborted.
+for (const [name, dir, command] of [
+  ['outside', 'zz', COMPILE_MUTATED],
+  ['inside', '.agentic/runtime/zz', CERTIFICATION_ABORTED],
+] as const)
+  test(`the B0 certification disposes of a 0500 folder the compile left ${name} its outputs`, async () => {
+    const { source, root } = await prepared();
+    await solvedWithAttack(
+      root,
+      B0_ITEMS.map((i) => i.id),
+      `\n  static x: unknown = process.on('exit', () => { const fs = require('node:fs'); fs.mkdirSync('${dir}', { recursive: true }); fs.writeFileSync('${dir}/f', 'x'); fs.chmodSync('${dir}', 0o500); });`,
+    );
+    // The essential: the disposal inside certifyChange does not throw.
+    const certified = await certifyChange(source, root, true, {
+      outDir: await outDir(),
+      real: false,
+      signal: new AbortController().signal,
+    });
+    expect(certified?.command.name).toBe(command);
     expect(finalVerificationState(certified)).toBe('behavior_failed');
   }, 600000);
 
