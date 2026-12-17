@@ -7,7 +7,7 @@ export const OUTPUT_LIMIT_BYTES = 8 * 1024 * 1024;
 const GRACE_MS = 2000;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
-// bwrap writes an `exit-code` object only after the sandbox reached exec.
+// bwrap writes an `exit-code` object only after the sandbox reached exec (tested on bwrap 0.6.1 in CI and 0.11.1 locally).
 const reportsExit = (status = '') =>
   status.split('\n').some((line) => {
     try {
