@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { accepted, aggregateCampaign, campaignSchema } from '../scripts/evals/aggregate';
+import { accepted, campaignSchema, main } from '../scripts/evals/aggregate';
 import {
   createScriptedAdapter,
   type ScriptedAction,
@@ -49,7 +49,66 @@ const manifestOf = async (id: string) =>
   manifestSchema.parse(JSON.parse(await textOf(`manifests/${id}.json`)));
 const sha = (text: string) => createHash('sha256').update(text).digest('hex');
 
-test('the manifests and the index are valid and the index hashes are the files', async () => {
+const PLACEHOLDER = 'set-at-authorization';
+
+/**
+ * The two complete states of the campaign files: before the authorization (the placeholder) and after
+ * it (one full commit SHA). Either way the four manifests agree, the text cites that value and the
+ * index hashes are the manifests'.
+ */
+function checkSourceRef(
+  manifests: readonly string[],
+  preregistration: string,
+  index: ReturnType<typeof campaignSchema.parse>,
+) {
+  const refs = [...new Set(manifests.map((m) => manifestSchema.parse(JSON.parse(m)).sourceRef))];
+  if (refs.length !== 1) throw Error(`Mixed sourceRef: ${refs.join(', ')}`);
+  const sourceRef = refs[0]!;
+  if (sourceRef !== PLACEHOLDER && !/^[0-9a-f]{40}$/.test(sourceRef))
+    throw Error(`Not the placeholder or a full commit SHA: ${sourceRef}`);
+  if (!preregistration.includes(sourceRef))
+    throw Error(`Pre-registration does not cite ${sourceRef}`);
+  if (sourceRef !== PLACEHOLDER && preregistration.includes(PLACEHOLDER))
+    throw Error(`Pre-registration still has ${PLACEHOLDER}`);
+  index.runs.forEach((run, i) => {
+    if (run.manifest.sha256 !== sha(manifests[i]!)) throw Error(`Stale index hash: ${run.id}`);
+  });
+}
+
+const committedCampaign = async () => ({
+  index: campaignSchema.parse(JSON.parse(await textOf('index.json'))),
+  manifests: await Promise.all(IDS.map((id) => textOf(`manifests/${id}.json`))),
+  text: await textOf('PREREGISTRATION.md'),
+});
+
+test('the four manifests, the text and the index are in one complete state', async () => {
+  const { manifests, text, index } = await committedCampaign();
+  checkSourceRef(manifests, text, index);
+});
+
+test('the authorized state passes; a mixture, an uncited SHA or a stale hash is refused', async () => {
+  const committed = await committedCampaign();
+  const [before, after] = [PLACEHOLDER, 'a'.repeat(40)].map((ref) => {
+    const manifests = committed.manifests.map((m) =>
+      JSON.stringify({ ...JSON.parse(m), sourceRef: ref }),
+    );
+    const index = structuredClone(committed.index);
+    index.runs.forEach((run, i) => (run.manifest.sha256 = sha(manifests[i]!)));
+    return { manifests, index, text: `sourceRef ${ref}` };
+  }) as [typeof committed, typeof committed];
+  checkSourceRef(before.manifests, before.text, before.index);
+  checkSourceRef(after.manifests, after.text, after.index);
+  const mixed = [before.manifests[0]!, ...after.manifests.slice(1)];
+  expect(() => checkSourceRef(mixed, after.text, after.index)).toThrow('Mixed sourceRef');
+  expect(() => checkSourceRef(after.manifests, before.text, after.index)).toThrow('does not cite');
+  const halfEdited = `${after.text}, ${before.text}`;
+  expect(() => checkSourceRef(after.manifests, halfEdited, after.index)).toThrow('still has');
+  expect(() => checkSourceRef(after.manifests, after.text, before.index)).toThrow('Stale index hash');
+  const short = after.manifests.map((m) => m.replace('a'.repeat(40), 'HEAD'));
+  expect(() => checkSourceRef(short, 'HEAD', after.index)).toThrow('full commit SHA');
+});
+
+test('the manifests and the index are valid and no slot has run', async () => {
   const index = campaignSchema.parse(JSON.parse(await textOf('index.json')));
   expect(index.id).toBe('cycle-23-bundle');
   expect(index.repetitionsPerConfiguration).toBe(2);
@@ -60,7 +119,7 @@ test('the manifests and the index are valid and the index hashes are the files',
       status: 'not_run',
       reason: 'not_executed_yet',
     });
-    expect(run.manifest.sha256).toBe(sha(await textOf(run.manifest.path)));
+    expect(run.manifest.path).toBe(`manifests/${run.id}.json`);
     const manifest = await manifestOf(run.id);
     const arm = ARMS[run.id.slice(0, 2) as keyof typeof ARMS];
     expect(run.configuration).toBe(arm.id);
@@ -75,11 +134,18 @@ test('the manifests and the index are valid and the index hashes are the files',
       },
     ]);
     expect(manifest).toMatchObject({
-      sourceRef: 'set-at-authorization',
       skillDatasets: [],
       benchmark: 'tasks',
     });
   }
+});
+
+test('the runbook runs the slots in the order of the index and cites files that exist', async () => {
+  const text = await textOf('RUNBOOK.md');
+  expect([...text.matchAll(/^slot (\S+)$/gm)].map((m) => m[1])).toEqual([...IDS]);
+  const cited = text.match(/\b(evals|scripts|test)\/[\w./-]+\.(ts|json|md)\b/g)!;
+  for (const path of new Set(cited))
+    expect(await Bun.file(join(import.meta.dir, '..', path)).exists()).toBe(true);
 });
 
 test('r1 and r2 are the same text, for each arm', async () => {
@@ -171,7 +237,7 @@ test('the real manifest does not run with the placeholder sourceRef: no adapter 
       throw Error('must not be called');
     },
   };
-  const manifest = await rehearsalManifest((await manifestOf('b0-r1')).sourceRef);
+  const manifest = await rehearsalManifest(PLACEHOLDER);
   await expect(
     runEvaluation(manifest, {
       sourceRoot: fixture.source.originRoot,
@@ -612,8 +678,30 @@ async function rehearsedIndex(name: string, notRun: string[] = []) {
   return path;
 }
 
-test('rehearsal aggregate: 4 completed runs recommend with cost; a not_run slot or a run without usage is inconclusive', async () => {
-  const all = classifyBundle(await aggregateCampaign(await rehearsedIndex('all')));
+/** `evals:aggregate` as the operator runs it: the written files, read back from disk. */
+async function aggregated(name: string, notRun: string[] = []) {
+  const dir = join(out, `aggregate-${name}`);
+  expect(await main(['--campaign', await rehearsedIndex(name, notRun), '--out', dir])).toBe(0);
+  const text = await readFile(join(dir, 'reading.json'), 'utf8');
+  const { artifacts } = JSON.parse(await readFile(join(dir, 'artifact-manifest.json'), 'utf8')) as {
+    artifacts: { path: string; sha256: string; bytes: number }[];
+  };
+  expect(artifacts.map((a) => a.path)).toEqual(['aggregate.json', 'aggregate.md', 'reading.json']);
+  expect(artifacts[2]).toEqual({ path: 'reading.json', sha256: sha(text), bytes: Buffer.byteLength(text) });
+  return JSON.parse(text) as ReturnType<typeof classifyBundle>;
+}
+
+async function editReport(run: string, edit: (report: EvalReport) => void) {
+  const dir = join(out, 'runs', run);
+  const report = JSON.parse(await readFile(join(dir, 'report.json'), 'utf8')) as EvalReport;
+  edit(report);
+  await writeReport(report, dir);
+}
+const firstAttempt = (report: EvalReport, item: number) =>
+  report.benchmarks[0]!.items[item]!.attempts[0]!.execution;
+
+test('rehearsal aggregate: the written reading is recommend with cost, no-change or inconclusive', async () => {
+  const all = await aggregated('all');
   expect(all).toMatchObject({ outcome: 'recommend', reasons: [] });
   expect(all.thresholds.T1).toEqual({ value: 8, met: true });
   expect(all.thresholds.T4).toEqual({ value: 2, met: true });
@@ -622,16 +710,29 @@ test('rehearsal aggregate: 4 completed runs recommend with cost; a not_run slot 
   expect(all.thresholds.T2.value).toBeGreaterThan(0);
   expect(all.thresholds.T2.met).toBe(true);
 
-  const skipped = classifyBundle(await aggregateCampaign(await rehearsedIndex('skip', ['p0-r2'])));
+  const skipped = await aggregated('skip', ['p0-r2']);
   expect(skipped.outcome).toBe('inconclusive');
   expect(skipped.reasons.length).toBeGreaterThan(0);
 
+  // A B0 too expensive for T2 is a complete reading that does not recommend.
+  await editReport('b0-r2', (report) => {
+    firstAttempt(report, 0).usage.byModel!['claude-haiku-5-5']!.outputTokens = 100_000_000;
+  });
+  const dear = await aggregated('dear');
+  expect(dear).toMatchObject({ outcome: 'no-change', reasons: [] });
+  expect(dear.thresholds.T2.met).toBe(false);
+
+  // A run that stopped on infrastructure keeps its report, and the campaign still aggregates.
+  await editReport('p0-r2', (report) => {
+    report.status = 'infra_error';
+  });
+  expect((await aggregated('infra')).outcome).toBe('inconclusive');
+
   // One attempt without usage: the cost of the arm is unavailable, never estimated.
-  const file = join(out, 'runs', 'b0-r2', 'report.json');
-  const report = JSON.parse(await readFile(file, 'utf8')) as EvalReport;
-  report.benchmarks[0]!.items[1]!.attempts[0]!.execution.usage = emptyUsage();
-  await writeReport(report, join(out, 'runs', 'b0-r2'));
-  const noUsage = classifyBundle(await aggregateCampaign(await rehearsedIndex('usage')));
+  await editReport('b0-r2', (report) => {
+    firstAttempt(report, 1).usage = emptyUsage();
+  });
+  const noUsage = await aggregated('usage');
   expect(noUsage.outcome).toBe('inconclusive');
   expect(noUsage.reasons).toContain('b0-haiku-bundle: custo indisponível ou só um piso');
 }, 900000);
