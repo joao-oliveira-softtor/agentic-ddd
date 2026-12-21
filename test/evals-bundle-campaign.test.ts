@@ -148,19 +148,54 @@ test('the runbook runs the slots in the order of the index and cites files that 
     expect(await Bun.file(join(import.meta.dir, '..', path)).exists()).toBe(true);
 });
 
-bunTest.skipIf(process.platform === 'win32')('the runbook incident command writes an entry the index schema accepts', async () => {
-  const block = (await textOf('RUNBOOK.md')).match(/```bash\n(ID=b0-r1\nWHAT=[\s\S]*?)```/)![1]!;
+/** The bash blocks of one runbook section, as the operator pastes them. */
+const runbookBlocks = async (heading: string) => {
+  const text = await textOf('RUNBOOK.md');
+  const section = text.slice(text.indexOf(heading)).split(/\n##+ /)[0]!;
+  return [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]!);
+};
+
+bunTest.skipIf(process.platform === 'win32')('the runbook incident and record-the-slot commands, as written', async () => {
+  const [save, record] = (await runbookBlocks('### Outside incident')) as [string, string];
+  const [step6] = (await runbookBlocks('## 6. Record the slot')) as [string];
   const run = await mkdtemp(join(tmpdir(), 'eval-runbook-'));
+  const bash = (script: string) =>
+    Bun.spawnSync(['bash', '-c', script], { env: { ...process.env, RUN: run } });
+  const incident = (id: string, what: string, between = '') =>
+    bash(`${save.replace(/^ID=.*$/m, `ID=${id}`)}${between}\n${record.replace(/^WHAT=.*$/m, `WHAT='${what}'`)}`);
+  const index = () => readFile(join(run, 'index.json'), 'utf8');
   try {
+    expect(save).toMatch(/^ID= /m);
+    expect(record).toMatch(/^WHAT= /m);
     await cp(join(DIR, 'index.json'), join(run, 'index.json'));
-    const done = Bun.spawnSync(['bash', '-c', block], {
-      env: { ...process.env, RUN: run },
-    });
+    const untouched = await index();
+    for (const [refused, why] of [
+      [incident('p0r1', 'no memory'), 'no slot "p0r1"'],
+      [incident('p0-r1', '  '), 'WHAT is empty'],
+      [incident('p0-r1', 'no memory', ': > "$RUN/$EVIDENCE"'), 'is empty'],
+      [incident('', 'no memory'), 'no slot ""'],
+    ] as const) {
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stderr.toString()).toContain(why);
+      expect(await index()).toBe(untouched);
+    }
+    const done = incident('p0-r1', 'no memory');
     expect(done.exitCode).toBe(0);
-    const index = campaignSchema.parse(JSON.parse(await readFile(join(run, 'index.json'), 'utf8')));
-    const [entry] = index.incidents!;
+    const [entry] = campaignSchema.parse(JSON.parse(await index())).incidents!;
+    expect(entry!.run).toBe('p0-r1');
     expect(sha(await readFile(join(run, entry!.evidence.path), 'utf8'))).toBe(entry!.evidence.sha256);
-    expect(done.stdout.toString()).not.toContain(run);
+    expect(done.stdout.toString().trim().split('\n').at(-1)).not.toContain(run);
+    await mkdir(join(run, 'runs/b0-r1'), { recursive: true });
+    await writeFile(join(run, 'runs/b0-r1/report.json'), '{}');
+    expect(bash(step6).exitCode).toBe(0);
+    const after = campaignSchema.parse(JSON.parse(await index()));
+    expect(after.incidents).toEqual([entry!]);
+    expect(after.runs[0]!.result.status).toBe('executed');
+    const executed = await index();
+    const late = incident('b0-r1', 'no memory');
+    expect(late.stderr.toString()).toContain('already recorded');
+    expect(await index()).toBe(executed);
+    expect(await Bun.file(join(run, 'index.json.tmp')).exists()).toBe(false);
   } finally {
     await rm(run, { recursive: true, force: true });
   }
@@ -216,6 +251,13 @@ test('the pre-registration (0.3.3) has the outside-incident rule and nothing lef
   expect(text).toContain('- Outside incident (owner, 2026-12-21): ');
   expect(text).toContain('- A recorded incident stops the campaign after that slot, even if the run completes');
   expect(text).toContain('or a recorded outside incident (see Stopping rules)');
+  expect(text).toContain('the moment must not be later than the report\'s `finishedAt`');
+  expect(text).toContain('Signed by the owner on 2026-12-21: the points listed in the 0.3.3 entry of the change log.');
+  expect(text).toContain(
+    'Scope of the result (owner, 2026-12-21): this arm is the flow of a user of the product (apply the bundle and implement from it), so the result answers whether Haiku implements from the applied bundle, not from the bundle\'s texts alone.',
+  );
+  expect(text).not.toContain('may claim the latter');
+  expect(text).toContain('whoever operates the campaign sees the output of the run while it runs');
   for (const stale of ['not signed by the owner', "Open for the owner's signature", '(manager\'s choice, open for review)', 'not yet confirmed'])
     expect(text).not.toContain(stale);
   expect(text).not.toMatch(/open for review/i);

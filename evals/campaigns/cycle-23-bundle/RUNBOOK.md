@@ -133,29 +133,43 @@ A new run needs a new, separate authorization; the request carries the arm and t
 
 ### Outside incident
 
-Something outside the run broke it: a process killed by someone else, no memory, a full disk. Record it the moment you notice, while that slot is still running, from a second shell (set `RUN` there; no token needed) and without opening the output folder of the slot. A record made after the run ended is not accepted: the aggregation keeps it, lists it under `ignoredIncidents` in `reading.json`, and the run counts against the model. Never delete or edit an entry. A record that is not accepted does not stop the campaign.
+Something outside the run broke it: a process killed by someone else, no memory, a full disk. Record it the moment you notice, while that slot is still running, from a second shell (set `RUN` there; no token needed) and without opening the output folder of the slot. A record made after the run ended is not accepted: the aggregation keeps it, lists it under `ignoredIncidents` in `reading.json`, and the run is read as it ended. Never delete or edit an entry. A record that is not accepted does not stop the campaign.
 
-Save the evidence (with no secret and no personal data in it) and add the entry to the index of the run. Set `ID` to the running slot and `WHAT` to one sentence with no path or name:
+First save the evidence. Set `ID` to the running slot, as it is written in `index.json`:
 
 ```bash
-ID=b0-r1
-WHAT='the host ran out of disk space'
+ID=      # the running slot
 mkdir -p "$RUN/incidents"
 EVIDENCE="incidents/$ID-$(date -u +%Y%m%dT%H%M%SZ).txt"
-{ date -u; df -h "$RUN"; dmesg | tail -n 50; } > "$RUN/$EVIDENCE" 2>&1
+{ date -u; df -h "$RUN"; free -h; grep oom_kill /proc/vmstat; dmesg | tail -n 50; } > "$RUN/$EVIDENCE" 2>&1
+cat "$RUN/$EVIDENCE"
+```
+
+Read it. Add any output that shows the outage (a line of the system log, the message you saw), because `dmesg` may be refused to your user, and take out any secret or personal data. The file cannot change once the entry is recorded. Then record the entry, with `WHAT` as one sentence with no path or name:
+
+```bash
+WHAT=      # one sentence, in quotes
 bun -e '
 const fs = require("fs"), crypto = require("crypto");
 const [run, id, path, description] = process.argv.slice(-4);
+const stop = (why) => { console.error(`Not recorded: ${why}`); process.exit(1); };
 const index = JSON.parse(fs.readFileSync(`${run}/index.json`, "utf8"));
-const sha256 = crypto.createHash("sha256").update(fs.readFileSync(`${run}/${path}`)).digest("hex");
+const slot = index.runs.find((r) => r.id === id);
+if (!slot) stop(`no slot "${id}" in the index (${index.runs.map((r) => r.id).join(", ")})`);
+if (slot.result.status !== "not_run") stop(`slot ${id} is already recorded as ${slot.result.status}`);
+if (!description.trim()) stop("WHAT is empty");
+const evidence = fs.readFileSync(`${run}/${path}`);
+if (!evidence.length) stop(`the evidence ${path} is empty`);
+const sha256 = crypto.createHash("sha256").update(evidence).digest("hex");
 const entry = { run: id, recordedAt: new Date().toISOString(), description, evidence: { path, sha256 } };
 (index.incidents ??= []).push(entry);
-fs.writeFileSync(`${run}/index.json`, JSON.stringify(index, null, 2) + "\n");
+fs.writeFileSync(`${run}/index.json.tmp`, JSON.stringify(index, null, 2) + "\n");
+fs.renameSync(`${run}/index.json.tmp`, `${run}/index.json`);
 console.log(JSON.stringify({ ...entry, evidence: { sha256 } }));
 ' "$RUN" "$ID" "$EVIDENCE" "$WHAT"
 ```
 
-Read the evidence, then post the printed line (it carries no machine path) right away, so the time does not come only from this machine: `gh issue comment 207 --body '<the line>'`. Never put a token, a path or a name in the comment.
+`Not recorded` means the index was not touched: fix what it says and run the command again. Do not run step 6 until this command has returned. Then post the printed line (it carries no machine path) right away, so the time does not come only from this machine: run `gh issue comment 207 --body-file -`, paste the line and press Ctrl-D. Never put a token, a path or a name in the comment.
 
 A recorded incident stops the campaign after that slot, even if it completes: wait for the run to end, do step 6, leave the later slots `not_run` and go to step 7. Going on or starting again needs a new authorization from the owner. If the incident killed the harness itself there is no report: the slot stays `not_run`, which is already inconclusive.
 
@@ -172,13 +186,14 @@ const index = JSON.parse(fs.readFileSync(`${run}/index.json`, "utf8"));
 const path = `runs/${id}/report.json`;
 const sha256 = crypto.createHash("sha256").update(fs.readFileSync(`${run}/${path}`)).digest("hex");
 index.runs.find((r) => r.id === id).result = { status: "executed", report: { path, sha256 } };
-fs.writeFileSync(`${run}/index.json`, JSON.stringify(index, null, 2) + "\n");
+fs.writeFileSync(`${run}/index.json.tmp`, JSON.stringify(index, null, 2) + "\n");
+fs.renameSync(`${run}/index.json.tmp`, `${run}/index.json`);
 ' "$RUN" "$ID"
 ```
 
 ## 7. Reading
 
-Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`. So does every accepted incident; one recorded outside the window of its run is listed in `ignoredIncidents` and changes nothing.
+Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`. So does every accepted incident; one recorded after its run ended is listed in `ignoredIncidents` and changes nothing.
 
 ```bash
 bun run evals:aggregate --campaign "$RUN/index.json" --out "$RUN/aggregate"
