@@ -1,6 +1,6 @@
 # Runbook: the real run of `cycle-23-bundle`
 
-The rules are those of `PREREGISTRATION.md`, next to this file; if the two disagree, the pre-registration wins. Run every command from the repository root, in one bash session per step.
+The rules are those of `PREREGISTRATION.md`, next to this file; if the two disagree, the pre-registration wins. Run every command from the repository root. Step 1 is its own bash session; steps 2 to 8 run in one and the same session, because they share `SHA`, `RUN`, `slot` and the token.
 
 ## 0. Preconditions
 
@@ -14,16 +14,19 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 ```bash
 SHA=$(git rev-parse HEAD)
-HASH=$(bun scripts/evals/bundle-baseline.ts "$SHA") && echo "$SHA $HASH"
+HASH=$(bun scripts/evals/bundle-baseline.ts "$SHA")
+test -n "$HASH" && echo "$SHA $HASH" || echo "NO HASH: stop"
 ```
 
 Replace the placeholder in the four manifests and in the one sentence of the pre-registration that states the current value ("All arms: ... `sourceRef` `set-at-authorization`, a placeholder replaced when the run is authorized"), and record the hash under "Still to come before any real run":
 
 ```bash
 C=evals/campaigns/cycle-23-bundle
-sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
-sed -i "s/\`set-at-authorization\`, a placeholder replaced when the run is authorized/\`$SHA\`, set when the run was authorized/" $C/PREREGISTRATION.md
-sed -i "/^Still to come before any real run/a - Bundle hash at the \`sourceRef\` \`$SHA\`: \`$HASH\`." $C/PREREGISTRATION.md
+test -n "$HASH" && {
+  sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
+  sed -i "s/\`set-at-authorization\`, a placeholder replaced when the run is authorized/\`$SHA\`, set when the run was authorized/" $C/PREREGISTRATION.md
+  sed -i "/^Still to come before any real run/a - Bundle hash at the \`sourceRef\` \`$SHA\`: \`$HASH\`." $C/PREREGISTRATION.md
+}
 ```
 
 Write the new manifest hashes into the index:
@@ -56,7 +59,7 @@ git status --porcelain
 SHA=$(bun -e 'console.log(require("./evals/campaigns/cycle-23-bundle/manifests/b0-r1.json").sourceRef)')
 git merge-base --is-ancestor "$SHA" HEAD && echo harness-ok
 HASH=$(bun scripts/evals/bundle-baseline.ts "$SHA")
-grep -F "$HASH" evals/campaigns/cycle-23-bundle/PREREGISTRATION.md
+test -n "$HASH" && grep -F "$HASH" evals/campaigns/cycle-23-bundle/PREREGISTRATION.md || echo "HASH MISSING OR NOT RECORDED: stop"
 ```
 
 ## 3. Run folder, outside the repository
@@ -83,17 +86,31 @@ The slots run one at a time, in the order of `index.json`. For each one, do step
 
 ```bash
 slot() {
+  : "${RUN:?}" "${CLAUDE_CODE_OAUTH_TOKEN:?}"
   bun run evals --config "$RUN/manifests/$1.json" --out "$RUN/runs/$1" --real --trusted-source
   echo "exit=$?"
   [ -f "$RUN/runs/$1/report.json" ] && bun -e '
 const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
 const attempts = r.benchmarks.flatMap((b) => b.items.flatMap((i) => i.attempts));
+const usages = attempts.map((a) => a.execution.usage);
+const tokens = {};
+for (const u of usages)
+  for (const m of Object.values(u.byModel ?? {}))
+    for (const k of ["uncachedInputTokens", "cacheWriteInputTokens", "cacheReadInputTokens", "outputTokens"])
+      tokens[k] = (tokens[k] ?? 0) + m[k];
+const models = usages.flatMap((u) => Object.values(u.byModel ?? {}));
 console.log({
   status: r.status,
   invocations: r.invocations,
   sourceCommit: r.provenance.sourceCommit,
   adapters: r.provenance.adapters,
   authSource: [...new Set(attempts.map((a) => a.execution.authSource?.value ?? "unavailable"))],
+  tokens,
+  reportedUSD:
+    models.length && models.every((m) => m.reportedCostUSD !== undefined)
+      ? models.reduce((n, m) => n + m.reportedCostUSD, 0)
+      : "not reported: tokens only",
+  attemptsNotFullyMeasured: usages.filter((u) => !u.byModel || u.requests?.status === "unreconciled").length,
 });
 ' "$RUN/runs/$1/report.json"
 }
@@ -109,7 +126,8 @@ Do not paste the four calls at once. After each one check:
 - `exit=0` and `status` `completed`. Anything else (exit 1, or 130 when interrupted) stops the campaign: "The campaign stops at the first `infra_error` and is marked inconclusive", and it also stops at budget exhaustion or an authentication mismatch. If the harness failed before it had a report, the folder has `run-failure.json` instead of `report.json`.
 - `invocations` is at most 10 (`maxInvocations` of the manifest).
 - `sourceCommit` is `$SHA`.
-- `adapters` shows the CLI version; `authSource` is `none` (the subscription token, not an API key).
+- `adapters` shows the CLI version; `authSource` is `none` (the subscription token, not an API key). If it is `unavailable` or the list is empty, stop and tell the owner.
+- `tokens` and `reportedUSD` (the cost the CLI reports, API-equivalent) are what this run used. Add them up over the runs and stop when the owner's budget is used up: "The campaign stops at budget exhaustion or an authentication mismatch". If `attemptsNotFullyMeasured` is not 0, the totals are only a floor.
 
 A new run needs a new, separate authorization; the request carries the arm and the reason only, never the results of other arms.
 
@@ -177,15 +195,26 @@ The decision is the owner's: "No result of this campaign changes the default mod
 
 ## 8. Close
 
-In the shell that still has the token, search the run folder for its value (only file names are printed; exit 1 means nothing found), then unset it and archive.
+Search the run folder for the token's value (only file names are printed):
 
 ```bash
-test -n "$CLAUDE_CODE_OAUTH_TOKEN" && { printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | grep -rlF -f - "$RUN"; echo "grep exit=$?"; }
+if test -z "$CLAUDE_CODE_OAUTH_TOKEN"; then
+  echo "NO TOKEN in this shell: set it again (step 4) before searching"
+else
+  printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | grep -rlF -f - "$RUN"; echo "grep exit=$?"
+fi
+```
+
+`grep exit=1` means nothing was found. `0` means the listed files hold the token. `2` means something could not be read, so the search is incomplete. On `0` or `2`, stop here: do not archive or publish the folder.
+
+Only after `grep exit=1`, unset the token and archive:
+
+```bash
 unset CLAUDE_CODE_OAUTH_TOKEN
 tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum "$RUN.tar.gz"
 ```
 
-Any file listed by the search stops here: do not archive or publish it. Otherwise open the results PR with the aggregate, the reading and the archive's SHA-256.
+Then open the results PR with the aggregate, the reading and the archive's SHA-256.
 
 ## 9. Cost estimate (not a budget)
 
