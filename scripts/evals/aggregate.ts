@@ -888,6 +888,20 @@ function grouping({ slot, report }: Executed) {
     observed,
   };
 }
+/** Campo `incidents` do agregado; sem ele no índice, nada é acrescentado. */
+async function checkedIncidents(
+  root: string,
+  records: z.infer<typeof incident>[] | undefined,
+  executed: readonly Executed[],
+) {
+  return (
+    records && {
+      incidents: await Promise.all(
+        records.map((r) => checkIncident(root, r, executed)),
+      ),
+    }
+  );
+}
 /**
  * Confere a evidência e, num slot com relatório, que o registro caiu dentro da rodada (antes, portanto,
  * do resultado). `startedAfter`: slots iniciados depois do registro (D35).
@@ -944,11 +958,6 @@ export async function aggregateCampaign(path: string) {
     await verifyArtifacts(resolve(root, slot.result.report.path), report);
     executed.push({ slot, report });
   }
-  const incidents =
-    index.incidents &&
-    (await Promise.all(
-      index.incidents.map((i) => checkIncident(root, i, executed)),
-    ));
   const groups = new Map<
     string,
     { key: ReturnType<typeof grouping>; runs: Executed[] }
@@ -1023,7 +1032,7 @@ export async function aggregateCampaign(path: string) {
             ),
         })),
       })),
-    ...(incidents && { incidents }),
+    ...(await checkedIncidents(root, index.incidents, executed)),
   };
 }
 export type CampaignReport = Awaited<ReturnType<typeof aggregateCampaign>>;
