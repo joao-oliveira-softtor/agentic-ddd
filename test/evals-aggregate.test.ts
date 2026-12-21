@@ -201,6 +201,17 @@ test('complete and partial campaigns preserve planned/executed denominators and 
       'utf8',
     );
     expect(markdown).toContain(`${n}/3`);
+    // Not a bundle campaign: no reading, the same two artifacts.
+    const ledger = JSON.parse(
+      await readFile(join(f.root, 'aggregate/artifact-manifest.json'), 'utf8'),
+    ) as { artifacts: { path: string }[] };
+    expect(ledger.artifacts.map((a) => a.path)).toEqual([
+      'aggregate.json',
+      'aggregate.md',
+    ]);
+    expect(
+      await Bun.file(join(f.root, 'aggregate/reading.json')).exists(),
+    ).toBe(false);
     expect(
       await main(['--campaign', f.path, '--out', join(f.root, 'aggregate')]),
     ).toBe(2);

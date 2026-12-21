@@ -23,6 +23,7 @@ import { isCertified, rate, tallyItems } from './item-tally';
 import { oracleGreen } from './reference';
 import { verifierInfraError } from './process';
 import type { PromptMode } from './implementation-prompt';
+import { BUNDLE_ARMS, classifyBundle } from './bundle-reading';
 import {
   deriveCost,
   loadPricing,
@@ -1030,6 +1031,13 @@ export function renderAggregate(report: CampaignReport) {
   }
   return lines.join('\n') + '\n';
 }
+/** Só a campanha do bundle tem regra de leitura; as outras não ganham arquivo. */
+function bundleReading(report: CampaignReport) {
+  const arms: readonly string[] = Object.values(BUNDLE_ARMS);
+  return report.configurations.some((c) => arms.includes(c.configuration))
+    ? classifyBundle(report)
+    : null;
+}
 export async function main(argv: readonly string[]) {
   try {
     if (argv.length === 1 && argv[0] === '--help') {
@@ -1052,32 +1060,32 @@ export async function main(argv: readonly string[]) {
       throw Error('Output already exists');
     const report = await aggregateCampaign(resolve(campaign));
     await mkdir(resolve(out), { recursive: false });
-    const json = JSON.stringify(report, null, 2) + '\n',
-      markdown = renderAggregate(report);
-    await writeFile(join(out, 'aggregate.json'), json);
-    await writeFile(join(out, 'aggregate.md'), markdown);
+    const reading = bundleReading(report);
+    const files = [
+      ['aggregate.json', JSON.stringify(report, null, 2) + '\n'],
+      ['aggregate.md', renderAggregate(report)],
+      ...(reading
+        ? [['reading.json', JSON.stringify(reading, null, 2) + '\n']]
+        : []),
+    ] as [string, string][];
+    for (const [name, text] of files) await writeFile(join(out, name), text);
     await writeFile(
       join(out, 'artifact-manifest.json'),
       JSON.stringify(
         {
           schemaVersion: 1,
-          artifacts: [
-            {
-              path: 'aggregate.json',
-              sha256: sha256(json),
-              bytes: Buffer.byteLength(json),
-            },
-            {
-              path: 'aggregate.md',
-              sha256: sha256(markdown),
-              bytes: Buffer.byteLength(markdown),
-            },
-          ],
+          artifacts: files.map(([path, text]) => ({
+            path,
+            sha256: sha256(text),
+            bytes: Buffer.byteLength(text),
+          })),
         },
         null,
         2,
       ) + '\n',
     );
+    if (reading)
+      console.log(`Leitura do bundle: ${reading.outcome} (reading.json)`);
     return 0;
   } catch (error) {
     console.error(String(error));
