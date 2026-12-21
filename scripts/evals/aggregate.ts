@@ -44,7 +44,7 @@ const file = z.strictObject({
 const incident = z.strictObject({
   run: z.string().min(1),
   recordedAt: z.iso.datetime({ offset: true }),
-  description: z.string().min(1),
+  description: z.string().regex(/\S/),
   evidence: file,
 });
 export const campaignSchema = z
@@ -903,9 +903,9 @@ async function checkedIncidents(
   );
 }
 /**
- * Confere a evidência. `accepted`: o registro de um slot com relatório caiu dentro da rodada (antes,
- * portanto, do resultado); fora dela é mantido e não conta. `startedAfter`: slots iniciados depois de
- * um registro aceito (D35).
+ * Confere a evidência. `accepted`: o registro não é posterior ao `finishedAt` do relatório do slot (é
+ * anterior, portanto, ao resultado); depois disso é mantido e não conta. Um registro anterior ao próprio
+ * relatório continua valendo. `startedAfter`: slots iniciados depois de um registro aceito (D35).
  */
 async function checkIncident(
   root: string,
@@ -915,9 +915,7 @@ async function checkIncident(
   await checkedFile(root, record.evidence);
   const at = Date.parse(record.recordedAt);
   const own = executed.find((r) => r.slot.id === record.run)?.report;
-  const accepted =
-    !own ||
-    (at >= Date.parse(own.startedAt) && at <= Date.parse(own.finishedAt));
+  const accepted = !own || at <= Date.parse(own.finishedAt);
   const later = executed.filter((r) => Date.parse(r.report.startedAt) > at);
   return {
     ...record,

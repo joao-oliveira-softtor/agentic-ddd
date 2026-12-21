@@ -104,7 +104,7 @@ const incidentReasons = ({ incidents = [] }: CampaignReport) =>
       ),
     ]);
 
-/** Registros fora da janela da rodada: não mudam a leitura, mas ficam à vista. */
+/** Registros posteriores ao fim da rodada: não mudam a leitura, mas ficam à vista. */
 const ignoredIncidents = ({ incidents = [] }: CampaignReport) => {
   const ignored = incidents
     .filter((i) => !i.accepted)
