@@ -1,0 +1,172 @@
+# Runbook: the real run of `cycle-23-bundle`
+
+The rules are those of `PREREGISTRATION.md`, next to this file; if the two disagree, the pre-registration wins. Run every command from the repository root, in one bash session per step.
+
+## 0. Preconditions
+
+- The owner has signed the version of the pre-registration that is on `main` ("No real run starts before the owner signs the version that is on `main` when the run is authorized").
+- The owner has fixed the money budget (the pre-registration says "amount TBD by owner").
+- Linux with bubblewrap, `claude` on `PATH`, and a clean checkout with its dependencies installed.
+
+## 1. Authorization PR
+
+`SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit, with a clean tree, and get the bundle hash before editing anything (the command refuses a dirty tree):
+
+```bash
+SHA=$(git rev-parse HEAD)
+HASH=$(bun scripts/evals/bundle-baseline.ts "$SHA") && echo "$SHA $HASH"
+```
+
+Replace the placeholder in the four manifests and in the one sentence of the pre-registration that states the current value ("All arms: ... `sourceRef` `set-at-authorization`, a placeholder replaced when the run is authorized"), and record the hash under "Still to come before any real run":
+
+```bash
+C=evals/campaigns/cycle-23-bundle
+sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
+sed -i "s/\`set-at-authorization\`, a placeholder replaced when the run is authorized/\`$SHA\`, set when the run was authorized/" $C/PREREGISTRATION.md
+sed -i "/^Still to come before any real run/a - Bundle hash at the \`sourceRef\` \`$SHA\`: \`$HASH\`." $C/PREREGISTRATION.md
+```
+
+Write the new manifest hashes into the index:
+
+```bash
+bun -e '
+const fs = require("fs"), crypto = require("crypto");
+const dir = "evals/campaigns/cycle-23-bundle";
+const index = JSON.parse(fs.readFileSync(`${dir}/index.json`, "utf8"));
+for (const run of index.runs)
+  run.manifest.sha256 = crypto.createHash("sha256").update(fs.readFileSync(`${dir}/${run.manifest.path}`)).digest("hex");
+fs.writeFileSync(`${dir}/index.json`, JSON.stringify(index, null, 2) + "\n");
+'
+```
+
+Check, commit, open the PR, wait for CI to be green, merge:
+
+```bash
+git diff --stat   # the four manifests, index.json and PREREGISTRATION.md
+bun test test/evals-bundle-reading.test.ts
+bun test test/evals-bundle-campaign.test.ts -t 'manifests|pre-registration|runbook|r1 and r2|P0 differs'
+```
+
+## 2. The checkout that runs
+
+Check out `main` with the authorization merged. All three must hold: an empty status, a harness that is the same version as the `sourceRef` or newer, and the recorded bundle hash.
+
+```bash
+git status --porcelain
+SHA=$(bun -e 'console.log(require("./evals/campaigns/cycle-23-bundle/manifests/b0-r1.json").sourceRef)')
+git merge-base --is-ancestor "$SHA" HEAD && echo harness-ok
+HASH=$(bun scripts/evals/bundle-baseline.ts "$SHA")
+grep -F "$HASH" evals/campaigns/cycle-23-bundle/PREREGISTRATION.md
+```
+
+## 3. Run folder, outside the repository
+
+"Reports stay outside the repository until the results PR": the run works on a copy of the index and the manifests, so the versioned files are not touched and the checkout stays clean (`bun run evals` refuses a dirty one). Keep `RUN` somewhere that survives a reboot.
+
+```bash
+RUN=$(mktemp -d "$HOME/cycle-23-bundle.XXXXXX") && echo "$RUN"
+cp -r evals/campaigns/cycle-23-bundle/index.json evals/campaigns/cycle-23-bundle/manifests "$RUN/"
+mkdir "$RUN/runs"
+```
+
+## 4. Token
+
+The owner runs `claude setup-token`. Paste the token into the shell session that runs the slots; never write it to a file.
+
+```bash
+read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
+```
+
+## 5. Run one slot
+
+The slots run one at a time, in the order of `index.json`. For each one, do step 5 and then step 6; start the next only after both.
+
+```bash
+slot() {
+  bun run evals --config "$RUN/manifests/$1.json" --out "$RUN/runs/$1" --real --trusted-source
+  echo "exit=$?"
+  [ -f "$RUN/runs/$1/report.json" ] && bun -e '
+const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+const attempts = r.benchmarks.flatMap((b) => b.items.flatMap((i) => i.attempts));
+console.log({
+  status: r.status,
+  invocations: r.invocations,
+  sourceCommit: r.provenance.sourceCommit,
+  adapters: r.provenance.adapters,
+  authSource: [...new Set(attempts.map((a) => a.execution.authSource?.value ?? "unavailable"))],
+});
+' "$RUN/runs/$1/report.json"
+}
+
+slot b0-r1
+slot p0-r1
+slot b0-r2
+slot p0-r2
+```
+
+Do not paste the four calls at once. After each one check:
+
+- `exit=0` and `status` `completed`. Anything else (exit 1, or 130 when interrupted) stops the campaign: "The campaign stops at the first `infra_error` and is marked inconclusive", and it also stops at budget exhaustion or an authentication mismatch. If the harness failed before it had a report, the folder has `run-failure.json` instead of `report.json`.
+- `invocations` is at most 10 (`maxInvocations` of the manifest).
+- `sourceCommit` is `$SHA`.
+- `adapters` shows the CLI version; `authSource` is `none` (the subscription token, not an API key).
+
+A new run needs a new, separate authorization; the request carries the arm and the reason only, never the results of other arms.
+
+## 6. Record the slot
+
+Only for a slot that has a `report.json`, including one that did not complete. A slot without it, or not started, stays `not_run`.
+
+```bash
+ID=b0-r1   # the slot that just ran
+bun -e '
+const fs = require("fs"), crypto = require("crypto");
+const [run, id] = process.argv.slice(-2);
+const index = JSON.parse(fs.readFileSync(`${run}/index.json`, "utf8"));
+const path = `runs/${id}/report.json`;
+const sha256 = crypto.createHash("sha256").update(fs.readFileSync(`${run}/${path}`)).digest("hex");
+index.runs.find((r) => r.id === id).result = { status: "executed", report: { path, sha256 } };
+fs.writeFileSync(`${run}/index.json`, JSON.stringify(index, null, 2) + "\n");
+' "$RUN" "$ID"
+```
+
+## 7. Reading
+
+Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`.
+
+```bash
+bun run evals:aggregate --campaign "$RUN/index.json" --out "$RUN/aggregate"
+cat "$RUN/aggregate/reading.json"
+```
+
+`reading.json` has `outcome`, `reasons` (why it is inconclusive) and `thresholds` (the value measured for each of T1 to T8 and whether it is met). The outcomes, from the reading rule of the pre-registration:
+
+- `inconclusive`: "Recommendation: no change; the owner decides whether to authorize a re-run."
+- `recommend`: "Recommend the bundle for Haiku (a recommendation only): T1, T2, T4 and T5 all met."
+- `no-change`: "the owner chooses between a further measurement and closing #122."
+
+The decision is the owner's: "No result of this campaign changes the default model or the bundle by itself."
+
+## 8. Close
+
+In the shell that still has the token, search the run folder for its value (only file names are printed; exit 1 means nothing found), then unset it and archive.
+
+```bash
+test -n "$CLAUDE_CODE_OAUTH_TOKEN" && { printf '%s\n' "$CLAUDE_CODE_OAUTH_TOKEN" | grep -rlF -f - "$RUN"; echo "grep exit=$?"; }
+unset CLAUDE_CODE_OAUTH_TOKEN
+tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum "$RUN.tar.gz"
+```
+
+Any file listed by the search stops here: do not archive or publish it. Otherwise open the results PR with the aggregate, the reading and the archive's SHA-256.
+
+## 9. Cost estimate (not a budget)
+
+From the cycle-21 `aggregate.json`, arm `a3-routed`, model `claude-haiku-5-5`: 4 invocations (`entity:Task` and `method:Task.complete`, 2 rounds) used 82 input, 67035 cache write, 624490 cache read and 23611 output tokens. With `evals/pricing.json` and the 1 h cache write, that is US$ 0.0079 per invocation in the tier up to 100k tokens and US$ 0.039 above it.
+
+| Invocations | US$ |
+| --- | --- |
+| 16 (every item accepted at once) | 0.13 |
+| 32 (every item corrected once) | 0.25 |
+| 40 (the cap) | 0.31, or 1.57 if every request passes 100k |
+
+This is not a maximum: the manifest limits invocations and time, not tokens. The sample is 4 invocations on 2 of the 4 items, and the token counts of the bundle and Python prompts are unknown. The figures are API-equivalent; the campaign runs on the subscription.
