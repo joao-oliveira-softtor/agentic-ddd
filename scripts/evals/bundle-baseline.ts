@@ -12,6 +12,7 @@ import { analyzeProject } from '../../src/compiler/compile';
 import { serializeLock } from '../../src/compiler/lock';
 import { compileBundle, type Bundle } from '../../src/compiler/bundle/index';
 import type { PreparedSource, RunOptions } from './contracts';
+import { disposeSource, prepareSource } from './isolation';
 
 /** The versioned B0 inputs, inside the snapshot of the run's `sourceRef`. */
 export const BUNDLE_SOURCE = 'evals/campaigns/cycle-23-bundle/bundle';
@@ -117,4 +118,22 @@ export async function prepareBundleBaseline(
   await rm(dir, { recursive: true, force: true });
   await rm(base, { recursive: true, force: true });
   return { root, bundleDir: join(root, 'bundle'), bundleHash: bundle.hash };
+}
+
+// `bun scripts/evals/bundle-baseline.ts <sourceRef>`: prints the bundle hash at that commit of the current checkout.
+if (import.meta.main) {
+  const [sourceRef] = process.argv.slice(2);
+  if (!sourceRef)
+    throw Error('Uso: bun scripts/evals/bundle-baseline.ts <sourceRef>');
+  const source = await prepareSource(process.cwd(), sourceRef);
+  try {
+    const { bundleHash } = await prepareBundleBaseline(source, {
+      outDir: source.root,
+      real: false,
+      signal: new AbortController().signal,
+    });
+    console.log(bundleHash);
+  } finally {
+    await disposeSource(source);
+  }
 }
