@@ -1057,11 +1057,14 @@ test('a bundle campaign gets reading.json, listed with its hash and announced', 
     import.meta.dir,
     '../evals/campaigns/cycle-23-bundle/index.json',
   );
-  expect(await main(['--campaign', campaign, '--out', out])).toBe(0);
-  expect(log.mock.calls).toEqual([
-    ['Leitura do bundle: inconclusive (reading.json)'],
-  ]);
-  log.mockRestore();
+  try {
+    expect(await main(['--campaign', campaign, '--out', out])).toBe(0);
+    expect(log.mock.calls).toEqual([
+      ['Leitura do bundle: inconclusive (reading.json)'],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
   const text = await readFile(join(out, 'reading.json'), 'utf8');
   expect(text.endsWith('\n  }\n}\n')).toBe(true);
   expect(JSON.parse(text)).toMatchObject({ outcome: 'inconclusive' });
