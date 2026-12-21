@@ -1038,6 +1038,34 @@ function bundleReading(report: CampaignReport) {
     ? classifyBundle(report)
     : null;
 }
+async function writeAggregate(out: string, report: CampaignReport) {
+  const reading = bundleReading(report);
+  const files = [
+    ['aggregate.json', JSON.stringify(report, null, 2) + '\n'],
+    ['aggregate.md', renderAggregate(report)],
+    ...(reading
+      ? [['reading.json', JSON.stringify(reading, null, 2) + '\n']]
+      : []),
+  ] as [string, string][];
+  for (const [name, text] of files) await writeFile(join(out, name), text);
+  await writeFile(
+    join(out, 'artifact-manifest.json'),
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        artifacts: files.map(([path, text]) => ({
+          path,
+          sha256: sha256(text),
+          bytes: Buffer.byteLength(text),
+        })),
+      },
+      null,
+      2,
+    ) + '\n',
+  );
+  if (reading)
+    console.log(`Leitura do bundle: ${reading.outcome} (reading.json)`);
+}
 export async function main(argv: readonly string[]) {
   try {
     if (argv.length === 1 && argv[0] === '--help') {
@@ -1060,32 +1088,7 @@ export async function main(argv: readonly string[]) {
       throw Error('Output already exists');
     const report = await aggregateCampaign(resolve(campaign));
     await mkdir(resolve(out), { recursive: false });
-    const reading = bundleReading(report);
-    const files = [
-      ['aggregate.json', JSON.stringify(report, null, 2) + '\n'],
-      ['aggregate.md', renderAggregate(report)],
-      ...(reading
-        ? [['reading.json', JSON.stringify(reading, null, 2) + '\n']]
-        : []),
-    ] as [string, string][];
-    for (const [name, text] of files) await writeFile(join(out, name), text);
-    await writeFile(
-      join(out, 'artifact-manifest.json'),
-      JSON.stringify(
-        {
-          schemaVersion: 1,
-          artifacts: files.map(([path, text]) => ({
-            path,
-            sha256: sha256(text),
-            bytes: Buffer.byteLength(text),
-          })),
-        },
-        null,
-        2,
-      ) + '\n',
-    );
-    if (reading)
-      console.log(`Leitura do bundle: ${reading.outcome} (reading.json)`);
+    await writeAggregate(out, report);
     return 0;
   } catch (error) {
     console.error(String(error));

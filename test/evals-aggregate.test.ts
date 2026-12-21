@@ -1,5 +1,5 @@
 import { TUTORIALS } from '../scripts/evals/tutorials';
-import { afterEach, expect, test as bunTest } from 'bun:test';
+import { afterEach, expect, spyOn, test as bunTest } from 'bun:test';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -1045,4 +1045,33 @@ test('a verifier command over the output limit is a failed verification, not inf
   const spawn = await infrastructure('spawn_or_collection: ENOENT');
   expect(spawn).toBeGreaterThan(0);
   expect(await infrastructure('output_limit')).toBe(spawn - 1);
+});
+
+test('a bundle campaign gets reading.json, listed with its hash and announced', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'eval-reading-'));
+  roots.push(root);
+  const out = join(root, 'aggregate');
+  const log = spyOn(console, 'log');
+  // The versioned index of cycle 23: no slot has run.
+  const campaign = join(
+    import.meta.dir,
+    '../evals/campaigns/cycle-23-bundle/index.json',
+  );
+  expect(await main(['--campaign', campaign, '--out', out])).toBe(0);
+  expect(log.mock.calls).toEqual([
+    ['Leitura do bundle: inconclusive (reading.json)'],
+  ]);
+  log.mockRestore();
+  const text = await readFile(join(out, 'reading.json'), 'utf8');
+  expect(text.endsWith('\n  }\n}\n')).toBe(true);
+  expect(JSON.parse(text)).toMatchObject({ outcome: 'inconclusive' });
+  const ledger = JSON.parse(
+    await readFile(join(out, 'artifact-manifest.json'), 'utf8'),
+  ) as { artifacts: { path: string; sha256: string; bytes: number }[] };
+  expect(ledger).toMatchObject({ schemaVersion: 1 });
+  expect(ledger.artifacts.at(-1)).toEqual({
+    path: 'reading.json',
+    sha256: sha256(text),
+    bytes: Buffer.byteLength(text),
+  });
 });
