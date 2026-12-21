@@ -226,3 +226,27 @@ test('custo disponível sem withoutReview: T2 sem valor, sem exceção', () => {
   );
   expect(r.thresholds.T2).toEqual({ value: null, met: null });
 });
+
+test.each([
+  ['recommend', {}],
+  ['no-change', { finalItems: 0 }],
+])(
+  'um incidente anotado torna %s inconclusivo, sem mudar limiar',
+  (outcome, b0) => {
+    const plain = classifyBundle(campaign(b0));
+    expect(plain.outcome).toBe(outcome as 'recommend');
+    const at = '2026-12-21T10:00:00Z';
+    const read = classifyBundle({
+      ...campaign(b0),
+      incidents: [{ run: 'b0-r1', recordedAt: at, startedAfter: ['p0-r1'] }],
+    } as unknown as CampaignReport);
+    expect(read).toEqual({
+      outcome: 'inconclusive',
+      reasons: [
+        `b0-r1: incidente externo anotado em ${at}`,
+        `p0-r1: rodada iniciada depois do incidente de ${at}`,
+      ],
+      thresholds: plain.thresholds,
+    });
+  },
+);

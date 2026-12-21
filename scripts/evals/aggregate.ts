@@ -40,6 +40,13 @@ const file = z.strictObject({
     .refine((p) => !/[\0\r\n]/.test(p)),
   sha256: hash,
 });
+/** Queda causada de fora, anotada por quem opera a campanha (pré-registro do ciclo 23, Stopping rules). */
+const incident = z.strictObject({
+  run: z.string().min(1),
+  recordedAt: z.iso.datetime({ offset: true }),
+  description: z.string().min(1),
+  evidence: file,
+});
 export const campaignSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -65,6 +72,7 @@ export const campaignSchema = z
         }),
       )
       .min(1),
+    incidents: z.array(incident).min(1).optional(),
   })
   .superRefine((c, ctx) => {
     const ids = new Set<string>(),
@@ -79,6 +87,11 @@ export const campaignSchema = z
       ids.add(r.id);
       slots.add(slot);
     }
+    if (c.incidents?.some((i) => !ids.has(i.run)))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Incident names no campaign slot',
+      });
     const repetitions = c.repetitionsPerConfiguration ?? 3;
     if (c.runs.some((r) => r.repetition > repetitions))
       ctx.addIssue({
@@ -875,6 +888,32 @@ function grouping({ slot, report }: Executed) {
     observed,
   };
 }
+/**
+ * Confere a evidência e, num slot com relatório, que o registro caiu dentro da rodada (antes, portanto,
+ * do resultado). `startedAfter`: slots iniciados depois do registro (D35).
+ */
+async function checkIncident(
+  root: string,
+  record: z.infer<typeof incident>,
+  executed: readonly Executed[],
+) {
+  await checkedFile(root, record.evidence);
+  const at = Date.parse(record.recordedAt);
+  const own = executed.find((r) => r.slot.id === record.run)?.report;
+  if (
+    own &&
+    (at < Date.parse(own.startedAt) || at > Date.parse(own.finishedAt))
+  )
+    throw Error(
+      `Incident outside the run window: ${record.run} was recorded at ${record.recordedAt}; a record counts only between ${own.startedAt} and ${own.finishedAt}`,
+    );
+  return {
+    ...record,
+    startedAfter: executed
+      .filter((r) => Date.parse(r.report.startedAt) > at)
+      .map((r) => r.slot.id),
+  };
+}
 export async function aggregateCampaign(path: string) {
   const indexBytes = await bytes(resolve(path));
   const index = campaignSchema.parse(JSON.parse(indexBytes.toString()));
@@ -905,6 +944,11 @@ export async function aggregateCampaign(path: string) {
     await verifyArtifacts(resolve(root, slot.result.report.path), report);
     executed.push({ slot, report });
   }
+  const incidents =
+    index.incidents &&
+    (await Promise.all(
+      index.incidents.map((i) => checkIncident(root, i, executed)),
+    ));
   const groups = new Map<
     string,
     { key: ReturnType<typeof grouping>; runs: Executed[] }
@@ -979,6 +1023,7 @@ export async function aggregateCampaign(path: string) {
             ),
         })),
       })),
+    ...(incidents && { incidents }),
   };
 }
 export type CampaignReport = Awaited<ReturnType<typeof aggregateCampaign>>;

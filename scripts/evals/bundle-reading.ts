@@ -92,6 +92,16 @@ function armReasons(id: string, c: Configuration | undefined): string[] {
   ];
 }
 
+/** Todo incidente anotado torna a leitura inconclusiva; rodada começada depois dele (D35) é apontada. */
+const incidentReasons = ({ incidents = [] }: CampaignReport) =>
+  incidents.flatMap((i) => [
+    `${i.run}: incidente externo anotado em ${i.recordedAt}`,
+    ...i.startedAfter.map(
+      (run) =>
+        `${run}: rodada iniciada depois do incidente de ${i.recordedAt}`,
+    ),
+  ]);
+
 type Count =
   'finalItems' | 'initialItems' | 'corrections' | 'certifiedRuns' | 'timeouts';
 const count = (c: Configuration | undefined, key: Count) => c?.[key] ?? null;
@@ -129,6 +139,7 @@ export function classifyBundle(campaign: CampaignReport): {
   const reasons = [
     ...armReasons(BUNDLE_ARMS.b0, b0),
     ...armReasons(BUNDLE_ARMS.p0, p0),
+    ...incidentReasons(campaign),
   ];
   const thresholds = readThresholds(b0, p0);
   const outcome = match({
