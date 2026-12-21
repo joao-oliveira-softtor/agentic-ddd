@@ -903,8 +903,9 @@ async function checkedIncidents(
   );
 }
 /**
- * Confere a evidência e, num slot com relatório, que o registro caiu dentro da rodada (antes, portanto,
- * do resultado). `startedAfter`: slots iniciados depois do registro (D35).
+ * Confere a evidência. `accepted`: o registro de um slot com relatório caiu dentro da rodada (antes,
+ * portanto, do resultado); fora dela é mantido e não conta. `startedAfter`: slots iniciados depois de
+ * um registro aceito (D35).
  */
 async function checkIncident(
   root: string,
@@ -914,18 +915,14 @@ async function checkIncident(
   await checkedFile(root, record.evidence);
   const at = Date.parse(record.recordedAt);
   const own = executed.find((r) => r.slot.id === record.run)?.report;
-  if (
-    own &&
-    (at < Date.parse(own.startedAt) || at > Date.parse(own.finishedAt))
-  )
-    throw Error(
-      `Incident outside the run window: ${record.run} was recorded at ${record.recordedAt}; a record counts only between ${own.startedAt} and ${own.finishedAt}`,
-    );
+  const accepted =
+    !own ||
+    (at >= Date.parse(own.startedAt) && at <= Date.parse(own.finishedAt));
+  const later = executed.filter((r) => Date.parse(r.report.startedAt) > at);
   return {
     ...record,
-    startedAfter: executed
-      .filter((r) => Date.parse(r.report.startedAt) > at)
-      .map((r) => r.slot.id),
+    accepted,
+    startedAfter: accepted ? later.map((r) => r.slot.id) : [],
   };
 }
 export async function aggregateCampaign(path: string) {

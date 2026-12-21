@@ -1106,7 +1106,7 @@ test('the index refuses an incident without a slot, without a time zone, with an
   expect(parse([{ ...incidentAt(at), description: '' }])).toBe(false);
   expect(parse([])).toBe(false);
 });
-test('an incident of a run slot is accepted only inside the report window, as instants', async () => {
+test('an incident of a run slot is accepted only inside the report window, as instants; outside it is kept, not accepted', async () => {
   const f = await campaign(1);
   await mutate(f, (r) => {
     r.startedAt = '2026-12-21T10:00:00.000Z';
@@ -1120,7 +1120,7 @@ test('an incident of a run slot is accepted only inside the report window, as in
   ]) {
     await annotate(f, [incidentAt(at)]);
     expect((await aggregateCampaign(f.path)).incidents).toEqual([
-      { ...incidentAt(at), startedAfter: [] },
+      { ...incidentAt(at), accepted: true, startedAfter: [] },
     ]);
   }
   for (const at of [
@@ -1130,7 +1130,10 @@ test('an incident of a run slot is accepted only inside the report window, as in
     '2026-12-21T10:30:00-03:00',
   ]) {
     await annotate(f, [incidentAt(at)]);
-    await rejectsIndex(f.path, 'Incident outside the run window: run-1');
+    // Before the run too: nothing started after it counts.
+    expect((await aggregateCampaign(f.path)).incidents).toEqual([
+      { ...incidentAt(at), accepted: false, startedAfter: [] },
+    ]);
   }
 });
 test('an incident needs its evidence; a not_run slot has no window; a run started later is listed', async () => {
@@ -1138,7 +1141,7 @@ test('an incident needs its evidence; a not_run slot has no window; a run starte
   const early = incidentAt('2020-01-01T00:00:00Z', 'run-2');
   await annotate(f, [early]);
   expect((await aggregateCampaign(f.path)).incidents).toEqual([
-    { ...early, startedAfter: ['run-1'] },
+    { ...early, accepted: true, startedAfter: ['run-1'] },
   ]);
   await writeFile(join(f.root, 'dmesg.txt'), 'other');
   await rejectsIndex(f.path, 'Hash mismatch: dmesg.txt');

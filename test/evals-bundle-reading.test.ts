@@ -238,7 +238,9 @@ test.each([
     const at = '2026-12-21T10:00:00Z';
     const read = classifyBundle({
       ...campaign(b0),
-      incidents: [{ run: 'b0-r1', recordedAt: at, startedAfter: ['p0-r1'] }],
+      incidents: [
+        { run: 'b0-r1', recordedAt: at, accepted: true, startedAfter: ['p0-r1'] },
+      ],
     } as unknown as CampaignReport);
     expect(read).toEqual({
       outcome: 'inconclusive',
@@ -250,3 +252,18 @@ test.each([
     });
   },
 );
+
+test('um registro não aceito só é listado: outcome e thresholds de um no-change não mudam', () => {
+  const b0 = { finalItems: 0 };
+  const plain = classifyBundle(campaign(b0));
+  expect(plain.outcome).toBe('no-change');
+  expect(plain).not.toHaveProperty('ignoredIncidents');
+  const at = '2026-12-21T10:00:00Z';
+  const late = { run: 'b0-r1', recordedAt: at };
+  expect(
+    classifyBundle({
+      ...campaign(b0),
+      incidents: [{ ...late, accepted: false, startedAfter: [] }],
+    } as unknown as CampaignReport),
+  ).toEqual({ ...plain, ignoredIncidents: [late] });
+});
