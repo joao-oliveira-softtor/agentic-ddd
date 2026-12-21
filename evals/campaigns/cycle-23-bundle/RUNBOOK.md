@@ -115,7 +115,7 @@ A new run needs a new, separate authorization; the request carries the arm and t
 
 ### Outside incident
 
-Something outside the run broke it: a process killed by someone else, no memory, a full disk. Record it the moment you notice, while that slot is still running, from a second shell (set `RUN` there; no token needed) and without opening the output folder of the slot. A record made after the run ended is not accepted (the aggregation refuses it) and the run counts against the model. Never delete or edit an entry; if the aggregation refuses one, stop and take it to the owner.
+Something outside the run broke it: a process killed by someone else, no memory, a full disk. Record it the moment you notice, while that slot is still running, from a second shell (set `RUN` there; no token needed) and without opening the output folder of the slot. A record made after the run ended is not accepted: the aggregation keeps it, lists it under `ignoredIncidents` in `reading.json`, and the run counts against the model. Never delete or edit an entry. A record that is not accepted does not stop the campaign.
 
 Save the evidence (with no secret and no personal data in it) and add the entry to the index of the run. Set `ID` to the running slot and `WHAT` to one sentence with no path or name:
 
@@ -160,7 +160,7 @@ fs.writeFileSync(`${run}/index.json`, JSON.stringify(index, null, 2) + "\n");
 
 ## 7. Reading
 
-Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`. So does every recorded incident.
+Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`. So does every accepted incident; one recorded outside the window of its run is listed in `ignoredIncidents` and changes nothing.
 
 ```bash
 bun run evals:aggregate --campaign "$RUN/index.json" --out "$RUN/aggregate"
