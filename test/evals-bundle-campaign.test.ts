@@ -68,6 +68,8 @@ function checkSourceRef(
     throw Error(`Not the placeholder or a full commit SHA: ${sourceRef}`);
   if (!preregistration.includes(sourceRef))
     throw Error(`Pre-registration does not cite ${sourceRef}`);
+  if (sourceRef !== PLACEHOLDER && preregistration.includes(PLACEHOLDER))
+    throw Error(`Pre-registration still has ${PLACEHOLDER}`);
   index.runs.forEach((run, i) => {
     if (run.manifest.sha256 !== sha(manifests[i]!)) throw Error(`Stale index hash: ${run.id}`);
   });
@@ -99,6 +101,8 @@ test('the authorized state passes; a mixture, an uncited SHA or a stale hash is 
   const mixed = [before.manifests[0]!, ...after.manifests.slice(1)];
   expect(() => checkSourceRef(mixed, after.text, after.index)).toThrow('Mixed sourceRef');
   expect(() => checkSourceRef(after.manifests, before.text, after.index)).toThrow('does not cite');
+  const halfEdited = `${after.text}, ${before.text}`;
+  expect(() => checkSourceRef(after.manifests, halfEdited, after.index)).toThrow('still has');
   expect(() => checkSourceRef(after.manifests, after.text, before.index)).toThrow('Stale index hash');
   const short = after.manifests.map((m) => m.replace('a'.repeat(40), 'HEAD'));
   expect(() => checkSourceRef(short, 'HEAD', after.index)).toThrow('full commit SHA');
