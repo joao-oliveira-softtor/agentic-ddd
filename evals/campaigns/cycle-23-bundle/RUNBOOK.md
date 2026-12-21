@@ -113,9 +113,37 @@ Do not paste the four calls at once. After each one check:
 
 A new run needs a new, separate authorization; the request carries the arm and the reason only, never the results of other arms.
 
+### Outside incident
+
+Something outside the run broke it: a process killed by someone else, no memory, a full disk. Record it the moment you notice, while that slot is still running, from a second shell (set `RUN` there; no token needed) and without opening the output folder of the slot. A record made after the run ended is not accepted (the aggregation refuses it) and the run counts against the model. Never delete or edit an entry; if the aggregation refuses one, stop and take it to the owner.
+
+Save the evidence (with no secret and no personal data in it) and add the entry to the index of the run. Set `ID` to the running slot and `WHAT` to one sentence with no path or name:
+
+```bash
+ID=b0-r1
+WHAT='the host ran out of disk space'
+mkdir -p "$RUN/incidents"
+EVIDENCE="incidents/$ID-$(date -u +%Y%m%dT%H%M%SZ).txt"
+{ date -u; df -h "$RUN"; dmesg | tail -n 50; } > "$RUN/$EVIDENCE" 2>&1
+bun -e '
+const fs = require("fs"), crypto = require("crypto");
+const [run, id, path, description] = process.argv.slice(-4);
+const index = JSON.parse(fs.readFileSync(`${run}/index.json`, "utf8"));
+const sha256 = crypto.createHash("sha256").update(fs.readFileSync(`${run}/${path}`)).digest("hex");
+const entry = { run: id, recordedAt: new Date().toISOString(), description, evidence: { path, sha256 } };
+(index.incidents ??= []).push(entry);
+fs.writeFileSync(`${run}/index.json`, JSON.stringify(index, null, 2) + "\n");
+console.log(JSON.stringify({ ...entry, evidence: { sha256 } }));
+' "$RUN" "$ID" "$EVIDENCE" "$WHAT"
+```
+
+Read the evidence, then post the printed line (it carries no machine path) right away, so the time does not come only from this machine: `gh issue comment 207 --body '<the line>'`. Never put a token, a path or a name in the comment.
+
+A recorded incident stops the campaign after that slot, even if it completes: wait for the run to end, do step 6, leave the later slots `not_run` and go to step 7. Going on or starting again needs a new authorization from the owner. If the incident killed the harness itself there is no report: the slot stays `not_run`, which is already inconclusive.
+
 ## 6. Record the slot
 
-Only for a slot that has a `report.json`, including one that did not complete. A slot without it, or not started, stays `not_run`.
+Only for a slot that has a `report.json`, including one that did not complete. A slot without it, or not started, stays `not_run`. The script keeps the `incidents` of the index.
 
 ```bash
 ID=b0-r1   # the slot that just ran
@@ -132,7 +160,7 @@ fs.writeFileSync(`${run}/index.json`, JSON.stringify(index, null, 2) + "\n");
 
 ## 7. Reading
 
-Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`.
+Run it also when the campaign stopped early: a report that did not complete is accepted, and it and the slots left `not_run` make the reading `inconclusive`. So does every recorded incident.
 
 ```bash
 bun run evals:aggregate --campaign "$RUN/index.json" --out "$RUN/aggregate"
