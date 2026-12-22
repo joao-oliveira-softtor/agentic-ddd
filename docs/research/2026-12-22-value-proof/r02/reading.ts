@@ -72,8 +72,7 @@ const five = (score: () => number): Five => Array.from({ length: 5 }, score);
 const TRIES = 4000;
 const seen = new Map<string, number>();
 let differ = 0;
-let changed = 0;
-let broken = 0;
+const changed = new Map<string, number>();
 for (let i = 0; i < TRIES; i++) {
   // Three shapes: free; everyone near one level; near one level, with one run of F per project at zero.
   const level = random(FINE - 2);
@@ -98,14 +97,13 @@ for (let i = 0; i < TRIES; i++) {
   const said = detail ? `${outcome}/${detail}` : outcome;
   seen.set(said, (seen.get(said) ?? 0) + 1);
   if (said !== secondSentence(c)) differ++;
-  const fixed = corrected(c, said);
-  if (fixed !== said) changed++;
-  if (fixed === 'worth-it' && averageGap(c) >= 10) broken++;
+  if (corrected(c, said) !== said)
+    changed.set(said, (changed.get(said) ?? 0) + 1);
 }
 console.log(
   `model against readValue: ${differ} differences in ${TRIES} seeded cases (${[...seen].map(([k, n]) => `${k} ${n}`).join(', ')})`,
 );
 console.log(
-  `corrected rule over readValue, same cases: ${changed} answers change, ${broken} break (c)`,
+  `answers of readValue that the correction changes: ${[...changed].map(([k, n]) => `${k} ${n}`).join(', ')}`,
 );
-process.exit(differ || broken ? 1 : 0);
+process.exit(differ ? 1 : 0);

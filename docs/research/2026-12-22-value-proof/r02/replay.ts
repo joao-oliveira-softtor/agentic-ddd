@@ -1,7 +1,8 @@
 /**
  * Replays counterexamples outside the tool that found them. Reads the lines `REPLAY {json}` that
- * `cost.ts`, `order.ts`, `reading.ts`, `z3_checks.py` and `Proofs.lean` print, and runs the code of the
- * repository on each: `readValue` for a reading, `Order` for an order. Exits 1 if one does not reproduce.
+ * `cost.ts`, `order.ts`, `reading.ts`, `z3_checks.py` and `Proofs.lean` print. A reading runs in
+ * `readValue` and an order in `Order`, both of the repository. A cost has no code of its own to run: the
+ * formula is computed again, in whole numbers. Exits 1 if one does not reproduce.
  */
 import { Order } from '../../../../examples/orders/domain/order';
 import { CreateOrderProps } from '../../../../examples/orders/domain/create-order-props';

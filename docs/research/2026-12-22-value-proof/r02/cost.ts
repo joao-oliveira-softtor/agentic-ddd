@@ -68,32 +68,45 @@ for (const [dropped, values] of [
   console.log(`REPLAY ${JSON.stringify({ kind: 'cost', ...values, cF })}`);
 }
 
-// 3. Costs measured in part, on `readValue` itself.
-const TOP = 60;
-const full = range(0, TOP).map((f) =>
-  range(0, TOP).map((s) => answerOf(f, s, false, false)),
-);
+// 3. Costs measured in part, on `readValue` itself: the outcome (not the words after it) must be the one
+// every completed cost would give. Three patterns of scores, out of 50 rules: equal, S a little above, F above.
 let unsound = 0;
-const cautious: string[] = [];
-for (const cutF of [false, true])
-  for (const cutS of [false, true])
-    for (const f of range(0, 12))
-      for (const s of range(0, 12)) {
-        const possible = new Set(
-          range(f, cutF ? TOP : f).flatMap((x) =>
+const TOP = 60;
+const flat = (n: number): Scores => [Array(5).fill(n), Array(5).fill(n)];
+for (const [name, F, S] of [
+  ['equal scores', flat(25), flat(25)],
+  ['S 2 points above', flat(25), flat(26)],
+  ['F 20 points above', flat(35), flat(25)],
+] as const) {
+  const read = (f: number, s: number, cutF: boolean, cutS: boolean) =>
+    readValue(
+      input({ F, S, rules: 50, costF: f / 1e9, costS: s / 1e9 }, cutF, cutS),
+    ).official.second;
+  const full = range(0, TOP).map((f) =>
+    range(0, TOP).map((s) => read(f, s, false, false)),
+  );
+  let cases = 0;
+  let words = 0;
+  for (const cutF of [false, true])
+    for (const cutS of [false, true])
+      for (const f of range(0, 8))
+        for (const s of range(0, 8)) {
+          const possible = range(f, cutF ? TOP : f).flatMap((x) =>
             range(s, cutS ? TOP : s).map((y) => full[x]![y]!),
-          ),
-        );
-        const said = answerOf(f, s, cutF, cutS);
-        const open = said === 'not-shown/cost-measured-in-part';
-        if (!open && (possible.size > 1 || !possible.has(said))) unsound++;
-        if (open && possible.size === 1)
-          cautious.push(`F ${f}${cutF ? '+' : ''} S ${s}${cutS ? '+' : ''}`);
-      }
+          );
+          const said = read(f, s, cutF, cutS);
+          cases++;
+          if (said.detail === 'cost-measured-in-part') continue;
+          if (possible.some((p) => p.outcome !== said.outcome)) unsound++;
+          if (possible.some((p) => p.detail !== said.detail)) words++;
+        }
+  console.log(
+    `partial costs, ${name}: ${cases} checked, ${unsound} outcomes that a missing cost could change, ${words} where it could change the words after the outcome`,
+  );
+}
 console.log(
-  `partial costs: 676 checked, ${unsound} answers that a missing cost could change, ${cautious.length} answers withheld with no need (${cautious.join(', ')})`,
+  `both costs zero: readValue says "${answerOf(0, 0, false, false)}"`,
 );
-console.log(`both costs zero: readValue says "${full[0]![0]}"`);
 
 // 4. Where whole billionths stop being exact: 100 * total above 2^53.
 const edge = (cost: number) => 100 * cost <= Number.MAX_SAFE_INTEGER;

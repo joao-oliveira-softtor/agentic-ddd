@@ -123,10 +123,14 @@ class Reading:
         total = [Sum([r for five in t for r in five]) for t in (self.F, self.S)]
         # Points F is below S on average, times rules / 10, so that it is whole when the scores are.
         self.gap = total[1] - total[0]
+        self.above_half = total[0] * 2 >= 10 * rules
         # "Better" needs F to average more, so it never applies when F is below; the cost is at most 80%.
-        self.worth_it = [*[And(0 <= r, r <= rules) for five in teams for r in five],
+        close = [*[And(0 <= r, r <= rules) for five in teams for r in five],
                          *[a <= b for five in teams for a, b in zip(five, five[1:])],
-                         self.halves(self.F, self.S, rules // 10) >= 74, self.halves(self.S, self.F, 0) < 74]
+                         self.halves(self.F, self.S, rules // 10) >= 74]
+        s_wins = self.halves(self.S, self.F, 0) >= 74
+        self.worth_it = [*close, Not(s_wins)]
+        self.but_cheaper = [*close, s_wins]
 
     @staticmethod
     def halves(a, b, start):
@@ -135,26 +139,34 @@ class Reading:
     def below(self, points):
         return self.gap * 10 >= RealVal(points) * self.rules
 
-    def replay(self, model, points):
+    def replay(self, model, points, says='worth-it'):
         F, S = ([[model.eval(r).as_long() for r in five] for five in t] for t in (self.F, self.S))
-        replay(kind='reading', F=F, S=S, rules=self.rules, costF=7, costS=10, says='worth-it', gapAtLeast=points)
+        replay(kind='reading', F=F, S=S, rules=self.rules, costF=7, costS=10, says=says, gapAtLeast=points)
 
 
 ten, fifty, any_number = Reading(Int, 10), Reading(Int, 50), Reading(Real, 100)
-for name, reading, points in [('c1', ten, 10), ('c2', fifty, 23.6)]:
-    model = ask(f'{name} worth it with F {points} points or more below S, {reading.rules} rules', 'sat',
-                [*reading.worth_it, reading.below(points)])
+for name, reading, points, more in [('c1', ten, 10, []), ('c2', fifty, 23.6, [fifty.above_half])]:
+    model = ask(f'{name} worth it with F {points} points or more below S, {reading.rules} rules'
+                + (', F at 50% or more' if more else ''), 'sat', [*reading.worth_it, reading.below(points), *more])
     if model:
         reading.replay(model, points)
 ask('c1b with 10 rules it never reaches 22: the enumeration found 21', 'unsat', [*ten.worth_it, ten.below(22)])
 ask('c3 with 50 rules it never reaches 23.8', 'unsat', [*fifty.worth_it, fifty.below(23.8)])
-ask('c4 with any number of rules the gap comes as close to 25 as one wants', 'sat',
+ask('c4 with any number of rules it reaches 24.999', 'sat',
     [*any_number.worth_it, any_number.below(24.999)])
 ask('c5 and it never reaches 25', 'unsat', [*any_number.worth_it, any_number.below(25)])
 corrected = [*any_number.worth_it, Not(any_number.below(10))]
 ask('c6 corrected, worth it only below a gap of 10: (c) holds, by the added condition alone', 'unsat',
     [*corrected, any_number.below(10)])
 ask('c7 the corrected rule can still say worth it with F below S', 'sat', [*corrected, any_number.gap > 0])
+# Rule 2 uses the same count to say "not worth it, but cheaper, and less than 10 points worse".
+model = ask('e1 "less than 10 points worse" with F 26.6 points below, 50 rules, F at 50% or more', 'sat',
+            [*fifty.but_cheaper, fifty.below(26.6), fifty.above_half])
+if model:
+    fifty.replay(model, 26.6, 'not-worth-it/but-cheaper')
+ask('e2 with 50 rules it never reaches 26.8', 'unsat', [*fifty.but_cheaper, fifty.below(26.8)])
+ask('e3 with any number of rules, 27.999 points below', 'sat', [*any_number.but_cheaper, any_number.below(27.999)])
+ask('e4 and never 28', 'unsat', [*any_number.but_cheaper, any_number.below(28)])
 ask('c8 the query of c5 with 50 ms', 'unknown', [*any_number.worth_it, any_number.below(25)], timeout=50)
 
 # The round trip: `generate` sorts the start states, the gate compares lists. Three different states.

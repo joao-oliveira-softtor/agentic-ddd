@@ -52,11 +52,14 @@ export function secondSentence(c: Case): string {
   return 'not-shown/no-rule-applies';
 }
 
-/** The proposed correction: "worth it" also needs F to average less than 10 points below S. */
+/**
+ * The proposed correction: both uses of "less than 10 points worse" also need the averages to say it.
+ * "Worth it" becomes "not shown", and "not worth it, but cheaper" loses the words after the comma.
+ */
 export function corrected(c: Case, said = secondSentence(c)): string {
-  return said === 'worth-it' && averageGap(c) >= 10
-    ? 'not-shown/averages-disagree'
-    : said;
+  if (averageGap(c) < 10) return said;
+  if (said === 'worth-it') return 'not-shown/no-rule-applies';
+  return said === 'not-worth-it/but-cheaper' ? 'not-worth-it' : said;
 }
 
 /** The whole input of `readValue` for a case; P and H are filled with zeros and are not read here. */

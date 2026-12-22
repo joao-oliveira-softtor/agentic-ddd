@@ -54,7 +54,10 @@ export default defineConfig({ modules: [{ name: 'demo', path: 'demo', text: 'dem
       ['bun', 'src/cli/main.ts', ...args, '--config', config],
       { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
     );
-    return { code: r.exitCode, out: `${r.stdout}${r.stderr}`.trim() };
+    return {
+      code: r.exitCode,
+      out: `${String(r.stdout)}${String(r.stderr)}`.trim(),
+    };
   };
   return { dir, config, write, run };
 }

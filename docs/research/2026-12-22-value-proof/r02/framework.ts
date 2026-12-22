@@ -2,7 +2,10 @@
  * Small claims about the framework, each decided on the real functions of `src/compiler`: a full
  * enumeration of small cases, or one counterexample. Nothing here changes the framework.
  */
-import { parseProposal } from '../../../../src/compiler/changes/proposal';
+import {
+  parseProposal,
+  type Proposal,
+} from '../../../../src/compiler/changes/proposal';
 import { EMPTY_IR } from '../../../../src/compiler/diff';
 import { evaluateStatus, waves } from '../../../../src/compiler/state';
 import {
@@ -49,28 +52,45 @@ const passing = (...covers: string[]): TestCaseResult => ({
   covers,
   status: 'passed',
 });
-const statusOf = (ir: IR, done: readonly string[], cases: TestCaseResult[]) =>
+const statusOf = (
+  ir: IR,
+  done: readonly string[],
+  cases: TestCaseResult[],
+  proposals: Proposal[] = [],
+) =>
   evaluateStatus({
     ir,
     implemented: new Map(ir.entities.map((e) => [e.id, done.includes(e.id)])),
-    proposals: [],
+    proposals,
     evidence: { cases, exitCode: 0 },
     mode: 'dynamic',
   });
 
 // S1. An item is done only with everything below it done; the waves list each pending item once, after
-// what it depends on. Every graph of 4 items with no cycle, with every set of finished items.
+// what it depends on. Every graph of 4 items with no cycle (`contains` between entities), with every set of
+// finished items.
 const NAMES = ['A', 'B', 'C', 'D'];
 const EDGES = NAMES.flatMap((_, i) =>
-  NAMES.slice(0, i).map((_, j) => [i, j] as const),
+  NAMES.flatMap((_, j) => (i === j ? [] : [[i, j] as const])),
 );
+const belowOf = (edges: number) =>
+  NAMES.map((_, i) =>
+    EDGES.filter(([a], e) => a === i && (edges >> e) & 1).map(([, b]) => b),
+  );
+/** Takes away, again and again, the items with nothing left below: a cycle never empties. */
+const hasNoCycle = (below: number[][]) => {
+  let left = [0, 1, 2, 3];
+  for (let n = 0; n < 4; n++)
+    left = left.filter((i) => below[i]!.some((b) => left.includes(b)));
+  return left.length === 0;
+};
+const GRAPHS = Array.from({ length: 2 ** EDGES.length }, (_, e) =>
+  belowOf(e),
+).filter(hasNoCycle);
 let graphs = 0;
 let wrong = 0;
-for (let edges = 0; edges < 2 ** EDGES.length; edges++)
+for (const below of GRAPHS)
   for (let finished = 0; finished < 16; finished++) {
-    const below = NAMES.map((_, i) =>
-      EDGES.filter(([a], e) => a === i && (edges >> e) & 1).map(([, b]) => b),
-    );
     const ir = irOf(
       ...NAMES.map((n, i) =>
         entity(
@@ -111,7 +131,7 @@ for (let edges = 0; edges < 2 ** EDGES.length; edges++)
 claim(
   'S1 done and waves follow the graph',
   wrong === 0,
-  `${graphs} projects, ${wrong} wrong`,
+  `${GRAPHS.length} graphs, ${graphs} projects, ${wrong} wrong`,
 );
 
 // S2. "done has a passing test behind it" is false for an item with nothing to cover.
@@ -122,27 +142,7 @@ claim(
   `entity:Bare is "${bare.items[0]!.state}" with 0 tests`,
 );
 
-// S3. "done speaks of the current rule" is false: the text of a rule changes, the ID and the test stay.
-const withRule = (text: string) =>
-  statusOf(
-    irOf(entity('Loan', [], text)),
-    ['entity:Loan'],
-    [passing('invariant:Loan/limit')],
-  ).items[0]!;
-const [three, five] = [
-  withRule('At most 3 loans.'),
-  withRule('At most 5 loans.'),
-];
-claim(
-  'S3 a rewritten rule stays done',
-  three.state === 'done' &&
-    five.state === 'done' &&
-    three.specHash !== five.specHash,
-  `"${three.state}" before and "${five.state}" after, although the hash of the specification changed`,
-);
-
-// S4. "verify done means the rule is checked" is false (#274): every covering test still passes with the
-// body of the rule removed, and the status is done, with a warning.
+/** A change to the rule of S3 and S4, still open. */
 const { proposal } = parseProposal(
   `---
 id: "0001"
@@ -165,6 +165,35 @@ Limit.
   'changes/0001-limit/proposal.md',
   false,
 );
+
+// S3. "done speaks of the current rule" is false: the text of a rule changes, the ID and the test stay.
+const withRule = (text: string) =>
+  statusOf(
+    irOf(entity('Loan', [], text)),
+    ['entity:Loan'],
+    [passing('invariant:Loan/limit')],
+  ).items[0]!;
+const open = statusOf(
+  irOf(entity('Loan', [], 'At most 5 loans.')),
+  ['entity:Loan'],
+  [passing('invariant:Loan/limit')],
+  [proposal!],
+).items[0]!;
+const [three, five] = [
+  withRule('At most 3 loans.'),
+  withRule('At most 5 loans.'),
+];
+claim(
+  'S3 a rewritten rule stays done',
+  three.state === 'done' &&
+    five.state === 'done' &&
+    open.state === 'implemented' &&
+    three.specHash !== five.specHash,
+  `"${three.state}" before and "${five.state}" after, although the hash of the specification changed; while an open proposal covers it: "${open.state}"`,
+);
+
+// S4. "verify done means the rule is checked" is false (#274): every covering test still passes with the
+// body of the rule removed (here that result is given, not measured), and the status is done, with a warning.
 const report = evaluateGates({
   proposal: proposal!,
   lock: null,

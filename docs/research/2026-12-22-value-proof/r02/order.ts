@@ -4,16 +4,27 @@
  */
 import { CreateOrderProps } from '../../../../examples/orders/domain/create-order-props';
 import { Order } from '../../../../examples/orders/domain/order';
+import { checkLang } from '../../../../src/compiler/lang/check';
 import { OrderItem } from '../../../../examples/orders/domain/order-item';
 
 const COMMANDS = ['confirm', 'cancel'] as const;
 type Command = (typeof COMMANDS)[number];
 type State = Order['status'];
-/** What `orders.agentic` declares. */
-const DECLARED: Record<Command, { from: State[]; to: State }> = {
-  confirm: { from: ['pending'], to: 'confirmed' },
-  cancel: { from: ['pending', 'confirmed'], to: 'cancelled' },
-};
+/** What `orders.agentic` declares, read from the file. */
+const text = checkLang(
+  await Bun.file(
+    new URL('../../../../examples/orders/orders.agentic', import.meta.url),
+  ).text(),
+);
+if (!text.ok) throw Error(JSON.stringify(text.errors));
+const declared = (command: Command) =>
+  text.ir.entities
+    .find((e) => e.name === 'Order')!
+    .methods.find((m) => m.name === command)!.transition as {
+    from: State[];
+    to: State;
+  };
+const DECLARED = { confirm: declared('confirm'), cancel: declared('cancel') };
 const DEPTH = 8;
 
 const newOrder = () =>

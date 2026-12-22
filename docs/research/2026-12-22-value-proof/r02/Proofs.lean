@@ -16,8 +16,8 @@ theorem bound_is_ratio (cF nF cS nS : Rat) (hF : 0 < nF) (hS : 0 < nS) (hC : 0 <
   · have := Rat.mul_le_mul_of_nonneg_left h (Rat.le_of_lt hb)
     grind
 
-/-- Without `0 < nS` it is false: a team S that never ran makes any F "cheap", and the bound says so
-for every cost and not only for one. -/
+/-- Why `0 < nS` is there: if S never ran, "its cost per run" has no meaning, and still the bound holds for
+every cost of F, so it says "cheap". (Lean takes x / 0 as 0, so the equivalence itself does not fail in Lean.) -/
 theorem without_nS (cF nF cS : Int) (hF : 0 ≤ nF) (hC : 0 ≤ cS) : 5 * cF * 0 ≤ 4 * cS * nF := by
   have := Int.mul_nonneg hC hF
   grind
