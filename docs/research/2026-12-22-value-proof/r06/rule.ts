@@ -113,12 +113,18 @@ export function money(f: Team, s: Team, floor = 4): Money {
 }
 
 export type Quality =
-  'better' | 'better, by less than 10 points' | 'worse' | 'no difference shown';
+  | 'better'
+  | 'better, by less than 10 points'
+  | 'worse'
+  | 'inconclusive: a few runs carry it'
+  | 'inconclusive: the projects disagree'
+  | 'no difference shown';
 /** F against S, the quality: the same tests as F against P. */
 export function quality(f: Scores, s: Scores): Quality {
   const { all } = gains(f, s);
-  if (better(f, s) && !wins(s, f, MARGIN)) return 'better';
-  if (wins(f, s) && all > 0 && all < 10)
-    return 'better, by less than 10 points';
+  if (better(f, s))
+    return wins(s, f, MARGIN) ? 'inconclusive: a few runs carry it' : 'better';
+  if (wins(f, s) && all >= 10) return 'inconclusive: the projects disagree';
+  if (wins(f, s) && all > 0) return 'better, by less than 10 points';
   return wins(s, f) && all < 0 ? 'worse' : 'no difference shown';
 }

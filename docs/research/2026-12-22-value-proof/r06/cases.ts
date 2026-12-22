@@ -155,6 +155,17 @@ say('blind j: F 20, S 10', team(FIVE(20)), team(FIVE(10)));
 
 say('no saving', perfect({ cost: 10 }), perfect());
 say('only F finished', perfect(), team(FIVE(98)));
+say('quality, a few runs', team([28, 28, 28, 28, 100]), team(FIVE(20)));
+say(
+  'quality, the projects disagree',
+  {
+    final: [
+      [0, 48, 48, 48, 48],
+      [28, 28, 28, 28, 100],
+    ],
+  },
+  { final: [FIVE(40), FIVE(20)] },
+);
 say('F 98, S 100', team(FIVE(98)), perfect());
 const failing: Scores = both([40, 100, 100, 100, 100]);
 say(

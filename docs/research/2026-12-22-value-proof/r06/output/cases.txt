@@ -38,6 +38,8 @@ blind 5.1: one F run per project dies early: today "worth-it" | money "no claim"
 blind j: F 20, S 10: today "better" | money "nothing finished to compare", without the floor "nothing finished to compare" | quality "better" | finished F 0+0 S 0+0
 no saving: today "not-worth-it" | money "no saving", without the floor "no saving" | quality "no difference shown" | finished F 5+5 S 5+5
 only F finished: today "worth-it" | money "only F finished systems", without the floor "only F finished systems" | quality "better, by less than 10 points" | finished F 5+5 S 0+0
+quality, a few runs: today "better" | money "only F finished systems", without the floor "only F finished systems" | quality "inconclusive: a few runs carry it" | finished F 1+1 S 0+0
+quality, the projects disagree: today "worth-it" | money "only F finished systems", without the floor "only F finished systems" | quality "inconclusive: the projects disagree" | finished F 0+1 S 0+0
 F 98, S 100: today "not-worth-it/but-cheaper" | money "only S finished systems", without the floor "only S finished systems" | quality "worse" | finished F 0+0 S 5+5
 F fails twice at 98, 85% of the cost: today "not-shown/no-rule-applies" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 4+4 S 4+4
 the same two runs dead, 72% of the cost: today "worth-it" | money "cheaper per finished system", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 4+4 S 4+4

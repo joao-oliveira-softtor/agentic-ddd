@@ -44,7 +44,7 @@ The accepted results of the cases already say that T01, T03 and T06 must be refu
 
 ## The joined rule
 
-[`rule.ts`](r06/rule.ts) is the whole rule, except for a missing run: it receives complete campaigns. "F wins" means R04's test: at most 51 of the 1,024 swaps give F as many duels; a head start of 10 points goes in before the swaps. A system is **finished** when it has every rule right after the build **and** at the end, and no confirmed finding.
+[`rule.ts`](r06/rule.ts) is the whole rule, except that it receives complete campaigns (no missing run, no confirmed finding) and does not say which condition of a *no claim* failed. "F wins" means R04's test: at most 51 of the 1,024 swaps give F as many duels; a head start of 10 points goes in before the swaps. A system is **finished** when it has every rule right after the build **and** at the end, and no confirmed finding.
 
 **F against P**, in this order:
 
@@ -57,7 +57,7 @@ The accepted results of the cases already say that T01, T03 and T06 must be refu
 
 **F against S** has two separate answers.
 
-**Quality**, with the same tests: *better* (as "helps"); *better, by less than 10 points* if F wins and averages between 0 and 10 more; *worse* if S wins and averages more; otherwise *no difference shown*.
+**Quality**, with the same tests: *better* (as "helps"); *better, by less than 10 points* if F wins and averages between 0 and 10 more; *worse* if S wins and averages more; *inconclusive*, with the reason, if F wins and averages 10 or more above but is not *better* (a few runs carry it, or the projects disagree); otherwise *no difference shown*.
 
 **Money**, in this order:
 
@@ -140,7 +140,7 @@ for k in 1 2 3 4 5 7 8; do python $D/rates.py $k; done      # about 1 minute in 
 python $D/rates.py 6 > campaigns.json && bun $D/cross.ts campaigns.json
 ```
 
-Outputs in [`r06/output/`](r06/output/). `rates.py` prints the rates of the first sentence (1) and of the money (2, 3), what each condition does (4), row 3 (5), row 4 and the 5% (7) and row 1 (8). The rule is written twice, in TypeScript and in NumPy, and both gave the same answers, floor included, in 3,000 campaigns made to fall near the limits. The final reviewer wrote the first sentence and the money rule a third time from this text alone; what differed then was corrected in the text or in the code.
+Outputs in [`r06/output/`](r06/output/). `rates.py` prints the rates of the first sentence (1) and of the money (2, 3), what each condition does (4), row 3 (5), row 4 and the 5% (7) and row 1 (8). The rule is written twice, in TypeScript and in NumPy, and for the first sentence and the money both gave the same answers, floor included, in 3,000 campaigns made to fall near the limits. The quality answer is only in TypeScript here. The final reviewer wrote the first sentence and the money rule again from this text alone, and later the quality; what differed then was corrected in the text or in the code.
 
 ## Limits
 
