@@ -1,0 +1,17 @@
+[
+  {
+    "call": "enter",
+    "input": { "plate": "AAA-1", "at": 10 },
+    "expect": { "ok": true }
+  },
+  {
+    "call": "enter",
+    "input": { "plate": "AAA-1", "at": 20 },
+    "expect": { "ok": false, "error": "ALREADY_INSIDE" }
+  },
+  {
+    "call": "leave",
+    "input": { "plate": "AAA-1", "at": 40 },
+    "expect": { "ok": true, "value": { "fee": 6 } }
+  }
+]

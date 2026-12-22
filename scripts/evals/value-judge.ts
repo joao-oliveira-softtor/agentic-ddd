@@ -25,7 +25,7 @@ const expected = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(true), value: z.json().optional() }),
   z.strictObject({ ok: z.literal(false), error: z.string().min(1) }),
 ]);
-const step = z.strictObject({
+export const step = z.strictObject({
   call: z.string().min(1),
   input: z.record(z.string(), z.json()),
   /** Without it the call only prepares the next ones. */
