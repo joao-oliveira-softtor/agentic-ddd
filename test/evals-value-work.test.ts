@@ -194,17 +194,18 @@ describe('what the models write', () => {
   test.each([
     ['`uses` does not list method:Visit.first', true],
     ['Falta `visit.first()` em uses.', true],
-    ['method:Visit.leave is in `uses`, and has no body.', false],
+    ['method:Visit.leave is in `uses`, but its body still throws.', false],
+    ['The first call is not in `uses`.', false],
     ['The body uses a plate that nobody gives.', false],
     ['usecase:enter lacks its uses', false],
     ['method:Visit.first throws', false],
   ])('a return that names a missing use: %j', (text, named) => {
     expect(
-      namesMissingUse(
-        text,
-        { id: 'usecase:enter', dependsOn: ['method:Visit.leave'] },
-        ['usecase:enter', 'method:Visit.first', 'method:Visit.leave'],
-      ),
+      namesMissingUse(text, { dependsOn: ['method:Visit.leave'] }, [
+        'entity:Visit',
+        'method:Visit.first',
+        'method:Visit.leave',
+      ]),
     ).toBe(named);
   });
   const IDS = ['01-cars', '01-cars-and-more', '02-fees', 'method:Visit.leave'];
@@ -592,7 +593,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         async () => {
           const played = await run([
             act(
-              `${solve(first)}; echo x > new.md; mkdir -p work; echo x > work/new.md; echo x > src/new.ts; echo x > src/new.test.ts; for f in package.json src/contract.ts work/*; do echo x > $f; done; rm node_modules; mv work gone; echo end`,
+              `${solve(first)}; echo x > new.md; mkdir -p work; echo x > work/new.md; echo 'export {};' > src/new.ts; echo 'export {};' > src/new.test.ts; for f in package.json src/contract.ts work/*; do echo x > $f; done; rm node_modules; mv work gone; echo end`,
             ),
           ]);
           const at = (id: string) => {
@@ -631,8 +632,8 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         'no code a model wrote runs outside the closed area',
         async () => {
           const folder = await temp('escape');
-          const played = await run([
-            act(`${escape(folder)}; true`),
+          const played = await play(arm, [
+            act(prepare + escape(folder)),
             done(first),
           ]);
           const said = await Array.fromAsync(
@@ -744,22 +745,28 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       async () => {
         const broken = `echo "import './nothing';" > ${FILES[second]}.test.ts`;
         const played = await run(
-          prepare + `echo "console.log('loaded');" >> ${FILES[first]}.ts`,
+          prepare +
+            `echo "console.log({ loaded: ['now'] });" >> ${FILES[first]}.ts`,
           solve(first),
           broken,
           broken,
           solve(third),
           'cat work/results.md',
           solve(second),
+          `sed -i "s/return 'good';/return notImplemented();/" ${FILES[first]}.ts; ${broken}`,
+          solve(first),
+          solve(second),
         );
         const told = await played.said('build-second-look');
         expect(told).toContain(`## ${first}: finished`);
         expect(told).toContain(`## ${second}: unfinished (the check failed)`);
         expect(told).toContain('The tasks could not be read:');
-        expect(steps(played).slice(5, 8)).toEqual([
+        expect(steps(played).slice(5, 9)).toEqual([
           'build-second-look',
           'build-redo-usecase-second_step',
           'change-prepare',
+          // A body that is gone is work, though no test can tell.
+          'change-work-method-Visit-first',
         ]);
         // The change stage had no change of its own.
         expect(await verified(played)).toEqual([['build', '0001', 'done']]);

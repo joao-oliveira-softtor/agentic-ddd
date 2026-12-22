@@ -38,14 +38,15 @@ const changeReport = z.object({ status: z.string() });
 function reportOf<T>(schema: z.ZodType<T>, { stdout }: ProcessResult) {
   try {
     // What a file of the project prints when it loads comes first.
-    return schema.parse(JSON.parse(stdout.slice(stdout.search(/^\{/m))));
+    const start = `\n${stdout}`.lastIndexOf('\n{\n');
+    return schema.parse(JSON.parse(stdout.slice(start)));
   } catch {
     return null;
   }
 }
 
-/** Near the limit of a task of P: with the one of `orchestrate`, a long item would lose its correction. */
-const BRIEF_TOKENS = 25_000;
+/** With the limit of `orchestrate` a long item would lose its correction. With the criteria, it still fits in the argument of a command. */
+const BRIEF_TOKENS = 20_000;
 
 const PROPOSAL = /^changes\/(?:archive\/)?(\d{4})-[^/]+\/proposal\.md$/;
 const proposalsOf = async (root: string) =>
@@ -80,20 +81,18 @@ async function archivedCriteria(root: string, item: Item): Promise<string> {
     : '';
 }
 
-/** Whether a returned item tells of an item that its `uses` lacks (#355). */
+/** Whether a returned item tells of a method, as `Visit.leave`, that its `uses` lacks (#355). */
 export const namesMissingUse = (
   text: string,
-  { id, dependsOn }: Pick<Item, 'id' | 'dependsOn'>,
+  { dependsOn }: Pick<Item, 'dependsOn'>,
   ids: readonly string[],
 ) =>
   /\buses\b/i.test(text) &&
-  ids.some(
-    (other) =>
-      other !== id &&
-      !dependsOn.includes(other) &&
-      // `Visit.leave`, `visit.leave()` and `leave` are the same method.
-      text.split(/\W+/).includes(other.split(/[:.]/).at(-1)!),
-  );
+  [...text.matchAll(/\w+\.\w+/g)].some(([name]) => {
+    const isIt = (id: string) =>
+      id.toLowerCase() === `method:${name}`.toLowerCase();
+    return ids.some(isIt) && !dependsOn.some(isIt);
+  });
 
 export interface Items extends Tasks {
   /** `verify` of every change of the stage that ends. */
@@ -225,18 +224,19 @@ export function frameworkItems(run: Run, workPrompt: () => string): Items {
       if (report)
         done = items.filter((i) => i.baseState === 'done').map((i) => i.id);
       // One test that does not load is enough. The declarations still tell the items, or the last list does.
-      else await listed('--static');
+      const declared = report ?? (await listed('--static')).report;
+      const isFinished = ({ id, baseState }: Item) => {
+        const ended = outcomes.get(id)?.finished ?? done.includes(id);
+        if (report) return ended && done.includes(id);
+        // Without its tests nothing is `done`, but a body that is gone shows.
+        return ended && (!declared || ['covered', 'done'].includes(baseState));
+      };
       return {
-        tasks: items.map(({ id, dependsOn }) => {
-          const last = outcomes.get(id)?.finished;
-          return {
-            id,
-            dependsOn,
-            finished: report
-              ? done.includes(id) && last !== false
-              : (last ?? done.includes(id)),
-          };
-        }),
+        tasks: items.map((item) => ({
+          id: item.id,
+          dependsOn: item.dependsOn,
+          finished: isFinished(item),
+        })),
         ...(report ? {} : { problem: said }),
       };
     },
