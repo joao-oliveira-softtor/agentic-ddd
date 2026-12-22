@@ -1,6 +1,6 @@
 
 2. Money claims. Chance that F and S finish, cost of F (a failure scores 92 unless said)
-                                                  today      ML  joined  +floor    #384  #384+4
+                                                  today      ML nofloor  joined    #384  #384+4
    100% and 100%, 70%                            100.00  100.00  100.00  100.00  100.00  100.00
    90% and 90%, 70%                               99.93   65.77   65.77   63.36   87.97   81.22
    90% and 90%, 80%                               99.94   65.88   65.88   63.17   65.88   63.17

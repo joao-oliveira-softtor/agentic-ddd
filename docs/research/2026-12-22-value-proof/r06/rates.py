@@ -61,6 +61,8 @@ def part1():
     for gain in (0, 15):
         line(f"{gain}, swing 12, 1 run in 10 at zero",
              chunks(pair(noisy(60 + gain, 12, 0.1), noisy(60, 12, 0.1)), measure))
+    for swing in (12, 18):
+        line(f"0, swing {swing}, both at 70", chunks(pair(noisy(70, swing), noisy(70, swing)), measure))
 
 
 def delivering(chance, fail=92):
@@ -70,15 +72,15 @@ def delivering(chance, fail=92):
     return draw
 
 
-COLUMNS = ["today", "ML", "joined", "+floor", "#384", "#384+4"]
+COLUMNS = ["today", "ML", "nofloor", "joined", "#384", "#384+4"]
 
 
 def claims(ratio):
     def measure(f, s):
         df, ds = f == 50, s == 50
         c = relative(f, s, df, ds, ratio)
-        j = money(f, s, df, ds, ratio) == 0
-        return np.stack([today_money(f, s, ratio), ml(f, s, df, ds, ratio), j, j & floor(df), c, c & floor(df)], 1)
+        return np.stack([today_money(f, s, ratio), ml(f, s, df, ds, ratio), money(f, s, df, ds, ratio, 0) == 0,
+                         money(f, s, df, ds, ratio) == 0, c, c & floor(df)], 1)
     return measure
 
 
@@ -98,13 +100,12 @@ def part2():
 
 def part3():
     head("3. Can the money sentence speak? S and F with this average and swing, cost 70%",
-         ["S none", "S <90%", "claim", "+floor", "today"])
+         ["S none", "S <90%", "nofloor", "joined", "today"])
 
     def measure(f, s):
         df, ds = f == 50, s == 50
-        said = money(f, s, df, ds, 70)
-        return np.stack([~ds.any(1), ~(s >= 45).any(1), said == 0, (said == 0) & floor(df),
-                         today_money(f, s, 70)], 1)
+        return np.stack([~ds.any(1), ~(s >= 45).any(1), money(f, s, df, ds, 70, 0) == 0,
+                         money(f, s, df, ds, 70) == 0, today_money(f, s, 70)], 1)
 
     for mean, swing in ((60, 12), (70, 12), (80, 6), (80, 12), (85, 6), (90, 6), (90, 12), (95, 6)):
         line(f"average {mean}, swing {swing}", chunks(pair(noisy(mean, swing), noisy(mean, swing)), measure))

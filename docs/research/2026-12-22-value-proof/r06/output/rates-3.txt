@@ -1,6 +1,6 @@
 
 3. Can the money sentence speak? S and F with this average and swing, cost 70%
-                                                 S none  S <90%   claim  +floor   today
+                                                 S none  S <90% nofloor  joined   today
    average 60, swing 12                           99.44   92.40    0.00    0.00   48.12
    average 70, swing 12                           92.24   55.58    0.32    0.00   47.98
    average 80, swing 6                            99.16   49.66    0.00    0.00   92.72

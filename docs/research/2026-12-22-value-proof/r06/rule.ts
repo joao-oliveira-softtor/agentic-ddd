@@ -62,13 +62,13 @@ export type First =
   | 'inconclusive: not enough evidence';
 /** F against P. Every sentence about a size also needs the observed average to agree with it. */
 export function first(f: Scores, p: Scores): First {
-  const { all } = gains(f, p);
+  const { by, all } = gains(f, p);
   const below = wins(p, f, MARGIN);
   if (better(f, p))
     return below ? 'inconclusive: a few runs carry it' : 'helps';
   if (wins(p, f) && all < 0) return 'harms';
   if (all >= 10)
-    return wins(f, p)
+    return by.some((g) => g < 0)
       ? 'inconclusive: the projects disagree'
       : 'inconclusive: gain seen, not enough evidence';
   if (!below) return 'inconclusive: not enough evidence';
@@ -77,6 +77,7 @@ export function first(f: Scores, p: Scores): First {
   return wins(f, p) && all > 0 ? 'small gain' : 'no gain of 10';
 }
 
+/** Finished: every rule right after the build and at the end. */
 export const finished = ({ final, built }: Team) =>
   final.map(
     (runs, p) =>
@@ -86,32 +87,38 @@ export type Money =
   | 'cheaper per finished system'
   | 'no saving'
   | 'nothing finished to compare'
+  | 'only F finished systems'
+  | 'only S finished systems'
   | 'no claim: cost not measured'
   | 'no claim';
 /**
  * F against S, the money: only arithmetic on what these runs did, with no error rate promised.
- * `floor`: finished systems F needs in each project (0: none, R05).
+ * `floor`: finished systems F needs in each project (R05 asks for none: 0).
  */
-export function money(f: Team, s: Team, floor = 0): Money {
+export function money(f: Team, s: Team, floor = 4): Money {
   const [nF, nS] = [finished(f), finished(s)];
+  const [allF, allS] = [sum(nF), sum(nS)];
   const [cF, cS] = [f.cost ?? 7, s.cost ?? 10];
   if (cF <= 0 || cS <= 0) return 'no claim: cost not measured';
-  if (!s.cut && cF >= cS && sum(nF) <= sum(nS) && !better(f.final, s.final))
-    return 'no saving';
-  if (!sum(nF) || !sum(nS)) return 'nothing finished to compare';
+  if (!s.cut && cF >= cS && allF <= allS) return 'no saving';
+  if (!allF && !allS) return 'nothing finished to compare';
+  if (!allS) return 'only F finished systems';
+  if (!allF) return 'only S finished systems';
   if (f.cut) return 'no claim: cost not measured';
   const close = gains(f.final, s.final).by.every((g) => g > -10);
-  const enough = sum(nF) >= sum(nS) && nF.every((n) => n >= floor);
+  const enough = allF >= allS && nF.every((n) => n >= floor);
   return 5 * cF <= 4 * cS && enough && close
     ? 'cheaper per finished system'
     : 'no claim';
 }
-const worse = (f: Scores, s: Scores) => wins(s, f) && gains(f, s).all < 0;
-export type Quality = 'better' | 'worse' | 'no difference shown';
+
+export type Quality =
+  'better' | 'better, by less than 10 points' | 'worse' | 'no difference shown';
 /** F against S, the quality: the same tests as F against P. */
-export const quality = (f: Scores, s: Scores): Quality =>
-  better(f, s) && !wins(s, f, MARGIN)
-    ? 'better'
-    : worse(f, s)
-      ? 'worse'
-      : 'no difference shown';
+export function quality(f: Scores, s: Scores): Quality {
+  const { all } = gains(f, s);
+  if (better(f, s) && !wins(s, f, MARGIN)) return 'better';
+  if (wins(f, s) && all > 0 && all < 10)
+    return 'better, by less than 10 points';
+  return wins(s, f) && all < 0 ? 'worse' : 'no difference shown';
+}

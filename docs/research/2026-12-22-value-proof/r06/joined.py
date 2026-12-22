@@ -15,7 +15,8 @@ FIRST = [
     "inconclusive: the projects disagree", "inconclusive: gain seen, not enough evidence",
     "inconclusive: no room", "inconclusive: not enough evidence",
 ]
-MONEY = ["cheaper per finished system", "no saving", "nothing finished to compare", "no claim"]
+MONEY = ["cheaper per finished system", "no saving", "nothing finished to compare", "no claim",
+         "only F finished systems", "only S finished systems"]
 
 
 # Each row is one of the 32 swaps of a project; it adds the 25 duels of whoever is then in team x
@@ -40,9 +41,10 @@ def first(f, p):
     gain = (f - p).sum(1)
     up, down, below = wins(f, p), wins(p, f), wins(p, f, MARGIN)
     better, big = up & gates(f, p), gain >= 10 * MARGIN
+    apart = ((f - p)[:, A].sum(1) < 0) | ((f - p)[:, B].sum(1) < 0)
     ceiling = np.maximum(p[:, A].sum(1), p[:, B].sum(1)) > 5 * 42.5
     return np.select(
-        [better & ~below, better, down & (gain < 0), big & up, big, ~below, ceiling, up & (gain > 0)],
+        [better & ~below, better, down & (gain < 0), big & apart, big, ~below, ceiling, up & (gain > 0)],
         [0, 4, 1, 5, 6, 8, 7, 2],
         3,
     )
@@ -58,13 +60,12 @@ def floor(df, least=4):
     return (df[:, A].sum(1) >= least) & (df[:, B].sum(1) >= least)
 
 
-def money(f, s, df, ds, ratio):
+def money(f, s, df, ds, ratio, least=4):
     """ratio: total cost of F over the one of S, whole cents of S, all measured."""
     nf, ns = df.sum(1), ds.sum(1)
-    better = wins(f, s) & gates(f, s)
-    claim = (ratio <= 80) & (nf >= ns) & close(f, s)
+    claim = (ratio <= 80) & (nf >= ns) & close(f, s) & floor(df, least)
     return np.select(
-        [(ratio >= 100) & (nf <= ns) & ~better, (nf == 0) | (ns == 0), claim], [1, 2, 0], 3
+        [(ratio >= 100) & (nf <= ns), (nf == 0) & (ns == 0), ns == 0, nf == 0, claim], [1, 2, 4, 5, 0], 3
     )
 
 

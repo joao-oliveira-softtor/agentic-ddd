@@ -30,6 +30,27 @@ sayAll('blind 5.2 before', both(FIVE(28)), both(FIVE(20)));
 sayAll('blind 5.2 after', [[28, 28, 28, 28, 100], FIVE(28)], both(FIVE(20)));
 sayAll('counts disagree', both([28, 28, 28, 28, 100]), both(FIVE(20)));
 sayAll('harms by 1.2', both([46, 46, 46, 46, 50]), both(FIVE(48)));
+sayAll(
+  'small gain, runs that overlap',
+  both([50, 54, 60, 66, 70]),
+  both([48, 52, 58, 62, 70]),
+);
+sayAll(
+  'not enough evidence',
+  [FIVE(56), [40, 70, 80, 90, 100]],
+  both(FIVE(60)),
+);
+sayAll(
+  'no gain of 10, with a split',
+  [
+    [56, 48, 60, 52, 48],
+    [68, 72, 60, 62, 60],
+  ],
+  [
+    [64, 66, 66, 58, 62],
+    [52, 54, 54, 54, 58],
+  ],
+);
 sayAll('P at 86', both(FIVE(86)), both(FIVE(86)));
 
 console.log(
@@ -52,7 +73,7 @@ const say = (label: string, f: Team, s: Team, legacy?: [Arm, Arm]) => {
     ) as [Arm, Arm]);
   const now = today(...old);
   console.log(
-    `${label}: today "${now.outcome}${now.detail ? `/${now.detail}` : ''}" | money "${money(a, b)}", with a floor of 4 "${money(a, b, 4)}" | quality "${quality(a.final, b.final)}" | finished F ${finished(a).join('+')} S ${finished(b).join('+')}`,
+    `${label}: today "${now.outcome}${now.detail ? `/${now.detail}` : ''}" | money "${money(a, b)}", without the floor "${money(a, b, 0)}" | quality "${quality(a.final, b.final)}" | finished F ${finished(a).join('+')} S ${finished(b).join('+')}`,
   );
 };
 const team = (list: number[], more: Partial<Team> = {}): Team => ({
@@ -131,6 +152,21 @@ say(
   perfect(),
 );
 say('blind j: F 20, S 10', team(FIVE(20)), team(FIVE(10)));
+
+say('no saving', perfect({ cost: 10 }), perfect());
+say('only F finished', perfect(), team(FIVE(98)));
+say('F 98, S 100', team(FIVE(98)), perfect());
+const failing: Scores = both([40, 100, 100, 100, 100]);
+say(
+  'F fails twice at 98, 85% of the cost',
+  team([98, 100, 100, 100, 100], { cost: 8.5 }),
+  { final: failing },
+);
+say(
+  'the same two runs dead, 72% of the cost',
+  team([0, 100, 100, 100, 100], { cost: 7.2 }),
+  { final: failing },
+);
 
 console.log(
   '\n## Every count of finished systems, 0 to 5 in each project of each team, a failure at 92',

@@ -4,15 +4,21 @@ Part of #359. Read on 2026-12-22 at `main` `9868e08`. No model was called for th
 
 ## Short answer
 
-1. The five notes do not fit together as they are. Two of them prove or keep things about a count that a third replaces, and two false sentences of today's reader survive all five.
+1. The five notes do not fit together as they are. Two of them prove or keep things about a count that a third replaces, and two false sentences of today's first answer survive all five.
 2. One rule made of them closes the cases of #385 and is short. Its first sentence keeps the promised 5%. Its money sentence promises no error rate, and has to say so.
 3. **The money sentence will probably have nothing to say in this campaign.** It needs finished systems, and the difficulty we aim at almost never gives one. The pilot, as designed, cannot warn us: it does not run Sonnet alone.
+
+## Sources and premises
+
+The notes [R01](r01-requirements-before-specs.md), [R02](r02-proof-mechanisms.md), [R03](r03-regression-when-a-rule-changes.md), [R04](r04-inference-for-ten-blocks.md) and [R05](r05-what-the-client-buys-per-delivery.md); the [design](../../superpowers/specs/2026-12-22-value-measurement-design.md); `scripts/evals/value-reading.ts`; issues #380 to #389, all read on 2026-12-22. No outside source was added: those of the notes were not opened again.
+
+Premises: P decides, two projects, five runs (the owner's decision); the order is drawn as R04 proposes; the judge's scores are right.
 
 ## How the review was made
 
 A new reviewer received only the design, `value-reading.ts` and the inputs and accepted results of the cases, and was not told that notes existed. The [answer](r06/blind-answer.md) was saved before any note was opened. Then the main recommendations of each note were attacked with counterexamples, below.
 
-The blind reviewer reached alone the main results of R02 and R05 ("worth it" with F 14 points worse, or with 0% on both sides; false words about "less than 10 points"). It also raised five points that no note has, or only in part: cheap early deaths buy the verdict, "helps" with zero gain in one project is printed without the numbers by project, one cut session of F forbids "worth it", the pilot's target almost excludes finished systems (R05 has the reason, not the link with S), and "no gain" next to an observed +12.
+The accepted results of the cases already say that T01, T03 and T06 must be refused, so agreeing on those, and on the floor of T11, is not independent evidence. What the blind reviewer added alone are five points that no note has, or only in part: cheap early deaths buy the verdict, "helps" with zero gain in one project is printed without the numbers by project, one cut session of F forbids "worth it", the pilot's target almost excludes finished systems (R05 has the reason, not the link with S), and "no gain" next to an observed +12.
 
 ## What the notes got wrong or left open
 
@@ -22,7 +28,7 @@ The blind reviewer reached alone the main results of R02 and R05 ("worth it" wit
 | 2 | R04 | It keeps "the order of the rules", so the false words of the first sentence stay | T05: F averages **+12**, 12 of 1,024 for P with the head start, and the answer is "no gain of 10 points or more". T04: +10.4 and "by less than 10 points" |
 | 3 | R04 | It does not say that its count lets a **better run of F lose "helps"**. The 37 duels never did that | F `74 64 64 72 92` and `66 64 62 78 68`, P `44 52 46 72 68` and `48 66 82 58 56`: 50 of 1,024, "helps". Raise the 74 to 100: 54, "inconclusive". It is rare: 54 of 36,005 raises. The average gain in place of duels does not have this, but loses 11 points of power when runs collapse (R04) |
 | 4 | R04 | With equal *averages* it reports a wrong "helps" of 4% to 8%. Other shapes are worse | F 70.6 in 85% of the runs and zero in the rest, P 60, swing 2: **15.3%**. The 5% is about "never better in any place", not about averages |
-| 5 | R04 | It takes the count to F × S too. For the money it adds nothing | In the 20 scenarios below the money claim is the same with and without the duels. What it would prove is only "in at least one place F lost less than 10" |
+| 5 | R04 | It takes the count to F × S too. For the money it adds nothing | In the 20 scenarios of `rates.py 2` the money claim is the same with and without the duels; in random campaigns the duels would refuse 7% more (2,494 of 36,271). What it would prove is only "in at least one place F lost less than 10" |
 | 6 | R05 | "The pilot can show this before anyone signs." **It cannot:** the pilot runs P and H, and the money sentence is about F and S | Design, section 5. Finished systems of P say little about Sonnet working alone |
 | 7 | R05 | "Do not add a floor now." Without one the claim is often false when the teams are unreliable | F finishes 40% and S 50%, at 70% of the cost: a finished system of F really costs 87.5% of S, and the claim comes out in **40%** of campaigns; with a floor of 4 in 5, in 0.7% |
 | 8 | R05 | It says that its rule misses "a real saving" when F finishes 9 and S 5 at 90% of the cost. One campaign with 9 against 5 does not show a saving | Row 9: how often luck alone gives one |
@@ -34,27 +40,35 @@ The blind reviewer reached alone the main results of R02 and R05 ("worth it" wit
 
 **Empty proofs.** None of the proofs of R02 rests on an impossible premise: the ones that matter come with a case that satisfies them (`b3`, `c7`, the order of R01). Two are true by construction and prove less than their names suggest. `corrected_is_the_weakest` holds for *any* condition added to *any* rule, so it says nothing in favour of the 10 points. R03's implication is only "a part of the list is right when the whole list is". R02 says the first half of this; read them as descriptions, not as support for a rule.
 
-**Contradictions.** The size of the loss: R02 asks for a limit on the two projects together, R05 for one in each. The second contains the first. The floor: R05 no, #384 yes; the blind reviewer, alone, also yes. Partial cost: #384 and T10 refuse any; R05 accepts one of S, because the real saving can only be larger. The rule below takes R05's limit and partial cost, and the floor of #384.
+**Contradictions.** The size of the loss: R02 asks for a limit on the two projects together, R05 for one in each. The second contains the first. The floor: R05 no, #384 yes. Partial cost: #384 and T10 refuse any; R05 accepts one of S, because the real saving can only be larger. The rule below takes R05's limit and partial cost, and the floor of #384.
 
 ## The joined rule
 
-[`rule.ts`](r06/rule.ts) is the whole rule. "F wins" means R04's test: at most 51 of the 1,024 swaps give F as many duels; a head start of 10 points goes in before the swaps.
+[`rule.ts`](r06/rule.ts) is the whole rule, except for a missing run: it receives complete campaigns. "F wins" means R04's test: at most 51 of the 1,024 swaps give F as many duels; a head start of 10 points goes in before the swaps. A system is **finished** when it has every rule right after the build **and** at the end, and no confirmed finding.
 
 **F against P**, in this order:
 
 1. *Inconclusive*, a run is missing.
 2. *Helps*: F wins, averages at least 10 points more and is not below P in either project. If P also wins with the head start: *inconclusive, a few runs carry it*.
 3. *Harms*: P wins and averages more.
-4. *Inconclusive*, with its reason, if the observed gain is 10 or more: *the projects disagree*, or *gain seen, not enough evidence*.
+4. *Inconclusive*, with its reason, if the observed gain is 10 or more: *the projects disagree* if F is below P in one of them, otherwise *gain seen, not enough evidence*.
 5. *Inconclusive* if P does not win with the head start, or if P is above 85% in a project (no room).
 6. *Small gain, less than 10*, if F wins and averages more; otherwise *no gain of 10*.
 
 **F against S** has two separate answers.
 
-- **Quality:** *better* (test 2 against S), *worse* (test 3) or *no difference shown*.
-- **Money: "cheaper per finished system"** if no run is missing, both costs are above zero and no session of F was cut by time; F costs at most 80% of S; S finished at least one system and F at least as many; F finished at least 4 of 5 in each project; and F loses less than 10 points on average in each project. Before that, *no saving* if F costs the same or more, is not better and finished no more; and *nothing finished to compare* if one of the teams finished none. Anything else is *no claim*, with the reason.
+**Quality**, with the same tests: *better* (as "helps"); *better, by less than 10 points* if F wins and averages between 0 and 10 more; *worse* if S wins and averages more; otherwise *no difference shown*.
 
-The money answer has no duels. It is arithmetic about what these ten runs did.
+**Money**, in this order:
+
+1. *No claim*: a run is missing, or a total cost is zero, which means it was not measured.
+2. *No saving*: F costs the same as S or more and finished no more systems. Not used if a session of S was cut by time, because S may have cost more.
+3. *Nothing finished to compare*, if neither finished any. *Only F finished systems*, or *only S*, if one of them finished none; the count is printed.
+4. *No claim*: a session of F was cut by time, so F may have cost more.
+5. ***Cheaper per finished system***, if all of this holds: F costs at most 80% of S; F finished at least as many systems as S, and at least 4 of 5 in each project; F loses less than 10 points on average in each project.
+6. *No claim*, with the condition that failed.
+
+There are no duels in the money answer. It is arithmetic about what these ten runs did.
 
 **Always printed:** averages, wins and ties by project; finished systems (n of 5, by project); dead runs, meaning 10% or less, what the design allows an empty system; cost per run and per finished system, by project; kept rules broken, that could break, and right at the end.
 
@@ -92,9 +106,9 @@ Over all 1,296 ways to finish 0 to 5 systems, at five prices: no claim with a fi
 
 ### Every answer can be reached, but not in practice
 
-[`cases.ts`](r06/cases.ts) has a case for each answer, except a missing run, which it does not express. In practice:
+[`cases.ts`](r06/cases.ts) has a case for each answer, except a missing run. In practice:
 
-- *A few runs carry it* appears in 0.01% of simulated campaigns or less. *No room* too, if the pilot meets its target.
+- *A few runs carry it* appears in 0.01% of simulated campaigns or less. *No room* is rare if the pilot meets its target: 0.2% at a swing of 12 and 1.7% at 18, with P at 70, the top of the target.
 - **"Cheaper per finished system" is close to impossible at the difficulty we aim at.** P is aimed at 40% to 70% of the rules. If S averages 80% with a swing of 6, in 99% of campaigns S finishes nothing in ten runs; at 90%, in half of them. With the floor, the claim needs F to finish 8 of 10: 0.03% even when both average 95%. If rules failed independently, each right 95 times in 100, one stage would give at least one finished system of S in 55% of campaigns, and two stages in 6%. **Hypothesis:** the noise is invented, and the simulation asks only for the final stage.
 - The design estimates that F costs as much as S. Then "at most 80%" fails before anything else.
 - One cut session of F is enough to lose the claim. With 300 short sessions (**hypothesis**) and 1 in 100 cut, only 5% of campaigns would have none.
@@ -110,7 +124,9 @@ Over all 1,296 ways to finish 0 to 5 systems, at five prices: no claim with a fi
 - One project can be dearer than the other (R05). It is printed, not refused.
 - *Better* can come with nine times the cost, or with 20% of the rules against 10%. The cost is printed in the same line.
 - What a lost and repeated run had already spent is not in the cost (R05). It favours who loses more runs.
-- If S finishes nothing and F everything, there is no money claim. *Better* covers it.
+- **Dying early can still buy the claim.** Each team finishes 4 and 4, and S fails with 40% of the rules. If F fails with 98% and costs 85% of S: *no claim*. If the same two runs of F die at once, score 0 and bring the cost down to 72%: *cheaper*. A limit on dead runs would stop this case; it costs about 5 points of power if used in the first sentence (row 10), and was not simulated for the money.
+- *Harms* and *worse* have no minimum size: a loss of 1.2 points is enough if it is steady. The size is printed.
+- *No gain of 10* and *small gain* can hide opposite projects: F 10.4 points below in one and 10 above in the other gives *no gain of 10*.
 
 ## Run it again
 
@@ -124,11 +140,11 @@ for k in 1 2 3 4 5 7 8; do python $D/rates.py $k; done      # about 1 minute in 
 python $D/rates.py 6 > campaigns.json && bun $D/cross.ts campaigns.json
 ```
 
-Outputs in [`r06/output/`](r06/output/). `rates.py` prints the rates of the first sentence (1) and of the money (2, 3), what each condition does (4), row 3 (5), row 4 and the 5% (7) and row 1 (8). The rule is written twice, in TypeScript and in NumPy, and both gave the same answer in 3,000 campaigns made to fall near the limits.
+Outputs in [`r06/output/`](r06/output/). `rates.py` prints the rates of the first sentence (1) and of the money (2, 3), what each condition does (4), row 3 (5), row 4 and the 5% (7) and row 1 (8). The rule is written twice, in TypeScript and in NumPy, and both gave the same answers, floor included, in 3,000 campaigns made to fall near the limits. The final reviewer wrote the first sentence and the money rule a third time from this text alone; what differed then was corrected in the text or in the code.
 
 ## Limits
 
-- Both versions of the rule have the same author. The independent one is the job of #385.
+- Both versions kept here have the same author. The independent one is the job of #385.
 - The rates depend on invented noise. Nobody knows yet how systems of 50 rules fail.
 - The searches (rows 1 and 3, and 4) give examples, not the worst case. 29.6 can be passed.
 - The floor of 4 in 5, the 80% and the 10 points are choices. The rates say what they cost, not that they are right.
@@ -143,5 +159,5 @@ It has more endings than today's and most campaigns will still end in "inconclus
 
 1. `cases.ts`: T01, T02, T03, T06, T07, T09 and T11 no longer give a money claim; T08 accepts 79.99% and 80%, and refuses 80.01%; T04 and T05 no longer deny the gain.
 2. By hand: if `C_F ≤ 0.8 C_S` and F finishes at least as many, then `5·C_F·N_S ≤ 4·C_S·N_F`.
-3. In `rule.ts`, remove `sum(nF) >= sum(nS)`: the last block of `cases.ts` starts to count claims dearer than 80%.
+3. In `rule.ts`, remove `allF >= allS`: the last block of `cases.ts` starts to count claims dearer than 80%.
 4. Rows 1 and 3: `count` in `rule.ts` gives 45 and 58, and 50 and 54.
