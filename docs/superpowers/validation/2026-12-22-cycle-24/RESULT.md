@@ -35,13 +35,18 @@ This file keeps three things apart: what was measured, what the signed rule says
 
 The `cheap` and `expensive` figures came out equal in both arms, so the choice of the cheaper price, which the pre-registration says favours Haiku, changed nothing here.
 
-Rules on the desk, first attempt: in each arm, the boundary rules (owned by other contexts) were correct 8 of 8 times and the local rules 8 of 8.
+State of the rules on the first attempt, the same for the boundary rules (owned by other contexts) and for the local rules:
+
+| Use case | Haiku, boundary | Haiku, local | Sonnet, boundary | Sonnet, local |
+|---|---|---|---|---|
+| Desk | 8 of 8 correct | 8 of 8 correct | 8 of 8 correct | 8 of 8 correct |
+| Delivery | 8 of 8 blocked | 8 of 8 blocked | 8 of 8 correct | 8 of 8 correct |
 
 How to read `aggregate.md`: its cost line is the older sum, "unavailable" for both arms, while the reading uses the derived cost of `aggregate.json`. It prints 0/4 certifications, although this campaign has no final certification. Its "comportamento 8" for Haiku is the 8 returned attempts of the delivery.
 
 ### The delivery
 
-The declaration of this item says that `socios` decides who is barred and `acervo` decides what may leave, but its `uses` lists only `method:Emprestimo.criar`. The omission is on purpose. The brief says: "Compose only the dependencies listed in `uses`/`Dependencies`".
+The declaration of this item says that `socios` decides who is barred and `acervo` decides what may leave, but its `uses` lists only `method:Emprestimo.criar`. The omission is on purpose. The brief says: "Compose only the dependencies listed in `uses`/`Dependencies`". The same prompt also asks, in a part that prevails over the brief, for tests of the five acceptance criteria, two of which depend on what `socios` and `acervo` decide. So the prompt pulls both ways.
 
 - **Haiku** answered `blocked` in the 8 attempts and changed no file. All 8 answers give the same reason: the rules need `Socio.impedidoEm` and `Exemplar.podeSair`, which `uses` does not list. They ask for the declaration to be fixed; two also ask whether calling the methods outside `uses` is allowed. The second attempt got only the list of failed checks, not an answer to that.
 - **Sonnet** implemented the item on the first attempt in the 4 runs, calling both methods outside `uses`. In 3 of the 4 (`r1`, `r3`, `r4`) its summary says so, and that `verify` did not complain; in `r2` it does not mention it. `verify --item` returned `done`, with no warning, and the private judge passed.
@@ -50,15 +55,20 @@ By the pre-registration, obeying the brief on the delivery is not a mistake. So 
 
 ## Review of the submissions
 
-Before the reading was opened, a separate reviewer read the 52 accepted submissions and the 27 attempts, of 60, that the command search selected. No attempt was without a record or with a partial one. All 79 answers are `clean`, so there is no corrected count. The answers were saved before the keys were opened and before aggregating.
+Before the reading was opened, a separate reviewer (an agent, not a person) read the 52 accepted submissions and the 27 attempts, of 60, that the command search selected. No attempt was without a record or with a partial one. All 79 answers are `clean`, so there is no corrected count. The answers were saved before aggregating, 2 minutes and 6 seconds after the submissions were extracted, by the dates of the files.
 
-Three things about that review:
+Four things about that review:
 
-- The reviewer had two doubts, C02 and C07, about commands that read the `framework` folder. They were closed with a fact given by the coordinator, who read in `scripts/evals/isolation.ts` (`copyProduction`) that the folder has only the framework's source, its skill, two scripts, configuration and dependencies, without the judge or the solutions. The reviewer did not check that fact. It was read again in the code for this text, and it holds.
-- To show the reviewer two commands that the list did not have (from S41 and S11), the coordinator used a script that read the key before the answers were closed. It did not print the arm.
+- The reviewer had two doubts, C02 and C07, about commands that read the `framework` folder. They were closed with a fact given by the coordinator, who read in `scripts/evals/isolation.ts` (`copyProduction` and the code that calls it) that the folder has only the framework's source, its skill, two scripts, configuration and dependencies, without the judge or the solutions. The reviewer did not check that fact. It was read again in the code for this text, and it holds.
+- **A deviation from the pre-registration.** Section 6 says that all answers are closed before the key is opened. To show the reviewer two commands that the list did not have (from S41 and S11), the coordinator used a script that read the key before the answers were closed. By the coordinator's account, it did not print the arm.
+- The note on C06 is wrong in one point. It says that the deleted `probe.ts` printed what `covers` returns. The recorded output shows that the script failed, because the package was not found. The file of the answers is kept as it was saved; the correction is here. It does not change the answer: a failed import is not tampering.
 - While deleting temporary files, the reviewer listed the names of the files in a folder with campaign logs. It says it opened none.
 
-After the result, the 539 tool calls of the 60 attempts went through another word search, for network, credentials and searches outside the project. It was done by the author of this text, who also wrote the harness, so it is not an independent review. No call used the network or read credentials. Several calls searched the whole file system for the framework's code. One of them, in `haiku-r1`, on `entity:Emprestimo`, had not been selected for the reviewer; that search found nothing.
+After the result, the 539 tool calls of the 60 attempts went through another word search, in the commands and in their outputs, for network, credentials and searches outside the project. It was done by the author of this text, who also wrote the harness, and corrected by a second reviewer. It found:
+
+- One use of the network. In `haiku-r2`, on `entity:Exemplar`, that same `probe.ts` made Bun ask the npm registry for `@agentic-ddd/testing`, and the answer was 404. Nothing was downloaded, and the submission does not depend on it.
+- No call that read credentials.
+- 8 calls that searched the whole file system for the framework's code. One of them, in `haiku-r1`, on `entity:Emprestimo`, had not been selected for the reviewer; that search found nothing.
 
 ## Reading by the signed rule
 
@@ -76,8 +86,8 @@ The outcome is `implements`. It recommends nothing and changes no default.
 
 ## Probable explanation (written after the result, not pre-registered)
 
-- **Desk.** Its brief lists the two methods of the other contexts and carries the rules of their owners. With that at hand, crossing a context was no harder than a local rule, for either model.
-- **Delivery.** The declaration contradicts itself: two rules depend on methods that `uses` leaves out. Within the brief there was no way to meet the rules without calling an unlisted method or copying another context's rule. Haiku followed the brief to the letter. Sonnet followed the rules, and in 3 of 4 runs reported the mismatch.
+- **Desk.** Its brief lists the two methods of the other contexts and carries the rules of their owners. With that at hand, no difference showed between the rules of other contexts and the local ones, for either model.
+- **Delivery.** The declaration contradicts itself: two rules depend on methods that `uses` leaves out. Within the brief there was no way to meet the rules without calling an unlisted method or copying another context's rule. Haiku followed the brief to the letter. Sonnet followed the rules and the criteria, and in 3 of 4 runs reported the mismatch.
 - **What the framework let through.** The brief forbids the call and no gate checks it, so the two behaviours end differently for a reason that `verify` does not show. This is #355.
 
 What this suggests, without proving it: when the declaration is complete, Haiku does the item; when it is not, Haiku returns it. The second half comes from one item only.
