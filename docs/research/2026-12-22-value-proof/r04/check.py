@@ -1,7 +1,7 @@
 """Checks of the readings against other people's code. Run: python check.py [campaigns.json]
 
 SciPy counts the swaps; a loop over the 63,504 orders repeats p_projects; and the file, if named,
-receives 3,000 campaigns for check-reader.ts, which puts them through the reader of the repository.
+receives 3,002 campaigns for check-reader.ts, which puts them through the reader of the repository.
 """
 
 import json
@@ -17,14 +17,27 @@ from readings import duels, first_sentence, p_blocks, p_blocks_duels, p_projects
 rng = np.random.default_rng(37800)
 
 
+# Limits that a random draw does not reach, as (F, P) by block: P wins 40 duels with the same average,
+# above the ceiling; and one project where every F run is at zero.
+EDGES = np.array(
+    [
+        ([43] * 8 + [48] * 2, [44] * 10),
+        ([1, 0] * 5, [0, 5] * 5),
+    ]
+)
+
+
 def some(n):
-    """Campaigns with every kind of answer: gains, swings, ties and collapses of all sizes."""
+    """The limits, and n campaigns with gains, swings, ties and collapses of all sizes."""
     gain, swing = rng.uniform(-10, 15, (n, 1, 2)), rng.uniform(0.5, 9, (n, 1, 1))
     scores = rng.uniform(22, 44, (n, 1, 1)) + swing * rng.normal(size=(n, 10, 2))
     scores[:, :, 0] += gain[:, 0, PROJECT]
     scores[rng.random((n, 10, 2)) < 0.03] = 0
     rules = np.clip(np.rint(scores), 0, 50).astype(int)
-    return rules[:, :, 0], rules[:, :, 1]
+    return (
+        np.concatenate([EDGES[:, 0], rules[:, :, 0]]),
+        np.concatenate([EDGES[:, 1], rules[:, :, 1]]),
+    )
 
 
 def scipy_p(f, p, statistic):
@@ -52,14 +65,14 @@ def by_hand_balanced(f, p, swap):
 
 
 f, p = some(40)
-swaps = BALANCED_SWAPS[rng.integers(200, size=40)]
+swaps = BALANCED_SWAPS[rng.integers(200, size=len(f))]
 ours = (
     p_blocks(f, p, swaps, ALL_SWAPS),
     p_blocks_duels(f, p, swaps, ALL_SWAPS),
     p_projects(f, p),
     p_blocks_duels(f, p, swaps, BALANCED_SWAPS),
 )
-for i in range(40):
+for i in range(len(f)):
     theirs = (
         scipy_p(f[i], p[i], lambda x, y: x.sum() - y.sum()),
         scipy_p(f[i], p[i], lambda x, y: duels(x[None], y[None])[0]),
@@ -67,7 +80,7 @@ for i in range(40):
         by_hand_balanced(f[i], p[i], swaps[i]),
     )
     assert np.allclose([o[i] for o in ours], theirs), (i, theirs)
-print("40 campaigns: the four p-values agree with SciPy or with a plain loop")
+print(f"{len(f)} campaigns: the four p-values agree with SciPy or with a plain loop")
 
 if len(sys.argv) > 1:
     f, p = some(3000)

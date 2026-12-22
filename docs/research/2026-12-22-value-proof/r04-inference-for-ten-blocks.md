@@ -91,7 +91,7 @@ python check.py campaigns.json && bun check-reader.ts campaigns.json
 python draw.py <seed>
 ```
 
-Seeds: `default_rng([378, part, cell])`. The standard error is at most 0.22 points in part 1 and 0.35 in the others (0.15 near 5%). The outputs are in [`r04/output/`](r04/output/). Checks that passed: the p-values equal SciPy's, or a plain loop's, on 40 campaigns; the Python version of today's rule equals `readValue` on 3,000 campaigns.
+Seeds: `default_rng([378, part, cell])`. The standard error is at most 0.22 points in part 1 and 0.35 in the others (0.15 near 5%). The outputs are in [`r04/output/`](r04/output/). Checks that passed: the p-values equal SciPy's, or a plain loop's, on 42 campaigns; the Python version of today's rule equals `readValue` on 3,002 campaigns.
 
 ## Result
 

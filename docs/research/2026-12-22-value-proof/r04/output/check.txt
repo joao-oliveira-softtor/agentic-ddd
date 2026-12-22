@@ -1,6 +1,6 @@
-40 campaigns: the four p-values agree with SciPy or with a plain loop
-3000 campaigns, no difference: {
-  inconclusive: 1511,
-  "does-not-help": 795,
-  helps: 694,
+42 campaigns: the four p-values agree with SciPy or with a plain loop
+3002 campaigns, no difference: {
+  inconclusive: 1576,
+  "does-not-help": 775,
+  helps: 651,
 }
