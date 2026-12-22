@@ -2,6 +2,7 @@ import { afterAll, expect, spyOn, test } from 'bun:test';
 import {
   appendFile,
   copyFile,
+  mkdir,
   readFile,
   rm,
   writeFile,
@@ -65,11 +66,19 @@ test.skipIf(!sandboxed)(
         },
       });
       const interrupt = () => process.emit('SIGINT', 'SIGINT');
-      const outside = join(folder, '../pilot.json');
-      await copyFile(join(place.repository, 'pilot.json'), outside);
-      expect(
-        await main(['open', ...open, '--config', outside], tools).catch(String),
-      ).toContain('not in the repository');
+      // Outside the repository, and in a folder of it that git ignores.
+      await mkdir(join(place.repository, 'coverage'));
+      for (const config of [
+        join(folder, '../pilot.json'),
+        join(place.repository, 'coverage/pilot.json'),
+      ]) {
+        await copyFile(join(place.repository, 'pilot.json'), config);
+        expect(
+          await main(['open', ...open, '--config', config], tools).catch(
+            String,
+          ),
+        ).toContain('was not committed');
+      }
       expect(await main(['open', ...open], tools)).toBe(0);
 
       // Stopped twice, with time between the two: the session ends, and the run is lost.
