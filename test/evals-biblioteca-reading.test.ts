@@ -457,7 +457,7 @@ const campaign = (
     ...extra,
   }) as unknown as CampaignReport;
 
-test('the arms and the thresholds are one constant, marked as not signed', () => {
+test('the arms and the thresholds are one constant, each pointing to the pre-registration', () => {
   expect(BIBLIOTECA_ARMS).toEqual({
     haiku: 'haiku-brief',
     sonnet: 'sonnet-medium-brief',
@@ -477,7 +477,9 @@ test('the arms and the thresholds are one constant, marked as not signed', () =>
     costRatio: ['max', 0.5],
   });
   for (const t of Object.values(BIBLIOTECA_READING.thresholds))
-    expect(t.source).toStartWith('proposed, not signed');
+    expect(t.source).toStartWith(
+      'evals/campaigns/cycle-24-contexts/PREREGISTRATION.md, section 2: ',
+    );
   expect(BIBLIOTECA_READING.plannedRuns).toBe(4);
 });
 
