@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { ScriptedAction } from '../scripts/evals/adapters/scripted';
 import { namesMissingUse } from '../scripts/evals/value-items';
 import { parseTask } from '../scripts/evals/value-plan';
-import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
+import { PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
 import { saysBlocked, tasksIn } from '../scripts/evals/value-work';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
@@ -391,7 +391,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
             long,
           ]);
           expect(played.requests[1]!.reasoningEffort).toBeUndefined();
-          const prompts = PROVISIONAL_PROMPTS[arm];
+          const prompts = PROMPTS[arm];
           expect(played.requests[0]!.prompt).toBe(prompts.build.prepare);
           expect(played.requests[1]!.prompt).toContain(prompts.build.work);
           expect(played.requests[4]!.prompt).toContain(
