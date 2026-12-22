@@ -13,7 +13,6 @@ import {
   tokenOf,
   type Means,
 } from './value-bench';
-import { within } from './isolation';
 import {
   alone,
   conduct,
@@ -124,18 +123,24 @@ const textOf = (flags: Flags, name: keyof typeof options) => {
   return value;
 };
 
+/** The checkout must be clean, so a file that git knows was committed, and says who authorized it. */
+async function readCommitted(repository: string, path: string) {
+  const known = ['git', 'ls-files', '--error-unmatch', '--', path];
+  if (Bun.spawnSync(known, { cwd: repository }).exitCode !== 0)
+    throw Error(`value campaign: ${path} was not committed`);
+  return readJson(path);
+}
 async function open(flags: Flags, { repository, means }: Tools) {
   const path = await realpath(textOf(flags, 'config'));
-  // The checkout must be clean, so what is in it was committed, and says who authorized it.
-  if (!within(await realpath(repository), path))
-    throw Error('value campaign: the config is not in the repository');
-  const written = (await readJson(path)) as { kind?: string };
+  const written = (await readCommitted(repository, path)) as { kind?: string };
   // The order is a file of its own: it is written after the signature.
   const config =
     written.kind === 'campaign'
       ? {
           ...written,
-          order: parseOrder(await readJson(join(dirname(path), 'order.json'))),
+          order: parseOrder(
+            await readCommitted(repository, join(dirname(path), 'order.json')),
+          ),
         }
       : written;
   const folder = resolve(textOf(flags, 'campaign'));
