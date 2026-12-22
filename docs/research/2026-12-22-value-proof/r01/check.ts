@@ -2,7 +2,7 @@
  *   bun check.ts map             the map of the approved contract, with what was checked
  *   bun check.ts contract NAME   problems of a contract, before any code
  *   bun check.ts code NAME       the approved contract against one of the invented orders
- *   bun check.ts change NAME     whether a changed contract asks for less than the approved one
+ *   bun check.ts change NAME     whether a changed contract asks for less, or has problems of its own
  *   bun check.ts all             every case above, and whether each ends as it should
  *
  * Exits 0 when nothing is wrong and 1 when something is.
@@ -21,6 +21,7 @@ import {
   COMMANDS,
   CONTRADICTION,
   EMPTIED_GOAL,
+  IMPOSSIBLE_GOAL,
   OTHER_READING,
   REPEATED_ID,
   UNREACHABLE,
@@ -40,21 +41,27 @@ const CHANGES: Record<string, Contract> = {
   'without-promises': WITHOUT_PROMISES,
   'emptied-goal': EMPTIED_GOAL,
   'repeated-id': REPEATED_ID,
+  'impossible-goal': IMPOSSIBLE_GOAL,
   'other-reading': OTHER_READING,
 };
 
-const contract = (name: string) =>
-  problemsOf(CONTRACTS[name]!).map(
+const problems = (c: Contract) =>
+  problemsOf(c).map(
     (p) => `${p.kind} (${p.requirements.join(' and ')}): ${p.where}`,
   );
+const contract = (name: string) => problems(CONTRACTS[name]!);
 const code = (name: string, against = APPROVED) =>
   [...broken(against, ORDERS[name as keyof typeof ORDERS]).failures].map(
     ([id, where]) => `${id} broken: ${where}`,
   );
-const change = (name: string) => weakerThan(APPROVED, CHANGES[name]!);
+/** What got weaker, and what the changed contract breaks by itself. */
+const change = (name: string) => [
+  ...weakerThan(APPROVED, CHANGES[name]!),
+  ...problems(CHANGES[name]!),
+];
 
 function map() {
-  const problems = problemsOf(APPROVED);
+  const found = problemsOf(APPROVED);
   const { failures, steps } = broken(APPROVED, ORDERS.right);
   const cases = reachable(APPROVED).length * COMMANDS.length;
   console.log(
@@ -62,7 +69,7 @@ function map() {
   );
   for (const r of APPROVED.requirements) {
     const trouble =
-      failures.has(r.id) || problems.some((p) => p.requirements.includes(r.id));
+      failures.has(r.id) || found.some((p) => p.requirements.includes(r.id));
     console.log(
       `| ${r.id} | ${r.text} | ${sentence(r.predicate)} | ${r.assumes} | ${witness(APPROVED, r)} | ${trouble ? 'BROKEN' : 'ok'} | ${r.section} |`,
     );
@@ -70,7 +77,7 @@ function map() {
   console.log(
     `\nok = in the contract, each of the ${cases} pairs of a command and a situation an order can get to has an answer that no requirement forbids; in the code, ${steps} steps in every history of up to 5 commands, none against the requirement.`,
   );
-  return problems.length + failures.size;
+  return found.length + failures.size;
 }
 
 function all() {

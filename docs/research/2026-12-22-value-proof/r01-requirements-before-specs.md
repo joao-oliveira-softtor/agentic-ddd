@@ -40,10 +40,10 @@ For the third column we read [Rattle](https://github.com/anthropics/rattle/tree/
 | --- | --- | --- |
 | `only-if` | "confirm is refused unless paid is yes" | everything is accepted |
 | `must-accept` | "confirm is always accepted when status is pending and paid is yes" | refusing in one situation is correct |
-| `changes` | "after confirm: status is confirmed" | saying yes and doing something else is correct |
+| `changes` | "after confirm: status is confirmed" | saying yes and changing nothing can pass |
 | `can-reach` | "some order gets to: status is confirmed" | the goal can become impossible with nobody noticing |
 
-`must-accept` and `can-reach` are the promises. **Without both, refusing everything is correct.** We removed a fifth kind, "never", because no requirement used it.
+`must-accept` and `can-reach` are the promises. **Without both, refusing everything is correct.** We removed a fifth kind, "never": no requirement used it, and the review showed that it gave a wrong answer at the start of an order.
 
 A condition is a list of accepted values for each field. There is no "or" between fields, no arithmetic and no function: less to express, less to review.
 
@@ -52,7 +52,7 @@ A condition is a list of accepted values for each field. There is no "or" betwee
 From the root of the repository, with `D=docs/research/2026-12-22-value-proof/r01`:
 
 ```sh
-bun $D/check.ts all                       # 0.2 s: the 14 cases, and whether each ends as it should
+bun $D/check.ts all                       # 0.2 s: the 15 cases, and whether each ends as it should
 bun $D/check.ts map                       # the map below
 bun $D/check.ts contract contradiction    # exit 1
 bun $D/check.ts contract unreachable      # exit 1
@@ -129,13 +129,13 @@ The witness of a line is a step that only this requirement forbids, in a situati
 
 ## How the generator is kept from weakening the obligation
 
-The approved table is the reference, and `weakerThan` compares what each version **allows**, not how it is written. If the generator rewrites R1 so that `paid` can be yes or no and keeps the text of the client:
+The approved table is the reference, and `check.ts change` compares what each version **allows**, not how it is written. If the generator rewrites R1 so that `paid` can be yes or no and keeps the text of the client:
 
 ```
 now allowed: confirm when status pending, paid no: accepted, then status confirmed, paid no
 ```
 
-Any newly allowed step is refused until the owner approves it again. So is a requirement that is missing or appears twice, and any change in a goal (`can-reach`), in the words, in the assumptions or in the start. If the generator cannot satisfy a requirement, the right output is "R1 is open, because...", never another R1.
+Any newly allowed step is refused until the owner approves it again. So is a requirement that is missing or appears twice, and any change in a goal (`can-reach`), in the words, in the assumptions or in the start. The command also looks for contradictions and unreachable goals in the new version, because a stricter rule can make a goal impossible without weakening anything. If the generator cannot satisfy a requirement, the right output is "R1 is open, because...", never another R1.
 
 For steps this is complete, because all of them are listed. Goals are not steps, so there the command only compares the text of the predicate. The review of this note found that hole: the first version accepted a goal rewritten as "any situation". Two things stay outside. Changing the list of fields and values is another model, to be approved from the beginning. And the approved table has to live where the generator cannot write.
 
@@ -169,7 +169,7 @@ So the rule "confirming requires payment" already fits in the framework, if paym
 - One invented order, small, written by the same person who wrote the checker. That it works for the two real projects of #359 is a **hypothesis**. Those projects are sealed and were not opened.
 - Nobody outside read the sentences. That a client approves them more easily than a formula is a **hypothesis**; it has to be tried with a real person.
 - The four kinds do not speak of numbers, of order between rules, of time ("within 24 hours") or of several orders at once ("at most 3 per client"). With two fields there are 6 situations; with ten fields of four values there are more than a million, and listing stops being the right tool.
-- The checker is a program, and is not itself proved. Its evidence is the 14 cases, 11 of them made to fail, and a reviewer who tried to defeat it and did, twice; both holes are closed.
+- The checker is a program, and is not itself proved. Its evidence is the 15 cases, 12 of them made to fail, and a reviewer who tried to defeat it and did, three times. Those holes are closed; others may exist.
 - The check of the code sees only what `see()` shows. A hidden state that acts only from the sixth command on would go unnoticed.
 
 ## Recommendation (preference)

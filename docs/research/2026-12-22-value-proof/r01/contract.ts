@@ -192,6 +192,15 @@ export const EMPTIED_GOAL = replace('R11', {
   kind: 'can-reach',
   situation: {},
 });
+/** Nothing is weaker, and the goal of R11 becomes impossible. */
+export const IMPOSSIBLE_GOAL = add(
+  need(
+    'R14',
+    'Only cancelled orders are confirmed.',
+    { kind: 'only-if', command: 'confirm', when: { status: ['cancelled'] } },
+    'Order / confirm',
+  ),
+);
 /** A second R1 with other words, next to the approved one. */
 export const REPEATED_ID: Contract = {
   ...APPROVED,
