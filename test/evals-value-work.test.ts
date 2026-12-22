@@ -908,6 +908,26 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       WORK_TIMEOUT_MS,
     );
     test(
+      'a check has no network',
+      async () => {
+        const server = Bun.serve({
+          hostname: '127.0.0.1',
+          port: 0,
+          fetch: () => new Response('reached'),
+        });
+        const ask = `bun -e 'console.log(await (await fetch("${server.url.href}")).text())'`;
+        const played = await play('P', [
+          act(write('work/01-first.md', `depends:\ncheck: ${ask}; false`)),
+          act('true'),
+          act('true'),
+        ]).finally(() => server.stop(true));
+        const { prompt } = played.requests[2]!;
+        expect(prompt).toContain('Previous attempt failure');
+        expect(prompt).not.toContain('reached');
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
       'a plan with no task is told to the second look',
       async () => {
         const played = await play('P', [
