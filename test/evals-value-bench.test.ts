@@ -2,6 +2,7 @@ import { afterAll, expect, spyOn, test } from 'bun:test';
 import {
   appendFile,
   copyFile,
+  mkdir,
   readFile,
   rm,
   writeFile,
@@ -19,6 +20,7 @@ import {
   runFolder,
   stateOf,
 } from '../scripts/evals/value-campaign';
+import type { Dataset } from '../scripts/evals/value-closed';
 import { entriesOf } from '../scripts/evals/value-evidence';
 import { main, type Tools } from '../scripts/evals/value-main';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
@@ -122,6 +124,39 @@ test.skipIf(!sandboxed)(
       expect(await state()).toMatchObject({ budgetUsd: 70, lossesPerArm: 2 });
       expect(await command('status')).toBe(0);
       expect(said.at(-1)).toContain('2. sample P 1 (block 1): finished');
+
+      // The owner stops it there, and what it left is judged and read by the real judge.
+      expect(await command('judge').catch(String)).toContain('runs to do');
+      expect(await command('end', tools, '--reason', 'enough')).toBe(0);
+      expect(await command('judge')).toBe(0);
+      const out = join(folder, '../exported');
+      expect(await command('export', tools, '--out', out)).toBe(0);
+      expect(said.at(-1)).toBe(`2 systems in ${out}`);
+      const commands = await readFile(join(out, 'S01/commands.json'), 'utf8');
+      expect(commands).toContain('echo by claude-<model>');
+      expect(await command('read')).toBe(0);
+      const report = said.at(-1)!.replace('Written in ', '');
+      expect(await readFile(report, 'utf8')).toContain('2. sample P 1');
+      const dataset = JSON.parse(
+        await readFile(join(folder, 'closed/dataset.json'), 'utf8'),
+      ) as Dataset;
+      const right = { R1: true, R2: true, R3: true };
+      for (const run of dataset.runs)
+        expect(run).toMatchObject({
+          build: { ...right, R4: true },
+          final: { ...right, R5: true, R6: true },
+        });
+      const closed = await command('close', tools, '--out', out);
+      expect([closed, said.at(-1)]).toEqual([0, 'Nothing was left behind.']);
+      const dead = join(place.work, 'project-1/attempt-2/session-home-3');
+      await mkdir(dead, { recursive: true });
+      await writeFile(join(dead, 'env'), `T=${TOKEN}`);
+      expect(await command('close')).toBe(1);
+      expect(said.at(-1)!.split('\n').sort()).toEqual([
+        `left behind: ${dead}`,
+        `the token is in ${join(dead, 'env')}`,
+      ]);
+      await rm(join(place.work, 'project-1'), { recursive: true });
 
       // Nothing that was started is left behind, and nothing tells the token.
       const left: string[] = [];

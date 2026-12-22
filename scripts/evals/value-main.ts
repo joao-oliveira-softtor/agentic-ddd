@@ -24,7 +24,9 @@ import {
   stateOf,
   type State,
 } from './value-campaign';
+import { endCampaign } from './value-closed';
 import { readJson } from './value-evidence';
+import { exportFor, judge, leftIn, read, recorded } from './value-finish';
 import { PROVISIONAL_PROMPTS } from './value-prompts';
 import { orderFrom, parseOrder } from './value-schedule';
 
@@ -35,7 +37,12 @@ const USAGE = `bun run evals:value <command>
   open --campaign <new folder> --config <campaign.json> --sealed <folder> --work <new folder> --cli <file> --token <file>
   conduct --campaign <folder> [--despite-window]
   status --campaign <folder>
-  allow --campaign <folder> --reason <the owner's answer> [--budget-usd <n>] [--losses-per-arm <n>]`;
+  allow --campaign <folder> --reason <the owner's answer> [--budget-usd <n>] [--losses-per-arm <n>]
+  end --campaign <folder> --reason <the owner's answer>       no run after this
+  judge --campaign <folder>                                   shows no score
+  export --campaign <folder> --out <new folder>               the systems for the readers
+  read --campaign <folder> [--findings <file>]                what the readers found: a campaign needs it
+  close --campaign <folder> [--out <the exported folder>]     looks for the token and for what was left behind`;
 
 /** What the commands work with; a test gives its own. */
 export interface Tools {
@@ -89,6 +96,8 @@ const options = {
   token: { type: 'string' },
   seed: { type: 'string' },
   reason: { type: 'string' },
+  out: { type: 'string' },
+  findings: { type: 'string' },
   'budget-usd': { type: 'string' },
   'losses-per-arm': { type: 'string' },
   'despite-window': { type: 'boolean' },
@@ -187,6 +196,8 @@ const stateIn = async (folder: string) =>
     scheduleOf((await loadCampaign(folder)).config),
     await readJournal(folder),
   );
+const pathOf = (path: string | boolean | undefined) =>
+  typeof path === 'string' ? resolve(path) : undefined;
 const allow = (folder: string, flags: Flags) =>
   alone(folder, async () => {
     const { budgetUsd, lossesPerArm } = await stateIn(folder);
@@ -230,6 +241,46 @@ export async function main(
     .with('allow', async () => {
       await allow(await folder(), flags);
       return 0;
+    })
+    .with('end', async () => {
+      const campaign = await folder();
+      await endCampaign(
+        recorded(campaign, await loadCampaign(campaign)),
+        textOf(flags, 'reason'),
+      );
+      return 0;
+    })
+    .with('judge', async () => {
+      const campaign = await folder();
+      const { signal } = new AbortController();
+      const say = (line: string) => console.log(line);
+      await judge(campaign, await loadCampaign(campaign), signal, say);
+      return 0;
+    })
+    .with('export', async () => {
+      const campaign = await folder();
+      const out = resolve(textOf(flags, 'out'));
+      const count = await exportFor(
+        campaign,
+        await loadCampaign(campaign),
+        out,
+      );
+      console.log(`${count} systems in ${out}`);
+      return 0;
+    })
+    .with('read', async () => {
+      const campaign = await folder();
+      const findings = pathOf(flags.findings);
+      const path = await read(campaign, await loadCampaign(campaign), findings);
+      console.log(`Written in ${path}`);
+      return 0;
+    })
+    .with('close', async () => {
+      const campaign = await folder();
+      const out = pathOf(flags.out);
+      const left = await leftIn(campaign, await loadCampaign(campaign), out);
+      console.log(left.join('\n') || 'Nothing was left behind.');
+      return left.length ? 1 : 0;
     })
     .otherwise(() => {
       console.error(USAGE);

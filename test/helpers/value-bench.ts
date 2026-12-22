@@ -11,6 +11,7 @@ import type { Tools } from '../../scripts/evals/value-main';
 import {
   hashOf,
   hashTree,
+  readJson,
   writeJson,
 } from '../../scripts/evals/value-evidence';
 import type { Prompts } from '../../scripts/evals/value-prompts';
@@ -20,7 +21,8 @@ import { SAMPLE, temp, write } from './value-run';
  * A campaign with everything real but the model (#397): in place of the CLI there is a program that runs its
  * prompt as a script, in the closed area and with the token, and prints what the CLI prints.
  */
-export const TOKEN = 'sk-test-0123456789-0123456789';
+/** New each time: a copy of the repository would have a written one. */
+export const TOKEN = `sk-test-${crypto.randomUUID()}`;
 const FAKE_CLI = `#!/bin/sh
 [ "$1" = --version ] && { echo '1.0 (fake)'; exit; }
 model=; for a; do [ "$before" = --model ] && model=$a; before=$a; done
@@ -90,6 +92,13 @@ export async function realBench(prompts = SCRIPTS): Promise<RealBench> {
   const sealed = join(root, 'sealed');
   for (const name of ['p1', 'p2'])
     await cp(SAMPLE, join(sealed, name, 'one'), { recursive: true });
+  // The second project has one rule less, as the sealed ones differ.
+  const cases = join(sealed, 'p2/one/cases.json');
+  const rules = (await readJson(cases)) as { id: string }[];
+  await writeJson(
+    cases,
+    rules.filter(({ id }) => id !== 'R2'),
+  );
   const place = {
     repository,
     sealed,
