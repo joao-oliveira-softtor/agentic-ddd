@@ -92,6 +92,26 @@ function armReasons(id: string, c: Configuration | undefined): string[] {
   ];
 }
 
+/** Todo incidente aceito torna a leitura inconclusiva; rodada começada depois dele (D35) é apontada. */
+const incidentReasons = ({ incidents = [] }: CampaignReport) =>
+  incidents
+    .filter((i) => i.accepted)
+    .flatMap((i) => [
+      `${i.run}: incidente externo anotado em ${i.recordedAt}`,
+      ...i.startedAfter.map(
+        (run) =>
+          `${run}: rodada iniciada depois do incidente de ${i.recordedAt}`,
+      ),
+    ]);
+
+/** Registros posteriores ao fim da rodada: não mudam a leitura, mas ficam à vista. */
+const ignoredIncidents = ({ incidents = [] }: CampaignReport) => {
+  const ignored = incidents
+    .filter((i) => !i.accepted)
+    .map(({ run, recordedAt }) => ({ run, recordedAt }));
+  return ignored.length > 0 ? { ignoredIncidents: ignored } : {};
+};
+
 type Count =
   'finalItems' | 'initialItems' | 'corrections' | 'certifiedRuns' | 'timeouts';
 const count = (c: Configuration | undefined, key: Count) => c?.[key] ?? null;
@@ -121,6 +141,7 @@ export function classifyBundle(campaign: CampaignReport): {
   outcome: 'inconclusive' | 'recommend' | 'no-change';
   reasons: string[];
   thresholds: Record<Id, Reading>;
+  ignoredIncidents?: { run: string; recordedAt: string }[];
 } {
   const find = (id: string) =>
     campaign.configurations.find((c) => c.configuration === id);
@@ -129,6 +150,7 @@ export function classifyBundle(campaign: CampaignReport): {
   const reasons = [
     ...armReasons(BUNDLE_ARMS.b0, b0),
     ...armReasons(BUNDLE_ARMS.p0, p0),
+    ...incidentReasons(campaign),
   ];
   const thresholds = readThresholds(b0, p0);
   const outcome = match({
@@ -143,5 +165,5 @@ export function classifyBundle(campaign: CampaignReport): {
     .with({ inconclusive: true }, () => 'inconclusive' as const)
     .with({ recommend: true }, () => 'recommend' as const)
     .otherwise(() => 'no-change' as const);
-  return { outcome, reasons, thresholds };
+  return { outcome, reasons, thresholds, ...ignoredIncidents(campaign) };
 }

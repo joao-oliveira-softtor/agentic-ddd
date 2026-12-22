@@ -40,6 +40,13 @@ const file = z.strictObject({
     .refine((p) => !/[\0\r\n]/.test(p)),
   sha256: hash,
 });
+/** Queda causada de fora, anotada por quem opera a campanha (pré-registro do ciclo 23, Stopping rules). */
+const incident = z.strictObject({
+  run: z.string().min(1),
+  recordedAt: z.iso.datetime({ offset: true }),
+  description: z.string().regex(/\S/),
+  evidence: file,
+});
 export const campaignSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -65,6 +72,7 @@ export const campaignSchema = z
         }),
       )
       .min(1),
+    incidents: z.array(incident).min(1).optional(),
   })
   .superRefine((c, ctx) => {
     const ids = new Set<string>(),
@@ -79,6 +87,11 @@ export const campaignSchema = z
       ids.add(r.id);
       slots.add(slot);
     }
+    if (c.incidents?.some((i) => !ids.has(i.run)))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Incident names no campaign slot',
+      });
     const repetitions = c.repetitionsPerConfiguration ?? 3;
     if (c.runs.some((r) => r.repetition > repetitions))
       ctx.addIssue({
@@ -875,6 +888,41 @@ function grouping({ slot, report }: Executed) {
     observed,
   };
 }
+/** Campo `incidents` do agregado; sem ele no índice, nada é acrescentado. */
+async function checkedIncidents(
+  root: string,
+  records: z.infer<typeof incident>[] | undefined,
+  executed: readonly Executed[],
+) {
+  return (
+    records && {
+      incidents: await Promise.all(
+        records.map((r) => checkIncident(root, r, executed)),
+      ),
+    }
+  );
+}
+/**
+ * Confere a evidência. `accepted`: o registro não é posterior ao `finishedAt` do relatório do slot (é
+ * anterior, portanto, ao resultado); depois disso é mantido e não conta. Um registro anterior ao próprio
+ * relatório continua valendo. `startedAfter`: slots iniciados depois de um registro aceito (D35).
+ */
+async function checkIncident(
+  root: string,
+  record: z.infer<typeof incident>,
+  executed: readonly Executed[],
+) {
+  await checkedFile(root, record.evidence);
+  const at = Date.parse(record.recordedAt);
+  const own = executed.find((r) => r.slot.id === record.run)?.report;
+  const accepted = !own || at <= Date.parse(own.finishedAt);
+  const later = executed.filter((r) => Date.parse(r.report.startedAt) > at);
+  return {
+    ...record,
+    accepted,
+    startedAfter: accepted ? later.map((r) => r.slot.id) : [],
+  };
+}
 export async function aggregateCampaign(path: string) {
   const indexBytes = await bytes(resolve(path));
   const index = campaignSchema.parse(JSON.parse(indexBytes.toString()));
@@ -979,6 +1027,7 @@ export async function aggregateCampaign(path: string) {
             ),
         })),
       })),
+    ...(await checkedIncidents(root, index.incidents, executed)),
   };
 }
 export type CampaignReport = Awaited<ReturnType<typeof aggregateCampaign>>;

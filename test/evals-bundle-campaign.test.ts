@@ -148,6 +148,59 @@ test('the runbook runs the slots in the order of the index and cites files that 
     expect(await Bun.file(join(import.meta.dir, '..', path)).exists()).toBe(true);
 });
 
+/** The bash blocks of one runbook section, as the operator pastes them. */
+const runbookBlocks = async (heading: string) => {
+  const text = await textOf('RUNBOOK.md');
+  const section = text.slice(text.indexOf(heading)).split(/\n##+ /)[0]!;
+  return [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]!);
+};
+
+bunTest.skipIf(process.platform === 'win32')('the runbook incident and record-the-slot commands, as written', async () => {
+  const [save, record] = (await runbookBlocks('### Outside incident')) as [string, string];
+  const [step6] = (await runbookBlocks('## 6. Record the slot')) as [string];
+  const run = await mkdtemp(join(tmpdir(), 'eval-runbook-'));
+  const bash = (script: string) =>
+    Bun.spawnSync(['bash', '-c', script], { env: { ...process.env, RUN: run } });
+  const incident = (id: string, what: string, between = '') =>
+    bash(`${save.replace(/^ID=.*$/m, `ID=${id}`)}${between}\n${record.replace(/^WHAT=.*$/m, `WHAT='${what}'`)}`);
+  const index = () => readFile(join(run, 'index.json'), 'utf8');
+  try {
+    expect(save).toMatch(/^ID= /m);
+    expect(record).toMatch(/^WHAT= /m);
+    await cp(join(DIR, 'index.json'), join(run, 'index.json'));
+    const untouched = await index();
+    for (const [refused, why] of [
+      [incident('p0r1', 'no memory'), 'no slot "p0r1"'],
+      [incident('p0-r1', '  '), 'WHAT is empty'],
+      [incident('p0-r1', 'no memory', ': > "$RUN/$EVIDENCE"'), 'is empty'],
+      [incident('', 'no memory'), 'no slot ""'],
+    ] as const) {
+      expect(refused.exitCode).not.toBe(0);
+      expect(refused.stderr.toString()).toContain(why);
+      expect(await index()).toBe(untouched);
+    }
+    const done = incident('p0-r1', 'no memory');
+    expect(done.exitCode).toBe(0);
+    const [entry] = campaignSchema.parse(JSON.parse(await index())).incidents!;
+    expect(entry!.run).toBe('p0-r1');
+    expect(sha(await readFile(join(run, entry!.evidence.path), 'utf8'))).toBe(entry!.evidence.sha256);
+    expect(done.stdout.toString().trim().split('\n').at(-1)).not.toContain(run);
+    await mkdir(join(run, 'runs/b0-r1'), { recursive: true });
+    await writeFile(join(run, 'runs/b0-r1/report.json'), '{}');
+    expect(bash(step6).exitCode).toBe(0);
+    const after = campaignSchema.parse(JSON.parse(await index()));
+    expect(after.incidents).toEqual([entry!]);
+    expect(after.runs[0]!.result.status).toBe('executed');
+    const executed = await index();
+    const late = incident('b0-r1', 'no memory');
+    expect(late.stderr.toString()).toContain('already recorded');
+    expect(await index()).toBe(executed);
+    expect(await Bun.file(join(run, 'index.json.tmp')).exists()).toBe(false);
+  } finally {
+    await rm(run, { recursive: true, force: true });
+  }
+});
+
 test('r1 and r2 are the same text, for each arm', async () => {
   for (const arm of ['b0', 'p0'])
     expect(await textOf(`manifests/${arm}-r1.json`)).toBe(
@@ -176,7 +229,7 @@ test('the pre-registration cites the sha256 of every frozen P0 test module', asy
 test('the pre-registration (0.3.1) states the P0 oracle and its limit; the six P0 hashes are unchanged', async () => {
   const text = await textOf('PREREGISTRATION.md');
   expect(text).toContain(
-    '- M5, P0 tests visible (manager\'s choice, open for review): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.',
+    '- M5, P0 tests visible (manager\'s choice; signed by the owner on 2026-12-21): the P0 tests are given to the model because they define the Python API, and the model may run them; acceptance is decided by a private oracle in the harness process, which runs the submitted package in a sandboxed child through a frozen driver with fresh inputs per verification, so the submission cannot choose the result. T8 stays descriptive and outside rule 2.',
   );
   expect(text).toContain(
     '- P0 oracle limit: the child can answer the oracle by any code path, so the oracle checks behaviour on fresh inputs, not that `tasks/` exposes the Python API: a `tasks/` that answers the requests without the API names is accepted, as long as its behaviour on the drawn inputs is right.',
@@ -190,6 +243,24 @@ test('the pre-registration (0.3.1) states the P0 oracle and its limit; the six P
     '6ab6fb2830f9a21195dcbc1cfe28cf1b239b6a5b876cc1a50136702bd1d7a894',
     'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
   ]);
+});
+
+test('the pre-registration (0.3.3) has the outside-incident rule and nothing left open from 0.3.2', async () => {
+  const text = await textOf('PREREGISTRATION.md');
+  expect(text).toContain('Version: 0.3.3');
+  expect(text).toContain('- Outside incident (owner, 2026-12-21): ');
+  expect(text).toContain('- A recorded incident stops the campaign after that slot, even if the run completes');
+  expect(text).toContain('or a recorded outside incident (see Stopping rules)');
+  expect(text).toContain('the moment must not be later than the report\'s `finishedAt`');
+  expect(text).toContain('Signed by the owner on 2026-12-21: the points listed in the 0.3.3 entry of the change log.');
+  expect(text).toContain(
+    'Scope of the result (owner, 2026-12-21): this arm is the flow of a user of the product (apply the bundle and implement from it), so the result answers whether Haiku implements from the applied bundle, not from the bundle\'s texts alone.',
+  );
+  expect(text).not.toContain('may claim the latter');
+  expect(text).toContain('whoever operates the campaign sees the output of the run while it runs');
+  for (const stale of ['not signed by the owner', "Open for the owner's signature", '(manager\'s choice, open for review)', 'not yet confirmed'])
+    expect(text).not.toContain(stale);
+  expect(text).not.toMatch(/open for review/i);
 });
 
 test('the pre-registration cites the configuration, model, sourceRef, budget and the 40 invocations', async () => {
@@ -650,7 +721,7 @@ test('P0 audit: a link anywhere under tasks/, or tasks/ itself as a link, is a f
 });
 
 /** The four rehearsal reports as `completed` results of a temp campaign, read by the bundle rule. */
-async function rehearsedIndex(name: string, notRun: string[] = []) {
+async function rehearsedIndex(name: string, notRun: string[] = [], incidents?: unknown) {
   const runs = [];
   for (const id of IDS) {
     const manifestText = JSON.stringify(await rehearsalManifest('HEAD', id));
@@ -673,15 +744,15 @@ async function rehearsedIndex(name: string, notRun: string[] = []) {
   const path = join(out, `index-${name}.json`);
   await writeFile(
     path,
-    JSON.stringify({ schemaVersion: 1, id: 'cycle-23-bundle-rehearsal', repetitionsPerConfiguration: 2, runs }),
+    JSON.stringify({ schemaVersion: 1, id: 'cycle-23-bundle-rehearsal', repetitionsPerConfiguration: 2, runs, incidents }),
   );
   return path;
 }
 
 /** `evals:aggregate` as the operator runs it: the written files, read back from disk. */
-async function aggregated(name: string, notRun: string[] = []) {
+async function aggregated(name: string, notRun: string[] = [], incidents?: unknown) {
   const dir = join(out, `aggregate-${name}`);
-  expect(await main(['--campaign', await rehearsedIndex(name, notRun), '--out', dir])).toBe(0);
+  expect(await main(['--campaign', await rehearsedIndex(name, notRun, incidents), '--out', dir])).toBe(0);
   const text = await readFile(join(dir, 'reading.json'), 'utf8');
   const { artifacts } = JSON.parse(await readFile(join(dir, 'artifact-manifest.json'), 'utf8')) as {
     artifacts: { path: string; sha256: string; bytes: number }[];
@@ -709,6 +780,16 @@ test('rehearsal aggregate: the written reading is recommend with cost, no-change
   expect(all.thresholds.T8).toEqual({ value: 8, met: true });
   expect(all.thresholds.T2.value).toBeGreaterThan(0);
   expect(all.thresholds.T2.met).toBe(true);
+
+  // A record taken while b0-r1 ran (D35: the later slots are named too); the reading only gets more conservative.
+  const { startedAt } = JSON.parse(await readFile(join(out, 'runs/b0-r1/report.json'), 'utf8')) as EvalReport;
+  await writeFile(join(out, 'incident.txt'), 'oom');
+  const outage = await aggregated('incident', [], [
+    { run: 'b0-r1', recordedAt: startedAt, description: 'outage', evidence: { path: 'incident.txt', sha256: sha('oom') } },
+  ]);
+  expect(outage.outcome).toBe('inconclusive');
+  expect(outage.reasons[0]).toBe(`b0-r1: incidente externo anotado em ${startedAt}`);
+  expect(outage.thresholds).toEqual(all.thresholds);
 
   const skipped = await aggregated('skip', ['p0-r2']);
   expect(skipped.outcome).toBe('inconclusive');

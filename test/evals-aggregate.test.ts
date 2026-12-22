@@ -6,12 +6,14 @@ import { dirname, join } from 'node:path';
 import { stableStringify } from '@agentic-ddd/compiler';
 import {
   aggregateCampaign,
+  campaignSchema,
   controlMetrics,
   itemGatesGreen,
   main,
   nearestRank,
   renderAggregate,
 } from '../scripts/evals/aggregate';
+import { classifyBundle } from '../scripts/evals/bundle-reading';
 import { sha256 } from '../scripts/evals/isolation';
 import { computeMetrics, writeReport } from '../scripts/evals/report';
 import {
@@ -1077,4 +1079,100 @@ test('a bundle campaign gets reading.json, listed with its hash and announced', 
     sha256: sha256(text),
     bytes: Buffer.byteLength(text),
   });
+});
+
+const incidentAt = (recordedAt: string, run = 'run-1') => ({
+  run,
+  recordedAt,
+  description: 'outage',
+  evidence: { path: 'dmesg.txt', sha256: sha256('oom') },
+});
+async function annotate(
+  fixture: Awaited<ReturnType<typeof campaign>>,
+  incidents: unknown,
+) {
+  await writeFile(join(fixture.root, 'dmesg.txt'), 'oom');
+  await writeFile(
+    fixture.path,
+    JSON.stringify({ ...fixture.index, incidents }),
+  );
+}
+test('the index refuses an incident without a slot, without a time zone, with an extra field or an empty list', async () => {
+  const { index } = await campaign(0);
+  const at = '2026-12-21T10:00:00Z';
+  const parse = (incidents: unknown) =>
+    campaignSchema.safeParse({ ...index, incidents }).success;
+  expect(parse([incidentAt(at)])).toBe(true);
+  expect(parse([incidentAt('2026-12-21T10:00:00-03:00')])).toBe(true);
+  expect(parse([incidentAt(at, 'run-9')])).toBe(false);
+  expect(parse([incidentAt('2026-12-21T10:00:00')])).toBe(false);
+  expect(parse([{ ...incidentAt(at), note: 'x' }])).toBe(false);
+  expect(parse([{ ...incidentAt(at), description: '' }])).toBe(false);
+  expect(parse([{ ...incidentAt(at), description: '  ' }])).toBe(false);
+  expect(parse([])).toBe(false);
+});
+test('an incident of a run slot is accepted up to the report finishedAt, as instants; after it is kept, not accepted', async () => {
+  const f = await campaign(1);
+  await mutate(f, (r) => {
+    r.startedAt = '2026-12-21T10:00:00.000Z';
+    r.finishedAt = '2026-12-21T11:00:00.000Z';
+  });
+  for (const at of [
+    '2026-12-21T10:00:00.000Z',
+    '2026-12-21T11:00:00.000Z',
+    // 10:30 UTC: outside the window as text, inside as an instant.
+    '2026-12-21T07:30:00-03:00',
+  ]) {
+    await annotate(f, [incidentAt(at)]);
+    expect((await aggregateCampaign(f.path)).incidents).toEqual([
+      { ...incidentAt(at), accepted: true, startedAfter: [] },
+    ]);
+  }
+  // Earlier than the slot's own start: still accepted, and the slot is named as started after it (D35).
+  const before = '2026-12-21T09:59:59.999Z';
+  await annotate(f, [incidentAt(before)]);
+  expect((await aggregateCampaign(f.path)).incidents).toEqual([
+    { ...incidentAt(before), accepted: true, startedAfter: ['run-1'] },
+  ]);
+  for (const at of [
+    '2026-12-21T11:00:00.001Z',
+    // 13:30 UTC: inside as text, after the end as an instant.
+    '2026-12-21T10:30:00-03:00',
+  ]) {
+    await annotate(f, [incidentAt(at)]);
+    expect((await aggregateCampaign(f.path)).incidents).toEqual([
+      { ...incidentAt(at), accepted: false, startedAfter: [] },
+    ]);
+  }
+});
+test('an incident of a slot without a report keeps making the reading inconclusive after the slot runs', async () => {
+  const at = '2020-01-01T00:00:00Z';
+  for (const executed of [1, 2]) {
+    const f = await campaign(executed);
+    await annotate(f, [incidentAt(at, 'run-2')]);
+    const report = await aggregateCampaign(f.path);
+    expect(report.incidents![0]).toMatchObject({
+      accepted: true,
+      startedAfter: executed === 1 ? ['run-1'] : ['run-1', 'run-2'],
+    });
+    const reading = classifyBundle(report);
+    expect(reading.outcome).toBe('inconclusive');
+    expect(reading.reasons).toContain(
+      `run-2: incidente externo anotado em ${at}`,
+    );
+  }
+});
+test('an incident needs its evidence; a not_run slot has no window; a run started later is listed', async () => {
+  const f = await campaign(1);
+  const early = incidentAt('2020-01-01T00:00:00Z', 'run-2');
+  await annotate(f, [early]);
+  expect((await aggregateCampaign(f.path)).incidents).toEqual([
+    { ...early, accepted: true, startedAfter: ['run-1'] },
+  ]);
+  await writeFile(join(f.root, 'dmesg.txt'), 'other');
+  await rejectsIndex(f.path, 'Hash mismatch: dmesg.txt');
+});
+test('an index without incidents gives an aggregate without the field', async () => {
+  const f = await campaign(1);
+  expect(await aggregateCampaign(f.path)).not.toHaveProperty('incidents');
 });

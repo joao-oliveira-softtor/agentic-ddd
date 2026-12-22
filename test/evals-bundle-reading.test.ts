@@ -226,3 +226,44 @@ test('custo disponível sem withoutReview: T2 sem valor, sem exceção', () => {
   );
   expect(r.thresholds.T2).toEqual({ value: null, met: null });
 });
+
+test.each([
+  ['recommend', {}],
+  ['no-change', { finalItems: 0 }],
+])(
+  'um incidente anotado torna %s inconclusivo, sem mudar limiar',
+  (outcome, b0) => {
+    const plain = classifyBundle(campaign(b0));
+    expect(plain.outcome).toBe(outcome as 'recommend');
+    const at = '2026-12-21T10:00:00Z';
+    const read = classifyBundle({
+      ...campaign(b0),
+      incidents: [
+        { run: 'b0-r1', recordedAt: at, accepted: true, startedAfter: ['p0-r1'] },
+      ],
+    } as unknown as CampaignReport);
+    expect(read).toEqual({
+      outcome: 'inconclusive',
+      reasons: [
+        `b0-r1: incidente externo anotado em ${at}`,
+        `p0-r1: rodada iniciada depois do incidente de ${at}`,
+      ],
+      thresholds: plain.thresholds,
+    });
+  },
+);
+
+test('um registro não aceito só é listado: outcome e thresholds de um no-change não mudam', () => {
+  const b0 = { finalItems: 0 };
+  const plain = classifyBundle(campaign(b0));
+  expect(plain.outcome).toBe('no-change');
+  expect(plain).not.toHaveProperty('ignoredIncidents');
+  const at = '2026-12-21T10:00:00Z';
+  const late = { run: 'b0-r1', recordedAt: at };
+  expect(
+    classifyBundle({
+      ...campaign(b0),
+      incidents: [{ ...late, accepted: false, startedAfter: [] }],
+    } as unknown as CampaignReport),
+  ).toEqual({ ...plain, ignoredIncidents: [late] });
+});
