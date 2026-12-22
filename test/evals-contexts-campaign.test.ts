@@ -1,6 +1,15 @@
 import { expect, test as bunTest } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  cp,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { campaignSchema, main } from '../scripts/evals/aggregate';
@@ -207,6 +216,10 @@ function checkCampaign({ text, runbook, index, manifests }: CampaignFiles) {
   );
   expect(numbers).toHaveLength(Object.keys(expectedNumbers()).length);
   for (const row of numbers) expect(row[4] !== '').toBe(signed);
+  // A signed text must not still say that nothing is.
+  expect(
+    /nothing in this file is signed|None of these is signed/.test(text),
+  ).toBe(!signed);
 
   const arms = rows(text, '## 1. Question').filter((r) => r.length === 5);
   expect(arms.map((r) => r.slice(0, 4))).toEqual(
@@ -411,9 +424,17 @@ linuxTest(
       // The two edits the runbook leaves to a person.
       const text = files.text
         .replace(/^Status: PROPOSED.*$/m, 'Status: SIGNED by the owner.')
+        .replace('None of these is signed. ', '')
         .replaceAll('| manager | |', '| manager | #340 |');
       checkCampaign({ ...files, text });
       refusesEachDivergence({ ...files, text });
+      for (const left of [
+        'None of these is signed.',
+        'nothing in this file is signed',
+      ])
+        expect(() =>
+          checkCampaign({ ...files, text: `${text}\n${left}\n` }),
+        ).toThrow();
     }),
 );
 
@@ -438,6 +459,85 @@ linuxTest('runbook: the incident commands, as written', () =>
     );
     expect(incidents!.map((i) => i.run)).toEqual(['sonnet-r2']);
   }),
+);
+
+/** Step 5's function, run over the run folder as `spent` does after each slot. */
+const spent = async (run: string) => {
+  const [define] = (await blocks('## 5. Run one slot')) as [string];
+  const done = bash(`${define}\nspent`, { RUN: run });
+  expect(done.code).toBe(0);
+  return done.out;
+};
+const STOP = 'BUDGET CANNOT BE CHECKED: stop and ask the owner\n';
+
+linuxTest(
+  'runbook: an unchecked budget gives no total and ends in the stop line',
+  () =>
+    inTemp(async (run) => {
+      const report = (usage: object) =>
+        JSON.stringify({
+          status: 'completed',
+          invocations: 1,
+          provenance: { sourceCommit: 'x', adapters: {} },
+          benchmarks: [{ items: [{ attempts: [{ execution: { usage } }] }] }],
+        });
+      const priced = { byModel: { m: { reportedCostUSD: 0.5 } } };
+      const write = async (slot: string, text?: string) => {
+        await mkdir(join(run, 'runs', slot), { recursive: true });
+        if (text) await writeFile(join(run, 'runs', slot, 'report.json'), text);
+      };
+      await write('haiku-r1', report(priced));
+      expect(await spent(run)).toEndWith('reported so far, US$: 0.5\n');
+      for (const bad of [
+        undefined,
+        report({}),
+        report({ byModel: { m: {} } }),
+        report({ ...priced, requests: { status: 'unreconciled' } }),
+      ]) {
+        await rm(join(run, 'runs/sonnet-r1'), { recursive: true, force: true });
+        await write('sonnet-r1', bad);
+        const out = await spent(run);
+        expect(out).toEndWith(`reported so far, US$: INCOMPLETE\n${STOP}`);
+      }
+    }),
+);
+
+linuxTest(
+  'runbook: the leftovers of a killed run are found by name, without the token',
+  () =>
+    inTemp(async (dir) => {
+      const [, search] = (await blocks('## 8. Close')) as [string, string];
+      const run = join(dir, 'run');
+      const temp = join(dir, 'temp');
+      const hourAgo = new Date(Date.now() - 3600000);
+      const put = async (path: string, text: string) => {
+        await mkdir(join(path, '..'), { recursive: true });
+        await writeFile(path, text);
+      };
+      await put(join(temp, 'eval-guard-old/a'), 'sentinel-token');
+      await utimes(join(temp, 'eval-guard-old'), hourAgo, hourAgo);
+      await put(join(run, 'manifests/haiku-r1.json'), '{}');
+      await utimes(
+        join(run, 'manifests/haiku-r1.json'),
+        hourAgo,
+        new Date(Date.now() - 1000),
+      );
+      await put(join(temp, 'agentic-eval-new/held'), 'sentinel-token');
+      await put(join(temp, 'eval-probe-new/clean'), 'nothing');
+      await put(join(temp, 'other-new/held'), 'sentinel-token');
+      const { out } = bash(search, {
+        RUN: run,
+        TMPDIR: temp,
+        CLAUDE_CODE_OAUTH_TOKEN: 'sentinel-token',
+      });
+      expect(out.trim().split('\n').sort()).toEqual(
+        [
+          `LEFT: ${join(temp, 'agentic-eval-new')}`,
+          join(temp, 'agentic-eval-new/held'),
+          `LEFT: ${join(temp, 'eval-probe-new')}`,
+        ].sort(),
+      );
+    }),
 );
 
 /** Synthetic usage (the real run measures it); the uncached input tells the attempts apart. */
@@ -644,13 +744,9 @@ linuxTest(
         );
 
         // Step 5's budget lines, over the two reports.
-        const [slot] = (await blocks('## 5. Run one slot')) as [string];
-        const spent = bash(`${slot.split(/^slot haiku-r1$/m)[0]}\nspent`, {
-          RUN: run,
-        });
-        expect(spent.code).toBe(0);
-        expect(spent.out).not.toContain('CANNOT BE CHECKED');
-        expect(spent.out).toMatch(/reported so far, US\$: 0\.01[56]/);
+        const budgetLines = await spent(run);
+        expect(budgetLines).not.toContain('CANNOT BE CHECKED');
+        expect(budgetLines).toMatch(/reported so far, US\$: 0\.015/);
 
         const [extract] = (await blocks('## 7. Read the submissions')) as [
           string,
@@ -658,6 +754,21 @@ linuxTest(
         expect(bash(extract, { RUN: run }).out).toContain(
           '13 accepted submissions',
         );
+        // The reviewer's copy: outside the run folder, the submissions and nothing else.
+        const [, copy] = (await blocks('## 7. Read the submissions')) as [
+          string,
+          string,
+        ];
+        const home = await mkdtemp(join(tmpdir(), 'eval-reviewer-'));
+        try {
+          const given = bash(copy, { RUN: run, HOME: home }).out.trim();
+          expect(given).toStartWith(`${home}/cycle-24-review.`);
+          expect((await readdir(given)).sort()).toEqual(
+            (await readdir(join(run, 'review'))).sort(),
+          );
+        } finally {
+          await rm(home, { recursive: true, force: true });
+        }
         const key = JSON.parse(
           await readFile(join(run, 'review-key.json'), 'utf8'),
         ) as { file: string; run: string; item: string; attempt: number }[];
