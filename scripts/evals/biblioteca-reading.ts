@@ -35,7 +35,7 @@ export const BIBLIOTECA_READING = {
       2,
       'Haiku below Sonnet on the 20 single-context item-runs',
     ),
-    deskGap: registered('max', 1, 'Haiku below Sonnet on the 4 desk item-runs'),
+    deskGap: registered('max', 0, 'Haiku below Sonnet on the 4 desk item-runs'),
     sonnetSingleContext: registered('min', 18, 'Sonnet accepted of the 20'),
     sonnetDesk: registered('min', 3, 'Sonnet accepted of the 4'),
     costRatio: registered(

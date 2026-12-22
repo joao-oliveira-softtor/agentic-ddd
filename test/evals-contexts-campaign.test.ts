@@ -286,6 +286,7 @@ const editText =
 
 const DIVERGENCES: Record<string, (f: CampaignFiles) => CampaignFiles> = {
   threshold: editText('text', 'at most 2 |', 'at most 3 |'),
+  'desk threshold': editText('text', 'at most 0 |', 'at most 1 |'),
   minimum: editText('text', 'at least 18 |', 'at least 17 |'),
   'cost ratio': editText('text', 'at most 0.5 |', 'at most 0.6 |'),
   'calls in total': editText('text', '| 112 |', '| 111 |'),

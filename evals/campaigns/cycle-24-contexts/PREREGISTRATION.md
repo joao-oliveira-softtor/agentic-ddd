@@ -48,7 +48,7 @@ None of these is signed. The last column is filled when the owner signs.
 | `skillTimeoutMs` | 120000 | as cycle 23; no skill case runs here | manager | |
 | `totalTimeoutMs` | 12000000 | per run: 14 x 10 min + 60 min | manager | |
 | `singleContextGap` | at most 2 | Haiku below Sonnet on the 20 single-context item-runs (5 items x 4). The 2026-12-14 rule "tolerate 1 item below Sonnet" was made for 8 | manager | |
-| `deskGap` | at most 1 | Haiku below Sonnet on the 4 desk item-runs: the same rule on a smaller group | manager | |
+| `deskGap` | at most 0 | Haiku below Sonnet on the 4 desk item-runs: it may not be below. With only 4, a single chance error changes the conclusion | owner (the manager proposed 1) | |
 | `sonnetSingleContext` | at least 18 | Sonnet accepted of the 20; below it the project is not fit to measure | manager | |
 | `sonnetDesk` | at least 3 | Sonnet accepted of the 4 desk item-runs; same reason | manager | |
 | `costRatio` | at most 0.5 | Haiku over Sonnet, cost per accepted item of the 6 threshold items; signed in cycle 23 for another base | manager | |
@@ -90,7 +90,7 @@ A judge that was started and then killed at its 120 s limit is counted as `judge
 4. `single-context-only`: Haiku misses `deskGap`.
 5. `implements`: none of the above, item by item with the neighbours ready.
 
-All four acceptance thresholds use the **final** acceptance. The desk has its own threshold because it is the only counted item that crosses contexts. So `implements` is possible with Haiku at 16 of 20 and 2 of 4, if Sonnet has 18 and 3. The 18 and the 3 are choices, not computed. `costRatio` is stated apart and never changes the outcome. The delivery is in no threshold.
+All four acceptance thresholds use the **final** acceptance. The desk has its own threshold because it is the only counted item that crosses contexts. On the desk Haiku may not be below Sonnet, so `implements` is possible with Haiku at 16 of 20 and 3 of 4, if Sonnet has 18 and 3. The 18 and the 3 are choices, not computed. `costRatio` is stated apart and never changes the outcome. The delivery is in no threshold.
 
 **Rule of the reading (cost).** A cost that is unavailable or only a lower bound in any of the 6 threshold items (the 5 single-context items and the desk), in either arm, makes the reading inconclusive. A timeout only on the delivery does not. The delivery cost is published apart, marked as a lower bound when it is one. An infrastructure failure in any attempt, the delivery included, makes the reading inconclusive.
 
