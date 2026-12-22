@@ -132,9 +132,9 @@ The four conditions of the last two lines:
 Without the numbers, an answer says too much. What follows is in the text of the answer or in the data next to it, and the averages are always in the text. The words never say "proved".
 
 - **If a run is missing**, only how many runs each of the two teams has. No average, duel, swap or cost of that comparison is printed.
-- **first and quality:** both averages and the gain, in the two projects together and in each; duels won, tied and lost; the number of the 1,024 swaps for each team, never without the averages; the worst run and the spread of each team in each project (standard deviation of its five runs, with n − 1), and its dead runs. In **quality**, the cost of F next to that of S too.
+- **first and quality:** both averages and the gain, in the two projects together and in each; duels won, tied and lost; the number of the 1,024 swaps for each team, and for P (or S) also with the 10 points of the conditions above, never without the averages: with these three counts the answer can be worked out again; the worst run and the spread of each team in each project (standard deviation of its five runs, with n − 1), and its dead runs. In **quality**, the cost of F next to that of S too.
 - **After "helps", "a small gain" and "harms":** "in these two projects together", and the chance that goes with the count *n* of the winner: if the order was drawn, a result this good for it would come up by luck with a chance of at most *n* in 1,024.
-- **money:** finished systems of each team (of 5 in each project, of 10 in all); the cost of a run and of a finished system, in each project and in all; the averages; what the lost attempts cost, apart. It says "equivalent API price, not what a subscription charges", and that no error rate is promised. A cost measured only in part is printed as "at least". With no finished system in a project, the cost of a finished one there is "none".
+- **money:** finished systems of each team (of 5 in each project, of 10 in all); the cost of a run and of a finished system, in each project and in all; the averages; what the lost attempts cost, apart. It says "equivalent API price, not what a subscription charges", and that no error rate is promised. A cost measured only in part is printed as "at least", in the project of that session and in all; the other project keeps its exact cost. The cost of a finished system is everything the ten runs cost (or the five of a project), finished or not, divided by the systems finished in them; if there are none, it is "none".
 - **Note on Sonnet:** if the average share of the code of F that came from Sonnet and that of P differ by more than 15 points, the first answer says which of the two had more.
 - **Note on lost attempts:** if F and P lost a different number of attempts, and the difference is more than 1, the first answer says that the chance of a wrong answer may be more than 5%.
 - **Rounding** is only for the eye: two decimals, or more if two would show a number on the wrong side of a limit (9.996 is not printed as 10.00 next to "less than 10 points").
@@ -181,6 +181,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fp-room-86` | 86 / 86 | 86 / 86 |  | `inconclusive/no-room` |
 | `fp-room-85` | 85 / 85 | 85 / 85 |  | `no-gain` |
 | `fp-room-far-below` | 0 0 86 86 86 / 0 0 86 86 86 | 86 / 86 |  | `inconclusive/no-room` |
+| `fp-large-loss-not-shown` | 82 82 82 0 0 / 82 82 82 0 0 | 70 / 70 |  | `inconclusive/not-enough-evidence` |
 | `fp-equal` | 50 / 50 | 50 / 50 |  | `no-gain` |
 | `fp-one-more` | 51 / 51 | 50 / 50 |  | `small-gain` |
 | `fp-opposite` | 56 48 60 52 48 / 68 72 60 62 60 | 64 66 66 58 62 / 52 54 54 54 58 |  | `no-gain` |
@@ -261,7 +262,7 @@ A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced
 
 | What | How | Result |
 | --- | --- | --- |
-| Every answer has a case that must get it, and a close one that must not | each case runs | 63 cases |
+| Every answer has a case that must get it, and a close one that must not | each case runs | 64 cases |
 | Each valid input gets one answer | the conditions are written apart, each with no "otherwise" and no order, and exactly one is true | 4,000 drawn campaigns, 1,296 counts of finished systems at 5 prices |
 | No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer, and checked | the same campaigns |
 | The table can fail | a contradiction, an answer that never comes out, a missing floor and an outdated table are each noticed | 8 broken versions |
@@ -275,7 +276,7 @@ This is "checked in these cases", not a proof for every input. No solver was use
 - It does not say that the rule is the right one, or that the framework helps.
 - Improving one run of F can, rarely, take away "helps": 54 times in 36,005 in R06. It comes from counting duels in swaps.
 - `harms` and `worse` have no minimum size: a steady loss under 1 point is enough. The size is printed.
-- `inconclusive/no-room` can come next to a large loss, if the loss is not steady: in `fp-room-far-below` F averages 34 points less. The same shape with P below 85% gives `no-gain`. This is the rule of R06; the owner may prefer another answer.
-- `helps` can come with no gain in one project (`fp-one-project`), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` with F ahead in one project and far behind in the other. The projects are printed.
+- Three answers can come next to a large loss, if the loss is not steady: `inconclusive/no-room` (F averages 34 points less in `fp-room-far-below`; the same shape with P below 85% gives `no-gain`), `inconclusive/not-enough-evidence` (21 less in `fp-large-loss-not-shown`) and `no-difference-shown` (14 less in `T01`). This is the rule of R06; the owner may prefer another answer. The averages are printed.
+- `helps` can come with no gain in one project (`fp-one-project`), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` or `worse` with F ahead in one project and far behind in the other. The projects are printed.
 - `cheaper` may be true of the two projects together and not of one of them. The cost by project is printed.
 - The run that dies early is cheap, and can help its team to look cheaper. Dead runs are printed.

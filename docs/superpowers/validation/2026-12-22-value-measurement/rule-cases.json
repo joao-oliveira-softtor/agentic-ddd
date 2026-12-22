@@ -467,6 +467,15 @@
       "P": [86, 86],
       "first": "inconclusive/no-room"
     },
+    {
+      "id": "fp-large-loss-not-shown",
+      "F": [
+        [82, 82, 82, 0, 0],
+        [82, 82, 82, 0, 0]
+      ],
+      "P": [70, 70],
+      "first": "inconclusive/not-enough-evidence"
+    },
     { "id": "fp-equal", "F": [50, 50], "P": [50, 50], "first": "no-gain" },
     {
       "id": "fp-one-more",
