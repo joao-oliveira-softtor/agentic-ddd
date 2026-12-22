@@ -51,7 +51,7 @@ Each run has two stages, *build* and *change*. No arm hears of the change before
 | 4. Second look | Sonnet, new session: reads requirements, code and test results, fixes the contract, lists what to redo | the same, on the plan | the same model, new session: compares the work with the requirements and fixes it |
 | 5. Redo | Haiku: what is unfinished or listed | the same | (in step 4) |
 
-**The same rules for F and P in steps 2, 3 and 5:** the check runs whatever the model answers, except "blocked"; a failed check gives one correction, with its output; "blocked" gives none and waits for step 4; work that depends on something unfinished also waits; what is unfinished after step 5 stays so, and the judge scores the system as it is.
+**The same rules for F and P in steps 2, 3 and 5:** the check runs whatever the model answers, except "blocked"; a failed check gives one correction, with its output; "blocked" gives none and waits for step 4; work that depends on something unfinished also waits; a finished task or item whose check no longer passes, because later work broke it, runs again without being listed; what is unfinished after step 5 stays so, and the judge scores the system as it is.
 
 **Who writes the rules.** Both Sonnet prompts have the same sentence: declare shapes, types and field validation; leave the other rules to Haiku. The harness publishes, for F and P, how much of the final code inside function and method bodies (tests and the wiring file apart) came from a Sonnet session. If the two shares differ by more than 15 points **(proposed)**, the first sentence adds: "part of the difference may come from Sonnet writing more of the code in F" (or in P). The outcome does not change.
 
