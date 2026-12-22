@@ -484,7 +484,12 @@ const firstRun = (
     rules: { ...value.rules, alpha: rules },
     scores,
   });
-  return official.teams.F.eachRun[0]!;
+  // All five runs of the project have these scores, and the sum has them all.
+  const [one] = official.teams.F.eachRun;
+  expect(official.teams.F.projects.alpha!.newOrAlteredWrong).toBe(
+    5 * one!.newOrAlteredWrong,
+  );
+  return one!;
 };
 
 test('T13: a kept rule that breaks is one break, and an altered one is not', () => {
@@ -567,6 +572,15 @@ test('a finding, a dead run, a missing run and a lost attempt are told apart', (
     finding: 1,
     dead: 1,
   });
+  expect(official.teams.F.projects.beta).toMatchObject({
+    runs: 4,
+    missing: 1,
+    lostAttempts: 2,
+  });
+  // Each team has its own runs in the list.
+  expect(
+    [official.teams.F, official.teams.P].map((t) => t.eachRun.length),
+  ).toEqual([9, 10]);
   expect(official.teams.P).toMatchObject({ missing: 0, lostAttempts: 1 });
   // The run with the finding counts as nothing right, so it could not break a rule.
   expect(official.teams.F.keptCouldBreak).toBe(621);
@@ -576,20 +590,33 @@ test('a finding, a dead run, a missing run and a lost attempt are told apart', (
 test('with a run missing there is no average', () => {
   const { F, P } = readValue(without(input(), 'F')).official.teams;
   expect(F.projects.beta).toMatchObject({ runs: 4, build: null, final: null });
-  expect(F.projects.alpha).toMatchObject({ build: 50, final: 50 });
+  expect(F.projects.alpha).toMatchObject({ runs: 5, build: null, final: null });
   expect([F.sonnetShare, F.costPerRunUsd, F.msPerRun]).toEqual([
     null,
     null,
     null,
   ]);
   expect(P).toMatchObject({ sonnetShare: 0.5, msPerRun: 2000 });
+  expect(P.projects.alpha.final).toBe(50);
 });
 
 test('the words about the kept rules', () => {
   const text = (F: Obeyed) => read({ F }).teams.F.preservation;
   expect(text([five(90), five(90)])).toBe(
-    'Counting every run: of 900 kept rules right after the build, 0 broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all 1000 kept rules, 900 were right at the end.',
+    'Over 10 runs, 900 kept rules counted as right after the build, and 0 of them broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all 1000 kept rules, 900 counted as right at the end.',
   );
+  // A finding hides breaks, and only the official reading does that.
+  const value = input({ F: both(90) });
+  const found = readValue({
+    ...value,
+    findings: [{ project: 'alpha', arm: 'F', run: 3 }],
+  });
+  const penalty =
+    'Runs with a confirmed finding, where every rule counts as wrong at both stages and no break shows: 1.';
+  expect(found.official.teams.F.preservation).toContain(
+    `810 counted as right at the end. ${penalty}`,
+  );
+  expect(found.withoutFindings.teams.F.preservation).not.toContain('finding');
   expect(text(both(0))).toBe(
     'Preservation was not tested: no kept rule counted as right after the build.',
   );

@@ -456,9 +456,11 @@ const outcomes = (
   ...countsOf(runs),
 });
 
-/** The averages of one team; none when a run is missing, because the others do not stand for it. */
+/** With a run missing, no average of the team is given: the other runs do not stand for it. */
+const isWhole = (own: readonly Run[]) =>
+  own.length === VALUE_READING.projects * VALUE_READING.runsPerArm;
 function averagesOf(own: readonly Run[], arm: Arm) {
-  if (own.length < VALUE_READING.projects * VALUE_READING.runsPerArm)
+  if (!isWhole(own))
     return { sonnetShare: null, costPerRunUsd: null, msPerRun: null };
   const sessions = own.flatMap((r) => r.record.sessions);
   const spent = (list: typeof sessions) => ({
@@ -491,9 +493,8 @@ function team(
   const lostBy = lost.filter((attempt) => attempt.arm === arm);
   const inProject = (project: string) => {
     const some = of(own, arm, project);
-    const whole = some.length === VALUE_READING.runsPerArm;
     const average = (score: (run: Run) => Score) =>
-      whole ? mean(some.map((r) => share(score(r)))) : null;
+      isWhole(own) ? mean(some.map((r) => share(score(r)))) : null;
     return {
       ...outcomes(
         some,

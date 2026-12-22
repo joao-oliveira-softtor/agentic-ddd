@@ -41,10 +41,19 @@ export function countsOfRun(run: CountedRun) {
 }
 type RunCounts = ReturnType<typeof countsOfRun>;
 
-function preservation(counts: Record<keyof RunCounts, number>) {
+function preservation(
+  runs: readonly CountedRun[],
+  counts: Record<keyof RunCounts, number>,
+) {
+  const taken = runs.filter(
+    (r) => r.finding && !rulesRight(r.build) && !rulesRight(r.final),
+  ).length;
+  const penalty = taken
+    ? ` Runs with a confirmed finding, where every rule counts as wrong at both stages and no break shows: ${taken}.`
+    : '';
   if (!counts.keptCouldBreak)
-    return 'Preservation was not tested: no kept rule counted as right after the build.';
-  return `Counting every run: of ${counts.keptCouldBreak} kept rules right after the build, ${counts.keptBroken} broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all ${counts.keptRules} kept rules, ${counts.keptRightAtEnd} were right at the end.`;
+    return `Preservation was not tested: no kept rule counted as right after the build.${penalty}`;
+  return `Over ${runs.length} runs, ${counts.keptCouldBreak} kept rules counted as right after the build, and ${counts.keptBroken} of them broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all ${counts.keptRules} kept rules, ${counts.keptRightAtEnd} counted as right at the end.${penalty}`;
 }
 
 /** The sums over some runs; what is true of a run counts one. */
@@ -64,5 +73,5 @@ export function countsOf(runs: readonly CountedRun[]) {
     keptRightAtEnd: total('keptRightAtEnd'),
     newOrAlteredWrong: total('newOrAlteredWrong'),
   };
-  return { ...counts, preservation: preservation(counts) };
+  return { ...counts, preservation: preservation(runs, counts) };
 }
