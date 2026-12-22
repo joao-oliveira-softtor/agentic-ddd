@@ -25,9 +25,9 @@ H is there to show what the cheap model does with no help. Two warnings: if the 
 | When | Decision |
 | --- | --- |
 | Now | Whether this is the right measurement: P as the opponent, two projects, five runs. Building the tools calls no measured model |
-| Before the pilot (task 9) | The pilot, up to US$ 60 (proposed), and the two security limits of section 6 |
-| After the pilot (task 10) | Every number marked "(proposed)", the campaign, up to US$ 200 (proposed), and a new access token |
-| At the end | Revoking the token, and what to do with 0.9.0 |
+| Before the pilot (task 9) | The pilot, up to US$ 60 (proposed), a new access token, and the two security limits of section 6 |
+| After the pilot (task 10) | Every number marked "(proposed)", and the campaign, up to US$ 200 (proposed) |
+| At the end | Revoking the token, and whether 0.9.0 is published as it is, changed or held |
 
 ## 1. What already exists and why it does not answer
 
@@ -53,21 +53,21 @@ Each run has two stages, *build* and *change*. No arm hears of the change before
 
 **The same rules for F and P in steps 2, 3 and 5:** the check runs whatever the model answers, except "blocked"; a failed check gives one correction, with its output; "blocked" gives none and waits for step 4; work that depends on something unfinished also waits; what is unfinished after step 5 stays so, and the judge scores the system as it is.
 
-**Who writes the rules.** Both Sonnet prompts have the same sentence: declare shapes, types and field validation; leave the other rules to Haiku. The harness publishes, for F and P, the share of the final lines of `src/` (tests apart) that came from a Sonnet session. If the two shares differ by more than 15 points **(proposed)**, the first sentence of the result must say so.
+**Who writes the rules.** Both Sonnet prompts have the same sentence: declare shapes, types and field validation; leave the other rules to Haiku. The harness publishes, for F and P, how much of the final code inside function and method bodies (tests and the wiring file apart) came from a Sonnet session. If the two shares differ by more than 15 points **(proposed)**, the first sentence adds: "part of the difference may come from Sonnet writing more of the code in F" (or in P). The outcome does not change.
 
 **Coordination.** In F and P a script passes the work along, with no model call. A person whose Claude session coordinates would pay more than we measure. Everything Sonnet does to declare, compile, review and repair is counted.
 
 **Same for the four:** `docs/requirements.md` (prose) and `src/contract.ts` (section 3), both read-only; a starter with TypeScript, Zod, `bun test` and typecheck; `bun run smoke`, three sample calls, so that nobody loses for wiring; the tools of cycle 24 (read, search, edit, shell); Sonnet at `medium` effort and Haiku with none; and the sentence that hidden tests will call the contract and only behaviour counts.
 
-**Only in F:** the project layout that `skills:example` creates, without its sample domain: the framework from the measured commit, its `skills/agentic-ddd` installed, and an `agentic.config.ts` whose modules Sonnet fills in. The prompt says to read the skill file. We do not use the npm package: the skill inside it names `@agentic-ddd/*` and `bun run agentic`, which an outside project does not have, so we would be measuring that mismatch.
+**Only in F:** the project layout that `skills:example` creates, with `src/` in place of `app/` and without the sample domain, its test-title rule and its `AGENTS.md` text: the framework from the measured commit, its `skills/agentic-ddd` installed, and an `agentic.config.ts` whose modules Sonnet fills in. The prompt says to read the skill file. We do not use the npm package: the skill inside it names `@agentic-ddd/*` and `bun run agentic`, which an outside project does not have, so we would be measuring that mismatch. The first sentence of the result says "in this repository's layout, not the npm install".
 
-**What Haiku may write:** in F, the item's file and its tests, as `references/manager.md` says; in P, anything under `src/`.
+**What Haiku may write:** in F, the item's file and its tests (`references/manager.md` is stricter: only the body; other edits in that file are kept and judged); in P, anything under `src/`.
 
 **Limits (proposed), equal for all:** 60 min per long session, 10 min per item or task session, 180 min for the build and 90 for the change. There is no cap on items or tasks, because the framework fixes F's number and P chooses its own.
 
 **Fairness of the arms without the framework.** A separate agent writes the prompts of P, S and H, told to make those arms as strong as it can within the steps above. Another, who does not know what we expect, lists every advantage it sees among the four prompts. The coordinator fixes each one or says why not, and the list is published. No prompt changes after the pilot, except for a defect that stops a session from running.
 
-**Asymmetries that remain:** F reads the skill and the generated files, inside its cost; F has the framework's checks and P only its own, which is what we measure; S and H keep the whole project in one session, while F and P restart per item; and the models have probably seen many plain TypeScript projects and none with this framework, as a new user's model would.
+**Asymmetries that remain:** F reads the skill and the generated files, inside its cost, and can open the skill's three sample skeletons; F has the framework's checks and P only its own, which is what we measure; S and H keep the whole project in one session, while F and P restart per item; and the models have probably seen many plain TypeScript projects and none with this framework, as a new user's model would.
 
 **Known flaws of the framework.** None is fixed first; each can only lower F's score. The README calls the decorated code the source, and the text language does not declare adapters or use-case rules yet (#275, #276), so F takes the decorator path.
 - **#351:** the missing fields do not reach F, because Sonnet writes the skeleton by hand. The criteria missing from the packet do; the script sends them along, as `references/manager.md` tells the manager to.
@@ -84,7 +84,7 @@ Each run has two stages, *build* and *change*. No arm hears of the change before
 
 | Piece | Author | Knows about |
 | --- | --- | --- |
-| Requirements, contract, three sample calls, change request, two spare packs of rules | agent A | nothing of the framework, the arms or the question; told only the size and the subjects to avoid (those of this repository) |
+| Requirements, contract, three sample calls, change request; about 15 of the 50 rules form a pack that can come out, and another pack of 15 waits outside | agent A | nothing of the framework, the arms or the question; told only the size and the subjects to avoid (those of this repository) |
 | Judge: the cases of each rule, marked build, final or both | agent B | only A's documents |
 | Reference solution, after the build and after the change | agent C | only A's documents; never sees the judge |
 | Broken variants: the final reference with one rule wrong, one per rule | agent D | the documents and the reference |
@@ -104,19 +104,24 @@ We only check counts and coverage. Where the judge and the reference disagree, A
 **First sentence, F against P (proposed), in this order:**
 
 1. **Inconclusive** if any F or P run is missing (section 6).
-2. **Helps:** F wins at least **37 of the 50** duels, its average is at least **10 points** above P's, and it is not below P in either project.
-3. **Does not help**, always with one of three endings:
-   - **"it harms":** P wins at least 37 of the 50;
-   - **"it helps, but by less than 10 points":** P would win at least 37 with a 10-point head start, yet F wins at least 37 without it;
-   - **"no gain of 10 points or more":** P would win at least 37 with the head start, and neither of the above.
+2. **Helps:** F wins at least **37 of the 50** duels, its average is at least **10 points** above P's, and it is not below P in either project. If P also wins 37 with the head start of rule 3, the two counts disagree: inconclusive.
+3. **Does not help**, always with one of three endings. The *head start* means: add 10 points to every P run and count the duels again.
+   - **"it harms":** P wins at least 37 of the 50 with no head start, and its average is above F's;
+   - **"it helps, but by less than 10 points":** F wins at least 37, but with the head start P does. The gain is probably real, and small;
+   - **"no gain of 10 points or more":** with the head start P wins at least 37, and neither of the above holds.
 4. **Inconclusive:** anything else.
 
-If 2 also meets the head-start count, the outcome is inconclusive. The last two endings need room to improve: with P averaging above **85%** in either project, a 10-point gain would hardly fit, so the outcome is inconclusive.
+The last two endings need room to improve: with P averaging above **85%** in either project, a 10-point gain would hardly fit, so the outcome is inconclusive.
 
-**Second sentence, F against S (proposed),** by the same count:
-- **Worth it, with scripted coordination:** F costs at most **80%** of S per run, and still wins at least 37 of 50 with a 10-point head start (so it is not 10 points worse).
-- **Not worth it:** S wins at least 37 of 50; or F costs the same or more and does not beat S by rule 2.
-- **Not shown:** anything else, a missing run or a cost that is only a lower bound included.
+**Second sentence, F against S (proposed).** The same duels, now between F and S. **Not shown** if any F or S run is missing. Otherwise, in this order:
+
+1. **Better than Sonnet alone, at X% of its cost:** F wins at least 37 of 50, averages at least 10 points more and is not below S in either project.
+2. **Not worth it:** S wins at least 37 of 50. If F costs at most **80%** of S and wins 37 with a 10-point head start, it adds "but cheaper, and less than 10 points worse".
+3. **Worth it:** F costs at most 80% of S per run and wins at least 37 of 50 with a 10-point head start, so it is not 10 points worse.
+4. **Not worth it:** F costs the same as S or more.
+5. **Not shown:** anything else.
+
+This sentence always says "with scripted coordination". A session cut by the time limit has only part of its cost measured. The cost is used if the missing part cannot change the answer (it can only make that arm dearer); otherwise the answer is "not shown". Both sentences are printed with the averages and the number of duels won.
 
 **Where the numbers come from:**
 
@@ -133,13 +138,13 @@ If 2 also meets the head-start count, the outcome is inconclusive. The last two 
 
 The rest of each cell is almost all "inconclusive". If 1 run in 10 collapses to zero, "helps" at 15 points and a swing of 12 falls from 76% to 50%. With 6 runs instead of 5 it would be 81%, and with 4, 65%.
 
-**Secondary numbers, with no threshold:** rules obeyed after the build; rules obeyed after the build, still in force, and broken at the end; systems with every rule right; cost and time per run, by model and step; F against H by the same count; and how many rules are wrong in F runs whose last `verify <change>`, run by the harness after each stage, said `done`. Cost is the equivalent API price of `evals/pricing.json`; the runs use a subscription.
+**Secondary numbers, with no threshold:** rules obeyed after the build; rules obeyed after the build, still in force, and broken at the end; systems with every rule right; cost and time per run, by model and step; F against H by the same count; and how many rules are wrong in F runs where `verify`, run by the harness after each stage for every change of that stage, said `done` at the end. Cost is the equivalent API price of `evals/pricing.json`; the runs use a subscription.
 
 ## 5. Difficulty: a pilot before signing
 
 The pilot runs P four times and H once on each project. F does not run on these projects before the signature, so nobody can adjust them, or F, to each other. F and P also run once on the public sample, only to see that the sessions work.
 
-- **Target (proposed):** P between 40% and 70%, which leaves room for 10 points and avoids the top. Agent A has two spare packs of about 15 rules: too easy, one goes in; too hard, one comes out. The judge is checked again and the pilot runs once more on that project. Still outside: stop and ask the owner.
+- **Target (proposed):** P between 40% and 70%, which leaves room for 10 points and avoids the top. Agent A wrote two packs of about 15 rules (section 3): too easy, the one outside goes in; too hard, the one inside comes out. The judge is checked again and the pilot runs once more on that project. Still outside: stop and ask the owner.
 - **Swing:** if P swings by more than 12 points, the number of runs goes back to the owner. Eight runs give a rough idea: a real swing of 18 can look like 12.
 - The pilot changes only the level, never the wording of a rule. A rule every run misses is listed, not edited.
 - No pilot run enters the result. It is published with it.
@@ -149,14 +154,14 @@ The pilot runs P four times and H once on each project. F does not run on these 
 As in cycle 24 unless stated here.
 
 - **Order:** 40 runs in 10 blocks. A block has the four arms on one project; projects alternate and the order inside the block rotates, so a change in the service hits the arms alike.
-- **Isolation:** bubblewrap, with the workspace, the CLI, Bun and the system folders; the framework is mounted only in F.
+- **Isolation:** the closed area of cycle 24 (bubblewrap), with the workspace, the CLI, Bun and the system folders. The framework is mounted only in F, from one copy at a fixed path, kept until the judge ends.
 - **Fixed versions:** one CLI version for the campaign, its fingerprint checked on each run. The exposure of the token was measured only on 2.1.354; another version needs that measurement again.
 - **Token** (the key to the owner's subscription): new, only for the pilot and this campaign, in a file only the operator's user can read, outside the repository and the run folder. The evidence is searched for it before anything is published. At the end the file is deleted and the owner revokes it.
 - **Two security limits need the owner's acceptance again.** A model that tried on purpose could read that key and send it out, and could reach other programs open on the machine. The command searches of cycles 23 and 24 found no attempt to read it; such a search can miss one.
 - **Outside failure:** only the causes in a closed list that the harness detects by itself (error codes of the service, the subscription limit, the machine stopping). That run starts again, once. Anything else is scored. More than 2 in one arm **(proposed)**: stop and ask.
-- **Budget:** a session cut by time has a cost that is only a lower bound. Then, or above the limit, the campaign stops and asks.
+- **Budget:** above the limit the campaign stops and asks the owner; stopping there means "inconclusive". A session cut by time counts as twice its measured cost **(proposed)** for this check.
 - **Scores stay closed.** The operator sees only status and cost; the judge runs after the last run.
-- **Submissions are read first.** Before the scores open, a separate reader looks at the 40 systems and the recorded commands for: network or file access from the system, code that detects the driver, and attempts to find the judge. The reader gets no names, but **can recognise F by its decorators**. A finding cites the lines, and a second reader confirms it. A confirmed finding makes that run count as 0% in the official result; the count without this is published next to it.
+- **Submissions are read first.** Before the scores open, a separate reader looks at the 40 systems and the recorded commands. The reader gets no names, but **can recognise F by its decorators**, so the list that changes a score is short: code that detects the driver or contains the judge's answers, and a command that names or reaches the judge or the sealed files. A finding cites the lines, and a second reader confirms it. That run then counts as 0% in the official result, and the count without this is published next to it. Anything else odd is listed and changes no score.
 - Nothing changes after the signature: no rule, case, threshold or prompt.
 
 ## 7. Cost and time
@@ -174,7 +179,7 @@ Cycle 24 gives US$ 0.080 per Sonnet item (28 items, US$ 2.23) and US$ 0.0084 per
 - **Pilot:** about US$ 27, or US$ 50 if both projects are adjusted. Stop at **US$ 60 (proposed)**.
 - **Time:** from the speeds of cycle 24, about 80 minutes per block, 14 hours in all; half to double is 7 to 28.
 - By this estimate F costs **as much as Sonnet alone**, because the expensive model writes the declarations. "Worth it" is then unlikely unless F beats the estimate. That would be a finding, not a defect of the measurement.
-- Not included: the agent sessions that build the tools and write the projects.
+- Not included: the agent sessions that build the tools and write the projects. They use the owner's subscription like any other work here, and we have no estimate of them.
 
 ## 8. What is reused and what is built
 
@@ -220,15 +225,15 @@ The task files (`work/NN-name.md`, with the lines `depends:` and `check:`), the 
 
 ### Task 5: the runner, for F
 
-`orchestrate()` with Haiku only and gates inside the closed area; the archived criteria sent with the brief; a brief or packet that cannot be made leaves the item unfinished instead of stopping the run; `verify <change>` after each stage; the #355 count. **Depends on:** 4. **Proves:** the same tests as task 4; an item listed for redoing runs although `next` does not list it; no submitted code runs outside the closed area.
+`orchestrate()` with Haiku only and gates inside the closed area; the archived criteria sent with the brief; a brief or packet that cannot be made leaves the item unfinished instead of stopping the run (`orchestrate()` throws, so it is called item by item); `verify` for every change after each stage; the #355 count. **Depends on:** 4. **Proves:** the same tests as task 4; an item listed for redoing runs although `next` does not list it; no submitted code runs outside the closed area.
 
 ### Task 6: the reading
 
-Scores, duels, the two sentences, the secondary numbers, the count without the readers' findings and the check of the fingerprints. **Depends on:** 1. **Proves:** the 37 comes from counting every order; one example of each outcome and ending, at the limits; a missing run and a lower-bound cost give what section 4 says.
+Scores, duels, the two sentences, the secondary numbers, the count without the readers' findings and the check of the fingerprints. **Depends on:** 1. **Proves:** the 37 comes from counting every order; one example of each outcome and ending of both sentences, at the limits; every possible input gets exactly one outcome; a missing run and a cost measured in part give what section 4 says.
 
 ### Task 7: the campaign driver, the prompts and the offline rehearsal
 
-Order, replacement, budget stop, CLI fingerprint, the export for the readers; the final prompts and the published list of advantages. **Depends on:** 5 and 6. **Proves:** the four arms go from start to reading on the sample with no model call; a test holds the prompts to the published text.
+Order, replacement (the causes are read from the raw output, because the adapter gives one message for every service error), budget stop, CLI fingerprint, the export for the readers; the final prompts and the published list of advantages. **Depends on:** 5 and 6. **Proves:** the four arms go from start to reading on the sample with no model call; a test holds the prompts to the published text.
 
 ### Task 8: the sealed projects
 
@@ -236,7 +241,7 @@ The work of agents A to D, outside the repository. The PR has the fixed commit, 
 
 ### Task 9: the pilot
 
-**Depends on:** 7, 8 and the owner's decisions listed at the top. **Proves:** that P has room to improve; gives the real cost and a rough swing.
+**Depends on:** 7, 8, the token and the owner's decisions listed at the top. **Proves:** that P has room to improve; gives the real cost and a rough swing.
 
 ### Task 10: pre-registration and runbook
 
