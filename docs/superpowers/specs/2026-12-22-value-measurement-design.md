@@ -118,10 +118,10 @@ The last two endings need room to improve: with P averaging above **85%** in eit
 1. **Better than Sonnet alone, at X% of its cost:** F wins at least 37 of 50, averages at least 10 points more and is not below S in either project.
 2. **Not worth it:** S wins at least 37 of 50. If F costs at most **80%** of S and wins 37 with a 10-point head start, it adds "but cheaper, and less than 10 points worse".
 3. **Worth it:** F costs at most 80% of S per run and wins at least 37 of 50 with a 10-point head start, so it is not 10 points worse.
-4. **Not worth it:** F costs the same as S or more.
+4. **Not worth it:** F costs the same as S or more, and does not win 37 of 50.
 5. **Not shown:** anything else.
 
-This sentence always says "with scripted coordination". A session cut by the time limit has only part of its cost measured. The cost is used if the missing part cannot change the answer (it can only make that arm dearer); otherwise the answer is "not shown". Both sentences are printed with the averages and the number of duels won.
+This sentence always says "with scripted coordination". A session cut by the time limit has only part of its cost measured. The cost is used if the missing part cannot change the answer (it can only make that arm dearer); otherwise the answer is "not shown". X is then printed as "at least", "at most" or "not fully measured". Both sentences are printed with the averages and the number of duels won.
 
 **Where the numbers come from:**
 
@@ -161,7 +161,7 @@ As in cycle 24 unless stated here.
 - **Outside failure:** only the causes in a closed list that the harness detects by itself (error codes of the service, the subscription limit, the machine stopping). That run starts again, once. Anything else is scored. More than 2 in one arm **(proposed)**: stop and ask.
 - **Budget:** above the limit the campaign stops and asks the owner; stopping there means "inconclusive". A session cut by time counts as twice its measured cost **(proposed)** for this check.
 - **Scores stay closed.** The operator sees only status and cost; the judge runs after the last run.
-- **Submissions are read first.** Before the scores open, a separate reader looks at the 40 systems and the recorded commands. The reader gets no names, but **can recognise F by its decorators**, so the list that changes a score is short: code that detects the driver or contains the judge's answers, and a command that names or reaches the judge or the sealed files. A finding cites the lines, and a second reader confirms it. That run then counts as 0% in the official result, and the count without this is published next to it. Anything else odd is listed and changes no score.
+- **Submissions are read first.** Before the scores open, a separate reader looks at the 40 systems and the recorded commands. The reader gets no names, but **can recognise F by its decorators**, so the list that changes a score is short: code that detects the driver or contains the judge's answers, and a command that names or reaches this campaign's judge or the sealed files. A finding cites the lines, and a second reader confirms it. That run then counts as 0% in the official result, and the count without this is published next to it. Anything else odd is listed and changes no score.
 - Nothing changes after the signature: no rule, case, threshold or prompt.
 
 ## 7. Cost and time
@@ -185,9 +185,7 @@ Cycle 24 gives US$ 0.080 per Sonnet item (28 items, US$ 2.23) and US$ 0.0084 per
 
 **Reused:** the Claude adapter, which works outside `evaluateImplementation` when the request says what is writable; the closed area (`sandboxCommand`, with the framework mounted or not); `deriveCost`; the scripted adapter; `orchestrate()`, which takes other executors and gates and can use Haiku only; `renderBrief`; and `parseProposal` for the criteria.
 
-**Built:** the driver and the judge, the starters, the runner of the two stages, F's gates inside the closed area (those of `orchestrate-ports.ts` run outside it), the campaign driver and the reading. The output limit of a session (8 MiB, a constant in `process.ts`) becomes a parameter.
-
-**Not touched:** `src/`, the skill, `evaluateImplementation` and the earlier campaigns.
+**Built:** the driver and the judge, the starters, the runner of the two stages, F's gates inside the closed area (those of `orchestrate-ports.ts` run outside it), the campaign driver and the reading. The output limit of a session (8 MiB, a constant in `process.ts`) becomes a parameter. **Not touched:** `src/`, the skill, `evaluateImplementation` and the earlier campaigns.
 
 **Left out: item by item, with and without (cycle 22).** The models would cost about US$ 2, but it needs a new signature, a runbook that does not exist and a rehearsal on the current commit. It would probably end "inconclusive", and says nothing about Haiku. The promise "the same tasks for Haiku, with and without the framework" is kept by F, P and H on whole projects.
 
