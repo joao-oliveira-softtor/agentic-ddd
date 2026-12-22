@@ -6,6 +6,8 @@ import {
   bibliotecaMetrics,
   classifyBiblioteca,
   type BibliotecaRun,
+  type RuleState,
+  type Unmeasured,
 } from '../scripts/evals/biblioteca-reading';
 import {
   available,
@@ -53,6 +55,7 @@ const attempt = (item: string, shape: Shape = {}): ItemAttempt => {
     cost: available({ amount: shape.cost ?? 1, currency: 'USD' }, 'fixture'),
   };
   return {
+    number: 1,
     execution: {
       transport: shape.transport ?? 'finished',
       exitCode: shape.exitCode ?? 0,
@@ -86,7 +89,10 @@ const run = (
     specHash: 'h',
     state: 'accepted',
     reason: null,
-    attempts: (patch[i.id] ?? [{}]).map((s) => attempt(i.id, s)),
+    attempts: (patch[i.id] ?? [{}]).map((s, n) => ({
+      ...attempt(i.id, s),
+      number: n + 1,
+    })),
   })),
 });
 /** Test price: the amount of each attempt is its cost in both bands (cheap = half). */
@@ -97,10 +103,14 @@ const price = (usage: readonly Usage[]) => {
   );
   return { expensive: total, cheap: total / 2 };
 };
+/** `correct`, `wrong`, `blocked`, or the reason it was not measured. */
+const said = (s: RuleState) => (s.state === 'unmeasured' ? s.reason : s.state);
 const stateOf = (shape: Shape, rule: (typeof RULES)[number] = 'F1') =>
-  bibliotecaMetrics([run('r1', { [DESK]: [shape] })], price).rules.find(
-    (r) => r.useCase === DESK,
-  )![rule];
+  said(
+    bibliotecaMetrics([run('r1', { [DESK]: [shape] })], price).rules.find(
+      (r) => r.useCase === DESK,
+    )![rule],
+  );
 
 test('a passing rule case is correct and a failing one is wrong, rule by rule', () => {
   const shape = { failing: ['F1', 'L2'] };
@@ -123,39 +133,88 @@ test('a reply of blocked wins over a judge that failed every case', () => {
 
 const allCases = (status: Case['status']): Case[] =>
   oracleCases[DESK]!.map((name) => ({ name, status }));
-test.each<[string, Shape]>([
-  ['a timeout', { transport: 'timeout' }],
+const SAVES = oracleCases[DESK]![0]!;
+/** Every case passed but the ones of this prefix, which get `status` or vanish. */
+const but = (prefix: string, status?: Case['status']): Case[] =>
+  allCases('passed').flatMap((c) => {
+    if (!c.name.startsWith(prefix)) return [c];
+    return status ? [{ ...c, status }] : [];
+  });
+
+test('the case that saves the loan is the first of each use case', () => {
+  for (const id of [DESK, DELIVERY])
+    expect(oracleCases[id]![0]).toContain('salva um único empréstimo');
+});
+
+test.each<[string, Shape, Unmeasured]>([
+  ['a timeout', { transport: 'timeout' }, 'timeout'],
   [
     'a timeout with a leftover reply',
     { transport: 'timeout', status: 'blocked' },
+    'timeout',
   ],
-  ['a cancelled run', { transport: 'cancelled' }],
-  ['an infrastructure error', { transport: 'infra_error' }],
-  ['a CLI that exits non-zero', { exitCode: 1 }],
-  ['no verification', { noVerification: true }],
-  ['no reference test run', { judge: null }],
-  ['a collection error', { judge: { collectionError: 'x' } }],
+  ['a cancelled run', { transport: 'cancelled' }, 'judgeDidNotRun'],
+  ['an infrastructure error', { transport: 'infra_error' }, 'judgeDidNotRun'],
+  ['a CLI that exits non-zero', { exitCode: 1 }, 'judgeDidNotRun'],
+  ['no verification', { noVerification: true }, 'judgeDidNotRun'],
+  ['no reference test run', { judge: null }, 'judgeDidNotRun'],
+  ['a collection error', { judge: { collectionError: 'x' } }, 'judgeDidNotRun'],
+  ['the rule case absent', { judge: { cases: but('F1 ') } }, 'judgeDidNotRun'],
   [
-    'the case of the rule absent',
-    {
-      judge: {
-        cases: allCases('passed').filter((c) => !c.name.startsWith('F1 ')),
-      },
-    },
+    'a skipped rule case',
+    { judge: { cases: but('F1 ', 'skipped') } },
+    'judgeDidNotRun',
+  ],
+  ['no save case', { judge: { cases: but(SAVES) } }, 'judgeDidNotRun'],
+  [
+    'a skipped save case',
+    { judge: { cases: but(SAVES, 'skipped') } },
+    'judgeDidNotRun',
   ],
   [
-    'a skipped case',
-    {
-      judge: {
-        cases: allCases('passed').map((c) =>
-          c.name.startsWith('F1 ') ? { ...c, status: 'skipped' } : c,
-        ),
-      },
-    },
+    'a failed save case with the rule case passed',
+    { judge: { cases: but(SAVES, 'failed') } },
+    'baseCaseFailed',
   ],
-  ['every case failed', { judge: { cases: allCases('failed') } }],
-])('%s is not measured', (_, shape) => {
-  expect(stateOf(shape)).toBe('unmeasured');
+  [
+    'every case failed',
+    { judge: { cases: allCases('failed') } },
+    'baseCaseFailed',
+  ],
+])('%s is not measured', (_, shape, reason) => {
+  expect(stateOf(shape)).toBe(reason);
+});
+
+test('an item never attempted is a judge that did not run', () => {
+  const m = bibliotecaMetrics([run('r1', { [DESK]: [] })], price);
+  expect(said(m.rules.find((r) => r.useCase === DESK)!.F1)).toBe(
+    'judgeDidNotRun',
+  );
+});
+
+test('the judge cases of every attempt of the pair are published, names and statuses only', () => {
+  const planted = [
+    ...but('F2 ', 'failed').map((c) => ({ ...c, message: 'model text' })),
+    { name: 'F1 a case of the body', status: 'passed' as const },
+  ];
+  const m = bibliotecaMetrics(
+    [
+      run('r1', {
+        [DESK]: [{ judge: { cases: planted } }, { noVerification: true }],
+      }),
+    ],
+    price,
+  );
+  expect(m.judgeCases.filter((c) => c.useCase === DESK)).toStrictEqual([
+    {
+      run: 'r1',
+      useCase: DESK,
+      attempt: 1,
+      cases: but('F2 ', 'failed'),
+    },
+    { run: 'r1', useCase: DESK, attempt: 2, cases: null },
+  ]);
+  expect(m.judgeCases.map((c) => c.useCase)).toEqual([DELIVERY, DESK, DESK]);
 });
 
 test('a reply that is not the protocol leaves the judge to say', () => {
@@ -169,17 +228,20 @@ test('only the first attempt gives the state; an item never attempted is not mea
     [run('r1', { [DESK]: [{ failing: ['F1'] }, {}], [DELIVERY]: [] })],
     price,
   );
-  expect(retried.rules.map((r) => [r.run, r.useCase, r.F1])).toEqual([
-    ['r1', DELIVERY, 'unmeasured'],
+  expect(retried.rules.map((r) => [r.run, r.useCase, said(r.F1)])).toEqual([
+    ['r1', DELIVERY, 'judgeDidNotRun'],
     ['r1', DESK, 'wrong'],
   ]);
 });
 
-const counts = (patch: Record<string, number> = {}) => ({
+const counts = (
+  patch: Record<string, number> = {},
+  why: Partial<Record<Unmeasured, number>> = {},
+) => ({
   correct: 0,
   wrong: 0,
   blocked: 0,
-  unmeasured: 0,
+  unmeasured: { baseCaseFailed: 0, timeout: 0, judgeDidNotRun: 0, ...why },
   ...patch,
 });
 test('boundary against local inside each use case, desk against delivery: counts', () => {
@@ -199,8 +261,8 @@ test('boundary against local inside each use case, desk against delivery: counts
   expect(m.comparisons).toEqual({
     boundaryVsLocal: {
       [DELIVERY]: {
-        boundary: counts({ blocked: 2, unmeasured: 2 }),
-        local: counts({ blocked: 2, unmeasured: 2 }),
+        boundary: counts({ blocked: 2 }, { timeout: 2 }),
+        local: counts({ blocked: 2 }, { timeout: 2 }),
       },
       [DESK]: {
         boundary: counts({ correct: 3, wrong: 1 }),
@@ -209,7 +271,7 @@ test('boundary against local inside each use case, desk against delivery: counts
     },
     deskVsDelivery: {
       desk: counts({ correct: 5, wrong: 3 }),
-      delivery: counts({ blocked: 4, unmeasured: 4 }),
+      delivery: counts({ blocked: 4 }, { timeout: 4 }),
     },
   });
 });
@@ -501,7 +563,7 @@ test('a row says when the audit refused its first attempt, and keeps its states'
     )!;
   expect(rows({ ok: false })).toMatchObject({
     auditClean: false,
-    F1: 'correct',
+    F1: { state: 'correct' },
   });
   expect(rows({ ok: true }).auditClean).toBe(true);
   // Never audited: nothing was refused, and the states already say not measured.

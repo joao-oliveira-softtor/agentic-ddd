@@ -1,4 +1,4 @@
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 import type { CampaignReport } from './aggregate';
 import {
   armReasons,
@@ -58,7 +58,19 @@ const BOUNDARY = ['F1', 'F2'] as const;
 const LOCAL = ['L1', 'L2'] as const;
 const RULES = [...BOUNDARY, ...LOCAL];
 type Rule = (typeof RULES)[number];
-export type RuleState = 'correct' | 'wrong' | 'blocked' | 'unmeasured';
+type UseCase = (typeof USE_CASES)[number];
+/** Why a rule says nothing about the body. */
+export type Unmeasured = 'baseCaseFailed' | 'timeout' | 'judgeDidNotRun';
+export type RuleState =
+  | { state: 'correct' | 'wrong' | 'blocked' }
+  | { state: 'unmeasured'; reason: Unmeasured };
+const unmeasured = (reason: Unmeasured): RuleState => ({
+  state: 'unmeasured',
+  reason,
+});
+/** The judge cases of each use case; the first is the one that saves the loan. */
+const judgeNames = (useCase: UseCase) =>
+  TUTORIALS.biblioteca.oracleCases[useCase]!;
 
 export interface BibliotecaRun {
   id: string;
@@ -77,45 +89,85 @@ function saysBlocked(finalText: string | null) {
   }
 }
 
-/** The rule's case in a judge run that says something about one rule. */
-function ruleCase(attempt: ItemAttempt, rule: Rule) {
+/**
+ * What the judge says of one rule. Only a body that saves the loan in the plain case is judged: one
+ * that breaks there (an invented method, a member never called) also "refuses" by accident.
+ */
+function judged(attempt: ItemAttempt, useCase: UseCase, rule: Rule): RuleState {
   const judge = attempt.verification?.referenceTests;
-  // A body that breaks at runtime fails every case: that names no rule.
-  if (
-    !judge ||
-    judge.collectionError ||
-    judge.cases.every((c) => c.status === 'failed')
-  )
-    return undefined;
-  return judge.cases.find((c) => c.name.startsWith(`${rule} `))?.status;
+  if (!judge || judge.collectionError) return unmeasured('judgeDidNotRun');
+  const status = (name: string) =>
+    judge.cases.find((c) => c.name.startsWith(name))?.status;
+  return match([status(judgeNames(useCase)[0]!), status(`${rule} `)] as const)
+    .returnType<RuleState>()
+    .with(['failed', P._], () => unmeasured('baseCaseFailed'))
+    .with(['passed', 'passed'], () => ({ state: 'correct' }))
+    .with(['passed', 'failed'], () => ({ state: 'wrong' }))
+    .with(
+      ['passed', P.union('skipped', undefined)],
+      [P.union('skipped', undefined), P._],
+      () => unmeasured('judgeDidNotRun'),
+    )
+    .exhaustive();
 }
 
 /** The state of one rule on the first attempt. */
-function ruleState(attempt: ItemAttempt | undefined, rule: Rule): RuleState {
+function ruleState(
+  attempt: ItemAttempt | undefined,
+  useCase: UseCase,
+  rule: Rule,
+): RuleState {
+  if (attempt?.execution.transport === 'timeout') return unmeasured('timeout');
   if (
     !attempt ||
     attempt.execution.transport !== 'finished' ||
     attempt.execution.exitCode !== 0
   )
-    return 'unmeasured';
+    return unmeasured('judgeDidNotRun');
   // Before the judge: an untouched body fails every case there.
-  if (saysBlocked(attempt.execution.finalText)) return 'blocked';
-  return match(ruleCase(attempt, rule))
-    .with('passed', () => 'correct' as const)
-    .with('failed', () => 'wrong' as const)
-    .with('skipped', undefined, () => 'unmeasured' as const)
-    .exhaustive();
+  if (saysBlocked(attempt.execution.finalText)) return { state: 'blocked' };
+  return judged(attempt, useCase, rule);
 }
+
+/**
+ * Every judge case of every attempt of the pair: names and statuses only. A submitted body runs in
+ * the judge's process, so a name the judge does not have is left out.
+ */
+const judgeCases = (runs: readonly BibliotecaRun[]) =>
+  runs.flatMap((run) =>
+    USE_CASES.flatMap((useCase) =>
+      attemptsOf(run, useCase).map((a) => ({
+        run: run.id,
+        useCase,
+        attempt: a.number,
+        cases:
+          a.verification?.referenceTests?.cases
+            .filter((c) => judgeNames(useCase).includes(c.name))
+            .map(({ name, status }) => ({ name, status })) ?? null,
+      })),
+    ),
+  );
 
 const attemptsOf = (run: BibliotecaRun, item: string) =>
   run.items.find((i) => i.item === item)!.attempts;
 
-const count = (states: readonly RuleState[]) => ({
-  correct: states.filter((s) => s === 'correct').length,
-  wrong: states.filter((s) => s === 'wrong').length,
-  blocked: states.filter((s) => s === 'blocked').length,
-  unmeasured: states.filter((s) => s === 'unmeasured').length,
-});
+function count(states: readonly RuleState[]) {
+  const of = (state: RuleState['state']) =>
+    states.filter((s) => s.state === state).length;
+  const because = (reason: Unmeasured) =>
+    states.filter((s) => s.state === 'unmeasured' && s.reason === reason)
+      .length;
+  return {
+    correct: of('correct'),
+    wrong: of('wrong'),
+    blocked: of('blocked'),
+    unmeasured: {
+      baseCaseFailed: because('baseCaseFailed'),
+      timeout: because('timeout'),
+      judgeDidNotRun: because('judgeDidNotRun'),
+    },
+  };
+}
 
 function ruleStates(runs: readonly BibliotecaRun[]) {
   return runs.flatMap((run) =>
@@ -127,7 +179,7 @@ function ruleStates(runs: readonly BibliotecaRun[]) {
         // A refused audit (a file outside the item) keeps the states and is marked.
         auditClean: first?.audit?.ok !== false,
         ...(Object.fromEntries(
-          RULES.map((rule) => [rule, ruleState(first, rule)]),
+          RULES.map((rule) => [rule, ruleState(first, useCase, rule)]),
         ) as Record<Rule, RuleState>),
       };
     }),
@@ -135,7 +187,7 @@ function ruleStates(runs: readonly BibliotecaRun[]) {
 }
 
 function comparisons(states: ReturnType<typeof ruleStates>) {
-  const of = (useCase: string, rules: readonly Rule[]) =>
+  const of = (useCase: UseCase, rules: readonly Rule[]) =>
     count(
       states
         .filter((s) => s.useCase === useCase)
@@ -213,6 +265,7 @@ export function bibliotecaMetrics(
   const rules = ruleStates(runs);
   return {
     rules,
+    judgeCases: judgeCases(runs),
     comparisons: comparisons(rules),
     inputTokens: inputTokens(runs),
     acceptance: {
