@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SOLUTIONS } from '../scripts/evals/solutions/biblioteca';
-import { TUTORIALS } from '../scripts/evals/tutorials';
+import { collaborators, TUTORIALS } from '../scripts/evals/tutorials';
 import { oracleHarness, ROOT } from './helpers/oracle';
 
 const { items, oracleCases, referenceDir } = TUTORIALS.biblioteca;
@@ -49,6 +49,44 @@ test('the two judges of the pair differ only in names and channel', async () => 
     .replaceAll('emprestar-no-balcao', 'emprestar-para-entrega')
     .replaceAll('balcao', 'entrega');
   expect(delivery).toBe(renamed);
+});
+
+test('a use case that only declares a port starts with the methods of its root', () => {
+  const dependsOn = {
+    'entity:Socio': [],
+    'entity:SocioHonorario': [],
+    'method:Socio.impedidoEm': ['entity:Socio'],
+    'method:SocioHonorario.impedidoEm': ['entity:SocioHonorario'],
+    'usecase:entrega': [],
+  };
+  const ir = {
+    useCases: [
+      { id: 'usecase:entrega', ports: ['port:Socios', 'port:Sumida'] },
+    ],
+    ports: [
+      { id: 'port:Socios', root: 'entity:Socio' },
+      { id: 'port:Honorarios', root: 'entity:SocioHonorario' },
+    ],
+  };
+  expect(collaborators('usecase:entrega', dependsOn, ir)).toEqual([
+    'entity:Socio',
+    'method:Socio.impedidoEm',
+  ]);
+});
+
+test('the closure copes with a bare IR, an unknown port and a reference cycle', () => {
+  expect(collaborators('entity:A', {}, {})).toEqual([]);
+  const ports = {
+    useCases: [{ id: 'usecase:u', ports: ['port:P'] }],
+  };
+  expect(collaborators('usecase:u', {}, ports)).toEqual([]);
+  const cycle = {
+    entities: [
+      { id: 'entity:A', references: ['entity:B'] },
+      { id: 'entity:B', references: ['entity:A'] },
+    ],
+  };
+  expect(collaborators('entity:A', {}, cycle)).toEqual(['entity:B']);
 });
 
 for (const { id } of items)

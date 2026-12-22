@@ -298,6 +298,35 @@ export interface IrView {
   adapters?: { id: string; implements: string }[];
   ports?: { id: string; root: string }[];
 }
+/** The root a port hands to the item, with its methods: those are items of their own. */
+function portItems(
+  port: string,
+  dependsOn: Readonly<Record<string, readonly string[]>>,
+  ir: IrView,
+): string[] {
+  const root = ir.ports?.find((p) => p.id === port)?.root;
+  if (!root) return [];
+  const methods = `method:${root.slice(root.indexOf(':') + 1)}.`;
+  return [root, ...Object.keys(dependsOn).filter((i) => i.startsWith(methods))];
+}
+/** What one item uses without going through another: graph edges, references and ports. */
+function directItems(
+  item: string,
+  dependsOn: Readonly<Record<string, readonly string[]>>,
+  ir: IrView,
+): string[] {
+  const ports = [
+    ...(ir.useCases?.find((u) => u.id === item)?.ports ?? []),
+    ...(ir.adapters ?? [])
+      .filter((a) => a.id === item)
+      .map((a) => a.implements),
+  ];
+  return [
+    ...(dependsOn[item] ?? []),
+    ...(ir.entities?.find((e) => e.id === item)?.references ?? []),
+    ...ports.flatMap((port) => portItems(port, dependsOn, ir)),
+  ];
+}
 /**
  * Fecho transitivo de `dependsOn` ∪ `references` ∪ raízes dos ports do use-case ∪ raiz do
  * port do adapter, cada raiz com os métodos dela: o que o item usa sem que o grafo registre
@@ -308,32 +337,12 @@ export function collaborators(
   dependsOn: Readonly<Record<string, readonly string[]>>,
   ir: IrView,
 ): string[] {
-  // The port hands the item its root, methods included: those are items of their own.
-  const withMethods = (port: string) => {
-    const root = ir.ports?.find((p) => p.id === port)?.root;
-    if (!root) return [];
-    const methods = `method:${root.slice(root.indexOf(':') + 1)}.`;
-    return [
-      root,
-      ...Object.keys(dependsOn).filter((i) => i.startsWith(methods)),
-    ];
-  };
-  const direct = (item: string): string[] => [
-    ...(dependsOn[item] ?? []),
-    ...(ir.entities?.find((e) => e.id === item)?.references ?? []),
-    ...(ir.useCases?.find((u) => u.id === item)?.ports ?? []).flatMap(
-      withMethods,
-    ),
-    ...(ir.adapters ?? [])
-      .filter((a) => a.id === item)
-      .flatMap((a) => withMethods(a.implements)),
-  ];
   const seen = new Set<string>();
-  const queue = direct(id);
+  const queue = directItems(id, dependsOn, ir);
   for (let next; (next = queue.pop());)
     if (next !== id && !seen.has(next)) {
       seen.add(next);
-      queue.push(...direct(next));
+      queue.push(...directItems(next, dependsOn, ir));
     }
   return [...seen].sort();
 }
