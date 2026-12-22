@@ -15,8 +15,8 @@ import type { Score } from './value-record';
  * runs in a closed area, one process per rule, and only answers; the comparison is made here.
  */
 
-/** Text that starts with `$` and a letter names an identifier: each draw gives it a new value. */
-const DRAWN = /^\$[a-z]/i;
+/** A whole text (or key) such as `$ana` names an identifier: each draw gives it a new value. */
+const DRAWN = /"\$[a-z][\w-]*"/gi;
 /** What an operation must answer. Fields the case does not name are not compared; lists are, whole. */
 const expected = z.discriminatedUnion('ok', [
   z.strictObject({ ok: z.literal(true), value: z.json().optional() }),
@@ -61,14 +61,12 @@ export interface Request {
   input: Record<string, Json>;
 }
 
-/** The case with its identifiers drawn. */
+/** The case with its identifiers drawn. They sort as their names do, so a list ordered by them has one answer. */
 function withIdentifiers(steps: readonly Step[]): Step[] {
-  const drawn = new Map<string, string>();
-  return JSON.parse(JSON.stringify(steps), (_, value) => {
-    if (typeof value !== 'string' || !DRAWN.test(value)) return value;
-    if (!drawn.has(value)) drawn.set(value, randomUUID());
-    return drawn.get(value);
-  });
+  const text = JSON.stringify(steps);
+  const names = [...new Set(text.match(DRAWN))].sort();
+  const ids = names.map(() => JSON.stringify(randomUUID())).sort();
+  return JSON.parse(text.replace(DRAWN, (name) => ids[names.indexOf(name)]!));
 }
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -112,7 +110,8 @@ export function draw(rule: Rule): {
     obeyed: (result) => {
       const steps = cases.flat();
       const { started, replies, findings } = parseReplies(
-        result.stdout,
+        // Two lines past the last answer are enough to refuse a flood without reading it.
+        result.stdout.split('\n', steps.length + 3).join('\n'),
         steps.map((s) => s.id),
       );
       // Before the handshake no submitted code has run, and only the harness cancels.
@@ -137,6 +136,15 @@ export function draw(rule: Rule): {
 }
 
 export const RULE_TIMEOUT_MS = 10_000;
+/** Bun takes the decorator mode from the working folder; the framework needs this one. */
+const TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    experimentalDecorators: true,
+    emitDecoratorMetadata: true,
+  },
+});
+/** Of private memory, in KiB: about 2 GB. */
+const MEMORY_LIMIT = 2_000_000;
 const DRIVER = ['value-driver.ts', 'value-reply.ts'];
 export interface JudgeInput {
   /** The system's folder: `src/app.ts` exports `createApp`. */
@@ -159,6 +167,7 @@ async function obeys(rule: Rule, input: JudgeInput): Promise<boolean> {
   try {
     for (const file of DRIVER)
       await cp(join(import.meta.dir, file), join(root, file));
+    await writeFile(join(root, 'tsconfig.json'), TSCONFIG);
     const asked = join(root, 'requests.json');
     await writeFile(asked, JSON.stringify(requests));
     const app = join(submission, 'src/app.ts');
@@ -170,7 +179,7 @@ async function obeys(rule: Rule, input: JudgeInput): Promise<boolean> {
       [
         'sh',
         '-c',
-        'exec 3>&1 1>&2 bun "$@"',
+        `ulimit -d ${MEMORY_LIMIT}; exec 3>&1 1>&2 bun "$@"`,
         'sh',
         join(root, DRIVER[0]!),
         app,

@@ -1,13 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readdir,
-  rm,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { cp, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProcessResult } from '../scripts/evals/contracts';
@@ -138,6 +130,23 @@ describe('draw', () => {
     expect(new Set(first).size).toBe(3);
     expect(new Set([...first, ...second]).size).toBe(6);
   });
+  test('identifiers sort as their names do, also as keys; any other text stays', () => {
+    const input = { ids: ['$b', '$a', '$c'], by: { $b: 1 }, text: '$5 or $a' };
+    const steps = [{ call: 'list', input, expect: { ok: true } }];
+    const [rule] = parseRules([
+      { id: 'R1', stage: 'both', acts: [steps], doesNotAct: [steps] },
+    ]);
+    for (let i = 0; i < 20; i++) {
+      const drawn = draw(rule!).requests[0]![0]!.input as typeof input;
+      const [b, a, c] = drawn.ids as [string, string, string];
+      expect([b, a, c].sort()).toEqual([a, b, c]);
+      expect(drawn).toEqual({
+        ids: [b, a, c],
+        by: { [b]: 1 },
+        text: '$5 or $a',
+      } as never);
+    }
+  });
   test('the order of the cases is stable and does not tell which ones act', () => {
     const calls = (rule: Rule) =>
       draw(rule).requests.map((c) => c.map((r) => r.call).join());
@@ -228,6 +237,12 @@ describe('the comparison', () => {
     expect(obeyed(1, yes(1), { extra: '{"id":"1","ok":{"ok":true}}\n' })).toBe(
       false,
     );
+  });
+  test('a flood of repeated answers is refused at once', () => {
+    const extra = '{"id":"1","ok":{"ok":true}}\n'.repeat(250_000);
+    const start = performance.now();
+    expect(obeyed(1, yes(1), { extra })).toBe(false);
+    expect(performance.now() - start).toBeLessThan(5000);
   });
   test.each<[string, Partial<ProcessResult>]>([
     ['the driver did not start', { stdout: '', stderr: 'why' }],
@@ -522,6 +537,29 @@ ${reference}`);
     CLI_TEST_TIMEOUT_MS,
   );
   test(
+    'more memory than the limit is refused to it',
+    async () => {
+      // Never touched, so the test itself takes no memory.
+      const root = await app(`new ArrayBuffer(3e9);\n${reference}`);
+      expect(await lostBy(root)).toEqual(['R1']);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'a timer it leaves open does not hold the rule, and nothing of the reading stays',
+    async () => {
+      const root = await app(`setInterval(() => {}, 1000);\n${reference}`);
+      const { lost, evidenceDir } = await judged(root, only('R1'));
+      expect(lost).toEqual([]);
+      const { cwd } = await Bun.file(
+        join(evidenceDir, 'R1/process.json'),
+      ).json();
+      expect(cwd).toContain('eval-value-');
+      expect(await readdir(cwd).catch(() => 'gone')).toBe('gone');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
     'a process it leaves behind ends with the rule',
     async () => {
       const mark = `31${Date.now() % 1e6}`;
@@ -564,16 +602,26 @@ test.skipIf(!sandboxed)(
   CLI_TEST_TIMEOUT_MS,
 );
 test.skipIf(!sandboxed)(
-  'a folder the project links to is mounted when asked, and only then',
+  'a system written with the framework is read when the framework is mounted, and only then',
   async () => {
-    const shared = await temp('shared');
-    await mkdir(join(shared, 'lib'));
-    await writeFile(join(shared, 'lib/index.ts'), reference);
-    const root = await app(
-      `export { createApp } from ${JSON.stringify(join(shared, 'lib/index.ts'))};`,
-    );
+    const repo = join(import.meta.dir, '..');
+    const root = await submission({
+      'src/app.ts': `
+import { AgentEntity, AgentMethod } from ${JSON.stringify(join(repo, 'src/decorators/index.ts'))};
+@AgentEntity({ description: 'A car.' })
+export class Car {
+  @AgentMethod({ description: 'Starts.' })
+  start() {}
+}
+${reference}`,
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { experimentalDecorators: true },
+      }),
+    });
     expect((await judged(root, only('R1'))).lost).toEqual(['R1']);
-    const mounted = { readOnly: [shared] };
+    const mounted = {
+      readOnly: [join(repo, 'src'), join(repo, 'node_modules')],
+    };
     expect((await judged(root, only('R1'), mounted)).lost).toEqual([]);
   },
   CLI_TEST_TIMEOUT_MS,
