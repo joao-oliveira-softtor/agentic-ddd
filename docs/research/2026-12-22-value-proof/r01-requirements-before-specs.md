@@ -1,12 +1,12 @@
 # R01: how to check requirements before writing the specs? (#375)
 
-Part of #359. Revision read: `cb765da`. Sources read on 2026-12-22. Each important statement is marked **evidence** (executed here or quoted), **hypothesis** or **preference**. The references FV-01, FV-02 and FV-04 of the issue point to a backlog that is not in this repository, so this note does not use them. It uses the answer of R02 (#376): list every case when the values are few, and use Z3 by hand when they are not.
+Part of #359. Revision read: `cb765da`. Sources read on 2026-12-22. Each important statement is marked **evidence** (executed here or quoted), **hypothesis** or **preference**. The references FV-01, FV-02 and FV-04 of the issue point to a backlog that is not in this repository, so this note does not use them. It uses the answer of [R02](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/376), which is in another PR: list every case when the values are few, and use Z3 by hand when they are not.
 
 ## Question and short answer
 
 What is the smallest formal description that finds contradictions and impossible situations, without asking the client to write code?
 
-**A table of requirements that can say only five things**, each line with the client's own words next to it. The client approves sentences and cases, never code. On an invented order with 11 requirements it found, before any code existed, a contradiction between two people of the company and a situation nobody could reach. With the code, it refused an order that says no to everything.
+The smallest we found is **a table of requirements that can say only four things**, each line with the client's own words next to it. The client approves sentences and cases, never code. We invented an order with 11 requirements and planted mistakes in it. Before any code existed, the table showed the contradiction between two requirements and the situation nobody could reach. With code, it refused an order that says no to everything.
 
 It cannot tell whether the sentence was understood. A person decides that, and the tool only makes the decision easier.
 
@@ -21,28 +21,29 @@ It cannot tell whether the sentence was understood. A person decides that, and t
 
 | | Executable examples | **Minimal typed contract** | Full specification |
 | --- | --- | --- | --- |
-| What is written | "given, when, then" cases | what a command needs, promises and changes; what never happens; what must be reachable | everything the program does, in a proof language |
-| Who can read it | anyone | anyone, read back as sentences | who knows the language |
+| What is written | "given, when, then" cases | what a command needs, promises and changes; what must be reachable | everything the program does, in a proof language |
+| Who can read it (hypothesis) | anyone | anyone, read back as sentences | who knows the language |
 | Finds a contradiction | only if someone wrote two cases of the same situation, and something compares them | yes, with the situation and the two requirements | yes |
 | Finds a situation nobody reaches | no | yes | yes, if someone asks |
 | Notices an order that refuses everything | only if a case expects a yes | yes, by the promises | yes, by the promises |
-| Work | low | low, plus one approval | high |
+| Work (hypothesis, not measured) | low | low, plus one approval | high |
 | Executed here | yes, in the language of this framework | yes | **no** |
 
 For the third column we read [Rattle](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56), and did not run it. Two things from it matter here:
 
 - Its [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md) says that proofs need no reading, but "you still need to review the contracts and specifications", and that "a contract can say less than it appears to, without any warning". The human approval does not go away, not even with a full proof.
-- Its [workflow](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/skills/rattle/SKILL.md) orders: "Never get a pass by weakening a contract", and "a contract can be too weak and still prove". Below, a command enforces both. Rattle also keeps specifications from depending on proofs; our version is that the generator cannot touch the approved table.
+- Its [workflow](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/skills/rattle/SKILL.md) orders: "Never get a pass by weakening a contract". Below, a command enforces it against the approved table. It also warns that "a contract can be too weak and still prove". Nothing here detects that by itself; the wrong orders below are a test of it. Rattle also keeps specifications from depending on proofs; our version is that the generator cannot touch the approved table.
 
-## The five things a requirement can say
+## The four things a requirement can say
 
 | Kind | Read back to the client | Without it |
 | --- | --- | --- |
 | `only-if` | "confirm is refused unless paid is yes" | everything is accepted |
-| `must-accept` | "confirm is always accepted when status is pending and paid is yes" | **refusing everything is correct** |
-| `changes` | "after confirm: status is confirmed" | saying yes and doing nothing is correct |
-| `never` | "never: ..." | a bad situation has no name (not used in this order) |
+| `must-accept` | "confirm is always accepted when status is pending and paid is yes" | refusing in one situation is correct |
+| `changes` | "after confirm: status is confirmed" | saying yes and doing something else is correct |
 | `can-reach` | "some order gets to: status is confirmed" | the goal can become impossible with nobody noticing |
+
+`must-accept` and `can-reach` are the promises. **Without both, refusing everything is correct.** We removed a fifth kind, "never", because no requirement used it.
 
 A condition is a list of accepted values for each field. There is no "or" between fields, no arithmetic and no function: less to express, less to review.
 
@@ -51,7 +52,7 @@ A condition is a list of accepted values for each field. There is no "or" betwee
 From the root of the repository, with `D=docs/research/2026-12-22-value-proof/r01`:
 
 ```sh
-bun $D/check.ts all                       # 0.2 s: the 12 cases, and whether each ends as it should
+bun $D/check.ts all                       # 0.2 s: the 14 cases, and whether each ends as it should
 bun $D/check.ts map                       # the map below
 bun $D/check.ts contract contradiction    # exit 1
 bun $D/check.ts contract unreachable      # exit 1
@@ -99,7 +100,7 @@ With amounts instead of yes and no, listing is not enough. "Orders above 1,000.0
 
 ## The map
 
-Output of `check.ts map`. "ok" has two parts of different strength. **In the contract, it is a complete proof for this model:** none of the pairs of situation and command an order can get to is left without an answer. **In the code, it is a check limited** to 363 steps.
+Output of `check.ts map`. "ok" has two parts of different strength. **In the contract, it is a complete proof for this model:** each of the 15 pairs of a command and a situation an order can get to has an answer that no requirement forbids. **In the code, it is a check limited** to 363 steps.
 
 | # | Requirement (the words of the client) | Predicate, read back | Assumes | Witness | Proof | Section |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -115,7 +116,7 @@ Output of `check.ts map`. "ok" has two parts of different strength. **In the con
 | R10 | Giving up makes the order cancelled. | after cancel: status is cancelled | none | forbids, at the start: cancel when status pending, paid no: accepted, then status pending, paid no | ok | Order / cancel |
 | R11 | We need to be able to reach a confirmed order. | some order gets to: status is confirmed | none | after pay, confirm | ok | Order / life of an order |
 
-The witness of a line is a step that only this requirement forbids, in a situation that happens. A requirement with no witness adds nothing or never applies, and the tool says so.
+The witness of a line is a step that only this requirement forbids, in a situation that happens. A requirement with no witness adds nothing or never applies, and `check.ts contract` reports it.
 
 ## Who approves the translation
 
@@ -134,9 +135,9 @@ The approved table is the reference, and `weakerThan` compares what each version
 now allowed: confirm when status pending, paid no: accepted, then status confirmed, paid no
 ```
 
-Any newly allowed step, any missing requirement and any change in the words, in the assumptions or in the start is refused until the owner approves it again. If the generator cannot satisfy a requirement, the right output is "R1 is open, because...", never another R1.
+Any newly allowed step is refused until the owner approves it again. So is a requirement that is missing or appears twice, and any change in a goal (`can-reach`), in the words, in the assumptions or in the start. If the generator cannot satisfy a requirement, the right output is "R1 is open, because...", never another R1.
 
-This is complete for steps, because all of them are listed. It does not protect the list of fields and values: changing it means another model, and it has to be approved from the beginning.
+For steps this is complete, because all of them are listed. Goals are not steps, so there the command only compares the text of the predicate. The review of this note found that hole: the first version accepted a goal rewritten as "any situation". Two things stay outside. Changing the list of fields and values is another model, to be approved from the beginning. And the approved table has to live where the generator cannot write.
 
 ## What the framework already says, and what is missing
 
@@ -148,10 +149,10 @@ This is complete for steps, because all of them are listed. It does not protect 
 | Predicate `only-if` | `transition.from`, **only about the state**; limits on input fields (`min`, `integer`, `values`) | any other field: an entity does not declare its data (part of #351) |
 | Predicate `changes` | `transition.to`, `emits` | other fields |
 | Predicate `must-accept` | nothing. "From pending to confirmed" can be read as "may" or as "must" | yes |
-| Predicates `never`, `can-reach` | only as prose, in the text of a rule | yes |
+| Predicate `can-reach` | only as prose, in the text of a rule | yes |
 | Assumption | nothing | yes |
 | Witness | `example given, when, then`, in prose; `covers` ties a test to an ID | something that compares two examples |
-| Proof | the gates check that a test exists and passes, not what it checks (#274) | yes |
+| Proof | the gates check that a test exists and passes, not what it checks (#274). `verify <NNNN>` also warns when the tests of a rule still pass with its body removed | yes |
 | Spec section | the packet of each item, with its hash | nothing |
 | Protection against weakening | the hash of the specification changes with the text | whether the change asks for less: a hash only says "different" |
 
@@ -159,7 +160,7 @@ This is complete for steps, because all of them are listed. It does not protect 
 
 - An extra state, `shipped`, to which nothing leads: **0 errors**.
 - Two rules with opposite examples, "a confirmed order, when cancelled, is cancelled" and "is refused": **0 errors**. To the framework they are prose.
-- The language does not say which state is the first, so it cannot say which states are reachable. A cheap clue exists: only the first state may have no transition leading to it. The script finds `pending` alone in `examples/orders`, and `pending` and `shipped` in the case above.
+- The language does not say which state is the first, so it cannot say which states are reachable. A cheap clue exists: only the first state may have no transition leading to it. The script finds `pending` alone in `examples/orders`, and `pending` and `shipped` in the case above. The clue misses two states that lead only to each other.
 
 So the rule "confirming requires payment" already fits in the framework, if payment is a state. "A paid order can be confirmed" does not fit in any form a tool can check.
 
@@ -167,18 +168,18 @@ So the rule "confirming requires payment" already fits in the framework, if paym
 
 - One invented order, small, written by the same person who wrote the checker. That it works for the two real projects of #359 is a **hypothesis**. Those projects are sealed and were not opened.
 - Nobody outside read the sentences. That a client approves them more easily than a formula is a **hypothesis**; it has to be tried with a real person.
-- The five kinds do not speak of time ("within 24 hours"), of several orders at once ("at most 3 per client") or of sums. With two fields there are 6 situations; with ten fields of four values there are more than a million, and listing stops being the right tool.
-- The checker is a program, and is not itself proved. Its evidence is the 12 cases, 9 of them made to fail.
+- The four kinds do not speak of numbers, of order between rules, of time ("within 24 hours") or of several orders at once ("at most 3 per client"). With two fields there are 6 situations; with ten fields of four values there are more than a million, and listing stops being the right tool.
+- The checker is a program, and is not itself proved. Its evidence is the 14 cases, 11 of them made to fail, and a reviewer who tried to defeat it and did, twice; both holes are closed.
 - The check of the code sees only what `see()` shows. A hidden state that acts only from the sixth command on would go unnoticed.
 
 ## Recommendation (preference)
 
-1. For #381, write the contract of the reading rule as this table: the words of the design, the predicate, the assumption, the witness. Have the owner approve the sentences **before** the detailed specs.
+1. For #381, use the **columns** of this table for the reading rule: the words of the design, the predicate, the assumption, the witness, the proof, the section. Have the owner approve the sentences **before** the detailed specs. The four kinds are not enough there: the rule compares numbers (37 duels, 10 points, 80%) in a fixed order. That needs numeric predicates and Z3 or listing, as in R02, and **was not tried here**.
 2. Require at least one `must-accept` or `can-reach` for each command. It is the cheapest line of all, and without it an empty implementation passes.
-3. Do not put this in the framework yet. If one thing enters first, let it be the warning for more than one state with no way in: it needs no new syntax.
+3. Do not put this in the framework yet. If one thing enters first, let it be the warning for more than one state with no way in. It needs no new syntax, and it does not catch every case.
 4. Do not adopt Rattle or a full specification for this.
 
-**The case for rejecting this.** The table is a second specification. If the detailed spec, the tests and the table say the same thing in three places, they will drift apart, and #283 shows that this happens here even with two. A good client with ten well chosen examples may find the same contradictions by reading them, with no tool. If the trial of #381 finds in the table nothing that a careful reading did not find, reject it and keep examples only, asking for one case of "yes" and one of "no" for each rule, as the judge of #359 already does.
+**The case for rejecting this.** The table is a second specification. If the detailed spec, the tests and the table say the same thing in three places, they can drift apart. A good client with ten well chosen examples may find the same contradictions by reading them, with no tool. If the trial of #381 finds in the table nothing that a careful reading did not find, reject it and keep examples only, asking for one case of "yes" and one of "no" for each rule, as the judge of #359 already does.
 
 ## Pending owner decisions
 
@@ -198,4 +199,4 @@ So the rule "confirming requires payment" already fits in the framework, if paym
 
 - Rattle at `3237c14` (Apache-2.0): [README](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/README.md), SKILL.md and THREAT_MODEL.md, linked above. No code copied.
 - [Z3 guide](https://microsoft.github.io/z3guide/); z3-solver 5.5.0.0 (MIT).
-- This repository at `cb765da`: `src/contracts/ir.ts` (`IRTransition`, `IRInvariant`, `IRMethod`), `src/compiler/validate.ts`, `src/compiler/lang/`, `src/compiler/verify/gates.ts`, `examples/orders/orders.agentic`, section 3 of the design (the judge: "a case where it must act and one where it must not"); issues #274, #283 and #351.
+- This repository at `cb765da`: `src/contracts/ir.ts` (`IRTransition`, `IRInvariant`, `IRMethod`), `src/compiler/validate.ts`, `src/compiler/lang/`, `src/compiler/verify/gates.ts`, `examples/orders/orders.agentic`, section 3 of the design (the judge: "a case where it must act and one where it must not"); issues #274 and #351.

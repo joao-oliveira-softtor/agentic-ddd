@@ -11,8 +11,8 @@ import {
   broken,
   difference,
   problemsOf,
+  reachable,
   sentence,
-  SITUATIONS,
   weakerThan,
   witness,
 } from './checker';
@@ -20,7 +20,9 @@ import {
   APPROVED,
   COMMANDS,
   CONTRADICTION,
+  EMPTIED_GOAL,
   OTHER_READING,
+  REPEATED_ID,
   UNREACHABLE,
   WEAKENED,
   WITHOUT_PROMISES,
@@ -36,6 +38,8 @@ const CONTRACTS: Record<string, Contract> = {
 const CHANGES: Record<string, Contract> = {
   weakened: WEAKENED,
   'without-promises': WITHOUT_PROMISES,
+  'emptied-goal': EMPTIED_GOAL,
+  'repeated-id': REPEATED_ID,
   'other-reading': OTHER_READING,
 };
 
@@ -52,7 +56,7 @@ const change = (name: string) => weakerThan(APPROVED, CHANGES[name]!);
 function map() {
   const problems = problemsOf(APPROVED);
   const { failures, steps } = broken(APPROVED, ORDERS.right);
-  const cases = SITUATIONS.length * COMMANDS.length;
+  const cases = reachable(APPROVED).length * COMMANDS.length;
   console.log(
     '| # | Requirement (the words of the client) | Predicate, read back | Assumes | Witness | Proof | Section |\n| --- | --- | --- | --- | --- | --- | --- |',
   );
@@ -64,7 +68,7 @@ function map() {
     );
   }
   console.log(
-    `\nok = in the contract, all ${cases} pairs of situation and command have an answer that no requirement forbids, where an order can get to; in the code, ${steps} steps in every history of up to 5 commands, none against the requirement.`,
+    `\nok = in the contract, each of the ${cases} pairs of a command and a situation an order can get to has an answer that no requirement forbids; in the code, ${steps} steps in every history of up to 5 commands, none against the requirement.`,
   );
   return problems.length + failures.size;
 }

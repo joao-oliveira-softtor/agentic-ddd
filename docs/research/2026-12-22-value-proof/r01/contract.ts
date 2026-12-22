@@ -17,12 +17,11 @@ export type Condition = {
   readonly [F in keyof Situation]?: readonly Situation[F][];
 };
 
-/** The five things a requirement can say. Nothing else can be written, so nothing else needs review. */
+/** The four things a requirement can say. Nothing else can be written, so nothing else needs review. */
 export type Predicate =
   | { kind: 'only-if'; command: Command; when: Condition }
   | { kind: 'must-accept'; command: Command; when: Condition }
   | { kind: 'changes'; command: Command; to: Partial<Situation> }
-  | { kind: 'never'; situation: Condition }
   | { kind: 'can-reach'; situation: Condition };
 
 export interface Requirement {
@@ -187,6 +186,19 @@ export const WITHOUT_PROMISES: Contract = {
     (r) =>
       r.predicate.kind !== 'must-accept' && r.predicate.kind !== 'can-reach',
   ),
+};
+/** A generator empties the goal: every order "gets to" some situation. */
+export const EMPTIED_GOAL = replace('R11', {
+  kind: 'can-reach',
+  situation: {},
+});
+/** A second R1 with other words, next to the approved one. */
+export const REPEATED_ID: Contract = {
+  ...APPROVED,
+  requirements: [
+    { ...APPROVED.requirements[0]!, text: 'An order is confirmed.' },
+    ...APPROVED.requirements,
+  ],
 };
 /** Another honest reading of R1: confirming is what charges the client. */
 export const OTHER_READING: Contract = {

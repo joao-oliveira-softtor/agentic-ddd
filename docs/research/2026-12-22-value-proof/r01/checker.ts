@@ -1,4 +1,5 @@
 /** Checks a contract before there is code, and code against a contract. Every case is listed: no solver. */
+import { isDeepStrictEqual } from 'node:util';
 import { match } from 'ts-pattern';
 import {
   COMMANDS,
@@ -52,7 +53,6 @@ const respects = ({ before, command, outcome }: Step, p: Predicate) =>
           (f) => outcome[f] === r.to[f],
         ),
     )
-    .with({ kind: 'never' }, (r) => !outcome || !meets(outcome, r.situation))
     .with({ kind: 'can-reach' }, () => true)
     .exhaustive();
 
@@ -162,14 +162,12 @@ export function problemsOf(contract: Contract): Problem[] {
         requirements: [r.id],
         where: `${p.command} is promised only when ${inWords(p.when)}, which never happens`,
       });
-    if (
-      p.kind !== 'can-reach' &&
-      !difference(contract, without(contract, r)).length
-    )
+    if (p.kind !== 'can-reach' && witness(contract, r) === 'none')
       problems.push({
         kind: 'adds-nothing',
         requirements: [r.id],
-        where: 'the other requirements already say it',
+        where:
+          'the others already say it, or it speaks only of situations that never happen',
       });
   }
   return problems;
@@ -197,8 +195,11 @@ export function difference(a: Contract, b: Contract): string[] {
 /** How a proposed contract asks for less than the approved one, and words that were touched. */
 export function weakerThan(approved: Contract, proposed: Contract): string[] {
   const now = new Map(proposed.requirements.map((r) => [r.id, r]));
-  const goals = reachable(proposed).map((f) => f.situation);
+  const ids = proposed.requirements.map((r) => r.id);
   return [
+    ...ids
+      .filter((id, i) => ids.indexOf(id) !== i)
+      .map((id) => `${id} appears twice`),
     ...(same(approved.initial, proposed.initial)
       ? []
       : ['the order starts in another situation']),
@@ -212,13 +213,13 @@ export function weakerThan(approved: Contract, proposed: Contract): string[] {
         ...(other.assumes === r.assumes
           ? []
           : [`${r.id}: it assumes something else`]),
+        // A goal is not about a step, so `difference` cannot see it: any change goes back to the owner.
+        ...(r.predicate.kind !== 'can-reach' ||
+        isDeepStrictEqual(r.predicate, other.predicate)
+          ? []
+          : [`${r.id}: the goal changed`]),
       ];
     }),
-    ...approved.requirements.flatMap(({ id, predicate: p }) =>
-      p.kind === 'can-reach' && !goals.some((s) => meets(s, p.situation))
-        ? [`${id}: cannot be reached any more`]
-        : [],
-    ),
     ...difference(approved, proposed).map((s) => `now allowed: ${s}`),
   ];
 }
@@ -282,7 +283,6 @@ export const sentence = (p: Predicate) =>
           .map(([f, v]) => `${f} is ${v}`)
           .join(', ')}`,
     )
-    .with({ kind: 'never' }, (r) => `never: ${inWords(r.situation)}`)
     .with(
       { kind: 'can-reach' },
       (r) => `some order gets to: ${inWords(r.situation)}`,
