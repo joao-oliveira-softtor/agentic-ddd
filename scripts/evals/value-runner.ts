@@ -81,9 +81,11 @@ async function alone(
   await run.session({ step: 'second-look', model, prompt: prompts.secondLook });
 }
 
+const MODEL_OF = { S: 'sonnet', H: 'haiku' } as const;
+
 export async function runProject(input: RunInput): Promise<RunResult> {
   const { arm, project, run, documents, starters, adapter, outDir } = input;
-  const limits = input.limits ?? LIMITS;
+  const { limits = LIMITS } = input;
   const sessions: Session[] = [];
   const recordOf = (sessions: Session[]) =>
     runRecord.parse({ arm, project, run, sessions });
@@ -160,7 +162,7 @@ export async function runProject(input: RunInput): Promise<RunResult> {
     for (const stage of STAGES) {
       await alone(
         await startStage(stage),
-        arm === 'S' ? 'sonnet' : 'haiku',
+        MODEL_OF[arm],
         input.prompts[arm][stage],
       );
       await copyProject(root, join(outDir, stage));
