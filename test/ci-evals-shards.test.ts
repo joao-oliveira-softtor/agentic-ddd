@@ -21,7 +21,10 @@ test(
     ) as { jobs: { 'evals-shard': Job } };
     const job = jobs['evals-shard'];
     const command = job.steps.at(-1)?.run ?? '';
-    const files = [...new Bun.Glob('test/evals-*.test.ts').scanSync('.')];
+    // Forward slashes: Windows returns `test\\x`, which breaks inside the stubs.
+    const files = [...new Bun.Glob('test/evals-*.test.ts').scanSync('.')].map(
+      (file) => file.replaceAll('\\', '/'),
+    );
     const dir = await mkdtemp(join(tmpdir(), 'evals-shards-'));
     try {
       await mkdir(join(dir, 'test'));
