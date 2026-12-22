@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import {
   chmod,
   cp,
   lstat,
   mkdir,
   readdir,
+  rename,
   rm,
   writeFile,
 } from 'node:fs/promises';
@@ -63,9 +65,10 @@ export async function settle(folder: string): Promise<void> {
   await chmod(folder, 0o755);
   for (const name of await readdir(folder, { encoding: 'buffer' }))
     if (!name.equals(Buffer.from(name.toString())))
-      await rm(Buffer.concat([Buffer.from(`${folder}/`), name]), {
-        recursive: true,
-      });
+      await rename(
+        Buffer.concat([Buffer.from(`${folder}/`), name]),
+        join(folder, `renamed-${randomUUID()}`),
+      );
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) await settle(path);

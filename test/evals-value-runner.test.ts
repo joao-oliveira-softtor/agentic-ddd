@@ -534,14 +534,13 @@ describe.skipIf(!sandboxed)('a run', () => {
     async () => {
       const played = await run([
         act(
-          `mkdir -p closed; echo 1 > closed/a; chmod 0 closed; touch "$(printf 'a\\377b')"; mkfifo pipe; echo end`,
+          `mkdir -p closed; echo 1 > closed/a; chmod 0 closed; mv closed "$(printf 'a\\377b')"; mkfifo pipe; echo end`,
         ),
-        act('cat closed/a; ls'),
+        act('cat renamed-*/a; ls'),
       ]);
       expect(await played.said('build-prepare')).toBe('end\n');
       const after = await played.said('build-second-look');
       expect(after).toStartWith('1\n');
-      expect(after).not.toContain('b\n');
       expect(after).not.toContain('pipe');
       expect(recordOf(played).sessions).toHaveLength(4);
     },
