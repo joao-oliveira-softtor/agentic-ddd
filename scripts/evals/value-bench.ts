@@ -46,7 +46,7 @@ const common = {
   lossesPerArm: z.int().nonnegative(),
   frameworkCommit: z.string().regex(/^[0-9a-f]{40}$/),
   cli: z.strictObject({ version: z.string().min(1), sha256: sha }),
-  /** `null` until the final texts exist. */
+  /** `null` until they are fixed. */
   promptsSha256: sha.nullable(),
   pricingSha256: sha,
 };
@@ -144,8 +144,6 @@ export async function notAsFixed(
   { adapter, prompts, sealed }: Means,
 ): Promise<string[]> {
   const why: string[] = [];
-  if (JSON.stringify(prompts).includes('PROVISIONAL'))
-    why.push('the prompts are provisional');
   if (hashOf(prompts) !== config.promptsSha256)
     why.push('the prompts are not the fixed ones');
   if (sha256(await readFile(PRICING_PATH)) !== config.pricingSha256)

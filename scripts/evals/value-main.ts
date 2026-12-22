@@ -27,7 +27,7 @@ import {
 import { endCampaign } from './value-closed';
 import { readJson } from './value-evidence';
 import { exportFor, judge, leftIn, read, recorded } from './value-finish';
-import { PROVISIONAL_PROMPTS } from './value-prompts';
+import { PROMPTS } from './value-prompts';
 import { orderFrom, parseOrder } from './value-schedule';
 
 /** The commands of the operator (#397), who sees only the status and the cost of each run. */
@@ -59,7 +59,7 @@ const TOOLS: Tools = {
   repository: REPOSITORY,
   means: async (cli, token) => ({
     adapter: cliAdapter(cli, token),
-    prompts: PROVISIONAL_PROMPTS,
+    prompts: PROMPTS,
     sealed: await sealed(),
   }),
   sealed,

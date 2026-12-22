@@ -26,7 +26,7 @@ import {
   writableIn,
 } from '../scripts/evals/value-files';
 import { inForce, judgeSystem, parseRules } from '../scripts/evals/value-judge';
-import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
+import { PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
 import { sessionCost } from '../scripts/evals/value-session-cost';
 import { loadDocuments } from '../scripts/evals/value-starters';
@@ -331,7 +331,7 @@ describe.skipIf(!sandboxed)('a run', () => {
         });
         expect(request.reasoningEffort).toBe(reasoningEffort);
       }
-      const { build, change } = PROVISIONAL_PROMPTS[arm];
+      const { build, change } = PROMPTS[arm];
       expect(requests.map((r) => r.prompt)).toEqual([
         build.prepare,
         build.secondLook,
