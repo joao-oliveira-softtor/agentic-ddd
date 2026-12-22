@@ -272,7 +272,7 @@
         "howOften": "0%: none in 40,000"
       },
       {
-        "answer": "no-claim: above-80",
+        "answer": "no-claim: cost-above",
         "words": "no claim: the measured cost of F is more than 80% of the measured cost of S",
         "mustGet": "T08-80.01",
         "mustNot": "T08-80",
@@ -293,9 +293,9 @@
         "condition": "in at least one project *(proposed, Q3)*"
       },
       {
-        "answer": "no-claim: ten-below",
+        "answer": "no-claim: far-below",
         "words": "no claim: F averages 10 points or more below S in a project",
-        "mustGet": "fs-ten-below",
+        "mustGet": "fs-far-below",
         "mustNot": "fs-nine-below",
         "condition": "the gain is −10 or less in at least one project"
       }
@@ -660,7 +660,7 @@
       "S": [100, 100],
       "costUsd": { "F": 0.8001, "S": 1 },
       "quality": "no-difference-shown",
-      "money": "no-claim: above-80"
+      "money": "no-claim: cost-above"
     },
     {
       "id": "fs-same-price",
@@ -676,7 +676,7 @@
       "S": [100, 100],
       "costUsd": { "F": 0.99, "S": 1 },
       "quality": "no-difference-shown",
-      "money": "no-claim: above-80"
+      "money": "no-claim: cost-above"
     },
     {
       "id": "fs-same-price-one-more",
@@ -684,7 +684,7 @@
       "S": [[92, 100, 100, 100, 100], 100],
       "costUsd": { "F": 1, "S": 1 },
       "quality": "no-difference-shown",
-      "money": "no-claim: above-80"
+      "money": "no-claim: cost-above"
     },
     {
       "id": "fs-same-price-s-cut",
@@ -693,7 +693,7 @@
       "costUsd": { "F": 1, "S": 1 },
       "cut": ["S"],
       "quality": "no-difference-shown",
-      "money": "no-claim: above-80"
+      "money": "no-claim: cost-above"
     },
     {
       "id": "fs-dearer-and-cut",
@@ -730,14 +730,14 @@
       "F": [[50, 100, 100, 100, 100], 100],
       "S": [100, 100],
       "quality": "no-difference-shown",
-      "money": "no-claim: fewer-finished, ten-below"
+      "money": "no-claim: fewer-finished, far-below"
     },
     {
-      "id": "fs-ten-below",
+      "id": "fs-far-below",
       "F": [[0, 100, 100, 100, 100], 100],
       "S": [[50, 100, 100, 100, 100], 100],
       "quality": "no-difference-shown",
-      "money": "no-claim: ten-below"
+      "money": "no-claim: far-below"
     },
     {
       "id": "fs-nine-below",
@@ -790,7 +790,7 @@
       "S": [100, 100],
       "costUsd": { "F": 0.9, "S": 1 },
       "quality": "worse",
-      "money": "no-claim: above-80, fewer-finished, below-floor, ten-below"
+      "money": "no-claim: cost-above, fewer-finished, below-floor, far-below"
     }
   ],
   "before": {

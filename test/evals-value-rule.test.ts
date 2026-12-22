@@ -100,7 +100,7 @@ function qualityConditions({ F, O, missing }: Campaign): Conditions {
     'no-difference-shown': whole && !(up && all > 0) && !(down && all < 0),
   };
 }
-const REASONS = ['above-80', 'fewer-finished', 'below-floor', 'ten-below'];
+const REASONS = ['cost-above', 'fewer-finished', 'below-floor', 'far-below'];
 function moneyConditions({ F, O, missing }: Campaign): Conditions {
   const [each, others] = [finished(F), finished(O)];
   const [nF, nS] = [each[0]! + each[1]!, others[0]! + others[1]!];
@@ -182,10 +182,10 @@ const words = (question: Question, answer: string, c: Campaign) => {
     )
     .reduce((n, d) => n + (Math.sign(d) + 1) / 2, 0);
   const reasons: Conditions = {
-    'above-80': share > 0.8,
+    'cost-above': share > 0.8,
     'fewer-finished': nF < nS,
     'below-floor': finished(c.F).some((n) => n < 4),
-    'ten-below': by.some((g) => g <= -10),
+    'far-below': by.some((g) => g <= -10),
   };
   const averages = c.O.final.map((runs) => runs.reduce((a, b) => a + b) / 2.5);
   const claims: Conditions = {

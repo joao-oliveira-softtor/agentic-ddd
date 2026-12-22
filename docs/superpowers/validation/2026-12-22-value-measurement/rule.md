@@ -118,10 +118,10 @@ The four conditions of the last two lines:
 
 | Condition | Words | Is true when | Must get | Must not |
 | --- | --- | --- | --- | --- |
-| `above-80` | the measured cost of F is more than 80% of the measured cost of S | 5 × cost of F > 4 × cost of S | `T08-80.01` | `T08-80` |
+| `cost-above` | the measured cost of F is more than 80% of the measured cost of S | 5 × cost of F > 4 × cost of S | `T08-80.01` | `T08-80` |
 | `fewer-finished` | F finished fewer systems than S | counted in the two projects together *(proposed, Q4)* | `T12` | `T08-80` |
 | `below-floor` | F finished fewer than 4 of 5 systems in a project | in at least one project *(proposed, Q3)* | `T11` | `fs-floor-met` |
-| `ten-below` | F averages 10 points or more below S in a project | the gain is −10 or less in at least one project | `fs-ten-below` | `fs-nine-below` |
+| `far-below` | F averages 10 points or more below S in a project | the gain is −10 or less in at least one project | `fs-far-below` | `fs-nine-below` |
 
 **What is supposed:** the costs were measured. "Cheaper" is about these ten runs of each team and is not a forecast. It implies that a finished system of F cost at most 80% of one of S: F cost at most 80% in all and finished at least as many. A cost of S measured only in part does not stop it, because the real cost of S can only be higher.
 
@@ -141,7 +141,7 @@ Without the numbers, an answer says too much. What follows is in the text of the
 
 **Counts for each run and team, with no limit:** complete after the build; complete at the end; finished (both); confirmed findings; dead runs; missing runs; lost attempts. The last four are shown apart, because they are different things. These counts are shown even if runs are missing, but no average is. And the kept rules: how many could break (right after the build), how many of those broke (wrong at the end), and how many of **all** the kept rules are right at the end. A rule counts once for each run. In the official reading, all rules of a run with a confirmed finding count as wrong at both stages. If none could break, it says that preservation was not tested. The number of breaks is a floor: if an altered rule has a part that did not change, and nobody wrote that part as a rule of its own, its break does not show.
 
-- **A finding:** F and S finish all their ten runs, F at 70% of the cost, and one run of F in the second project has a confirmed finding. Official: that run counts as 0 points and is not finished, so the averages of F are 100 and 80, F finished 9 systems and S 10, and money is `no-claim: fewer-finished, ten-below`. Without the findings: `cheaper`.
+- **A finding:** F and S finish all their ten runs, F at 70% of the cost, and one run of F in the second project has a confirmed finding. Official: that run counts as 0 points and is not finished, so the averages of F are 100 and 80, F finished 9 systems and S 10, and money is `no-claim: fewer-finished, far-below`. Without the findings: `cheaper`.
 - **T12:** F has ten runs complete at the end. In one run of each project a rule was wrong after the build. So: 8 complete after the build, 10 at the end, **8 finished**.
 - **T13**, one run: rule K is kept, and is right after the build and wrong at the end. Rule A is in force only after the build and A2 only at the end, and A2 is wrong. So: 1 kept rule could break, **1 broke**, 0 are right at the end, and **1 new or altered rule is wrong**.
 
@@ -209,24 +209,24 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fs-one-cent` | 100 / 100 | 100 / 100 | a run costs US$ 0.01 with F and US$ 1.00 with S | `no-difference-shown` | `cheaper` |
 | `T08-79.99` | 100 / 100 | 100 / 100 | a run costs US$ 0.7999 with F and US$ 1.00 with S | `no-difference-shown` | `cheaper` |
 | `T08-80` | 100 / 100 | 100 / 100 | a run costs US$ 0.80 with F and US$ 1.00 with S | `no-difference-shown` | `cheaper` |
-| `T08-80.01` | 100 / 100 | 100 / 100 | a run costs US$ 0.8001 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: above-80` |
+| `T08-80.01` | 100 / 100 | 100 / 100 | a run costs US$ 0.8001 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: cost-above` |
 | `fs-same-price` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S | `no-difference-shown` | `no-saving` |
-| `fs-one-cent-less` | 100 / 100 | 100 / 100 | a run costs US$ 0.99 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: above-80` |
-| `fs-same-price-one-more` | 100 / 100 | 92 100 100 100 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: above-80` |
-| `fs-same-price-s-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; the cost of a session of S was measured only in part | `no-difference-shown` | `no-claim: above-80` |
+| `fs-one-cent-less` | 100 / 100 | 100 / 100 | a run costs US$ 0.99 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: cost-above` |
+| `fs-same-price-one-more` | 100 / 100 | 92 100 100 100 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: cost-above` |
+| `fs-same-price-s-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; the cost of a session of S was measured only in part | `no-difference-shown` | `no-claim: cost-above` |
 | `fs-dearer-and-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; the cost of a session of F was measured only in part | `no-difference-shown` | `no-saving` |
 | `fs-only-f` | 100 / 100 | 98 / 98 |  | `slightly-better` | `only-F-finished` |
 | `fs-only-s` | 98 / 98 | 100 / 100 |  | `worse` | `only-S-finished` |
 | `fs-one-each` | 100 98 98 98 98 / 98 | 100 / 100 |  | `worse` | `no-claim: fewer-finished, below-floor` |
-| `T09` | 50 100 100 100 100 / 100 | 100 / 100 |  | `no-difference-shown` | `no-claim: fewer-finished, ten-below` |
-| `fs-ten-below` | 0 100 100 100 100 / 100 | 50 100 100 100 100 / 100 |  | `no-difference-shown` | `no-claim: ten-below` |
+| `T09` | 50 100 100 100 100 / 100 | 100 / 100 |  | `no-difference-shown` | `no-claim: fewer-finished, far-below` |
+| `fs-far-below` | 0 100 100 100 100 / 100 | 50 100 100 100 100 / 100 |  | `no-difference-shown` | `no-claim: far-below` |
 | `fs-nine-below` | 1 100 100 100 100 / 100 | 50 100 100 100 100 / 100 |  | `no-difference-shown` | `cheaper` |
 | `T10-f-cut` | 100 / 100 | 100 / 100 | the cost of a session of F was measured only in part | `no-difference-shown` | `no-claim/cost-in-part` |
 | `T10-s-cut` | 100 / 100 | 100 / 100 | the cost of a session of S was measured only in part | `no-difference-shown` | `cheaper` |
 | `T11` | 92 92 100 100 100 / 100 | 92 92 100 100 100 / 100 |  | `no-difference-shown` | `no-claim: below-floor` |
 | `fs-floor-met` | 92 100 100 100 100 / 100 | 92 100 100 100 100 / 100 |  | `no-difference-shown` | `cheaper` |
 | `T12` | 100 / 100 | 100 / 100 | in 1 run of F in each project, one rule wrong after the build | `no-difference-shown` | `no-claim: fewer-finished` |
-| `fs-every-reason` | 100 0 0 0 0 / 0 | 100 / 100 | a run costs US$ 0.90 with F and US$ 1.00 with S | `worse` | `no-claim: above-80, fewer-finished, below-floor, ten-below` |
+| `fs-every-reason` | 100 0 0 0 0 / 0 | 100 / 100 | a run costs US$ 0.90 with F and US$ 1.00 with S | `worse` | `no-claim: cost-above, fewer-finished, below-floor, far-below` |
 
 ## What the reader answered before
 
@@ -248,8 +248,8 @@ The words of `value-reading.ts` at `2300ec6`, before this table, for the same ca
 | `T07-s-zero` | not worth it | `no-difference-shown`, `no-claim/cost-not-measured` |
 | `T08-79.99` | worth it | `no-difference-shown`, `cheaper` |
 | `T08-80` | worth it | `no-difference-shown`, `cheaper` |
-| `T08-80.01` | not shown | `no-difference-shown`, `no-claim: above-80` |
-| `T09` | worth it | `no-difference-shown`, `no-claim: fewer-finished, ten-below` |
+| `T08-80.01` | not shown | `no-difference-shown`, `no-claim: cost-above` |
+| `T09` | worth it | `no-difference-shown`, `no-claim: fewer-finished, far-below` |
 | `T10-f-cut` | not shown | `no-difference-shown`, `no-claim/cost-in-part` |
 | `T10-s-cut` | worth it | `no-difference-shown`, `cheaper` |
 | `T11` | worth it | `no-difference-shown`, `no-claim: below-floor` |
