@@ -356,7 +356,7 @@ const lostText = ({ number, missing, lost }: Place) =>
   `Run ${number} was lost: ${lost.at(-1)!.cause}. When that is over, conduct again: ${missing ? 'it was the second time, so it stays missing and the next one starts' : 'it starts again in the same place'}.`;
 
 /** The attempt that a dead driver left without an end. */
-async function settleLeft(
+export async function settleLeft(
   input: Pick<ConductInput, 'folder' | 'schedule' | 'say'>,
 ) {
   const { places } = stateOf(input.schedule, await readJournal(input.folder));

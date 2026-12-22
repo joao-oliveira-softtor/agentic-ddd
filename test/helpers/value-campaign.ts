@@ -1,4 +1,4 @@
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   conduct,
@@ -8,6 +8,7 @@ import {
   type ConductInput,
 } from '../../scripts/evals/value-campaign';
 import { writeJson } from '../../scripts/evals/value-evidence';
+import type { judgeSystem } from '../../scripts/evals/value-judge';
 import type { RunRecord } from '../../scripts/evals/value-record';
 import type { RunResult } from '../../scripts/evals/value-runner';
 import type { Slot } from '../../scripts/evals/value-schedule';
@@ -64,9 +65,10 @@ export async function fakeRun(
     const folder = join(outDir, 'sessions', id);
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, 'stdout.log'), fake.log ?? '');
-    await writeFile(join(folder, 'process.json'), '{"transport":"finished"}');
+    const transport = fake.cut ? 'timeout' : 'finished';
+    await writeJson(join(folder, 'process.json'), { transport });
     sessions.push(session);
-    await bill({ id, transport: 'finished', ...session });
+    await bill({ id, transport, ...session });
   }
   if (fake.outside)
     return { status: 'outside_failure', cause: fake.outside, sessions };
@@ -133,3 +135,10 @@ export async function fakeCampaign(
     state: async () => stateOf(schedule, await readJournal(folder)),
   };
 }
+
+/** A judge that believes the system, which says what it gets wrong. */
+export const fakeJudge: typeof judgeSystem = async ({ submission, rules }) => {
+  const app = await readFile(join(submission, 'src/app.ts'), 'utf8');
+  const wrong = app.trim().split(' ');
+  return Object.fromEntries(rules.map(({ id }) => [id, !wrong.includes(id)]));
+};

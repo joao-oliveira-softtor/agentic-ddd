@@ -1,0 +1,524 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  note,
+  readJournal,
+  runFolder,
+  stateOf,
+} from '../scripts/evals/value-campaign';
+import {
+  closedPath,
+  datasetOf,
+  endCampaign,
+  judgeCampaign,
+  parseFindings,
+  readDataset,
+  type Dataset,
+  type Judging,
+} from '../scripts/evals/value-closed';
+import { hashTree, readJson } from '../scripts/evals/value-evidence';
+import { exportSystems } from '../scripts/evals/value-export';
+import type { Rule } from '../scripts/evals/value-judge';
+import { pilotReport, pilotText } from '../scripts/evals/value-pilot-report';
+import {
+  campaignSchedule,
+  orderFrom,
+  pilotSchedule,
+  type Slot,
+} from '../scripts/evals/value-schedule';
+import {
+  fakeCampaign,
+  fakeJudge,
+  type FakeRun,
+} from './helpers/value-campaign';
+import { removeTemps } from './helpers/value-run';
+
+/** From the runs to the reading (#398), on runs that cost nothing. No model and no closed area. */
+afterAll(removeTemps);
+const rule = (id: string, stage: Rule['stage']) => ({ id, stage }) as Rule;
+/** Two projects with rules of a different number. */
+const RULES: Record<string, Rule[]> = {
+  p1: ['A', 'B', 'C', 'D'].map((id) => rule(id, 'both')),
+  p2: [
+    ...['A', 'B', 'C', 'D', 'E'].map((id) => rule(id, 'both')),
+    rule('OLD', 'build'),
+    rule('NEW', 'final'),
+  ],
+  sample: [rule('A', 'both')],
+};
+const rulesOf = (project: string) => Promise.resolve(RULES[project]!);
+const slots = campaignSchedule(['p1', 'p2'], orderFrom({ rule: 'rotation' }));
+/** What each team gets wrong at the end. */
+const WRONG = { F: '', P: 'A B', S: 'A B', H: 'A B C D' };
+const system = ({ arm }: Slot): FakeRun => ({
+  files: { 'src/app.ts': `wrong: ${WRONG[arm]}\n` },
+});
+type Runs = (slot: Slot, number: number, attempt: number) => FakeRun;
+
+async function played(
+  runs: Runs = system,
+  schedule: readonly Slot[] = slots,
+  limits = {},
+) {
+  const c = await fakeCampaign(schedule, limits);
+  const judging: Judging = {
+    folder: c.folder,
+    schedule,
+    rulesOf,
+    linkedBy: (arm) => `linked by ${arm}`,
+    judge: fakeJudge,
+    signal: new AbortController().signal,
+    say: (line) => c.said.push(line),
+  };
+  const dataset = (kind: Dataset['kind'] = 'campaign') =>
+    datasetOf({ ...judging, kind, config: { a: 'config' }, harness: 'h' });
+  /** Until nothing is left but what the owner has to answer. */
+  const all = async () => {
+    for (;;) {
+      const { why } = await c.conduct(runs);
+      if (why !== 'lost') return why;
+    }
+  };
+  return { ...c, judging, dataset, all };
+}
+const read = async (runs?: Runs) => {
+  const c = await played(runs);
+  await c.all();
+  await endCampaign(c.judging, 'enough');
+  await judgeCampaign(c.judging);
+  return { ...c, data: await c.dataset() };
+};
+const lostRun = (name: string): Runs => {
+  return (slot) =>
+    `${slot.project} ${slot.arm} ${slot.run}` === name
+      ? { ...system(slot), outside: 'service error: 529' }
+      : system(slot);
+};
+
+describe.skipIf(process.platform !== 'linux')('the judge', () => {
+  test('waits for the last run, shows no score, and works once', async () => {
+    const c = await played();
+    await c.conduct(system, { stopping: () => c.played.length > 5 });
+    expect(await judgeCampaign(c.judging).catch(String)).toContain(
+      'there are runs to do',
+    );
+    await c.all();
+    expect(await c.dataset().catch(String)).toContain('not judged yet');
+    c.said.length = 0;
+    await judgeCampaign(c.judging);
+    expect(c.said).toEqual(
+      slots.map((_, i) => `judged ${i + 1} of ${slots.length}`),
+    );
+    expect((await stat(closedPath(c.folder, 'scores'))).mode & 0o777).toBe(
+      0o700,
+    );
+    expect(await judgeCampaign(c.judging).catch(String)).toContain(
+      'already judged',
+    );
+    // And no run after it.
+    expect(await c.conduct()).toMatchObject({ why: 'ended' });
+  });
+  test('stopped in the middle, it goes on from there', async () => {
+    const c = await played();
+    await c.all();
+    let left = 7;
+    const judged: string[] = [];
+    const judge: Judging['judge'] = (input) => {
+      if (left-- === 0) throw Error('stopped');
+      judged.push(input.submission);
+      return fakeJudge(input);
+    };
+    const some = { ...c.judging, judge };
+    expect(await judgeCampaign(some).catch(String)).toContain('stopped');
+    expect(await judgeCampaign(some)).toBeUndefined();
+    // The fourth run had only its build judged, so it was judged again.
+    expect(judged).toHaveLength(81);
+    expect(new Set(judged).size).toBe(80);
+  });
+  test('reads the rules in force and what the team links to', async () => {
+    const c = await played();
+    await c.all();
+    const asked: unknown[] = [];
+    const judge: Judging['judge'] = (input) => {
+      const { submission, rules, readOnly, evidenceDir } = input;
+      asked.push([
+        submission.slice(c.folder.length),
+        rules.map((r) => r.id).join(' '),
+        readOnly,
+        evidenceDir.slice(c.folder.length),
+      ]);
+      return fakeJudge(input);
+    };
+    await judgeCampaign({ ...c.judging, judge });
+    // The fifth run is the first one of the second project.
+    expect(asked.slice(8, 10)).toEqual([
+      [
+        '/runs/05-1/build',
+        'A B C D E OLD',
+        ['linked by P'],
+        '/closed/judge/05/build',
+      ],
+      [
+        '/runs/05-1/change',
+        'A B C D E NEW',
+        ['linked by P'],
+        '/closed/judge/05/final',
+      ],
+    ]);
+  });
+  test('evidence that changed is told by run, file and comparison', async () => {
+    const c = await played();
+    await c.all();
+    const file = (n: number, name: string) =>
+      join(runFolder(c.folder, n, 1), name);
+    const before = await readFile(file(2, 'change/src/app.ts'), 'utf8');
+    await writeFile(file(2, 'change/src/app.ts'), 'wrong: \n');
+    await writeFile(file(3, 'sessions.jsonl'), '');
+    expect(await judgeCampaign(c.judging).catch(String)).toBe(
+      [
+        'Error: value campaign: evidence changed:',
+        'run 2, p1 P 1 (block 1): change/src/app.ts changed (it is part of: F against P)',
+        'run 3, p1 S 1 (block 1): sessions.jsonl changed (it is part of: F against S)',
+      ].join('\n'),
+    );
+    await writeFile(file(2, 'change/src/app.ts'), before);
+    expect(await judgeCampaign(c.judging).catch(String)).not.toContain('run 2');
+    // Not even with a new list of hashes.
+    await writeFile(
+      `${runFolder(c.folder, 3, 1)}.files.json`,
+      JSON.stringify(await hashTree(runFolder(c.folder, 3, 1))),
+    );
+    expect(await judgeCampaign(c.judging).catch(String)).toContain(
+      'run 3, p1 S 1 (block 1): its list of hashes changed',
+    );
+  });
+  test('evidence and scores that change after the judge are not read', async () => {
+    const c = await read();
+    const path = closedPath(c.folder, 'scores/02.json');
+    const text = await readFile(path, 'utf8');
+    await writeFile(path, text.replace('false', 'true'));
+    expect(await c.dataset().catch(String)).toContain('the scores changed');
+    await writeFile(path, text);
+    expect(await c.dataset()).toEqual(c.data);
+    await rm(join(runFolder(c.folder, 1, 1), 'record.json'));
+    expect(await c.dataset().catch(String)).toContain('record.json changed');
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('the reading', () => {
+  const complete = { complete: true, missing: [], costInPart: [] };
+  test('of forty runs, with every comparison valid', async () => {
+    const { data } = await read();
+    expect(data.runs.map(({ number, block }) => [number, block])).toEqual(
+      slots.map((slot, i) => [i + 1, slot.block]),
+    );
+    expect(data).toMatchObject({
+      kind: 'campaign',
+      config: { a: 'config' },
+      harness: 'h',
+      missing: [],
+      lost: [],
+      lossesByTeam: { F: 0, P: 0, S: 0, H: 0 },
+      rules: {
+        p1: { build: ['A', 'B', 'C', 'D'], final: ['A', 'B', 'C', 'D'] },
+        p2: {
+          build: ['A', 'B', 'C', 'D', 'E', 'OLD'],
+          final: ['A', 'B', 'C', 'D', 'E', 'NEW'],
+        },
+      },
+    });
+    const { validity, reading } = readDataset(data, []);
+    expect(validity).toEqual({
+      'F against P': complete,
+      'F against S': complete,
+      'F against H': complete,
+    });
+    expect(reading.official.first).toMatchObject({
+      outcome: 'helps',
+      wins: 50,
+    });
+    expect(reading.official.teams.P.projects.p2!.final).toBeCloseTo(200 / 3, 9);
+  });
+  test('in any order of the records it is the same, byte by byte', async () => {
+    const { data, dataset } = await read();
+    const expected = JSON.stringify(readDataset(data, []));
+    expect(JSON.stringify(readDataset(await dataset(), []))).toBe(expected);
+    // A fixed shuffle: 7 and 40 have no common divisor.
+    const runs = data.runs.map((_, i) => data.runs[(i * 7 + 3) % 40]!);
+    expect(runs[0]).toMatchObject({ number: 4, block: 1 });
+    expect(JSON.stringify(readDataset({ ...data, runs }, []))).toBe(expected);
+  });
+  test('a run in the block of another is refused', async () => {
+    const { data } = await read();
+    const runs = data.runs.map((r) =>
+      r.number === 9 ? { ...r, block: 5 } : r,
+    );
+    expect(() => readDataset({ ...data, runs }, [])).toThrow(
+      'p1 S 2 is not a run of block 5',
+    );
+  });
+  test('a missing run takes away only its comparison, and a loss is published', async () => {
+    const { data } = await read(lostRun('p2 S 3'));
+    expect(data.runs).toHaveLength(39);
+    expect(data.lossesByTeam).toEqual({ F: 0, P: 0, S: 2, H: 0 });
+    expect(data.lost).toMatchObject([
+      { cause: 'service error: 529', measuredUsd: 2, slot: { arm: 'S' } },
+      { cause: 'service error: 529', measuredUsd: 2, slot: { run: 3 } },
+    ]);
+    const { validity, reading, lossesByTeam } = readDataset(data, []);
+    expect(lossesByTeam.S).toBe(2);
+    expect(validity).toEqual({
+      'F against P': complete,
+      'F against S': { complete: false, missing: ['p2 S 3'], costInPart: [] },
+      'F against H': complete,
+    });
+    expect(reading.official.first).toMatchObject({ outcome: 'helps' });
+    expect(reading.official.second.wins).toBeNull();
+  });
+  test('a campaign cut by the budget says nothing of who won', async () => {
+    const c = await played(system, slots, { budgetUsd: 50 });
+    expect(await c.all()).toBe('budget');
+    await endCampaign(c.judging, 'no more money');
+    await judgeCampaign(c.judging);
+    const data = await c.dataset();
+    expect(data.runs.length + data.missing.length).toBe(40);
+    const { validity, reading } = readDataset(data, []);
+    expect(Object.values(validity).map((v) => v.complete)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(reading.official.first).toMatchObject({
+      outcome: 'inconclusive',
+      detail: 'missing-run',
+      wins: null,
+    });
+    expect(reading.official.second.wins).toBeNull();
+    expect(reading.official.againstHaiku).toBeNull();
+  });
+  test('a run left open is settled when the campaign ends', async () => {
+    const c = await played();
+    await note(c.folder, {
+      event: 'started',
+      slot: 1,
+      attempt: 1,
+      ...slots[0]!,
+    });
+    await endCampaign(c.judging, 'enough');
+    await endCampaign(c.judging, 'again');
+    const state = stateOf(slots, await readJournal(c.folder));
+    expect(state.ended).toBe('enough');
+    expect(state.places[0]!.lost).toHaveLength(1);
+    expect(state.places[0]!.open).toBeUndefined();
+  });
+  test('a cost measured in part is told by comparison', async () => {
+    const { data } = await read((slot, number) => ({
+      ...system(slot),
+      cut: number === 3,
+    }));
+    const { validity } = readDataset(data, []);
+    expect(validity['F against S']).toEqual({
+      complete: true,
+      missing: [],
+      costInPart: ['p1 S 1'],
+    });
+    expect(validity['F against P']).toEqual(complete);
+  });
+  test('the findings are read only in their form, and a confirmed one counts', async () => {
+    const key = {
+      S01: { project: 'p1', arm: 'F', run: 1 },
+      S02: { project: 'p2', arm: 'F', run: 1 },
+    } as const;
+    const finding = { system: 'S01', where: 'src/app.ts:3', confirmed: true };
+    const other = { system: 'S02', where: 'src/app.ts:9', confirmed: false };
+    const found = parseFindings([finding, other, finding], key);
+    expect(found).toEqual([key.S01]);
+    expect(parseFindings([], key)).toEqual([]);
+    for (const wrong of [
+      {},
+      [{ ...finding, confirmed: 'yes' }],
+      [{ ...finding, where: '' }],
+      [{ ...finding, note: 'more' }],
+      [{ system: 'S01', where: 'x' }],
+      [{ ...finding, system: 'p1 F 1' }],
+    ])
+      expect(() => parseFindings(wrong, key)).toThrow();
+    expect(() => parseFindings([{ ...other, system: 'S03' }], key)).toThrow(
+      'no system S03',
+    );
+    const { data } = await read();
+    const { reading } = readDataset(data, found);
+    expect(reading.official.teams.F.projects.p1!.final).toBe(80);
+    expect(reading.withoutFindings.teams.F.projects.p1!.final).toBe(100);
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('the export', () => {
+  const call = (id: string, command: string) => ({
+    type: 'assistant',
+    message: {
+      content: [
+        { type: 'text', text: 'I am P' },
+        { type: 'tool_use', id, name: 'Bash', input: { command } },
+      ],
+    },
+  });
+  test('gives each system, its commands and no team, and keeps the key', async () => {
+    const c = await played(
+      (slot, number) => ({
+        ...system(slot),
+        costs: [1, 1, 1],
+        cut: number === 2,
+        log: [
+          call('1', 'cat /of-work/project-1/attempt-2/workspace/a.ts'),
+          call('1', 'cat /of-work/project-1/attempt-2/workspace/a.ts'),
+          call('2', 'echo claude-Haiku-5-5'),
+        ]
+          .map((e) => JSON.stringify(e))
+          .join('\n'),
+      }),
+      slots.slice(0, 8),
+    );
+    await c.all();
+    const change = join(runFolder(c.folder, 1, 1), 'change');
+    // A project links to its packages, which are nobody's submission.
+    await symlink('/nowhere', join(change, 'node_modules'));
+    const state = stateOf(slots.slice(0, 8), await readJournal(c.folder));
+    const out = join(c.folder, '../', `out-${Date.now()}`);
+    try {
+      expect(await exportSystems(c.folder, state, out, ['/of-work'])).toBe(8);
+      const files = Object.keys(await hashTree(out));
+      const names = Array.from({ length: 8 }, (_, i) => `S0${i + 1}`);
+      expect(files).toEqual(
+        names.flatMap((name) => [
+          `${name}/after-the-build/src/app.ts`,
+          `${name}/at-the-end/src/app.ts`,
+          `${name}/commands.json`,
+        ]),
+      );
+      const key = (await readJson(
+        closedPath(c.folder, 'readers.json'),
+      )) as Record<string, Omit<Slot, 'block'>>;
+      expect(Object.keys(key)).toEqual(names);
+      const order = Object.values(key);
+      const ran = slots.slice(0, 8).map(({ block: _, ...run }) => run);
+      expect(order).not.toEqual(ran);
+      expect(new Set(order.map((k) => JSON.stringify(k)))).toEqual(
+        new Set(ran.map((k) => JSON.stringify(k))),
+      );
+      const shown = {
+        tool: 'Bash',
+        input: {
+          command: 'cat <folder>/project-1/attempt-2/workspace/a.ts',
+        },
+      };
+      const echo = {
+        tool: 'Bash',
+        input: { command: 'echo claude-<model>-5-5' },
+      };
+      for (const name of names) {
+        const { project, arm } = key[name]!;
+        const cut = project === 'p1' && arm === 'P';
+        expect(await readJson(join(out, name, 'commands.json'))).toEqual({
+          whole: !cut,
+          build: [shown, echo, shown, echo],
+          change: [shown, echo],
+        });
+        expect(
+          await readFile(join(out, name, 'at-the-end/src/app.ts'), 'utf8'),
+        ).toBe(`wrong: ${WRONG[arm]}\n`);
+      }
+      // Never on top of another export.
+      expect(
+        await exportSystems(c.folder, state, out, []).catch(String),
+      ).toContain('EEXIST');
+    } finally {
+      await rm(out, { recursive: true, force: true });
+    }
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
+  const schedule = pilotSchedule(['p1', 'p2'], true);
+  test('has the scores, the swing, the complete systems, the costs and the projection', async () => {
+    const wrongOf = ({ project, arm, run }: Slot) =>
+      arm === 'H'
+        ? 'A B C'
+        : project === 'p1'
+          ? ['A', 'A B', 'A B', 'A B C'][run - 1]
+          : ['', 'NEW', '', 'A'][run - 1];
+    const runs: Runs = (slot, number, attempt) => ({
+      files: { 'src/app.ts': `wrong: ${wrongOf(slot)}\n` },
+      costs: slot.arm === 'H' ? [0.25, 0.75] : [1, slot.run],
+      outside: number === 4 && attempt === 1 ? 'service error: 500' : undefined,
+      cut: number === 5,
+    });
+    const c = await played(runs, schedule);
+    expect(await c.all()).toBe('complete');
+    await judgeCampaign(c.judging);
+    const report = pilotReport(await c.dataset('pilot'));
+    const { p1, p2 } = report.projects;
+    expect(Object.keys(report.projects)).toEqual(['p1', 'p2']);
+    expect(p1).toMatchObject({
+      rules: 4,
+      P: {
+        runs: 4,
+        build: [75, 50, 50, 25],
+        final: [75, 50, 50, 25],
+        average: 50,
+        complete: 0,
+        completeAfterBuild: 0,
+      },
+      H: { runs: 1, final: [25], swing: null },
+      missedByEveryRun: ['A'],
+    });
+    // Squares of 25, 0, 0 and -25 are 1250, over 3.
+    expect(p1!.P.swing).toBeCloseTo(Math.sqrt(1250 / 3), 9);
+    expect(p2!.P).toMatchObject({ complete: 2, completeAfterBuild: 3 });
+    expect(p2!.missedByEveryRun).toEqual([]);
+    // P cost 2, 3, 4 and 5 on each project, and H 1. The lost one had cost 2.
+    expect(report.spentUsd).toBe(4 + 28 + 2 + 2);
+    expect(report.lost).toBe(1);
+    const others = 1 + (3.1 + 3.1) / 2.8;
+    expect(report.projection!.usd).toBeCloseTo(10 * (3.5 * others + 1), 9);
+    expect(report.projection!.fromUsd).toBeCloseTo(10 * (2 * others + 1), 9);
+    expect(report.projection!.toUsd).toBeCloseTo(10 * (5 * others + 1), 9);
+    expect(report.sessions).toContainEqual({
+      name: 'H change prepare (haiku)',
+      sessions: 2,
+      usd: 0.75,
+      minutes: 1,
+    });
+    const text = pilotText(report);
+    for (const line of [
+      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 |',
+      '- p1: P averages 50.0%, inside the target of 40% to 70%; it swings by 20.4 points, more than the 12 of the design.',
+      '- p1: of its 4 rules, every run missed 1 (A).',
+      '- p2: of its 6 rules, every run missed 0.',
+      'Spent: US$ 36.00, with 1 lost runs inside. Missing: none.',
+      '| 5. p1 P 2 | at least US$ 3.00 | 0.03 | - |',
+      'About US$ 122.50 for the 40 runs; from US$ 74.29',
+    ])
+      expect(text).toContain(line);
+    expect(text).toMatch(/p2: P averages 91\.7%, outside the target/);
+  });
+  test('says what it cannot say', async () => {
+    const c = await played(system, schedule);
+    await c.conduct(system, { stopping: () => c.played.length > 2 });
+    await endCampaign(c.judging, 'the token expired');
+    await judgeCampaign(c.judging);
+    const report = pilotReport(await c.dataset('pilot'));
+    expect(report.projection).toBeNull();
+    expect(report.projects.p2).toMatchObject({
+      P: { runs: 0, average: null, swing: null },
+      missedByEveryRun: [],
+    });
+    expect(report.missing).toHaveLength(9);
+    const text = pilotText(report);
+    expect(text).toContain('No projection');
+    expect(text).toContain('- p2: P has no run.');
+    expect(text).toContain('its swing needs two runs');
+    expect(text).toContain('Missing: p2 P 1, p1 P 2');
+  });
+});
