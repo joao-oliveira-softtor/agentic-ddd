@@ -6,7 +6,11 @@ const PREREG = 'evals/campaigns/cycle-23-bundle/PREREGISTRATION.md';
 const CYCLE21 =
   'docs/superpowers/validation/2026-10-22-cycle-21/real/aggregate/aggregate.json';
 
-type Threshold = { op: 'min' | 'max' | 'eq'; value: number; source: string };
+export type Threshold = {
+  op: 'min' | 'max' | 'eq';
+  value: number;
+  source: string;
+};
 const threshold = (
   id: string,
   op: Threshold['op'],
@@ -57,26 +61,29 @@ type Id = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T8';
 type Reading = { value: number | null; met: boolean | null };
 type Configuration = CampaignReport['configurations'][number];
 
-const read = (id: Id, value: number | null): Reading => {
-  const t = BUNDLE_READING.thresholds[id];
-  return {
-    value,
-    met:
-      value === null
-        ? null
-        : match(t.op)
-            .with('min', () => value >= t.value)
-            .with('max', () => value <= t.value)
-            .with('eq', () => value === t.value)
-            .exhaustive(),
-  };
-};
+/** Whether a value meets a threshold; no value, no answer. */
+export const meets = (t: Threshold, value: number | null) =>
+  value === null
+    ? null
+    : match(t.op)
+        .with('min', () => value >= t.value)
+        .with('max', () => value <= t.value)
+        .with('eq', () => value === t.value)
+        .exhaustive();
+const read = (id: Id, value: number | null): Reading => ({
+  value,
+  met: meets(BUNDLE_READING.thresholds[id], value),
+});
 
 /** Motivos de a leitura ficar inconclusiva (regra 1) para um braço. */
-function armReasons(id: string, c: Configuration | undefined): string[] {
+export function armReasons(
+  id: string,
+  c: Configuration | undefined,
+  plannedRuns: number,
+): string[] {
   if (!c) return [`${id}: sem execução no agregado`];
   return [
-    ...(c.plannedRuns < PLANNED_RUNS || c.executedRuns < c.plannedRuns
+    ...(c.plannedRuns < plannedRuns || c.executedRuns < c.plannedRuns
       ? [`${id}: slot ausente ou não executado`]
       : []),
     ...c.runMetrics
@@ -93,7 +100,7 @@ function armReasons(id: string, c: Configuration | undefined): string[] {
 }
 
 /** Todo incidente aceito torna a leitura inconclusiva; rodada começada depois dele (D35) é apontada. */
-const incidentReasons = ({ incidents = [] }: CampaignReport) =>
+export const incidentReasons = ({ incidents = [] }: CampaignReport) =>
   incidents
     .filter((i) => i.accepted)
     .flatMap((i) => [
@@ -105,7 +112,7 @@ const incidentReasons = ({ incidents = [] }: CampaignReport) =>
     ]);
 
 /** Registros posteriores ao fim da rodada: não mudam a leitura, mas ficam à vista. */
-const ignoredIncidents = ({ incidents = [] }: CampaignReport) => {
+export const ignoredIncidents = ({ incidents = [] }: CampaignReport) => {
   const ignored = incidents
     .filter((i) => !i.accepted)
     .map(({ run, recordedAt }) => ({ run, recordedAt }));
@@ -148,8 +155,8 @@ export function classifyBundle(campaign: CampaignReport): {
   const b0 = find(BUNDLE_ARMS.b0);
   const p0 = find(BUNDLE_ARMS.p0);
   const reasons = [
-    ...armReasons(BUNDLE_ARMS.b0, b0),
-    ...armReasons(BUNDLE_ARMS.p0, p0),
+    ...armReasons(BUNDLE_ARMS.b0, b0, PLANNED_RUNS),
+    ...armReasons(BUNDLE_ARMS.p0, p0, PLANNED_RUNS),
     ...incidentReasons(campaign),
   ];
   const thresholds = readThresholds(b0, p0);
