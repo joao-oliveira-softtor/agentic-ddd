@@ -632,6 +632,19 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       );
 
       test(
+        'an outside failure in the work ends the run, with its bill',
+        async () => {
+          const { result, requests } = await run([]);
+          expect(requests).toHaveLength(2);
+          expect(result).toMatchObject({
+            status: 'outside_failure',
+            cause: 'no script',
+            sessions: [{ step: 'prepare' }, { step: 'work' }],
+          });
+        },
+        WORK_TIMEOUT_MS,
+      );
+      test(
         'no code a model wrote runs outside the closed area',
         async () => {
           const folder = await temp('escape');
@@ -721,16 +734,19 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       async () => {
         const played = await run(
           prepare.replace(NO_TYPECHECK, ''),
-          solve(first),
+          // Not returned, whatever it says.
+          `${solve(first)}; echo '\`uses\` lacks method:Visit.first'`,
           solve(second),
           blocked('`uses` does not list method:Visit.first'),
-          'true',
+          // Done by Sonnet, and still not checked: it runs again, as in P.
+          solve(third),
           `sed -i '1i // One line more.' ${FILES[third]}.ts; ${solve(third)}`,
           proposal('0002-again', `"${first}"`, criterion('washed', first)) +
             `sed -i 's/The first step\\./The first step, again./' ${FILES[first]}.ts; ` +
             `sed -i "s#'criterion:0001/parked'#'criterion:0001/parked', 'criterion:0002/washed'#" ${FILES[first]}.test.ts; ` +
             COMPILE,
         );
+        expect(steps(played)).toContain('build-redo-usecase-third_step');
         expect(await verified(played)).toEqual([
           ['build', '0001', 'done'],
           ['change', '0002', 'done'],
@@ -774,6 +790,28 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         // The change stage had no change of its own.
         expect(await verified(played)).toEqual([['build', '0001', 'done']]);
         expect(recordOf(played)).toMatchObject({ verifyDone: false });
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'an item whose packet cannot be made stays unfinished, and the second look is told why',
+      async () => {
+        const played = await run(
+          prepare,
+          solve(first),
+          solve(second),
+          solve(third),
+          write('changes/0002-broken/proposal.md', 'no frontmatter') +
+            `echo '${third}' > work/redo.txt`,
+          'true',
+          'cat work/results.md',
+        );
+        const told = await played.said('change-second-look');
+        expect(told).toContain(`## ${first}: finished`);
+        expect(told).toContain(
+          `## ${third}: unfinished (its packet cannot be made)`,
+        );
+        expect(told).toContain('proposal.frontmatter-missing');
       },
       WORK_TIMEOUT_MS,
     );
