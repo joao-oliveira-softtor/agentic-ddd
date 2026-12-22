@@ -104,6 +104,9 @@ export const claimsToday = (f: Arm, s: Arm) => {
   );
 };
 const measured = (f: Arm, s: Arm) => cost(f.flat()) > 0 && cost(s.flat()) > 0;
+/** No session of either arm cut by time. */
+const complete = (f: Arm, s: Arm) =>
+  [...f.flat(), ...s.flat()].every((r) => !r.cut);
 
 /**
  * M, the smallest change proposed here: today's claim, S delivers at least one system (without it
@@ -129,10 +132,37 @@ export const guarded = (f: Arm, s: Arm) =>
   closeEverywhere(f, s) &&
   claimsToday(f, s);
 
+/** ML: M plus the mean-loss limit in each project. */
+export const minimalClose = (f: Arm, s: Arm) =>
+  closeEverywhere(f, s) && minimal(f, s);
+
+/** N: M without asking S to deliver anything. */
+export const loose = (f: Arm, s: Arm) =>
+  measured(f, s) &&
+  delivered(f.flat()) >= Math.max(1, delivered(s.flat())) &&
+  claimsToday(f, s);
+
+/**
+ * D: the direct swap. Today's duel conditions, read with F made almost free, and cost per delivery
+ * in place of cost per run.
+ */
+export const swapped = (f: Arm, s: Arm) => {
+  const [nf, ns] = [delivered(f.flat()), delivered(s.flat())];
+  const free = f.map((list) => list.map((r) => ({ ...r, usd: 1e-9 }))) as Arm;
+  return (
+    measured(f, s) &&
+    nf > 0 &&
+    ns > 0 &&
+    claimsToday(free, s) &&
+    5 * cost(f.flat()) * ns <= 4 * cost(s.flat()) * nf
+  );
+};
+
 /** C: the relative candidate of #384. "Excess collapses" read here as more 0% runs than S. */
 export const candidate = (f: Arm, s: Arm) => {
   const [nf, ns] = [delivered(f.flat()), delivered(s.flat())];
   return (
+    complete(f, s) &&
     measured(f, s) &&
     nf > 0 &&
     ns > 0 &&

@@ -11,6 +11,9 @@ import {
   delivered,
   finished,
   guarded,
+  loose,
+  minimalClose,
+  swapped,
   minimal,
   runs,
   today,
@@ -125,15 +128,42 @@ const parted: [string, Arm, Arm][] = [
     arm([70, 70, 70, 70, 100], 0.3),
     arm([70, 70, 70, 70, 100], 1),
   ],
+  [
+    'F 40 points worse in one project, deliveries 8 and 8',
+    [five, runs([0, 0, 100, 100, 100], 0.7)],
+    [runs([92, 92, 100, 100, 100], 1), runs([100, 100, 100, 100, 100], 1)],
+  ],
+  ['F delivers 10, S 0', perfect(0.7), arm([92, 92, 92, 92, 92], 1)],
+  [
+    'F delivers 2, S 10, F at 10% of the cost',
+    arm([92, 92, 92, 92, 100], 0.1),
+    PERFECT,
+  ],
+  [
+    'S cut by time',
+    perfect(0.7),
+    [PERFECT[0].map((r) => ({ ...r, cut: true })), PERFECT[1]],
+  ],
 ];
 for (const [name, f, s] of parted)
   row(name, {
     deliveries: `F ${delivered(f.flat())} S ${delivered(s.flat())}`,
     today: claimsToday(f, s),
     M: minimal(f, s),
+    ML: minimalClose(f, s),
+    N: loose(f, s),
+    D: swapped(f, s),
     G: guarded(f, s),
     C: candidate(f, s),
     C4: withFloor(f, s),
+  });
+
+console.log('## 4b. Raising only the cost of F, from zero');
+for (const usdF of [0, 0.7])
+  row(`F at $${usdF}, both perfect, S at $1`, {
+    M: minimal(perfect(usdF), PERFECT),
+    C: candidate(perfect(usdF), PERFECT),
+    C4: withFloor(perfect(usdF), PERFECT),
   });
 
 console.log('## 5. Every pair of five-run results from {0, 70, 92, 100}');
@@ -147,6 +177,9 @@ const multisets = (size: number, from = 0): number[][] =>
 const rules = {
   today: claimsToday,
   M: minimal,
+  ML: minimalClose,
+  N: loose,
+  D: swapped,
   G: guarded,
   C: candidate,
   C4: withFloor,
