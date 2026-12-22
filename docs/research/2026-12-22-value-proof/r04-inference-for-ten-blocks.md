@@ -187,7 +187,7 @@ The balanced draw helps in one case only: when the place inside the block matter
 3. In the first sentence, every "wins at least 37 of the 50" becomes this test: F against P; P against F; and P with the head start of 10 points against F. **For the head start, add 10 points to the real scores of P first, and only then swap.** Swapping first and adding later is another test and gives another answer.
 4. The second sentence (F × S) uses the same function today (`versus`). The proposal is to change it in the same way, with the swaps of F and S, so that the two sentences do not use different rules. Where the design gives F the 10 points ("worth it"), they are added to the real scores of F before the swap. F × H publishes the count only.
 5. The margin of 10 points, the two projects, the 85% ceiling and the order of the rules stay as they are.
-6. The sentence adds: "in these two projects together; if the framework never raised a score, a result this good would come up with a chance of at most p".
+6. The sentence adds: "in these two projects together; if the framework never raised a score, a result this good would come up with a chance of at most p". The p is never published without the two averages and the number of runs at zero of each team.
 
 Outcomes of the whole first sentence, today and proposed, swing 12, in percent **[evidence, simulated]**. "Does not help" barely moves:
 

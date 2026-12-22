@@ -55,7 +55,9 @@ const seen: Record<string, number> = {};
 for (const campaign of campaigns) {
   const { outcome } = readValue(input(campaign)).official.first;
   if (outcome !== campaign.answer)
-    throw Error(`${outcome}, not ${campaign.answer}: ${JSON.stringify(campaign)}`);
+    throw Error(
+      `${outcome}, not ${campaign.answer}: ${JSON.stringify(campaign)}`,
+    );
   seen[outcome] = (seen[outcome] ?? 0) + 1;
 }
 console.log(`${campaigns.length} campaigns, no difference:`, seen);
