@@ -25,7 +25,7 @@ import {
   type State,
 } from './value-campaign';
 import { readJson } from './value-evidence';
-import { PROVISIONAL_PROMPTS } from './value-prompts';
+import { PROMPTS } from './value-prompts';
 import { orderFrom, parseOrder } from './value-schedule';
 
 /** The commands of the operator (#397), who sees only the status and the cost of each run. */
@@ -46,7 +46,7 @@ const TOOLS: Tools = {
   repository: REPOSITORY,
   means: async (cli, token) => ({
     adapter: cliAdapter(cli, token),
-    prompts: PROVISIONAL_PROMPTS,
+    prompts: PROMPTS,
     sealed: (await readJson(
       join(REPOSITORY, 'evals/value-sealed/fingerprints.json'),
     )) as Record<string, string>,

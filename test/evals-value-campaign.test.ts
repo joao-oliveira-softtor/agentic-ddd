@@ -39,7 +39,7 @@ import {
   writeJson,
 } from '../scripts/evals/value-evidence';
 import { main, statusText } from '../scripts/evals/value-main';
-import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
+import { PROMPTS } from '../scripts/evals/value-prompts';
 import {
   campaignSchedule,
   inItsBlock,
@@ -62,16 +62,13 @@ const PRICES = sha256(
 );
 const DRAWN = orderFrom({ rule: 'draw', seed: SEED });
 
-const prompts = JSON.parse(
-  JSON.stringify(PROVISIONAL_PROMPTS).replaceAll('PROVISIONAL. ', ''),
-) as typeof PROVISIONAL_PROMPTS;
 const pilot: CampaignConfig = {
   kind: 'pilot',
   authorization: { by: 'the owner', date: '2026-12-22', budgetUsd: 60 },
   lossesPerArm: 2,
   frameworkCommit: 'a'.repeat(40),
   cli: { version: '1.0', sha256: 'a'.repeat(64) },
-  promptsSha256: hashOf(prompts),
+  promptsSha256: hashOf(PROMPTS),
   pricingSha256: PRICES,
   projects: [
     { name: 'p1', version: 'one' },
@@ -797,16 +794,15 @@ describe.skipIf(process.platform !== 'linux')('before any money', () => {
       cli: '',
       token: '',
     };
-    const means = { adapter: adapter(), prompts, sealed };
+    const means = { adapter: adapter(), prompts: PROMPTS, sealed };
     expect(await notAsFixed(pilot, place, means)).toEqual([]);
     expect(
       await notAsFixed({ ...pilot, pricingSha256: 'b'.repeat(64) }, place, {
         adapter: adapter('b'.repeat(64)),
-        prompts: PROVISIONAL_PROMPTS,
+        prompts: { ...PROMPTS, H: PROMPTS.P },
         sealed: {},
       }),
     ).toEqual([
-      'the prompts are provisional',
       'the prompts are not the fixed ones',
       'the price table is not the fixed one',
       'the CLI is not the fixed one: 1.0',
