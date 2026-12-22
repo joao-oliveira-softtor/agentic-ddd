@@ -145,7 +145,7 @@ Do not paste the four calls at once. After each one check:
 - `invocations` is at most 10 (`maxInvocations` of the manifest).
 - `sourceCommit` is `$SHA`.
 - `adapters` shows the CLI version; `authSource` is `none` (the subscription token, not an API key). If it is `unavailable` or the list is empty, stop and tell the owner.
-- `tokens` and `reportedUSD` (the cost the CLI reports, API-equivalent) are what this run used. Add `reportedUSD` up over the runs: above US$ 5 (owner, 2026-12-22), stop and ask the owner before the next slot: "The campaign stops at budget exhaustion or an authentication mismatch". If `reportedUSD` is not a number, or `attemptsNotFullyMeasured` is not 0 (the totals are only a floor), the budget cannot be checked: stop and ask the owner too.
+- `tokens` and `reportedUSD` (the cost the CLI reports, API-equivalent) are what this run used. Add `reportedUSD` up over the runs: above US$ 5 (owner, 2026-12-22), stop and ask the owner before the next slot: "The campaign stops at budget exhaustion or an authentication mismatch". If `reportedUSD` is not a number, or `attemptsNotFullyMeasured` is not 0 (the totals are only a floor), the budget cannot be checked: stop and ask the owner too (manager, 2026-12-22).
 
 A new run needs a new, separate authorization; the request carries the arm and the reason only, never the results of other arms.
 
