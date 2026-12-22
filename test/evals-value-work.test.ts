@@ -281,6 +281,7 @@ describe('what the models write', () => {
     ['01: wrong', ['01-cars']],
     ['2', ['02-fees']],
     ['1, 2.', ['01-cars', '02-fees']],
+    ['2.', ['02-fees']],
     ['01-cars breaks what 02-fees expects', ['01-cars']],
     ['01-cars: 02-fees is right', ['01-cars']],
     ['redo: 01 & 02', ['01-cars', '02-fees']],
