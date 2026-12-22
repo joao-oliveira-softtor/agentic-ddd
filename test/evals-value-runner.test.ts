@@ -280,7 +280,7 @@ describe.skipIf(!sandboxed)('a run', () => {
   beforeAll(async () => {
     stand = await openStand();
   }, 120_000);
-  afterAll(() => stand?.close());
+  afterAll(() => stand?.close(), 120_000);
   const run: Stand['run'] = (...args) => stand.run(...args);
   const reference = async (stage: string) =>
     write(

@@ -140,7 +140,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
   beforeAll(async () => {
     stand = await openStand();
   }, 120_000);
-  afterAll(() => stand?.close());
+  afterAll(() => stand?.close(), 120_000);
 
   /** The first session past the script ends the run: what comes after it proves nothing. */
   const play = (
