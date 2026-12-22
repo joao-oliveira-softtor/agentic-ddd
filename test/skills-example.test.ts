@@ -23,6 +23,7 @@ import {
 import { symlinkHint } from '../scripts/install-skills';
 import { SOLUTIONS } from '../scripts/evals/solutions/biblioteca';
 import { completeItem } from '../scripts/evals/solutions/matriculas';
+import { ownerWords } from './helpers/owner-words';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '..');
@@ -460,19 +461,6 @@ test('biblioteca: a solução com ifs em bloco cabe no corpo dos dois casos de u
   }
 });
 
-// O que só o contexto dono pode dizer: as definições e os métodos que as implementam.
-const OWNER_ONLY = [
-  'impedidoem',
-  'podesair',
-  'suspens',
-  'vencid',
-  'validade',
-  'cadastrovalidoate',
-  'deconsulta',
-  'de consulta',
-  'restauro',
-];
-
 test(
   'biblioteca: o pacote da entrega não traz as definições de fora e o do balcão traz',
   async () => {
@@ -485,8 +473,7 @@ test(
         error: '',
       });
       expect(packet.stdout).toContain(`criterion:0001/`);
-      const text = packet.stdout.toLowerCase();
-      return OWNER_ONLY.filter((word) => text.includes(word));
+      return ownerWords(packet.stdout);
     };
     expect(found('usecase:emprestar_para_entrega')).toEqual([]);
     expect(found('usecase:emprestar_no_balcao')).toEqual(

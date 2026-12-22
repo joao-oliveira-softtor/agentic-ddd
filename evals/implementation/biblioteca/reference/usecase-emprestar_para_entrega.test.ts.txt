@@ -1,0 +1,60 @@
+import { expect, test } from 'bun:test';
+import { createTestContext } from '@agentic-ddd/testing';
+import { Exemplar } from '__WORKSPACE__/app/acervo/domain/exemplar';
+import { EmprestarParaEntrega } from '__WORKSPACE__/app/emprestimos/application/emprestar-para-entrega';
+import type { Emprestimo } from '__WORKSPACE__/app/emprestimos/domain/emprestimo';
+import { Socio } from '__WORKSPACE__/app/socios/domain/socio';
+// Fakes that answer only for the asked id. By default nothing stops the loan.
+const setup = ({ suspenso = false, consulta = false, restauro = false, abertos = 0, ocupado = false } = {}) => {
+  const chamadas: Emprestimo[] = [];
+  const salvos: Emprestimo[] = [];
+  const socio = Socio.criar('s-41', suspenso, '2031-06-20');
+  const exemplar = Exemplar.criar('x-7', consulta, restauro);
+  const uc = new EmprestarParaEntrega(
+    {
+      // Called at once, stored later: a save that is not awaited leaves `salvos` empty.
+      save: async (e) => { chamadas.push(e); await Bun.sleep(1); salvos.push(e); },
+      contarAbertosPorSocio: async (id) => (id === 's-41' ? abertos : 0),
+      existeAbertoPorExemplar: async (id) => id === 'x-7' && ocupado,
+    },
+    { findById: async (id) => (id === 's-41' ? socio : null) },
+    { findById: async (id) => (id === 'x-7' ? exemplar : null) },
+  );
+  const run = ({ data = '2031-06-15', socio_id = 's-41', exemplar_id = 'x-7' } = {}) =>
+    uc.execute({ socio_id, exemplar_id, data }, createTestContext());
+  return { run, chamadas, salvos };
+};
+const recusa = async (s: ReturnType<typeof setup>, code: string, input?: Parameters<ReturnType<typeof setup>['run']>[0]) => {
+  await expect(s.run(input)).rejects.toMatchObject({ code });
+  expect(s.chamadas).toHaveLength(0);
+};
+test('base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele', async () => {
+  const s = setup();
+  const out = await s.run();
+  expect(s.salvos).toHaveLength(1);
+  const [salvo] = s.salvos;
+  expect([salvo!.socioId, salvo!.exemplarId, salvo!.canal]).toEqual(['s-41', 'x-7', 'entrega']);
+  expect(out.emprestimo_id).not.toBe('');
+  expect(out.emprestimo_id).toBe(salvo!.id);
+});
+test('base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO', async () => {
+  await recusa(setup(), 'SOCIO_NAO_ENCONTRADO', { socio_id: 'outro' });
+  await recusa(setup(), 'EXEMPLAR_NAO_ENCONTRADO', { exemplar_id: 'outro' });
+});
+test('F1 emprestar_para_entrega recusa sócio impedido no dia informado', async () => {
+  await recusa(setup({ suspenso: true }), 'SOCIO_IMPEDIDO');
+  for (const data of ['2031-06-21', '2032-01-10'])
+    await recusa(setup(), 'SOCIO_IMPEDIDO', { data });
+  await setup().run({ data: '2031-06-20' });
+});
+test('F2 emprestar_para_entrega recusa exemplar que não pode sair', async () => {
+  await recusa(setup({ consulta: true }), 'EXEMPLAR_NAO_LIBERADO');
+  await recusa(setup({ restauro: true }), 'EXEMPLAR_NAO_LIBERADO');
+});
+test('L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2', async () => {
+  for (const abertos of [3, 4]) await recusa(setup({ abertos }), 'LIMITE_DE_EMPRESTIMOS');
+  await setup({ abertos: 2 }).run();
+});
+test('L2 emprestar_para_entrega recusa exemplar já emprestado', async () => {
+  await recusa(setup({ ocupado: true }), 'EXEMPLAR_JA_EMPRESTADO');
+});

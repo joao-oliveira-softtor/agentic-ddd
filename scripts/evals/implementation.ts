@@ -69,7 +69,8 @@ import {
   type IrView,
   type TutorialItem,
 } from './tutorials';
-import { completeItem } from './solutions/matriculas';
+import { completeItem, SOLUTIONS, type Solution } from './solutions/matriculas';
+import { SOLUTIONS as BIBLIOTECA } from './solutions/biblioteca';
 import {
   COMMAND_TIMEOUT_MS,
   cliArgv,
@@ -440,16 +441,25 @@ export const wantsRetry = (policy: RetryPolicy, attempt: ItemAttempt) =>
     )
     .exhaustive();
 
+/** Reference solutions a seeded benchmark takes the collaborators from. */
+const SEED_SOLUTIONS: Record<Benchmark, Record<string, Solution>> = {
+  tasks: {},
+  matriculas: SOLUTIONS,
+  biblioteca: BIBLIOTECA,
+};
+
 /** Esqueleto + soluções de referência (corpo e teste) dos colaboradores do item. */
 export async function seedBaseline(
   source: PreparedSource,
   initial: string,
   collaboratorIds: readonly string[],
+  benchmark: Benchmark,
 ): Promise<string> {
   const parent = await mkdtemp(join(source.root, 'seeded-'));
   const root = join(parent, basename(initial));
   await cp(initial, root, { recursive: true, verbatimSymlinks: true });
-  for (const id of collaboratorIds) await completeItem(root, id);
+  for (const id of collaboratorIds)
+    await completeItem(root, id, SEED_SOLUTIONS[benchmark][id]);
   return root;
 }
 
@@ -910,6 +920,7 @@ export async function evaluateImplementation(
                   `colaboradores ausentes para o item ${eligible}`,
                 );
               })(),
+            manifest.benchmark,
           );
           seededParent = dirname(itemBaseline);
           status = JSON.parse(

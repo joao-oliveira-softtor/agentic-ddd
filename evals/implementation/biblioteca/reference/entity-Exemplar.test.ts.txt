@@ -1,0 +1,8 @@
+import { expect, test } from 'bun:test';
+import { Exemplar } from '__WORKSPACE__/app/acervo/domain/exemplar';
+test('base:Exemplar guarda o id e as marcas informadas', () => {
+  for (const [consulta, restauro] of [[true, false], [false, true], [false, false]] as const) {
+    const exemplar = Exemplar.criar('x-7', consulta, restauro);
+    expect([exemplar.id, exemplar.deConsulta, exemplar.emRestauro]).toEqual(['x-7', consulta, restauro]);
+  }
+});

@@ -1,0 +1,9 @@
+import { expect, test } from 'bun:test';
+import { Exemplar } from '__WORKSPACE__/app/acervo/domain/exemplar';
+test('base:Exemplar sem marcas pode sair', () => {
+  expect(Exemplar.criar('x-7', false, false).podeSair()).toBe(true);
+});
+test('base:Exemplar de consulta ou em restauro não sai', () => {
+  for (const [consulta, restauro] of [[true, false], [false, true], [true, true]] as const)
+    expect(Exemplar.criar('x-7', consulta, restauro).podeSair()).toBe(false);
+});
