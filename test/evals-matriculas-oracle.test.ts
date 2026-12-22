@@ -1,73 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { readFile, readdir, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { oracleHarness, run, ROOT } from './helpers/oracle';
 import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  rm,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import {
-  completeItem,
   SOLUTIONS,
   type Solution,
 } from '../scripts/evals/solutions/matriculas';
 
-const ROOT = resolve(import.meta.dir, '..');
 const ORACLES = join(ROOT, 'evals/implementation/matriculas/reference');
 const ITEMS = Object.keys(SOLUTIONS);
 const TIMEOUT = 300_000;
 const temps: string[] = [];
 
-async function run(cwd: string, argv: string[]) {
-  const proc = Bun.spawn(argv, { cwd, stdout: 'pipe', stderr: 'pipe' });
-  const [stdout, stderr] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ]);
-  return { exitCode: await proc.exited, stdout, stderr };
-}
-
-async function workspace(planted: Record<string, Solution> = {}) {
-  const dir = await mkdtemp(join(tmpdir(), 'matriculas-oracle-'));
-  temps.push(dir);
-  const root = join(dir, 'ws');
-  const made = await run(ROOT, [
-    process.execPath,
-    'scripts/create-skills-example.ts',
-    '--root',
-    root,
-    '--tutorial',
-    'matriculas',
-  ]);
-  expect(made.exitCode).toBe(0);
-  for (const id of ITEMS)
-    await completeItem(root, id, planted[id] ?? SOLUTIONS[id]);
-  return root;
-}
-
-async function oracle(root: string, id: string) {
-  const name = id.replaceAll(/[:.]/g, '-') + '.test.ts.txt';
-  const template = await readFile(join(ORACLES, name), 'utf8');
-  await mkdir(join(root, '.eval-reference'), { recursive: true });
-  await writeFile(
-    join(root, '.eval-reference/behavior.test.ts'),
-    template.replaceAll('__WORKSPACE__', root),
-  );
-  const result = await run(root, [
-    process.execPath,
-    'test',
-    join(root, '.eval-reference/behavior.test.ts'),
-  ]);
-  const failed = [
-    ...(result.stderr + result.stdout).matchAll(
-      /^\(fail\) (.+?)(?: \[[\d.]+ms\])?$/gm,
-    ),
-  ].map((m) => m[1]!);
-  return { ...result, failed };
-}
+const { workspace, oracle } = oracleHarness('matriculas', SOLUTIONS, temps);
 
 const planted = (id: string, bodies: string[]): Record<string, Solution> => ({
   [id]: { ...SOLUTIONS[id]!, bodies },
