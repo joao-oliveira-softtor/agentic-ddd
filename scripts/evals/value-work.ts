@@ -1,0 +1,206 @@
+import { appendFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { clip } from '../orchestrate';
+import type { AdapterResult, ProcessResult } from './contracts';
+import { readPrivateFile } from './private-files';
+import { clear, putBack } from './value-files';
+import type { WorkPrompts } from './value-prompts';
+import type { Run } from './value-runner';
+
+/**
+ * The steps of the arms where Sonnet prepares and Haiku writes the code (#365): work, own check, second
+ * look, redo. What is here is the same for F and P; an arm only says what its tasks are and how one is tried.
+ */
+export interface Task {
+  id: string;
+  dependsOn: readonly string[];
+  /** Nothing is left to do in it, unless the list to redo names it. */
+  finished: boolean;
+}
+export type Outcome =
+  | { finished: true }
+  /** `detail` is what the check, or the model, said. */
+  | { finished: false; why: string; detail?: string };
+/** The last outcome of each task in the run, by id. */
+export type Outcomes = Map<string, Outcome>;
+export type WorkStep = 'work' | 'redo';
+export interface TaskList {
+  /** In the order to work. */
+  tasks: Task[];
+  /** Why the tasks could not be read. */
+  problem?: string;
+}
+export interface Tasks {
+  /** Read again before each pass, because the second look may change them. */
+  list(outcomes: Outcomes): Promise<TaskList>;
+  /** A session, its check and, if that fails, one correction. */
+  attempt(id: string, step: WorkStep): Promise<Outcome>;
+}
+
+/** Sonnet writes here, one id per line, the finished tasks that must run again. */
+const REDO = 'work/redo.txt';
+/** The harness writes here, for the second look, how each task ended. */
+const RESULTS = 'work/results.md';
+
+/** What fits in the argument of a command, where the prompts go. */
+const FILE_LIMIT = 100 * 1024;
+/** A file a session wrote; one that is not there, is not a file or is too long, is empty. */
+export const readWritten = async (root: string, path: string) => {
+  const text = await readPrivateFile(root, join(root, path), FILE_LIMIT).catch(
+    () => '',
+  );
+  // No command takes one in its arguments.
+  return text.replaceAll('\0', '');
+};
+/** `work/01-cars.md` names the task `01-cars`, and so does `01` alone; `1` only in a line of `numbers`. */
+function taskNamed(word: string, ids: readonly string[], numbers: boolean) {
+  const id = word.replace(/^(\.\/)?work\/|(\.md)?[.:]?$/g, '');
+  if (ids.includes(id)) return id;
+  // A task that is not there is still a name.
+  if (!/^\d+$/.test(id)) return /^\d+-\w/.test(id) ? id : undefined;
+  return ids.find(
+    (i) => i.startsWith(`${id}-`) || (numbers && parseInt(i) === Number(id)),
+  );
+}
+/** The tasks a line starts with: `1. 01-cars, 02: wrong total of 3 cars` names two. */
+export function tasksIn(line: string, ids: readonly string[]): string[] {
+  const words = line
+    .replaceAll(/\([^)]*\)/g, ' ')
+    .split(/[\s,;`'"*[\]&+#|]+/)
+    .filter((w) => !/^(-|and|on|(redo|tasks?|items?):?|)$/i.test(w));
+  // The number of a list.
+  if (words.length > 1 && /^[1-9]\d*[.)]$/.test(words[0]!)) words.shift();
+  const numbers = words.every((w) => /^\d+[.:]?$/.test(w));
+  const names: string[] = [];
+  for (const word of words) {
+    const name = taskNamed(word, ids, numbers);
+    if (!name) break;
+    names.push(name);
+    if (word.endsWith(':')) break;
+  }
+  return [...new Set(names)];
+}
+/** The answer of a work session is JSON with a `status`; it counts also with other text around it. */
+export const saysBlocked = ({ finalText }: AdapterResult) =>
+  [...(finalText ?? '').matchAll(/"status"\s*:\s*"(\w+)"/g)].at(-1)?.[1] ===
+  'blocked';
+
+/** What the commands of a check said, for the model that gets it back. */
+export const verdictOf = (results: readonly ProcessResult[]) => ({
+  passed: results.every((r) => r.transport === 'finished' && r.exitCode === 0),
+  output: results
+    .map((r) => [r.stdout, r.stderr, r.diagnostic ?? ''].join('\n').trim())
+    .filter(Boolean)
+    .join('\n\n'),
+});
+
+const NO_TIME: Outcome = {
+  finished: false,
+  why: 'the stage has no time left',
+};
+const BLOCKED = 'returned by the model';
+export const CHECK_FAILED = 'the check failed';
+/** How a session leaves its task when nothing is left to check. */
+export const unchecked = (answer: AdapterResult | null): Outcome | null =>
+  !answer
+    ? NO_TIME
+    : saysBlocked(answer)
+      ? { finished: false, why: BLOCKED, detail: answer.finalText! }
+      : null;
+const waits = (ids: readonly string[]): Outcome => ({
+  finished: false,
+  why: `it depends on unfinished work: ${ids.join(', ')}`,
+});
+
+/** The finished tasks Sonnet lists to run again. A line that names none is told in the log. */
+async function listedAgain(run: Run, ids: readonly string[], log: Log) {
+  const again: string[] = [];
+  for (const line of (await readWritten(run.root, REDO)).split('\n')) {
+    const named = tasksIn(line, ids).filter((id) => ids.includes(id));
+    again.push(...named);
+    if (!named.length && line.trim()) await log({ unknown: line });
+  }
+  return again;
+}
+type Log = (event: object) => Promise<void>;
+
+/** One pass over what is unfinished or listed to redo. */
+async function pass(
+  run: Run,
+  tasks: Tasks,
+  outcomes: Outcomes,
+  step: WorkStep,
+) {
+  const log: Log = (event) =>
+    appendFile(
+      join(run.outDir, 'work.jsonl'),
+      JSON.stringify({ stage: run.stage, step, ...event }) + '\n',
+    );
+  const { tasks: all } = await tasks.list(outcomes);
+  const again = await listedAgain(
+    run,
+    all.map((t) => t.id),
+    log,
+  );
+  let pending = all.filter((t) => !t.finished || again.includes(t.id));
+  const isPending = (id: string) => pending.some((t) => t.id === id);
+  // A finished task counts also when the plan no longer has it.
+  const ready = new Set(
+    [
+      ...all.map((t) => t.id),
+      ...[...outcomes].filter(([, o]) => o.finished).map(([id]) => id),
+    ].filter((id) => !isPending(id)),
+  );
+  while (pending.length) {
+    // With none, the tasks left depend on each other.
+    const task =
+      pending.find((t) => !t.dependsOn.some(isPending)) ?? pending[0]!;
+    pending = pending.filter((t) => t !== task);
+    const missing = task.dependsOn.filter((id) => !ready.has(id));
+    const outcome = missing.length
+      ? waits(missing)
+      : await tasks.attempt(task.id, step);
+    if (outcome.finished) ready.add(task.id);
+    outcomes.set(task.id, outcome);
+    await log({ id: task.id, dependsOn: task.dependsOn, ...outcome });
+  }
+}
+
+function resultLines({ id, finished }: Task, outcome: Outcome | undefined) {
+  if (finished) return [`## ${id}: finished`, ''];
+  const { why, detail = '' } =
+    outcome?.finished === false
+      ? outcome
+      : { why: 'it was finished, and work done after it broke it' };
+  return [`## ${id}: unfinished (${why})`, '', clip(detail), ''];
+}
+
+/** One stage of F or P. `outcomes` goes from one stage to the next. */
+export async function plannedStage(
+  run: Run,
+  prompts: WorkPrompts,
+  tasks: Tasks,
+  outcomes: Outcomes,
+) {
+  for (const path of [REDO, RESULTS]) await clear(run.root, path);
+  await run.session({
+    step: 'prepare',
+    model: 'sonnet',
+    prompt: prompts.prepare,
+  });
+  await pass(run, tasks, outcomes, 'work');
+  const { tasks: all, problem } = await tasks.list(outcomes);
+  const results = all.flatMap((t) => resultLines(t, outcomes.get(t.id)));
+  if (problem !== undefined)
+    results.push('The tasks could not be read:', '', clip(problem), '');
+  await clear(run.root, REDO);
+  await putBack(run.root, {
+    [RESULTS]: ['# Results of the work', '', ...results].join('\n'),
+  });
+  await run.session({
+    step: 'second-look',
+    model: 'sonnet',
+    prompt: `${prompts.secondLook}\n\nThe results of the work are in ${RESULTS}.`,
+  });
+  await pass(run, tasks, outcomes, 'redo');
+}

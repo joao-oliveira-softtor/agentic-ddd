@@ -211,7 +211,8 @@ export function decideAttempt(input: {
 }
 
 const FAILURE_LIMIT = 4000;
-const clip = (text: string): string =>
+/** Also the limit of the value measurement (`scripts/evals/value-work.ts`), so that its arms get the same text. */
+export const clip = (text: string): string =>
   text.length > FAILURE_LIMIT ? `${text.slice(0, FAILURE_LIMIT)}…` : text;
 
 function failureSection(failure: string | null) {
