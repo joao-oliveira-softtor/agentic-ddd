@@ -200,6 +200,12 @@ export class UnsafeWorkspaceLink extends Error {
     super(`Unsafe workspace link: ${path}`);
   }
 }
+/** `realpath` failures the link itself causes; any other is the machine's. */
+const NO_TARGET = ['ENOENT', 'ELOOP', 'ENOTDIR', 'EACCES', 'ENAMETOOLONG'];
+const noTarget = (error: NodeJS.ErrnoException) => {
+  if (NO_TARGET.includes(error.code!)) return null;
+  throw error;
+};
 /** Each masked path becomes an empty tmpfs over the framework bind. */
 const tmpfs = (paths: readonly string[] = []) =>
   paths.flatMap((path) => ['--tmpfs', path]);
@@ -218,7 +224,7 @@ export async function createAttemptWorkspace(
       const path = join(directory, entry.name);
       if (entry.isSymbolicLink()) {
         // A dangling or looping link has no target.
-        const target = await realpath(path).catch(() => null);
+        const target = await realpath(path).catch(noTarget);
         if (
           target === null ||
           (!within(allowedRoot, target) &&
@@ -237,7 +243,8 @@ export async function createAttemptWorkspace(
     });
     await check(root, root);
   } catch (error) {
-    await rm(root, { recursive: true, force: true });
+    // Never throws: a read-only folder in the copy must not replace the refusal.
+    await removeCopy(root);
     throw error;
   }
   const workspace = {

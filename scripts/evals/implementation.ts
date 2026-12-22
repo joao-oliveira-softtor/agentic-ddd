@@ -359,7 +359,7 @@ const refusedTree =
       ok: false,
       findings: [
         ...audit.findings,
-        `Unsafe submission tree: link ${error.entry} points outside the submitted tree or nowhere`,
+        `Unsafe submission tree: link ${error.entry} is absolute, points outside the submitted tree or points nowhere`,
       ],
     };
     return null;

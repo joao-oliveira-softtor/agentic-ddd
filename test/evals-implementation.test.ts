@@ -1109,7 +1109,7 @@ test('a link left in the submitted tree fails the attempt and the next one runs'
     const [first, second] = item.attempts;
     expect(first!.reason).toBe('submission_boundary_violation');
     expect(first!.audit!.findings.join('\n')).toContain(
-      'Unsafe submission tree: link app/test/left-behind',
+      'Unsafe submission tree: link app/test/left-behind is absolute,',
     );
     expect(first!.accepted).toBe(false);
     expect(first!.verification).toBeNull();
