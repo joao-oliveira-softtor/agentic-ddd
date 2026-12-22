@@ -78,8 +78,9 @@ export interface BibliotecaRun {
   accepted: (attempt: ItemAttempt | undefined) => boolean;
 }
 type Bands = { expensive: number; cheap: number };
-/** `null`: unavailable, or only a lower bound. */
-type Price = (usage: readonly Usage[]) => Bands | null;
+type Cost = Bands & { lowerBound: boolean };
+/** `null`: unavailable, never estimated. */
+type Price = (usage: readonly Usage[]) => Cost | null;
 
 function saysBlocked(finalText: string | null) {
   try {
@@ -235,23 +236,34 @@ function acceptance(runs: readonly BibliotecaRun[], ids: readonly string[]) {
   };
 }
 
-/** Cost of every attempt of the 6 threshold items over the ones that ended accepted. */
+/** Cost of every attempt of these items; nothing executed is no cost, not zero. */
+const costOfItems = (
+  runs: readonly BibliotecaRun[],
+  ids: readonly string[],
+  price: Price,
+) =>
+  runs.length
+    ? price(
+        runs.flatMap((run) =>
+          ids.flatMap((item) =>
+            attemptsOf(run, item).map((a) => a.execution.usage),
+          ),
+        ),
+      )
+    : null;
+
+/** Cost of the 6 threshold items over the ones that ended accepted. */
 function thresholdCost(runs: readonly BibliotecaRun[], price: Price) {
-  const total = price(
-    runs.flatMap((run) =>
-      THRESHOLD_ITEMS.flatMap((item) =>
-        attemptsOf(run, item).map((a) => a.execution.usage),
-      ),
-    ),
-  );
+  const cost = costOfItems(runs, THRESHOLD_ITEMS, price);
   const accepted = acceptance(runs, THRESHOLD_ITEMS).final;
   return {
     accepted,
+    cost,
     perAcceptedItem:
-      total && accepted > 0
+      cost && !cost.lowerBound && accepted > 0
         ? {
-            expensive: total.expensive / accepted,
-            cheap: total.cheap / accepted,
+            expensive: cost.expensive / accepted,
+            cheap: cost.cheap / accepted,
           }
         : null,
   };
@@ -274,16 +286,24 @@ export function bibliotecaMetrics(
       delivery: acceptance(runs, GROUPS.delivery),
     },
     thresholdCost: thresholdCost(runs, price),
+    // Apart: it is in no threshold and makes nothing inconclusive.
+    deliveryCost: costOfItems(runs, GROUPS.delivery, price),
   };
 }
 
 type Configuration = CampaignReport['configurations'][number];
 
+/** Only the 6 threshold items: a delivery timeout must not decide the campaign. */
+const costUnread = (c: Configuration) => {
+  const cost = c.biblioteca!.thresholdCost.cost;
+  return cost === null || cost.lowerBound;
+};
+
 /** Reasons for one arm to be inconclusive. */
 function reasonsOf(id: string, c: Configuration | undefined) {
   const planned = BIBLIOTECA_READING.plannedRuns;
   return [
-    ...armReasons(id, c, planned),
+    ...armReasons(id, c, planned, costUnread),
     // The minimums are counts over exactly the planned item-runs.
     ...(c && c.plannedRuns > planned
       ? [`${id}: mais repetições que as ${planned} previstas`]

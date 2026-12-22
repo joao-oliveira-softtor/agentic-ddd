@@ -37,7 +37,7 @@ interface Shape {
   noVerification?: boolean;
   accepted?: boolean;
   inputTokens?: number;
-  cost?: number;
+  cost?: number | null;
   audit?: { ok: boolean } | null;
 }
 const attempt = (item: string, shape: Shape = {}): ItemAttempt => {
@@ -52,7 +52,18 @@ const attempt = (item: string, shape: Shape = {}): ItemAttempt => {
     ...(shape.inputTokens === undefined
       ? {}
       : { inputTokens: available(shape.inputTokens, 'fixture') }),
-    cost: available({ amount: shape.cost ?? 1, currency: 'USD' }, 'fixture'),
+    ...(shape.cost === null
+      ? {}
+      : {
+          cost: available(
+            { amount: shape.cost ?? 1, currency: 'USD' },
+            'fixture',
+          ),
+        }),
+    // A timeout leaves no result to reconcile the requests with.
+    ...(shape.transport === 'timeout'
+      ? { requests: { status: 'unreconciled', items: [], residual: {} } }
+      : {}),
   };
   return {
     number: 1,
@@ -95,13 +106,21 @@ const run = (
     })),
   })),
 });
-/** Test price: the amount of each attempt is its cost in both bands (cheap = half). */
+/**
+ * Test price: the amount of each attempt is its cost in both bands (cheap = half). As the real one,
+ * an attempt without a price makes the sum unavailable and a timed out one makes it a lower bound.
+ */
 const price = (usage: readonly Usage[]) => {
+  if (usage.some((u) => u.cost.status !== 'available')) return null;
   const total = usage.reduce(
     (n, u) => n + (u.cost.status === 'available' ? u.cost.value.amount : 0),
     0,
   );
-  return { expensive: total, cheap: total / 2 };
+  return {
+    expensive: total,
+    cheap: total / 2,
+    lowerBound: usage.some((u) => u.requests?.status === 'unreconciled'),
+  };
 };
 /** `correct`, `wrong`, `blocked`, or the reason it was not measured. */
 const said = (s: RuleState) => (s.state === 'unmeasured' ? s.reason : s.state);
@@ -318,6 +337,7 @@ test('acceptance per group, first and final, and the cost of the 6 threshold ite
   // 7 attempts of the 6 items (US$ 1 each), 5 accepted.
   expect(m.thresholdCost).toEqual({
     accepted: 5,
+    cost: { expensive: 7, cheap: 3.5, lowerBound: false },
     perAcceptedItem: { expensive: 7 / 5, cheap: 3.5 / 5 },
   });
 });
@@ -340,6 +360,7 @@ test('a single accepted item carries the whole cost of the threshold items', () 
   );
   expect(bibliotecaMetrics([run('r1', onlyOne)], price).thresholdCost).toEqual({
     accepted: 1,
+    cost: { expensive: 6, cheap: 3, lowerBound: false },
     perAcceptedItem: { expensive: 6, cheap: 3 },
   });
 });
@@ -352,6 +373,8 @@ interface Arm {
   deskLost?: number;
   cost?: number;
   delivery?: Shape;
+  /** The attempt of one single-context item of the first run, as given. */
+  single?: Shape;
 }
 const armRuns = ({
   retried = 0,
@@ -359,6 +382,7 @@ const armRuns = ({
   deskLost = 0,
   cost = 1,
   delivery = {},
+  single,
 }: Arm) =>
   [0, 1, 2, 3].map((r) => {
     const patch: Record<string, Shape[]> = Object.fromEntries(
@@ -372,35 +396,45 @@ const armRuns = ({
     });
     if (r < deskLost) patch[DESK] = [{ cost, accepted: false }];
     patch[DELIVERY] = [{ cost, ...delivery }];
+    if (single && r === 0) patch[SINGLE[0]!] = [{ cost, ...single }];
     return run(`r${r + 1}`, patch);
   });
+/** An arm as the aggregate gives it: its own cost covers every attempt, delivery included. */
 const configuration = (
   id: string,
   arm: Arm,
   patch: Record<string, unknown> = {},
-) => ({
-  configuration: id,
-  plannedRuns: 4,
-  executedRuns: 4,
-  final: { numerator: 28 },
-  infrastructureFailures: 0,
-  runMetrics: [
-    {
-      id: `${id}-r1`,
-      status: 'completed',
-      finalItems: 7,
-      items: [],
-      review: null,
+) => {
+  const runs = armRuns(arm);
+  const total = price(
+    runs.flatMap((r) =>
+      r.items.flatMap((i) => i.attempts.map((a) => a.execution.usage)),
+    ),
+  );
+  return {
+    configuration: id,
+    plannedRuns: 4,
+    executedRuns: 4,
+    final: { numerator: 28 },
+    infrastructureFailures: 0,
+    runMetrics: [
+      {
+        id: `${id}-r1`,
+        status: 'completed',
+        finalItems: 7,
+        items: [],
+        review: null,
+      },
+    ],
+    cost: {
+      available: total !== null,
+      lowerBound: total?.lowerBound ?? false,
+      total,
     },
-  ],
-  cost: {
-    available: true,
-    lowerBound: false,
-    total: { expensive: 1, cheap: 1 },
-  },
-  biblioteca: bibliotecaMetrics(armRuns(arm), price),
-  ...patch,
-});
+    biblioteca: bibliotecaMetrics(runs, price),
+    ...patch,
+  };
+};
 const campaign = (
   haiku: Arm | null = {},
   sonnet: Arm | null = {},
@@ -574,14 +608,6 @@ const at = '2026-12-22T10:00:00Z';
 const incidents = (accepted: boolean) => ({
   incidents: [{ run: 'r1', recordedAt: at, accepted, startedAfter: ['r2'] }],
 });
-const costBlock = (patch: Record<string, unknown>) => ({
-  cost: {
-    available: true,
-    lowerBound: false,
-    total: { expensive: 1, cheap: 1 },
-    ...patch,
-  },
-});
 const oneRun = (status: string, state: string) => ({
   runMetrics: [
     { id: 'x', status, finalItems: 7, items: [{ state }], review: null },
@@ -615,13 +641,59 @@ test.each<[string, Record<string, unknown>, string]>([
     { plannedRuns: 5, executedRuns: 5 },
     'repetições',
   ],
-  ['no cost', costBlock({ available: false, total: null }), 'custo'],
-  ['a cost that is only a minimum', costBlock({ lowerBound: true }), 'custo'],
 ])('%s is inconclusive', (_, patch, reason) => {
   const r = classifyBiblioteca(campaign({}, {}, patch));
   expect(r.outcome).toBe('inconclusive');
   expect(r.reasons).toHaveLength(1);
   expect(r.reasons[0]).toContain(reason);
+});
+
+const TIMED_OUT: Shape = { transport: 'timeout', accepted: false };
+const UNPRICED: Shape = { cost: null, accepted: false };
+test.each<[string, Arm, Arm, string]>([
+  ['Haiku timed out', { single: TIMED_OUT }, {}, 'haiku-brief'],
+  ['Haiku without a price', { single: UNPRICED }, {}, 'haiku-brief'],
+  ['Sonnet timed out', {}, { single: TIMED_OUT }, 'sonnet-medium-brief'],
+  ['Sonnet without a price', {}, { single: UNPRICED }, 'sonnet-medium-brief'],
+])(
+  '%s on a threshold item is inconclusive for the cost',
+  (_, haiku, sonnet, arm) => {
+    const r = classifyBiblioteca(campaign(haiku, sonnet));
+    expect(r.outcome).toBe('inconclusive');
+    expect(r.reasons).toEqual([`${arm}: custo indisponível ou só um piso`]);
+  },
+);
+
+test('the desk use case is a threshold item for the cost too', () => {
+  const read = campaign();
+  read.configurations[0]!.biblioteca = bibliotecaMetrics(
+    [run('r1', { [DESK]: [TIMED_OUT] })],
+    price,
+  );
+  expect(classifyBiblioteca(read).reasons).toEqual([
+    'haiku-brief: custo indisponível ou só um piso',
+  ]);
+});
+
+test('the delivery cost is published apart, a lower bound marked, none as null', () => {
+  const cost = (delivery: Shape) =>
+    bibliotecaMetrics(armRuns({ delivery }), price);
+  expect(cost({}).deliveryCost).toEqual({
+    expensive: 4,
+    cheap: 2,
+    lowerBound: false,
+  });
+  const late = cost(TIMED_OUT);
+  expect(late.deliveryCost!.lowerBound).toBe(true);
+  expect(late.thresholdCost.cost).toEqual({
+    expensive: 24,
+    cheap: 12,
+    lowerBound: false,
+  });
+  expect(cost(UNPRICED).deliveryCost).toBeNull();
+  // Nothing executed is no cost, not a cost of zero.
+  expect(bibliotecaMetrics([], price).deliveryCost).toBeNull();
+  expect(bibliotecaMetrics([], price).thresholdCost.cost).toBeNull();
 });
 
 test('a missing arm is inconclusive and its thresholds have no value', () => {
@@ -655,7 +727,8 @@ test.each<[string, Shape]>([
   ['rejected', { accepted: false }],
   ['blocked', { status: 'blocked', accepted: false }],
   ['wrong', { failing: ['F1', 'F2'] }],
-  ['timed out', { transport: 'timeout', accepted: false }],
+  ['timed out', TIMED_OUT],
+  ['without a price', UNPRICED],
   ['expensive', { cost: 1000 }],
   ['free', { cost: 0 }],
 ])(

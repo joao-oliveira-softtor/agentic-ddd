@@ -690,7 +690,13 @@ function bibliotecaBlock(
     }),
     (usage) => {
       const cost = priced(costOf(usage, pricing));
-      return cost && !cost.lowerBound ? cost : null;
+      return (
+        cost && {
+          expensive: cost.expensive,
+          cheap: cost.cheap,
+          lowerBound: cost.lowerBound,
+        }
+      );
     },
   );
   return { biblioteca };

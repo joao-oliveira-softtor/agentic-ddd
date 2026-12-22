@@ -77,10 +77,14 @@ const read = (id: Id, value: number | null) =>
   readThreshold(BUNDLE_READING.thresholds[id], value);
 
 /** Motivos de a leitura ficar inconclusiva (regra 1) para um braço. */
+/** The bundle rule: the whole arm has to be priced, and not as a minimum. */
+const armCostUnread = (c: Configuration) =>
+  pilotArm(c).cost === null || c.cost.lowerBound;
 export function armReasons(
   id: string,
   c: Configuration | undefined,
   plannedRuns: number,
+  costUnread = armCostUnread,
 ): string[] {
   if (!c) return [`${id}: sem execução no agregado`];
   return [
@@ -94,9 +98,7 @@ export function armReasons(
     ...(c.infrastructureFailures > 0
       ? [`${id}: falha de infraestrutura em tentativa`]
       : []),
-    ...(pilotArm(c).cost === null || c.cost.lowerBound
-      ? [`${id}: custo indisponível ou só um piso`]
-      : []),
+    ...(costUnread(c) ? [`${id}: custo indisponível ou só um piso`] : []),
   ];
 }
 
