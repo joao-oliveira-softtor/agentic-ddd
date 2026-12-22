@@ -7,7 +7,7 @@
     "version": "2.1.354 (Claude Code)",
     "sha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
   },
-  "promptsSha256": null,
+  "promptsSha256": "0ae561b0dc3a8fb3ee0b9f9748f7d0460060c650b8309b363b5dfb53e0d4c040",
   "pricingSha256": "e771fdab546c5883829550e81668b461ddb312983517c8b9f21867dad3457917",
   "projects": [
     { "name": "p1", "version": "one" },

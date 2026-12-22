@@ -25,6 +25,10 @@ const complete = ({ build, final }: ScoredRun) =>
 const hoursOf = ({ record }: ScoredRun) =>
   sum(record.sessions.map((s) => s.durationMs)) / 3_600_000;
 
+const cutIn = (runs: readonly ScoredRun[], stage: 'build' | 'change') =>
+  runs
+    .flatMap((r) => r.record.sessions)
+    .filter((s) => s.stage === stage && s.cutByTime).length;
 function teamOf(runs: readonly ScoredRun[]) {
   const final = runs.map((r) => percent(r.final));
   return {
@@ -37,8 +41,7 @@ function teamOf(runs: readonly ScoredRun[]) {
     completeAfterBuild: runs.filter((r) => obeys(r.build).every(Boolean))
       .length,
     dead: final.filter((n) => n <= DEAD_AT_MOST).length,
-    cutByTime: runs.flatMap((r) => r.record.sessions).filter((s) => s.cutByTime)
-      .length,
+    cutByTime: { build: cutIn(runs, 'build'), change: cutIn(runs, 'change') },
   };
 }
 /** The campaign at the prices of the pilot. A team that did not run keeps its distance to P in section 7. */
@@ -133,7 +136,7 @@ type Report = ReturnType<typeof pilotReport>;
 const usd = (n: number) => `US$ ${n.toFixed(2)}`;
 const points = (n: number | null) => (n === null ? '-' : n.toFixed(1));
 const list = (values: readonly number[]) => values.map(points).join(', ');
-const table = (head: string[], rows: string[][]) =>
+export const table = (head: string[], rows: string[][]) =>
   [head, head.map(() => '---'), ...rows]
     .map((cells) => `| ${cells.join(' | ')} |`)
     .join('\n');
@@ -165,7 +168,7 @@ ${table(
     'Swing',
     'Complete',
     'Dead',
-    'Sessions cut by time',
+    'Cut by time (build and change)',
   ],
   projects.flatMap(([name, project]) =>
     (['P', 'H', 'S'] as const).flatMap((arm) => {
@@ -181,7 +184,7 @@ ${table(
           points(team.swing),
           `${team.complete} of ${team.runs}`,
           String(team.dead),
-          String(team.cutByTime),
+          `${team.cutByTime.build} and ${team.cutByTime.change}`,
         ],
       ];
     }),
@@ -195,6 +198,8 @@ ${projects
       `- ${name}: of its ${rules} rules, every run missed ${ids.length}${ids.length ? ` (${ids.join(', ')})` : ''}.`,
   )
   .join('\n')}
+
+A session counts as cut by time also when it ended with a part of its cost not measured. A session of the change is cut when the ones before it left it too little of the 90 minutes of that stage.
 
 ## Cost and time
 

@@ -51,7 +51,14 @@ export async function fakeRun(
   for (const [i, costUsd] of costs.entries()) {
     const stage = i === costs.length - 1 ? 'change' : 'build';
     const id = `00${i + 1}-${stage}-prepare`;
-    await bill({ id, stage, step: 'prepare', model, started: 'now' });
+    await bill({
+      id,
+      stage,
+      step: 'prepare',
+      model,
+      started: 'now',
+      promptChars: 400,
+    });
     await beforeSession();
     await fake.before?.(i + 1);
     const session: Session = {

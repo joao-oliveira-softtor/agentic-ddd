@@ -13,7 +13,7 @@ import {
 } from './value-evidence';
 import { runRecord } from './value-record';
 import type { RunResult } from './value-runner';
-import type { Slot } from './value-schedule';
+import { SAMPLE_PROJECT, type Slot } from './value-schedule';
 
 /**
  * The driver of the pilot and of the campaign (#397): one run at a time, in the order of the schedule. The
@@ -75,6 +75,12 @@ const journalEvent = z.discriminatedUnion('event', [
   /** No run after this. */
   z.strictObject({ event: z.literal('ended'), at, reason: z.string().min(1) }),
   z.strictObject({ event: z.literal('judged'), at, files: z.string() }),
+  /** These files of the runs have the token of that moment, which the owner has to revoke. */
+  z.strictObject({
+    event: z.literal('exposed'),
+    at,
+    files: z.array(z.string()),
+  }),
   /** The first reading of a campaign, and the hash of the findings it used: no other can be used after it. */
   z.strictObject({ event: z.literal('read'), at, findings: z.string() }),
 ]);
@@ -120,6 +126,7 @@ export interface State {
   ended?: string;
   judged?: string;
   findings?: string;
+  exposed: string[];
 }
 /** A run that never began a session cost nothing, and a stop of ours is not a failure. */
 const isLoss = ({ cause, sessions }: Lost) =>
@@ -148,6 +155,7 @@ export function stateOf(
     lossesPerArm: 0,
     countedUsd: 0,
     measuredUsd: 0,
+    exposed: [],
   };
   const close = (event: Lost | Finished) => {
     const place = state.places[event.slot - 1]!;
@@ -190,6 +198,9 @@ export function stateOf(
       .with({ event: 'read' }, (e) => {
         state.findings = e.findings;
       })
+      .with({ event: 'exposed' }, (e) => {
+        state.exposed.push(...e.files);
+      })
       .exhaustive();
   return state;
 }
@@ -212,6 +223,7 @@ export interface Stop {
     | 'window'
     | 'lost'
     | 'missing'
+    | 'practice'
     | 'asked';
   text: string;
 }
@@ -375,6 +387,8 @@ export async function settleLeft(
       'harness stopped: found in the middle',
     );
 }
+const endsPractice = ({ slot }: Place, next: Place | undefined) =>
+  slot.project === SAMPLE_PROJECT && next?.slot.project !== SAMPLE_PROJECT;
 async function conductAll(input: ConductInput): Promise<Stop> {
   const { folder, schedule } = input;
   const state = async () => stateOf(schedule, await readJournal(folder));
@@ -397,6 +411,12 @@ async function conductAll(input: ConductInput): Promise<Stop> {
     // What made it fail is probably still there: the next run would be lost too.
     if (!place.finished)
       return stopBefore(after) ?? { why: 'lost', text: lostText(place) };
+    // Before the sealed projects cost anything, somebody looks at what the practice shows.
+    if (endsPractice(next, nextOf(after)))
+      return {
+        why: 'practice',
+        text: 'The practice is done. See `practice`, and conduct again.',
+      };
   }
 }
 

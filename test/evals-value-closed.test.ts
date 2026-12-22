@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import {
+  appendFile,
   mkdir,
   readdir,
   readFile,
@@ -30,6 +31,7 @@ import {
 import { hashTree, readJson } from '../scripts/evals/value-evidence';
 import { exportSystems } from '../scripts/evals/value-export';
 import type { Rule } from '../scripts/evals/value-judge';
+import { openingsOf, openingText } from '../scripts/evals/value-opening';
 import { pilotReport, pilotText } from '../scripts/evals/value-pilot-report';
 import {
   campaignSchedule,
@@ -42,7 +44,7 @@ import {
   fakeJudge,
   type FakeRun,
 } from './helpers/value-campaign';
-import { removeTemps } from './helpers/value-run';
+import { removeTemps, temp } from './helpers/value-run';
 
 /** From the runs to the reading (#398), on runs that cost nothing. No model and no closed area. */
 afterAll(removeTemps);
@@ -87,7 +89,7 @@ async function played(
   const all = async () => {
     for (;;) {
       const { why } = await c.conduct(runs);
-      if (why !== 'lost') return why;
+      if (why !== 'lost' && why !== 'practice') return why;
     }
   };
   return { ...c, judging, dataset, all };
@@ -486,7 +488,73 @@ describe.skipIf(process.platform !== 'linux')('the export', () => {
   });
 });
 
+describe.skipIf(process.platform !== 'linux')(
+  'what a session started with',
+  () => {
+    test('is read from the raw output, with the size of the files of `compile`', async () => {
+      const outDir = await temp('openings');
+      const session = async (
+        id: string,
+        stage: string,
+        events: object[],
+        files: Record<string, string>,
+      ) => {
+        await appendFile(
+          join(outDir, 'sessions.jsonl'),
+          `${JSON.stringify({ id, stage, model: 'sonnet', started: 'now', promptChars: 4000 })}\n${JSON.stringify({ id, stage, costUsd: 1 })}\n`,
+        );
+        const folder = join(outDir, 'sessions', id);
+        await mkdir(join(folder, 'project'), { recursive: true });
+        for (const [name, text] of Object.entries(files))
+          await writeFile(join(folder, 'project', name), text);
+        const lines = events.map((e) => JSON.stringify(e));
+        await writeFile(join(folder, 'stdout.log'), lines.join('\n'));
+      };
+      const init = (...skills: string[]) => ({
+        type: 'system',
+        subtype: 'init',
+        skills: ['debug', ...skills],
+        agents: ['Plan'],
+      });
+      const answer = (read: number) => ({
+        type: 'assistant',
+        message: {
+          usage: {
+            input_tokens: 2,
+            cache_creation_input_tokens: 3000,
+            cache_read_input_tokens: read,
+          },
+        },
+      });
+      const files = {
+        'CLAUDE.md': 'a'.repeat(300),
+        'AGENTS.md': 'b'.repeat(500),
+      };
+      // The first session of a stage starts from its own copy.
+      await mkdir(join(outDir, 'change-start'));
+      await writeFile(join(outDir, 'change-start/AGENTS.md'), 'c'.repeat(40));
+      await session('1', 'build', [init(), answer(5000), answer(9000)], files);
+      await session('2', 'build', [init('orders-dev'), answer(5200)], {});
+      await session('3', 'change', [init()], {});
+      const openings = await openingsOf('F', outDir);
+      const text = openingText(openings);
+      for (const row of [
+        '| F 1 | sonnet | 8002 | 7002 | 0 | none |',
+        '| F 2 | sonnet | 8202 | 7202 | 200 | orders-dev |',
+        '| F 3 | sonnet | - | - | 10 | none |',
+      ])
+        expect(text).toContain(row);
+    });
+  },
+);
+
 describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
+  test('waits after the practice, once', async () => {
+    const c = await fakeCampaign(pilotSchedule(['p1', 'p2'], true, false));
+    expect(await c.conduct()).toMatchObject({ why: 'practice' });
+    expect(c.played).toEqual([1, 2]);
+    expect(await c.conduct()).toMatchObject({ why: 'complete' });
+  });
   const schedule = pilotSchedule(['p1', 'p2'], true, false);
   test('has the scores, the swing, the complete systems, the costs and the projection', async () => {
     const wrongOf = ({ project, arm, run }: Slot) =>
@@ -526,7 +594,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
         complete: 0,
         completeAfterBuild: 0,
         dead: 0,
-        cutByTime: 2,
+        cutByTime: { build: 1, change: 1 },
       },
       H: { runs: 1, final: [25], swing: null },
       missedByEveryRun: ['A'],
@@ -556,7 +624,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     });
     const text = pilotText(report);
     for (const line of [
-      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 | 2 |',
+      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 | 1 and 1 |',
       '- p1: P averages 50.0%, inside the target of 40% to 70%; it swings by 20.4 points, more than the 12 of the design.',
       '- p1: of its 4 rules, every run missed 1 (A).',
       '- p2: of its 6 rules, every run missed 0.',
@@ -585,7 +653,8 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
   });
   test('with Sonnet alone, it has its scores and enters the projection', async () => {
     const slots = pilotSchedule(['p1', 'p2'], false, true);
-    const wrong = { P: '', S: 'B', H: 'A B C D E NEW', F: '' };
+    // On the first project H obeys no rule, and on the second one of six.
+    const wrong = { P: '', S: 'B', H: 'A B C D NEW', F: '' };
     const c = await played(
       ({ arm }) => ({
         files: { 'src/app.ts': `wrong: ${wrong[arm]}\n` },
@@ -599,6 +668,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     const { p1 } = report.projects;
     expect(p1!.S).toMatchObject({ final: [75, 75], swing: 0, dead: 0 });
     expect(p1!.H.dead).toBe(1);
+    expect(report.projects.p2!.H.dead).toBe(0);
     const f = (2 * 3.1) / 2.8;
     expect(report.projection!.usd).toBeCloseTo(10 * (2 + f + 5 + 2), 9);
     const text = pilotText(report);
@@ -607,6 +677,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
   });
   test('two runs are enough for a swing', async () => {
     const c = await played(system, schedule);
+    await c.conduct(system);
     await c.conduct(system, { stopping: () => c.played.length > 4 });
     await endCampaign(c.judging, 'enough');
     await judgeCampaign(c.judging);
@@ -615,6 +686,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
   });
   test('says what it cannot say', async () => {
     const c = await played(system, schedule);
+    await c.conduct(system);
     await c.conduct(system, { stopping: () => c.played.length > 2 });
     await endCampaign(c.judging, 'the token expired');
     await judgeCampaign(c.judging);

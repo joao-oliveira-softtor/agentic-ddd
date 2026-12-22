@@ -874,3 +874,16 @@ test('the commands refuse what they do not know', async () => {
   await expect(main(['conduct'])).rejects.toThrow('--campaign is missing');
   await expect(main(['order', '--seed', '12'])).rejects.toThrow();
 });
+
+test('the pilot that is written has the prompts and the prices of this repository', async () => {
+  const root = join(import.meta.dir, '../evals');
+  const config = campaignConfig.parse(
+    JSON.parse(
+      await readFile(join(root, 'campaigns/value-pilot/campaign.json'), 'utf8'),
+    ),
+  );
+  expect(config).toMatchObject({
+    promptsSha256: hashOf(PROMPTS),
+    pricingSha256: PRICES,
+  });
+});

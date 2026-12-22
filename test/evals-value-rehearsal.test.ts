@@ -149,19 +149,18 @@ test.skipIf(!sandboxed)(
     // The operator was told of status and cost only.
     expect(said.join('\n')).not.toMatch(/R\d|true|false|%/);
 
-    const { sealed } = tools;
     const findings = join(folder, '../findings.json');
     await writeJson(findings, []);
     expect(
-      await read(folder, campaign, sealed, undefined).catch(String),
+      await read(folder, campaign, tools, undefined).catch(String),
     ).toContain('needs the findings');
     await writeJson(findings, [{ system: 'S01' }]);
     expect(
-      await read(folder, campaign, sealed, findings).catch(String),
+      await read(folder, campaign, tools, findings).catch(String),
     ).toContain('confirmed');
     expect(await readdir(closedPath(folder))).not.toContain('dataset.json');
     await writeJson(findings, []);
-    const path = await read(folder, campaign, sealed, findings);
+    const path = await read(folder, campaign, tools, findings);
     const bytes = await readFile(path, 'utf8');
     const { validity, reading, lossesByTeam } = (await readJson(
       path,
@@ -182,7 +181,7 @@ test.skipIf(!sandboxed)(
     // The four teams of the first block obeyed every rule, by the real judge.
     expect(reading.official.teams.H.everyRuleRight).toBe(1);
     // Again, with nothing run: the same bytes.
-    await read(folder, campaign, sealed, findings);
+    await read(folder, campaign, tools, findings);
     expect(await readFile(path, 'utf8')).toBe(bytes);
     expect(await leftIn(folder, campaign, out)).toEqual([]);
   },

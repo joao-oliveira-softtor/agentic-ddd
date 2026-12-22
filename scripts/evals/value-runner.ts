@@ -206,7 +206,10 @@ function openRun(
       ]);
       const evidenceDir = join(outDir, 'sessions', id);
       // Before the money is spent: a session with this line alone was lost with the harness.
-      await bill(id, spec, { started: new Date().toISOString() });
+      await bill(id, spec, {
+        started: new Date().toISOString(),
+        promptChars: spec.prompt.length,
+      });
       const result = await input.adapter.run(
         {
           id,

@@ -26,7 +26,15 @@ import {
 } from './value-campaign';
 import { endCampaign } from './value-closed';
 import { readJson } from './value-evidence';
-import { exportFor, judge, leftIn, read, recorded } from './value-finish';
+import {
+  exportFor,
+  judge,
+  leftIn,
+  practiceOf,
+  read,
+  recorded,
+} from './value-finish';
+import { openingText } from './value-opening';
 import { PROMPTS } from './value-prompts';
 import { orderFrom, parseOrder } from './value-schedule';
 
@@ -37,6 +45,7 @@ const USAGE = `bun run evals:value <command>
   open --campaign <new folder> --config <campaign.json> --sealed <folder> --work <new folder> --cli <file> --token <file>
   conduct --campaign <folder> [--despite-window]
   status --campaign <folder>
+  practice --campaign <folder>                                what the sessions on the public sample started with
   allow --campaign <folder> --reason <the owner's answer> [--budget-usd <n>] [--losses-per-arm <n>]
   end --campaign <folder> --reason <the owner's answer>       no run after this
   judge --campaign <folder>                                   shows no score
@@ -243,6 +252,12 @@ export async function main(
       console.log(statusText(await stateIn(await folder())));
       return 0;
     })
+    .with('practice', async () => {
+      const campaign = await folder();
+      const openings = await practiceOf(campaign, await loadCampaign(campaign));
+      console.log(openingText(openings));
+      return 0;
+    })
     .with('allow', async () => {
       await allow(await folder(), flags);
       return 0;
@@ -279,7 +294,7 @@ export async function main(
       const path = await read(
         campaign,
         await loadCampaign(campaign),
-        tools.sealed,
+        tools,
         findings,
       );
       console.log(`Written in ${path}`);

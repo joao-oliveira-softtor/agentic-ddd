@@ -122,6 +122,11 @@ test.skipIf(!sandboxed)(
         await command('allow', tools, '--reason', 'yes', '--budget-usd', '70'),
       ).toBe(0);
       expect(await state()).toMatchObject({ budgetUsd: 70, lossesPerArm: 2 });
+      expect(await command('practice')).toBe(0);
+      // Two sessions of F and three of P a stage; nothing but the CLI's own names.
+      expect(said.at(-1)!.match(/\| (F|P) 0\d\d-.* \| none +\|/g)).toHaveLength(
+        10,
+      );
       expect(await command('status')).toBe(0);
       expect(said.at(-1)).toContain('2. sample P 1 (block 1): finished');
 
@@ -149,13 +154,25 @@ test.skipIf(!sandboxed)(
         await command('export', tools, '--out', out).catch(String),
       ).toContain(`the token is in:\n${env}`);
       await rm(env);
+      // With another token in the file nobody finds the first one, so the journal remembers it.
+      expect(await command('close')).toBe(1);
+      expect(said.at(-1)).toBe(
+        `an earlier token, which must be revoked, is in ${env}`,
+      );
       expect(await command('export', tools, '--out', out)).toBe(0);
       expect(said.at(-1)).toBe(`2 systems in ${out}`);
       const commands = await readFile(join(out, 'S01/commands.json'), 'utf8');
       expect(commands).toContain('echo by claude-<model>');
+      expect(await command('read', elsewhere).catch(String)).toContain(
+        'another checkout',
+      );
       expect(await command('read')).toBe(0);
       const report = said.at(-1)!.replace('Written in ', '');
-      expect(await readFile(report, 'utf8')).toContain('2. sample P 1');
+      const shown = await readFile(report, 'utf8');
+      expect(shown).toContain('2. sample P 1');
+      expect(shown).toContain(
+        '## What each session of the practice started with',
+      );
       const dataset = JSON.parse(
         await readFile(join(folder, 'closed/dataset.json'), 'utf8'),
       ) as Dataset;
@@ -166,12 +183,16 @@ test.skipIf(!sandboxed)(
           final: { ...right, R5: true, R6: true },
         });
       const closed = await command('close', tools, '--out', out);
-      expect([closed, said.at(-1)]).toEqual([0, 'Nothing was left behind.']);
+      expect([closed, said.at(-1)]).toEqual([
+        1,
+        `an earlier token, which must be revoked, is in ${env}`,
+      ]);
       const dead = join(place.work, 'project-1/attempt-2/session-home-3');
       await mkdir(dead, { recursive: true });
       await writeFile(join(dead, 'env'), `T=${TOKEN}`);
       expect(await command('close')).toBe(1);
       expect(said.at(-1)!.split('\n').sort()).toEqual([
+        `an earlier token, which must be revoked, is in ${env}`,
         `left behind: ${dead}`,
         `the token is in ${join(dead, 'env')}`,
       ]);
