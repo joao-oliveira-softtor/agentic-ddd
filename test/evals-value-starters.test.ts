@@ -99,6 +99,7 @@ describe('smoke', () => {
     });
     const run = Bun.spawnSync([process.execPath, 'smoke.ts'], { cwd: root });
     return {
+      app: join(root, 'src/app.ts'),
       code: run.exitCode,
       said: run.stdout.toString() + run.stderr.toString(),
     };
@@ -155,11 +156,14 @@ describe('smoke', () => {
   test.each(same)(
     'it takes %s as the judge does',
     async (_, answer) => {
-      const { createApp } = (await import(
-        `data:text/javascript,${encodeURIComponent(answering(answer))}`
-      )) as { createApp: () => Record<string, () => unknown> };
+      const { app, said } = await smoke(
+        answering(answer),
+        expecting({ ok: true }),
+      );
+      const { createApp } = (await import(app)) as {
+        createApp: () => Record<string, () => unknown>;
+      };
       const judge = reply(createApp(), { id: '1', call: 'op', input: {} });
-      const { said } = await smoke(answering(answer), expecting({ ok: true }));
       expect(said.includes('NOT PLAIN DATA')).toBe('error' in judge);
     },
     CLI_TEST_TIMEOUT_MS,
