@@ -24,6 +24,7 @@ import { oracleGreen } from './reference';
 import { verifierInfraError } from './process';
 import type { PromptMode } from './implementation-prompt';
 import { BUNDLE_ARMS, classifyBundle } from './bundle-reading';
+import { bibliotecaMetrics, classifyBiblioteca } from './biblioteca-reading';
 import {
   deriveCost,
   loadPricing,
@@ -667,11 +668,31 @@ export function controlMetrics(executed: Executed[]) {
   });
   return { items };
 }
+/** Só `biblioteca`: o que a leitura da campanha precisa de cada execução. */
+function bibliotecaRuns(executed: Executed[], pricing: Pricing) {
+  return bibliotecaMetrics(
+    executed.map(({ slot, report }) => {
+      const b = report.benchmarks.find(
+        (b) => b.configuration === slot.configuration,
+      )!;
+      return {
+        id: slot.id,
+        items: b.items,
+        accepted: (a) => accepted(a, modeOf(report, b)),
+      };
+    }),
+    (usage) => {
+      const cost = priced(costOf(usage, pricing));
+      return cost && !cost.lowerBound ? cost : null;
+    },
+  );
+}
 function summarize(
   executed: Executed[],
   planned: Slot[],
   pricing: Pricing,
   itemCounts: ReadonlyMap<string, number>,
+  bibliotecaSlots: ReadonlySet<string>,
 ) {
   const plannedItems = planned.reduce((n, r) => n + itemCounts.get(r.id)!, 0);
   let correctCases = 0,
@@ -823,6 +844,10 @@ function summarize(
     ...(executed.some((r) => r.report.manifest.benchmark === 'matriculas')
       ? { matriculas: controlMetrics(executed) }
       : {}),
+    // Pelos manifestos planejados: uma campanha sem execução também é lida (inconclusiva).
+    ...(planned.some((r) => bibliotecaSlots.has(r.id))
+      ? { biblioteca: bibliotecaRuns(executed, pricing) }
+      : {}),
   };
 }
 function grouping({ slot, report }: Executed) {
@@ -930,6 +955,7 @@ export async function aggregateCampaign(path: string) {
   const root = dirname(resolve(path));
   const executed: Executed[] = [];
   const itemCounts = new Map<string, number>();
+  const bibliotecaSlots = new Set<string>();
   const reportIds = new Set<string>();
   for (const slot of index.runs) {
     const manifest = manifestSchema.parse(
@@ -938,6 +964,7 @@ export async function aggregateCampaign(path: string) {
     if (!manifest.configurations.some((c) => c.id === slot.configuration))
       throw Error('Configuration absent from planned manifest');
     itemCounts.set(slot.id, planItems(manifest).length);
+    if (manifest.benchmark === 'biblioteca') bibliotecaSlots.add(slot.id);
     if (slot.result.status === 'not_run') continue;
     const report = inputReportSchema.parse(
       JSON.parse((await checkedFile(root, slot.result.report)).toString()),
@@ -977,6 +1004,7 @@ export async function aggregateCampaign(path: string) {
           index.runs.filter((r) => r.configuration === configuration),
           pricing,
           itemCounts,
+          bibliotecaSlots,
         ),
         notRun: index.runs
           .filter(
@@ -1000,6 +1028,7 @@ export async function aggregateCampaign(path: string) {
           g.runs.map((r) => r.slot),
           pricing,
           itemCounts,
+          bibliotecaSlots,
         ),
         runs: g.runs.map((r) => ({
           id: r.slot.id,
@@ -1088,7 +1117,12 @@ function bundleReading(report: CampaignReport) {
     : null;
 }
 async function writeAggregate(out: string, report: CampaignReport) {
-  const reading = bundleReading(report);
+  const bundle = bundleReading(report);
+  const reading =
+    bundle ??
+    (report.configurations.some((c) => c.biblioteca)
+      ? classifyBiblioteca(report)
+      : null);
   const files = [
     ['aggregate.json', JSON.stringify(report, null, 2) + '\n'],
     ['aggregate.md', renderAggregate(report)],
@@ -1113,7 +1147,9 @@ async function writeAggregate(out: string, report: CampaignReport) {
     ) + '\n',
   );
   if (reading)
-    console.log(`Leitura do bundle: ${reading.outcome} (reading.json)`);
+    console.log(
+      `Leitura ${bundle ? 'do bundle' : 'da biblioteca'}: ${reading.outcome} (reading.json)`,
+    );
 }
 export async function main(argv: readonly string[]) {
   try {

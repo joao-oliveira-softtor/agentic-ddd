@@ -1176,3 +1176,49 @@ test('an index without incidents gives an aggregate without the field', async ()
   const f = await campaign(1);
   expect(await aggregateCampaign(f.path)).not.toHaveProperty('incidents');
 });
+
+test('biblioteca: the aggregate gains its block and reading.json; other benchmarks do not', async () => {
+  const f = await campaign();
+  const plain = await aggregateCampaign(f.path);
+  expect(plain.configurations[0]).not.toHaveProperty('biblioteca');
+  expect(plain.groups[0]).not.toHaveProperty('biblioteca');
+  const manifest = {
+    ...(await Bun.file(join(f.root, 'manifest.json')).json()),
+    benchmark: 'biblioteca',
+  };
+  await writeFile(join(f.root, 'manifest.json'), JSON.stringify(manifest));
+  const manifestHash = sha256(await readFile(join(f.root, 'manifest.json')));
+  for (const slot of f.index.runs) slot.manifest.sha256 = manifestHash;
+  for (const repetition of [1, 2, 3])
+    await mutate(
+      f,
+      (r) => {
+        r.manifest = manifest;
+        r.manifestSha256 = sha256(stableStringify(manifest));
+        r.benchmarks[0]!.items = TUTORIALS.biblioteca.items.map((i) => ({
+          item: i.id,
+          specHash: 'a'.repeat(64),
+          state: 'not_run',
+          reason: null,
+          attempts: [],
+        }));
+      },
+      repetition,
+    );
+  const aggregate = await aggregateCampaign(f.path);
+  for (const summary of [aggregate.configurations[0]!, aggregate.groups[0]!])
+    expect(summary.biblioteca?.rules).toHaveLength(6);
+  const out = join(f.root, 'aggregate');
+  const log = spyOn(console, 'log');
+  try {
+    expect(await main(['--campaign', f.path, '--out', out])).toBe(0);
+    expect(log.mock.calls).toEqual([
+      ['Leitura da biblioteca: inconclusive (reading.json)'],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+  expect(await Bun.file(join(out, 'reading.json')).json()).toMatchObject({
+    outcome: 'inconclusive',
+  });
+});
