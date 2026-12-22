@@ -117,7 +117,10 @@ describe('what the models write', () => {
     ['01-cars: breaks what 02-fees expects', ['01-cars']],
     ['Tasks 01 and 02', ['01-cars', '02-fees']],
     ['7. 02-fees', ['02-fees']],
-    ['1. the first one', ['01-cars']],
+    ['1. the first one', []],
+    ['1 rule of the fees is wrong', []],
+    ['01: wrong', ['01-cars']],
+    ['2', ['02-fees']],
     ['01-cars breaks what 02-fees expects', ['01-cars']],
     ['01-cars: 02-fees is right', ['01-cars']],
     ['redo: 01 & 02', ['01-cars', '02-fees']],
@@ -567,13 +570,16 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           act(
             planFile(first, second) +
               planFile(second, first) +
-              planFile('03-lost', '09-none'),
+              planFile('03-lost', '09-none') +
+              planFile('04-alone', '04-alone'),
           ),
+          good('04-alone'),
         ]);
         expect(steps(played)).not.toContain(`build-work-${first}`);
         const why = (await outcomes(played))
-          .filter((o) => o.step === 'work')
+          .filter((o) => o.step === 'work' && !o.finished)
           .map((o) => `${o.id}: ${o.why}`);
+        expect(steps(played)).toContain('build-work-04-alone');
         expect(why).toEqual([
           // What waits for itself is known only when nothing else is left.
           '03-lost: it depends on unfinished work: 09-none',

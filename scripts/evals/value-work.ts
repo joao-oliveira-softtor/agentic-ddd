@@ -52,23 +52,24 @@ export const readWritten = async (root: string, path: string) => {
   // No command takes one in its arguments.
   return text.replaceAll('\0', '');
 };
-/** `work/01-cars.md` names the task `01-cars`, and so does `01` alone. */
-const taskNamed = (word: string, ids: readonly string[]) => {
-  const id = word.replace(/^(\.\/)?work\/|\.md$/g, '');
-  const known = ids.includes(id)
-    ? id
-    : ids.find((i) => /^\d+$/.test(id) && parseInt(i) === Number(id));
-  // A task that is not there is still a name; a number alone may be anything.
-  return known ?? (/^\d+-\w/.test(id) ? id : undefined);
-};
-/** The tasks a line starts with: `1. 01-cars, 02-fees: wrong total of 3 cars` names two. */
+/** The tasks a line starts with: `1. 01-cars, 02: wrong total of 3 cars` names two. */
 export function tasksIn(line: string, ids: readonly string[]): string[] {
   const words = line
     .replaceAll(/\([^)]*\)/g, ' ')
     .split(/[\s,;`'"*[\]&+#|]+/)
     .filter((w) => !/^(-|and|on|(redo|tasks?|items?):?|)$/i.test(w));
-  const nameOf = (word = '') => taskNamed(word.replace(/[.:]$/, ''), ids);
-  if (/^\d+[.)]$/.test(words[0] ?? '') && nameOf(words[1])) words.shift();
+  // `1.` before something else is the number of a list, and `1` is `01` only in a line of numbers.
+  if (/^[1-9]\d*[.)]$/.test(words[0] ?? '')) words.shift();
+  const numbers = words.every((w) => /^\d+$/.test(w));
+  const nameOf = (word: string) => {
+    const id = word.replace(/^(\.\/)?work\/|(\.md)?[.:]?$/g, '');
+    if (ids.includes(id)) return id;
+    // A task that is not there is still a name.
+    if (!/^\d+$/.test(id)) return /^\d+-\w/.test(id) ? id : undefined;
+    return ids.find(
+      (i) => i.startsWith(`${id}-`) || (numbers && parseInt(i) === Number(id)),
+    );
+  };
   const end = words.findIndex(
     (w, i) => !nameOf(w) || words[i - 1]?.endsWith(':'),
   );

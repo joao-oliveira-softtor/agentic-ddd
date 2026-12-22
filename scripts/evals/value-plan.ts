@@ -61,7 +61,9 @@ async function readPlan(root: string, outcomes: Outcomes) {
     ids.map(async (id) => {
       const text = await readWritten(root, `work/${id}.md`);
       // A plan may name a task it no longer has.
-      return { id, text, ...parseTask(text, [...ids, ...outcomes.keys()]) };
+      const task = parseTask(text, [...ids, ...outcomes.keys()]);
+      const dependsOn = task.dependsOn.filter((other) => other !== id);
+      return { id, text, ...task, dependsOn };
     }),
   );
 }
