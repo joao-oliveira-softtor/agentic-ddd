@@ -1,6 +1,8 @@
 20000 campaigns per cell; the standard error of a rate is at most 0.35 points
 
-10. gain 0, one team swings 18 and the other 6
-                                                   37+g sw.duel+g   sw.duel
-   F 18, P 6                                       2.88      2.82      5.20
-   F 6, P 18                                       2.85      2.74      4.98
+10. Averages equal, shapes different; +c: F has no more collapses than P
+                                                   37+g sw.duel+g        +c   sw.duel    sw.avg
+   F swings 18, P 6                                2.88      2.82      2.82      5.20      4.45
+   F swings 6, P 18                                2.85      2.74      2.74      4.98      4.60
+   swing 12, 1 F run in 10 at zero, others 66.7      8.34      8.03      7.28     14.20     10.44
+   swing 6, 1 F run in 10 at zero, others 66.7      4.41      4.41      4.40     42.66     24.93

@@ -308,15 +308,28 @@ def lost_runs():
 
 
 def spread():
-    """Same average, different swing: the count of duels sees more than averages (Hart, 2001)."""
-    head("10. gain 0, one team swings 18 and the other 6", ["37+g", "sw.duel+g", "sw.duel"])
+    """Same average, different shape: the count of duels sees more than averages (Hart, 2001)."""
+    head(
+        "10. Averages equal, shapes different; +c: F has no more collapses than P",
+        ["37+g", "sw.duel+g", "+c", "sw.duel", "sw.avg"],
+    )
 
     def outcomes(f, p, swap):
         duel = p_blocks_duels(f, p, swap, ALL_SWAPS) <= ALPHA
-        return first_sentence(f, p)[0], gates(f, p) & duel, duel
+        average = p_blocks(f, p, swap, ALL_SWAPS) <= ALPHA
+        fits = (f == 0).sum(1) <= (p == 0).sum(1)
+        ok = gates(f, p) & duel
+        return first_sentence(f, p)[0], ok, ok & fits, duel, average
 
-    for name, swing in (("F 18, P 6", (18, 6)), ("F 6, P 18", (6, 18))):
-        line(name, measure(outcomes, gain=0, swing=np.array(swing)))
+    f_collapses = np.array((0.1, 0))
+    for name, scenario in (
+        ("F swings 18, P 6", dict(gain=0, swing=np.array((18, 6)))),
+        ("F swings 6, P 18", dict(gain=0, swing=np.array((6, 18)))),
+        # 66.7 in 9 runs of 10 and zero in the other: 60 on average.
+        ("swing 12, 1 F run in 10 at zero, others 66.7", dict(gain=20 / 3, swing=12, collapse=f_collapses)),
+        ("swing 6, 1 F run in 10 at zero, others 66.7", dict(gain=20 / 3, swing=6, collapse=f_collapses)),
+    ):
+        line(name, measure(outcomes, **scenario))
 
 
 if __name__ == "__main__":

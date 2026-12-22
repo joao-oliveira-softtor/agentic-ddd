@@ -60,13 +60,13 @@ If all orders of the ten runs of a project are equally likely, 2,840 of 63,504 (
 | | Rotation | Independent draw | Balanced draw |
 | --- | --- | --- | --- |
 | 37 duels | none | 11.72% without ties (120 of 1,024); at least 14.45% with ties | 24.00% without ties (48 of 200) |
-| 1,024 swaps | none | **4.98%** | 11.0% without ties: wrong set |
+| 1,024 swaps | none | **4.98%** | at least 11.0%: wrong set |
 | 200 swaps | none | does not apply | **5.00%** |
 | 63,504 orders | none | not guaranteed | not guaranteed |
 
-The bounds hold given which two places of each block F and P got. The two "at least" were found by search; without ties, 11.0% (22 of 200) is the exact maximum, counted by the second reader. Today's whole rule for "helps", with its margin, still reaches 10.55% (independent) and 24% (balanced) on such scores. These are worst cases, not forecasts.
+The bounds hold given which two places of each block F and P got. The "at least" were found by search. Today's whole rule for "helps", with its margin, still reaches 10.55% (independent) and 24% (balanced) on such scores. These are worst cases, not forecasts.
 
-"None" means: the places are fixed, so a service that happens to be worse in P's places gives a false positive every time. Under the rotation the 1,024 swaps need an extra hypothesis: when the framework does nothing, the pair (F, P) of each block has the same distribution as (P, F), and the blocks are independent. (Differences that are only symmetric around zero are not enough for the duels: the second reader found a case with 7.7% of error.) That may be true. The design cannot show it.
+"None" means: the places are fixed, so a service that happens to be worse in P's places gives a false positive every time. Under the rotation the 1,024 swaps need an extra hypothesis: when the framework does nothing, the pair (F, P) of each block has the same distribution as (P, F), and the blocks are independent. (Differences that are only symmetric around zero are not enough for the duels: one such case gives 7.7% of error, part 9 of `exact.py`.) That may be true. The design cannot show it.
 
 ## Counterexample
 
@@ -123,7 +123,7 @@ Percent of campaigns that end in "helps": the evidence of each reading, plus the
 - **"Helps" does not prove 10 points.** With a swing of 12, a true gain of 5 passes in 13% to 16% of campaigns. The p is about "no gain at all"; the 10 points are an *observed* gain.
 - **Duels or average?** The average gains 3 points of power when nobody collapses and loses 11 when 1 run in 10 does. The duels resist one disaster.
 - **Ties**, in these simulations, only make the readings stricter: with a swing of 1 point the evidence alone errs in 1.3% to 1.9%.
-- **Spread.** With equal averages, F swinging 18 and P 6 (or the reverse), the evidence of the proposed reading errs in 5.2% and 5.0%, and "helps" comes out in 2.8%.
+- **The 5% is not about equal averages.** The null is "F never does better in any place". When only the averages are equal, the p can be small for a good reason: suppose F scores 66.7 in 9 runs of 10 and falls to zero in the other, so both teams average 60. The evidence then comes out in 14% of campaigns with a swing of 12, and in 43% with 6; counting the average it is 10% and 25%. The conditions on the observed gain bring the wrong "helps" down to 8% and 4%. So the p is never published without the averages and the number of collapses. A difference in swing alone (18 against 6) stays compatible with 5%.
 - **Opposite gains.** A gain in only one project can give p = 3.1% (32 of 1,024). The condition "not below P in either project" uses the observed averages: with a real loss of 5 in one project, "helps" still comes out in 17% to 23%.
 
 ### Order, drift and place
@@ -175,9 +175,9 @@ The balanced draw helps in one case only: when the place inside the block matter
 
 1. Only a cause of the closed list of section 6 makes a run lost. The harness decides, before any score exists.
 2. The run starts again once, in the same place: before the next run of the order starts. If the service is out, the campaign waits. No run is skipped, moved to the end or swapped.
-3. If the second attempt is lost too, the run is missing. If it is of F or P, F × P is already "inconclusive", as today: the campaign stops and asks the owner whether the rest is worth its cost.
+3. If the second attempt is lost too, the run is missing. If it is of F or P, F × P is already "inconclusive", as today: the campaign stops and asks the owner whether the rest is worth its cost. If it is of S or H, the campaign goes on, and without a run of S the second sentence is "not shown", as today.
 4. "More than 2 in one arm: stop and ask" stays. The question is asked between two runs and answered with the scores still closed. If the campaign goes on, it goes on in the same order.
-5. Lost and repeated runs are published by team. If F and P differ by more than 1, the first sentence says that the 5% may not hold. (The 1 is a **preference**, to be signed.)
+5. Lost and repeated runs are always published by team. If F and P differ by more than 1, the first sentence says that the 5% may not hold. (The 1 is a **preference**, to be signed.) Without that warning the 5% is still not guaranteed: ten runs per team show only large differences.
 6. Every signed campaign is published, finished or not. A new one needs a new signature and a new round, and does not replace the first: with two attempts the chance of a false win rises to about 9.7%.
 
 **C. The reading**
@@ -185,7 +185,7 @@ The balanced draw helps in one case only: when the place inside the block matter
 1. For each of the 1,024 ways to swap or not the scores of F and P inside each block, count the duels of F inside each project, in halves (2 for a win, 1 for a tie), and add the two projects.
 2. *n* is how many of the 1,024 counts are equal to the real one or higher. The real one is among them. **F wins if n ≤ 51.** p = n / 1,024 is published.
 3. In the first sentence, every "wins at least 37 of the 50" becomes this test: F against P; P against F; and P with the head start of 10 points against F. **For the head start, add 10 points to the real scores of P first, and only then swap.** Swapping first and adding later is another test and gives another answer.
-4. The second sentence (F × S) uses the same function today (`versus`). The proposal is to change it in the same way, with the swaps of F and S, so that the two sentences do not use different rules. F × H publishes the count only.
+4. The second sentence (F × S) uses the same function today (`versus`). The proposal is to change it in the same way, with the swaps of F and S, so that the two sentences do not use different rules. Where the design gives F the 10 points ("worth it"), they are added to the real scores of F before the swap. F × H publishes the count only.
 5. The margin of 10 points, the two projects, the 85% ceiling and the order of the rules stay as they are.
 6. The sentence adds: "in these two projects together; if the framework never raised a score, a result this good would come up with a chance of at most p".
 
@@ -205,7 +205,7 @@ If the owner keeps the rotation: publish averages, the ten differences and the d
 
 ## The case for rejecting this recommendation
 
-- The gain is a guarantee, not a better answer. Under every slow or fixed change simulated, today's rule under the rotation errs in 2.4% or less, no more than the new one. The draw matters only against a cycle in step with the rotation or a run that harms the next, and neither was observed here.
+- The gain is a guarantee, not a better answer. It is about "never better in any place", which is not what a buyer asks. Under every slow or fixed change simulated, today's rule under the rotation errs in 2.4% or less, no more than the new one. The draw matters only against a cycle in step with the rotation or a run that harms the next, and neither was observed here.
 - Without drift it costs about 1.5 points of power, and it brings one more idea to explain. "37 of 50" fits in one line and anyone can check it by hand; "51 of 1,024" needs a program.
 - The error that worries most is not covered: two projects made by the same authors. A more exact p can give a false air of precision to a result about two examples.
 - Middle way: draw the order and keep the 37. It costs no power, but then the worst case is 11.7% or more, not 5%.

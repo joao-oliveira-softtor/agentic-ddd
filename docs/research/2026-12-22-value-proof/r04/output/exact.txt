@@ -61,3 +61,6 @@
 8. Teams equal: largest share of draws where F looks better, over fixed scores by place
    independent, 123 tables: swap test 4.98%, 37 duels 14.45%, today's 'helps' 10.55%
    balanced, 123 tables: swap test 5.00%, 37 duels 24.00%, today's 'helps' 24.00%
+
+9. No draw: differences F - P symmetric around zero, blocks independent (found by the reviewer)
+   the 1,024 swaps, counting duels, find F better in 79 of 1,024 = 7.71%

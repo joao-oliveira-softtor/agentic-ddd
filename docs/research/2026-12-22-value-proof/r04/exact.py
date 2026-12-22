@@ -207,6 +207,18 @@ def level_of_the_swap_test():
         )
 
 
+def symmetric_differences():
+    print("\n9. No draw: differences F - P symmetric around zero, blocks independent (found by the reviewer)")
+    # A block gives (F, P) = (a + g, a) or (b, b + g), with equal chances.
+    g = np.array(((11, 4), (10, 18), (5, 1), (6, 15), (2, 4))).ravel()
+    a = np.array(((6, 26), (5, 16), (6, 1), (15, 26), (11, 1))).ravel()
+    b = np.array(((12, 5), (29, 20), (29, 22), (0, 28), (10, 17))).ravel()
+    f = np.where(ALL_SWAPS == 1, a + g, b)
+    p = np.where(ALL_SWAPS == 1, a, b + g)
+    hits = int((p_blocks_duels(f, p, ALL_SWAPS, ALL_SWAPS) <= ALPHA).sum())
+    print(f"   the 1,024 swaps, counting duels, find F better in {hits} of 1,024 = {100 * hits / 1024:.2f}%")
+
+
 def level(table, swaps):
     """Share of the draws where each reading finds F better, when the place alone sets the score."""
     f = np.where(swaps == 1, table[:, 0], table[:, 1])
@@ -228,3 +240,4 @@ if __name__ == "__main__":
     wrong_reference()
     one_project_is_enough()
     level_of_the_swap_test()
+    symmetric_differences()
