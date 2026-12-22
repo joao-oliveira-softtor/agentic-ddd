@@ -27,14 +27,14 @@ Today's rule can say "worth it" when nobody delivered anything. If the client bu
 
 ## Three different "costs"
 
-|                        | What it is                                                                                        | Measured?                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| API-equivalent price   | tokens of each session times `pricing.json` (the dearer price when uncertain); what `costOf` sums | **evidence**: yes, per session                                                        |
-| What a subscriber pays | a fixed monthly fee; one more delivery costs no money until a limit, and then costs waiting       | **no**. The pages read give no conversion from tokens to quota (not searched further) |
-| Time                   | `durationMs` of model sessions                                                                    | yes; it is not a person's time                                                        |
-| Human time             | writing requirements, noticing a failure, retrying                                                | **not observed**                                                                      |
+|                        | What it is                                                                                                             | Measured?                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| API-equivalent price   | tokens of each session times `pricing.json` (the dearer price when uncertain); what `costOf` sums                      | **evidence**: yes, per session                                                        |
+| What a subscriber pays | a fixed monthly fee; past the usage limits, waiting, a higher plan or usage credits at API rates (Claude plans, above) | **no**. The page read gives no conversion from tokens to quota (not searched further) |
+| Time                   | `durationMs` of model sessions                                                                                         | yes; it is not a person's time                                                        |
+| Human time             | writing requirements, noticing a failure, retrying                                                                     | **not observed**                                                                      |
 
-So "F costs X% of S" means API-equivalent price. A subscriber within the limits does not save that money (past them, paying usage credits, it can be real money) (**evidence** from the note in `pricing.json`, which says the campaign runs on a subscription).
+So "F costs X% of S" means API-equivalent price. A subscriber within the limits does not save that money (past them, paying usage credits, it can be real money) (**evidence** from the plans page and from the note in `pricing.json`, which says the campaign runs on a subscription).
 
 Failures that finished are in the numerator: every session of a run is summed. A run lost to an outside failure has no record, so what it spent is **not** in the numerator (`value-runner.ts`, design section 6). A session cut by time gives only a lower bound.
 
@@ -71,7 +71,7 @@ The hidden project can show in deliveries too: in the 40-point case below, F del
 - **C (#384, relative):** replaces the duels. No session cut by time, success on both sides, mean loss under 10 points in each project, at most one delivery fewer, no more collapses than S, cost per delivery at most 80%.
 - **C4:** C, and at least 4 of 5 deliveries of F in each project.
 
-A repair only removes or adds the money claim. Where it refuses a claim that today's rule makes, print "not shown" (this includes T07).
+A repair only removes or adds the money claim. Where it refuses a "worth it", print "not shown" (this includes T07; any arm with a cost of zero also prints "not shown"). "Better than Sonnet alone" is a quality claim and stays, with no saving claimed per delivery; "but cheaper" is dropped.
 
 "Collapse" is not defined in #384; here it is a final score of 0 (**assumption**).
 
@@ -116,6 +116,8 @@ F 40 points worse in one project, deliveries 8 and 8: {"deliveries":"F 8 S 8","t
 F delivers 10, S 0: {"deliveries":"F 10 S 0","today":true,"M":false,"ML":false,"N":true,"D":false,"G":true,"C":false,"C4":false}
 F delivers 2, S 10, F at 10% of the cost: {"deliveries":"F 2 S 10","today":false,"M":false,"ML":false,"N":false,"D":false,"G":false,"C":false,"C4":false}
 S cut by time: {"deliveries":"F 10 S 10","today":true,"M":true,"ML":true,"N":true,"D":true,"G":true,"C":false,"C4":false}
+F collapses twice, S never: {"deliveries":"F 8 S 4","today":true,"M":true,"ML":true,"N":true,"D":true,"G":true,"C":false,"C4":false}
+T02 with F at 40% of the cost: {"deliveries":"F 6 S 10","today":true,"M":false,"ML":false,"N":false,"D":true,"G":true,"C":false,"C4":false}
 ## 4b. Raising only the cost of F, from zero
 F at $0, both perfect, S at $1: {"M":false,"C":false,"C4":false}
 F at $0.7, both perfect, S at $1: {"M":true,"C":true,"C4":true}
@@ -149,17 +151,19 @@ In section 5 both projects get the same five results and F costs 70% per run, so
 
 ## Where the rules part, in plain words
 
-| Situation                                                                                                                       | Who claims savings    | What it means for the client                                                                                 |
-| ------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------ |
-| F delivers 8, S 9, F 30% cheaper                                                                                                | C, C4, D, not M or ML | #384 accepts paying less and getting one system fewer. M does not.                                           |
-| F trades a system with one rule wrong for one where nothing works (deliveries 8, 8; in that project F averages 80% and S 98.4%) | M, D, not ML or C     | M counts only complete systems, so it accepts a loss of 18.4 points, worse than the 14 of T01.               |
-| F delivers 8, S 8, but F averages 40 points less in one project                                                                 | M, D, not ML or C     | M does **not** promise "less than 10 points worse". ML does.                                                 |
-| F delivers 9, S 5, F costs 90% per run (50% per delivery)                                                                       | C, C4, D, not M or ML | M and ML miss a real saving, because they first ask for 80% per run.                                         |
-| F delivers 10, S 0, F 30% cheaper                                                                                               | N, not M, ML, D or C  | Asking S to deliver silences the rule exactly when only F works. There is no S cost per delivery to compare. |
-| F delivers 1, S 2, F at 30% per run                                                                                             | C and D, not M        | Without a floor, #384 calls an arm that works 1 time in 10 "worth it".                                       |
-| F and S deliver 2 of 10 each, F at 30%                                                                                          | M, ML, D, C, not C4   | A cheaper way to fail 8 times in 10, unless there is a floor.                                                |
-| F and S deliver 3 of 5 in one project and 5 of 5 in the other (T11)                                                             | M, ML, D, C, not C4   | The floor refuses even when S is exactly as unreliable.                                                      |
-| A session of S was cut by time, everything else perfect                                                                         | M, ML, D, not C or C4 | #384 asks for complete data. M keeps today's handling, which is sound when only S is partial.                |
+| Situation                                                                                                                       | Who claims savings    | What it means for the client                                                                                                                          |
+| ------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F delivers 8, S 9, F 30% cheaper                                                                                                | C, C4, D, not M or ML | #384 accepts paying less and getting one system fewer. M does not.                                                                                    |
+| F trades a system with one rule wrong for one where nothing works (deliveries 8, 8; in that project F averages 80% and S 98.4%) | M, D, not ML or C     | M counts only complete systems, so it accepts a loss of 18.4 points, worse than the 14 of T01.                                                        |
+| F delivers 8, S 8, but F averages 40 points less in one project                                                                 | M, D, not ML or C     | M does **not** promise "less than 10 points worse". ML does.                                                                                          |
+| F builds two systems where nothing works, S none (deliveries 8, 4)                                                              | M, ML, D, not C       | ML limits the mean loss, not the number of total failures: F's mean is only 6.4 points lower.                                                         |
+| F at 40% per run delivers 6, S 10 (T02 made cheaper)                                                                            | D, not M, ML or C     | D pays for fewer deliveries with a lower price. This is why it is not the recommendation: it trades deliveries for money with no limit but the duels. |
+| F delivers 9, S 5, F costs 90% per run (50% per delivery)                                                                       | C, C4, D, not M or ML | M and ML miss a real saving, because they first ask for 80% per run.                                                                                  |
+| F delivers 10, S 0, F 30% cheaper                                                                                               | N, not M, ML, D or C  | Asking S to deliver silences the rule exactly when only F works. There is no S cost per delivery to compare.                                          |
+| F delivers 1, S 2, F at 30% per run                                                                                             | C and D, not M        | Without a floor, #384 calls an arm that works 1 time in 10 "worth it".                                                                                |
+| F and S deliver 2 of 10 each, F at 30%                                                                                          | M, ML, D, C, not C4   | A cheaper way to fail 8 times in 10, unless there is a floor.                                                                                         |
+| F and S deliver 3 of 5 in one project and 5 of 5 in the other (T11)                                                             | M, ML, D, C, not C4   | The floor refuses even when S is exactly as unreliable.                                                                                               |
+| A session of S was cut by time, everything else perfect                                                                         | M, ML, D, not C or C4 | #384 asks for complete data. M keeps today's handling, which is sound when only S is partial.                                                         |
 
 G is **rejected**: it claims savings with no delivery at all in 380 of the 3,136 combinations.
 
@@ -181,11 +185,11 @@ A delivery needs **every** rule right. If 50 rules failed independently, each ri
 
 - **Evidence:** T01, T02 and T03 give "worth it" today.
 - **Evidence:** M, ML, N, D, C and C4 refuse all three.
-- **Evidence:** none of M, D and C contains the other two; ML is M minus the claims with a mean loss of 10 points or more.
+- **Evidence:** D contains M (by the comparisons: a claim of M stays a claim with F made free, and its cost per delivery is at most 80%), so D is M plus tolerance for fewer deliveries and for a cost per run above 80%. M and C each claim cases the other refuses. ML is M minus the claims with a mean loss of 10 points or more.
 
 ## Recommendation (preference, for R06)
 
-1. Make **ML** the money claim, and call it "cheaper per delivery". It keeps the promise the second sentence makes today ("not 10 points worse"), and in section 5 it gives up 19 of M's 523 claims. Keep the quality sentence separate: a money rule should not erase an observed gain.
+1. Make **ML** the money claim, and call it "cheaper per delivery". It keeps the promise the second sentence makes today ("not 10 points worse"). It gives up some of M's claims; the 19 of 523 in section 5 understate how many, because there both projects are alike and the limit is per project. Keep the quality sentence separate: a money rule should not erase an observed gain.
 2. Always print deliveries (`n of 10`), cost per attempt and cost per delivery, per project and in total, and "API-equivalent price, not what a subscription pays".
 3. Do not gate on the per-project cost ratio; print it, so a hidden project is visible.
 4. Do not add a floor now. It is a product promise about reliability, not a fact about the framework.
@@ -193,7 +197,7 @@ A delivery needs **every** rule right. If 50 rules failed independently, each ri
 
 ## The case for rejecting this recommendation
 
-ML is all or nothing on a 50-rule project, where one wrong rule in fifty turns a good system into "no delivery". It lets chance decide: one delivery fewer out of ten silences it. It misses savings per delivery when F costs more than 80% per run, which D and C catch, and it says nothing when only F delivers. A client who reviews and fixes code anyway buys rules obeyed, not perfect systems; for that client C's mean-loss limit alone is closer to the truth.
+ML is all or nothing on a 50-rule project, where one wrong rule in fifty turns a good system into "no delivery". It still accepts more total failures than Sonnet alone, if the mean stays close. It lets chance decide: one delivery fewer out of ten silences it. It misses savings per delivery when F costs more than 80% per run, which D and C catch, and it says nothing when only F delivers. A client who reviews and fixes code anyway buys rules obeyed, not perfect systems; for that client C's mean-loss limit alone is closer to the truth.
 
 ## Pending owner decisions
 
@@ -201,7 +205,7 @@ ML is all or nothing on a 50-rule project, where one wrong rule in fifty turns a
 2. **May F deliver one system fewer than S and still be "worth it"?** Yes follows #384 and tolerates noise; no follows M and never trades a delivery for money.
 3. **Is there a minimum reliability?** With 4 of 5 per project, a cheap arm that fails half the time is never "worth it", even when Sonnet alone fails just as much. Without it, that claim can be published.
 4. If the pilot shows almost no complete system, drop the money claim or change the delivery definition **before** signing?
-5. **May the money claim hide a big loss in one project?** Example: both deliver 8 of 10, but in one project F's systems average 40 points less. ML says no claim; M says "worth it".
+5. **May the money claim hide a big loss in one project?** Example: both deliver 8 of 10, but in one project F's systems average 40 points less. ML says no claim; M says "worth it". And may F fail completely more often than S? ML says yes while the means are close; C says no.
 
 ## Limits
 

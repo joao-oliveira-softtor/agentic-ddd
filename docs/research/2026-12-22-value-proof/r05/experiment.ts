@@ -144,6 +144,12 @@ const parted: [string, Arm, Arm][] = [
     perfect(0.7),
     [PERFECT[0].map((r) => ({ ...r, cut: true })), PERFECT[1]],
   ],
+  [
+    'F collapses twice, S never',
+    arm([0, 100, 100, 100, 100], 0.7),
+    arm([70, 70, 92, 100, 100], 1),
+  ],
+  ['T02 with F at 40% of the cost', arm([92, 92, 100, 100, 100], 0.4), PERFECT],
 ];
 for (const [name, f, s] of parted)
   row(name, {

@@ -109,7 +109,7 @@ const complete = (f: Arm, s: Arm) =>
   [...f.flat(), ...s.flat()].every((r) => !r.cut);
 
 /**
- * M, the smallest change proposed here: today's claim, S delivers at least one system (without it
+ * M, a small repair: today's claim, S delivers at least one system (without it
  * there is no cost per delivery to compare) and F delivers no fewer than S.
  */
 export const minimal = (f: Arm, s: Arm) =>
