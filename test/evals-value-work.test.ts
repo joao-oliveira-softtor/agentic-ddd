@@ -196,6 +196,7 @@ describe('what the models write', () => {
     ['Falta `visit.first()` em uses.', true],
     ['method:Visit.leave is in `uses`, but its body still throws.', false],
     ['The first call is not in `uses`.', false],
+    ['visit.plate is not in `uses`', false],
     ['`uses` lacks the static method:Visit.open', true],
     ['The body uses a plate that nobody gives.', false],
     ['usecase:enter lacks its uses', false],
