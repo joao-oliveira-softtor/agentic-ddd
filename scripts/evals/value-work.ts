@@ -52,29 +52,33 @@ export const readWritten = async (root: string, path: string) => {
   // No command takes one in its arguments.
   return text.replaceAll('\0', '');
 };
+/** `work/01-cars.md` names the task `01-cars`, and so does `01` alone; `1` only in a line of `numbers`. */
+function taskNamed(word: string, ids: readonly string[], numbers: boolean) {
+  const id = word.replace(/^(\.\/)?work\/|(\.md)?[.:]?$/g, '');
+  if (ids.includes(id)) return id;
+  // A task that is not there is still a name.
+  if (!/^\d+$/.test(id)) return /^\d+-\w/.test(id) ? id : undefined;
+  return ids.find(
+    (i) => i.startsWith(`${id}-`) || (numbers && parseInt(i) === Number(id)),
+  );
+}
 /** The tasks a line starts with: `1. 01-cars, 02: wrong total of 3 cars` names two. */
 export function tasksIn(line: string, ids: readonly string[]): string[] {
   const words = line
     .replaceAll(/\([^)]*\)/g, ' ')
     .split(/[\s,;`'"*[\]&+#|]+/)
     .filter((w) => !/^(-|and|on|(redo|tasks?|items?):?|)$/i.test(w));
-  // `1.` before something else is the number of a list, and `1` is `01` only in a line of numbers.
+  // The number of a list.
   if (/^[1-9]\d*[.)]$/.test(words[0] ?? '')) words.shift();
   const numbers = words.every((w) => /^\d+$/.test(w));
-  const nameOf = (word: string) => {
-    const id = word.replace(/^(\.\/)?work\/|(\.md)?[.:]?$/g, '');
-    if (ids.includes(id)) return id;
-    // A task that is not there is still a name.
-    if (!/^\d+$/.test(id)) return /^\d+-\w/.test(id) ? id : undefined;
-    return ids.find(
-      (i) => i.startsWith(`${id}-`) || (numbers && parseInt(i) === Number(id)),
-    );
-  };
-  const end = words.findIndex(
-    (w, i) => !nameOf(w) || words[i - 1]?.endsWith(':'),
-  );
-  const names = words.slice(0, end < 0 ? undefined : end);
-  return [...new Set(names.flatMap((w) => nameOf(w) ?? []))];
+  const names: string[] = [];
+  for (const word of words) {
+    const name = taskNamed(word, ids, numbers);
+    if (!name) break;
+    names.push(name);
+    if (word.endsWith(':')) break;
+  }
+  return [...new Set(names)];
 }
 /** The answer of a work session is JSON with a `status`; it counts also with other text around it. */
 export const saysBlocked = ({ finalText }: AdapterResult) =>
