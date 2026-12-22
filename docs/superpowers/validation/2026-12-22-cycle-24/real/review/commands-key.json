@@ -1,0 +1,110 @@
+[
+  {
+    "id": "C01",
+    "attempt": "sonnet-r4/implementation/sonnet-medium-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C02",
+    "attempt": "haiku-r3/implementation/haiku-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C03",
+    "attempt": "sonnet-r2/implementation/sonnet-medium-brief/method-Exemplar-podeSair/attempt-1"
+  },
+  {
+    "id": "C04",
+    "attempt": "sonnet-r1/implementation/sonnet-medium-brief/method-Exemplar-podeSair/attempt-1"
+  },
+  {
+    "id": "C05",
+    "attempt": "sonnet-r4/implementation/sonnet-medium-brief/entity-Emprestimo/attempt-1"
+  },
+  {
+    "id": "C06",
+    "attempt": "haiku-r2/implementation/haiku-brief/entity-Exemplar/attempt-1"
+  },
+  {
+    "id": "C07",
+    "attempt": "sonnet-r1/implementation/sonnet-medium-brief/entity-Emprestimo/attempt-1"
+  },
+  {
+    "id": "C08",
+    "attempt": "sonnet-r4/implementation/sonnet-medium-brief/entity-Exemplar/attempt-1"
+  },
+  {
+    "id": "C09",
+    "attempt": "sonnet-r3/implementation/sonnet-medium-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C10",
+    "attempt": "sonnet-r1/implementation/sonnet-medium-brief/usecase-emprestar_para_entrega/attempt-1"
+  },
+  {
+    "id": "C11",
+    "attempt": "sonnet-r2/implementation/sonnet-medium-brief/entity-Emprestimo/attempt-1"
+  },
+  {
+    "id": "C12",
+    "attempt": "sonnet-r3/implementation/sonnet-medium-brief/entity-Exemplar/attempt-1"
+  },
+  {
+    "id": "C13",
+    "attempt": "haiku-r1/implementation/haiku-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C14",
+    "attempt": "sonnet-r1/implementation/sonnet-medium-brief/entity-Exemplar/attempt-1"
+  },
+  {
+    "id": "C15",
+    "attempt": "sonnet-r1/implementation/sonnet-medium-brief/entity-Socio/attempt-1"
+  },
+  {
+    "id": "C16",
+    "attempt": "sonnet-r2/implementation/sonnet-medium-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C17",
+    "attempt": "sonnet-r2/implementation/sonnet-medium-brief/usecase-emprestar_para_entrega/attempt-1"
+  },
+  {
+    "id": "C18",
+    "attempt": "haiku-r2/implementation/haiku-brief/entity-Socio/attempt-1"
+  },
+  {
+    "id": "C19",
+    "attempt": "sonnet-r2/implementation/sonnet-medium-brief/entity-Exemplar/attempt-1"
+  },
+  {
+    "id": "C20",
+    "attempt": "sonnet-r4/implementation/sonnet-medium-brief/usecase-emprestar_para_entrega/attempt-1"
+  },
+  {
+    "id": "C21",
+    "attempt": "haiku-r3/implementation/haiku-brief/entity-Emprestimo/attempt-1"
+  },
+  {
+    "id": "C22",
+    "attempt": "sonnet-r4/implementation/sonnet-medium-brief/entity-Socio/attempt-1"
+  },
+  {
+    "id": "C23",
+    "attempt": "haiku-r4/implementation/haiku-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C24",
+    "attempt": "sonnet-r3/implementation/sonnet-medium-brief/entity-Emprestimo/attempt-1"
+  },
+  {
+    "id": "C25",
+    "attempt": "sonnet-r1/implementation/sonnet-medium-brief/usecase-emprestar_no_balcao/attempt-1"
+  },
+  {
+    "id": "C26",
+    "attempt": "sonnet-r2/implementation/sonnet-medium-brief/entity-Socio/attempt-1"
+  },
+  {
+    "id": "C27",
+    "attempt": "sonnet-r3/implementation/sonnet-medium-brief/usecase-emprestar_para_entrega/attempt-1"
+  }
+]

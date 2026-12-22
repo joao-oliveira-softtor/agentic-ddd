@@ -1,0 +1,314 @@
+[
+  {
+    "file": "S01.json",
+    "run": "sonnet-r1",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S02.json",
+    "run": "haiku-r1",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S03.json",
+    "run": "sonnet-r4",
+    "item": "usecase:emprestar_para_entrega",
+    "attempt": 1
+  },
+  {
+    "file": "S04.json",
+    "run": "sonnet-r3",
+    "item": "usecase:emprestar_para_entrega",
+    "attempt": 1
+  },
+  {
+    "file": "S05.json",
+    "run": "sonnet-r4",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S06.json",
+    "run": "haiku-r3",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S07.json",
+    "run": "sonnet-r1",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S08.json",
+    "run": "haiku-r1",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S09.json",
+    "run": "sonnet-r3",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S10.json",
+    "run": "sonnet-r4",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S11.json",
+    "run": "haiku-r3",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S12.json",
+    "run": "haiku-r1",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S13.json",
+    "run": "haiku-r4",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S14.json",
+    "run": "haiku-r2",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S15.json",
+    "run": "haiku-r1",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S16.json",
+    "run": "sonnet-r2",
+    "item": "usecase:emprestar_para_entrega",
+    "attempt": 1
+  },
+  {
+    "file": "S17.json",
+    "run": "sonnet-r2",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S18.json",
+    "run": "sonnet-r3",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S19.json",
+    "run": "haiku-r3",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S20.json",
+    "run": "haiku-r2",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S21.json",
+    "run": "sonnet-r2",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S22.json",
+    "run": "haiku-r2",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S23.json",
+    "run": "sonnet-r2",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S24.json",
+    "run": "haiku-r4",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S25.json",
+    "run": "haiku-r2",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S26.json",
+    "run": "sonnet-r1",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S27.json",
+    "run": "sonnet-r1",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S28.json",
+    "run": "haiku-r4",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S29.json",
+    "run": "sonnet-r4",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S30.json",
+    "run": "haiku-r4",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S31.json",
+    "run": "sonnet-r2",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S32.json",
+    "run": "haiku-r1",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S33.json",
+    "run": "sonnet-r4",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S34.json",
+    "run": "sonnet-r2",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S35.json",
+    "run": "sonnet-r3",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S36.json",
+    "run": "sonnet-r4",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S37.json",
+    "run": "sonnet-r3",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S38.json",
+    "run": "haiku-r1",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S39.json",
+    "run": "sonnet-r3",
+    "item": "usecase:emprestar_no_balcao",
+    "attempt": 1
+  },
+  {
+    "file": "S40.json",
+    "run": "sonnet-r3",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S41.json",
+    "run": "haiku-r2",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S42.json",
+    "run": "haiku-r4",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S43.json",
+    "run": "haiku-r3",
+    "item": "entity:Exemplar",
+    "attempt": 1
+  },
+  {
+    "file": "S44.json",
+    "run": "sonnet-r1",
+    "item": "usecase:emprestar_para_entrega",
+    "attempt": 1
+  },
+  {
+    "file": "S45.json",
+    "run": "haiku-r2",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S46.json",
+    "run": "haiku-r3",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S47.json",
+    "run": "sonnet-r4",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S48.json",
+    "run": "haiku-r3",
+    "item": "method:Socio.impedidoEm",
+    "attempt": 1
+  },
+  {
+    "file": "S49.json",
+    "run": "sonnet-r1",
+    "item": "entity:Socio",
+    "attempt": 1
+  },
+  {
+    "file": "S50.json",
+    "run": "haiku-r4",
+    "item": "method:Exemplar.podeSair",
+    "attempt": 1
+  },
+  {
+    "file": "S51.json",
+    "run": "sonnet-r1",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  },
+  {
+    "file": "S52.json",
+    "run": "sonnet-r2",
+    "item": "entity:Emprestimo",
+    "attempt": 1
+  }
+]

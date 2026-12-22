@@ -357,6 +357,8 @@ tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum 
 
 Then open the results PR with the aggregate, the reading, the review answers (with `commands.json` and the two keys) and the archive's SHA-256.
 
+The result of the run of 2026-12-22 is in `docs/superpowers/validation/2026-12-22-cycle-24/RESULT.md`.
+
 The token file serves cycle 23 and this campaign, so it is not deleted at the end of the first one, although step 8 of the cycle-23 runbook says so (owner, 2026-12-22). Delete it when no run is left to do in either campaign, also when one stopped early or did not run, and the searches for the token above and in that step 8 are done:
 
 ```bash

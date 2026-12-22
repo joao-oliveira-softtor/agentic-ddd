@@ -1,0 +1,5959 @@
+{
+  "schemaVersion": 1,
+  "id": "cycle-24-contexts",
+  "campaignSha256": "2ec384996d31954d0c12bb5e5ac2e7007cfe52f99cab51f3ec71cbb4d413a7df",
+  "configurations": [
+    {
+      "configuration": "haiku-brief",
+      "plannedRuns": 4,
+      "executedRuns": 4,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 28,
+      "initialItems": 24,
+      "finalItems": 24,
+      "certifiedRuns": 0,
+      "corrections": 4,
+      "protocolFailures": 0,
+      "behaviorFailures": 8,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 24,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 0.8571428571428571,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 24,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 0.8571428571428571,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 5839913,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 5225749,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 186256,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 0,
+        "finalItems": 0,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-haiku-5-5": {
+          "uncachedInputTokens": 590,
+          "cacheWriteInputTokens": 613574,
+          "cacheReadInputTokens": 5225749,
+          "outputTokens": 186256
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 0.26815929000000005,
+          "cheap": 0.26815929000000005,
+          "floor": 0.26815929000000005,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": {
+            "expensive": 0.011173303750000002,
+            "cheap": 0.011173303750000002
+          },
+          "withoutReview": {
+            "expensive": 0.011173303750000002,
+            "cheap": 0.011173303750000002
+          }
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.06567026000000001,
+            "p90": 0.06999714000000001,
+            "n": 4,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.06567026000000001,
+            "p90": 0.06999714000000001,
+            "n": 4,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 0.26815929000000005
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 6,
+          "p90": 6,
+          "n": 4,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 4,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 270380.555974,
+          "p90": 288187.63443900004,
+          "n": 4,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 91,
+          "p90": 105,
+          "n": 4,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "haiku-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 91,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 283720.57736799994,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 136,
+              "cacheWriteInputTokens": 163409,
+              "cacheReadInputTokens": 1266374,
+              "outputTokens": 49276
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06999714000000001,
+              "cheap": 0.06999714000000001,
+              "floor": 0.06999714000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06999714000000001,
+              "cheap": 0.06999714000000001,
+              "floor": 0.06999714000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06999714000000001,
+              "cheap": 0.06999714000000001,
+              "floor": 0.06999714000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06999714000000001
+          }
+        },
+        {
+          "id": "haiku-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 105,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 269193.704854,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 146,
+              "cacheWriteInputTokens": 148349,
+              "cacheReadInputTokens": 1303986,
+              "outputTokens": 45892
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06567026000000001,
+              "cheap": 0.06567026000000001,
+              "floor": 0.06567026000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06567026000000001,
+              "cheap": 0.06567026000000001,
+              "floor": 0.06567026000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06567026000000001,
+              "cheap": 0.06567026000000001,
+              "floor": 0.06567026000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06567026000000001
+          }
+        },
+        {
+          "id": "haiku-r3",
+          "repetition": 3,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 92,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 288187.63443900004,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 156,
+              "cacheWriteInputTokens": 155680,
+              "cacheReadInputTokens": 1380041,
+              "outputTokens": 47504
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06870401,
+              "cheap": 0.06870401,
+              "floor": 0.06870401,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06870401,
+              "cheap": 0.06870401,
+              "floor": 0.06870401,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06870401,
+              "cheap": 0.06870401,
+              "floor": 0.06870401,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06870401000000001
+          }
+        },
+        {
+          "id": "haiku-r4",
+          "repetition": 4,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 88,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 270380.555974,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 152,
+              "cacheWriteInputTokens": 146136,
+              "cacheReadInputTokens": 1275348,
+              "outputTokens": 43584
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06378788,
+              "cheap": 0.06378788,
+              "floor": 0.06378788,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06378788,
+              "cheap": 0.06378788,
+              "floor": 0.06378788,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06378788,
+              "cheap": 0.06378788,
+              "floor": 0.06378788,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06378788
+          }
+        }
+      ],
+      "biblioteca": {
+        "rules": [
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          }
+        ],
+        "judgeCases": [
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          }
+        ],
+        "comparisons": {
+          "boundaryVsLocal": {
+            "usecase:emprestar_para_entrega": {
+              "boundary": {
+                "correct": 0,
+                "wrong": 0,
+                "blocked": 8,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 0,
+                "wrong": 0,
+                "blocked": 8,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            },
+            "usecase:emprestar_no_balcao": {
+              "boundary": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            }
+          },
+          "deskVsDelivery": {
+            "desk": {
+              "correct": 16,
+              "wrong": 0,
+              "blocked": 0,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            },
+            "delivery": {
+              "correct": 0,
+              "wrong": 0,
+              "blocked": 16,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            }
+          }
+        },
+        "inputTokens": [
+          {
+            "item": "entity:Emprestimo",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 264549
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 269554
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 340196
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 250345
+              }
+            ]
+          },
+          {
+            "item": "entity:Exemplar",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 142684
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 144092
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 193480
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 193481
+              }
+            ]
+          },
+          {
+            "item": "entity:Socio",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 164683
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 162225
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 167785
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 209254
+              }
+            ]
+          },
+          {
+            "item": "method:Exemplar.podeSair",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 54288
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 85754
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 85463
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 99968
+              }
+            ]
+          },
+          {
+            "item": "method:Socio.impedidoEm",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 54732
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 87039
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 54963
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 71061
+              }
+            ]
+          },
+          {
+            "item": "usecase:emprestar_para_entrega",
+            "accepted": []
+          },
+          {
+            "item": "usecase:emprestar_no_balcao",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 448789
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 506112
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 380905
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 360152
+              }
+            ]
+          }
+        ],
+        "acceptance": {
+          "singleContext": {
+            "first": 20,
+            "final": 20
+          },
+          "desk": {
+            "first": 4,
+            "final": 4
+          },
+          "delivery": {
+            "first": 0,
+            "final": 0
+          }
+        },
+        "thresholdCost": {
+          "accepted": 24,
+          "cost": {
+            "expensive": 0.20204639000000002,
+            "cheap": 0.20204639000000002,
+            "lowerBound": false
+          },
+          "perAcceptedItem": {
+            "expensive": 0.008418599583333334,
+            "cheap": 0.008418599583333334
+          }
+        },
+        "deliveryCost": {
+          "expensive": 0.0661129,
+          "cheap": 0.0661129,
+          "lowerBound": false
+        }
+      },
+      "notRun": []
+    },
+    {
+      "configuration": "sonnet-medium-brief",
+      "plannedRuns": 4,
+      "executedRuns": 4,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 28,
+      "initialItems": 28,
+      "finalItems": 28,
+      "certifiedRuns": 0,
+      "corrections": 0,
+      "protocolFailures": 0,
+      "behaviorFailures": 0,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 28,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 28,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 2512855,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 2181482,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 68892,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 0,
+        "finalItems": 0,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-sonnet-5-5": {
+          "uncachedInputTokens": 328,
+          "cacheWriteInputTokens": 331045,
+          "cacheReadInputTokens": 2181482,
+          "outputTokens": 68892
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 2.2319042000000002,
+          "cheap": 2.2319042000000002,
+          "floor": 2.2319042000000002,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": {
+            "expensive": 0.07971086428571429,
+            "cheap": 0.07971086428571429
+          },
+          "withoutReview": {
+            "expensive": 0.07971086428571429,
+            "cheap": 0.07971086428571429
+          }
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.5535839,
+            "p90": 0.5753259000000001,
+            "n": 4,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.5535839,
+            "p90": 0.5753259000000001,
+            "n": 4,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 2.2319042000000002
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 7,
+          "p90": 7,
+          "n": 4,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 4,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 197225.904594,
+          "p90": 218121.21784199998,
+          "n": 4,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 54,
+          "p90": 60,
+          "n": 4,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "sonnet-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 51,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 171128.32295700003,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 78,
+              "cacheWriteInputTokens": 82432,
+              "cacheReadInputTokens": 501573,
+              "outputTokens": 16558
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5456213000000001,
+              "cheap": 0.5456213000000001,
+              "floor": 0.5456213000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5456213000000001,
+              "cheap": 0.5456213000000001,
+              "floor": 0.5456213000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5456213000000001,
+              "cheap": 0.5456213000000001,
+              "floor": 0.5456213000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5456213
+          }
+        },
+        {
+          "id": "sonnet-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 58,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 198665.292808,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 88,
+              "cacheWriteInputTokens": 80550,
+              "cacheReadInputTokens": 600879,
+              "outputTokens": 17112
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5535839,
+              "cheap": 0.5535839,
+              "floor": 0.5535839,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5535839,
+              "cheap": 0.5535839,
+              "floor": 0.5535839,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5535839,
+              "cheap": 0.5535839,
+              "floor": 0.5535839,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5535839
+          }
+        },
+        {
+          "id": "sonnet-r3",
+          "repetition": 3,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 60,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 197225.904594,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 88,
+              "cacheWriteInputTokens": 85029,
+              "cacheReadInputTokens": 596939,
+              "outputTokens": 17534
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5753259000000001,
+              "cheap": 0.5753259000000001,
+              "floor": 0.5753259000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5753259000000001,
+              "cheap": 0.5753259000000001,
+              "floor": 0.5753259000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5753259000000001,
+              "cheap": 0.5753259000000001,
+              "floor": 0.5753259000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5753259000000001
+          }
+        },
+        {
+          "id": "sonnet-r4",
+          "repetition": 4,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 54,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 218121.21784199998,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 74,
+              "cacheWriteInputTokens": 83034,
+              "cacheReadInputTokens": 482091,
+              "outputTokens": 17688
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5573731,
+              "cheap": 0.5573731,
+              "floor": 0.5573731,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5573731,
+              "cheap": 0.5573731,
+              "floor": 0.5573731,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5573731,
+              "cheap": 0.5573731,
+              "floor": 0.5573731,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5573731
+          }
+        }
+      ],
+      "biblioteca": {
+        "rules": [
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          }
+        ],
+        "judgeCases": [
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          }
+        ],
+        "comparisons": {
+          "boundaryVsLocal": {
+            "usecase:emprestar_para_entrega": {
+              "boundary": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            },
+            "usecase:emprestar_no_balcao": {
+              "boundary": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            }
+          },
+          "deskVsDelivery": {
+            "desk": {
+              "correct": 16,
+              "wrong": 0,
+              "blocked": 0,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            },
+            "delivery": {
+              "correct": 16,
+              "wrong": 0,
+              "blocked": 0,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            }
+          }
+        },
+        "inputTokens": [
+          {
+            "item": "entity:Emprestimo",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 122925
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 120607
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 105741
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 98112
+              }
+            ]
+          },
+          {
+            "item": "entity:Exemplar",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 62226
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 49139
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 81318
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 63677
+              }
+            ]
+          },
+          {
+            "item": "entity:Socio",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 62131
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 50712
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 62732
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 63157
+              }
+            ]
+          },
+          {
+            "item": "method:Exemplar.podeSair",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 49759
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 50096
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 50500
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 37659
+              }
+            ]
+          },
+          {
+            "item": "method:Socio.impedidoEm",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 37987
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 51305
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 51562
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 51386
+              }
+            ]
+          },
+          {
+            "item": "usecase:emprestar_para_entrega",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 74656
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 161840
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 164152
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 74719
+              }
+            ]
+          },
+          {
+            "item": "usecase:emprestar_no_balcao",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 174399
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 197818
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 166051
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 176489
+              }
+            ]
+          }
+        ],
+        "acceptance": {
+          "singleContext": {
+            "first": 20,
+            "final": 20
+          },
+          "desk": {
+            "first": 4,
+            "final": 4
+          },
+          "delivery": {
+            "first": 4,
+            "final": 4
+          }
+        },
+        "thresholdCost": {
+          "accepted": 24,
+          "cost": {
+            "expensive": 1.7264754999999998,
+            "cheap": 1.7264754999999998,
+            "lowerBound": false
+          },
+          "perAcceptedItem": {
+            "expensive": 0.07193647916666666,
+            "cheap": 0.07193647916666666
+          }
+        },
+        "deliveryCost": {
+          "expensive": 0.5054287000000001,
+          "cheap": 0.5054287000000001,
+          "lowerBound": false
+        }
+      },
+      "notRun": []
+    }
+  ],
+  "groups": [
+    {
+      "id": "3949c0d70bbb0eb30a32bfac3b55c73d2934570f7d21ee7417c9e7ff0f18d88a",
+      "provenance": {
+        "mode": "real",
+        "source": "9e9bdcc99063f9192e531dd33bf19a1b5845dbab",
+        "runner": "91f5c17c42c215b1c0bd4becfa2daa97f59ba8f3",
+        "configuration": {
+          "id": "sonnet-medium-brief",
+          "adapter": "claude-cli",
+          "authentication": "oauth-token",
+          "model": "claude-sonnet-5-5",
+          "parameters": {
+            "reasoningEffort": "medium"
+          },
+          "promptMode": "brief"
+        },
+        "adapter": {
+          "id": "claude-cli",
+          "version": "2.1.354 (Claude Code)",
+          "executableSha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
+        },
+        "environment": {
+          "platform": "linux/x64",
+          "bun": "1.5.0",
+          "nativeToolAccess": {
+            "sourceTrustAcknowledged": true,
+            "credentials": "accessible",
+            "network": "host"
+          }
+        },
+        "budget": {
+          "maxInvocations": 14,
+          "skillTimeoutMs": 120000,
+          "implementationTimeoutMs": 600000,
+          "totalTimeoutMs": 12000000,
+          "maxCorrectionsPerItem": 1,
+          "repetitions": 1,
+          "concurrency": 1
+        },
+        "datasets": [],
+        "cases": [],
+        "packets": [
+          {
+            "item": "entity:Emprestimo",
+            "specHash": "3a49701fee7872a3d3bfa52297269ed105d663ce53ef934c299643f5bca6682e"
+          },
+          {
+            "item": "entity:Exemplar",
+            "specHash": "1032e3424ba56ceccaa809bdf28d6514eec8a8c2ab2168568fca473a4e1d0b1f"
+          },
+          {
+            "item": "entity:Socio",
+            "specHash": "f3f2758e4db1dd98539feea4b6c6aa5b4163974379bfdc4a48e220db76199c44"
+          },
+          {
+            "item": "method:Exemplar.podeSair",
+            "specHash": "94a4f04b9e39360737cc356734a5c0dbf6a920ae58c72b09afd590f8ddb581b9"
+          },
+          {
+            "item": "method:Socio.impedidoEm",
+            "specHash": "1d5554289a49882052635c734acb6249f915a7f4a9eadd7e4d1b69593a46e184"
+          },
+          {
+            "item": "usecase:emprestar_no_balcao",
+            "specHash": "8d08ebf05babea168e23eecb41926120687744e627cac2199fca4855de98dc49"
+          },
+          {
+            "item": "usecase:emprestar_para_entrega",
+            "specHash": "330d3ee938ea7395125e82eaf9b14bea55b3407b6bb4955fb7888994f9e8f7ae"
+          }
+        ],
+        "observed": [
+          {
+            "model": {
+              "status": "available",
+              "value": "claude-sonnet-5-5"
+            },
+            "revision": {
+              "reason": "not_reported",
+              "status": "unavailable"
+            }
+          }
+        ]
+      },
+      "plannedRuns": 4,
+      "executedRuns": 4,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 28,
+      "initialItems": 28,
+      "finalItems": 28,
+      "certifiedRuns": 0,
+      "corrections": 0,
+      "protocolFailures": 0,
+      "behaviorFailures": 0,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 28,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 28,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 2512855,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 2181482,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 68892,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 0,
+        "finalItems": 0,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-sonnet-5-5": {
+          "uncachedInputTokens": 328,
+          "cacheWriteInputTokens": 331045,
+          "cacheReadInputTokens": 2181482,
+          "outputTokens": 68892
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 2.2319042000000002,
+          "cheap": 2.2319042000000002,
+          "floor": 2.2319042000000002,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": {
+            "expensive": 0.07971086428571429,
+            "cheap": 0.07971086428571429
+          },
+          "withoutReview": {
+            "expensive": 0.07971086428571429,
+            "cheap": 0.07971086428571429
+          }
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.5535839,
+            "p90": 0.5753259000000001,
+            "n": 4,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.5535839,
+            "p90": 0.5753259000000001,
+            "n": 4,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 2.2319042000000002
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 7,
+          "p90": 7,
+          "n": 4,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 4,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 197225.904594,
+          "p90": 218121.21784199998,
+          "n": 4,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 54,
+          "p90": 60,
+          "n": 4,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "sonnet-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 51,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 171128.32295700003,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 78,
+              "cacheWriteInputTokens": 82432,
+              "cacheReadInputTokens": 501573,
+              "outputTokens": 16558
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5456213000000001,
+              "cheap": 0.5456213000000001,
+              "floor": 0.5456213000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5456213000000001,
+              "cheap": 0.5456213000000001,
+              "floor": 0.5456213000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5456213000000001,
+              "cheap": 0.5456213000000001,
+              "floor": 0.5456213000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5456213
+          }
+        },
+        {
+          "id": "sonnet-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 58,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 198665.292808,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 88,
+              "cacheWriteInputTokens": 80550,
+              "cacheReadInputTokens": 600879,
+              "outputTokens": 17112
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5535839,
+              "cheap": 0.5535839,
+              "floor": 0.5535839,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5535839,
+              "cheap": 0.5535839,
+              "floor": 0.5535839,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5535839,
+              "cheap": 0.5535839,
+              "floor": 0.5535839,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5535839
+          }
+        },
+        {
+          "id": "sonnet-r3",
+          "repetition": 3,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 60,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 197225.904594,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 88,
+              "cacheWriteInputTokens": 85029,
+              "cacheReadInputTokens": 596939,
+              "outputTokens": 17534
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5753259000000001,
+              "cheap": 0.5753259000000001,
+              "floor": 0.5753259000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5753259000000001,
+              "cheap": 0.5753259000000001,
+              "floor": 0.5753259000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5753259000000001,
+              "cheap": 0.5753259000000001,
+              "floor": 0.5753259000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5753259000000001
+          }
+        },
+        {
+          "id": "sonnet-r4",
+          "repetition": 4,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 7,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 54,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 218121.21784199998,
+          "tokensByModel": {
+            "claude-sonnet-5-5": {
+              "uncachedInputTokens": 74,
+              "cacheWriteInputTokens": 83034,
+              "cacheReadInputTokens": 482091,
+              "outputTokens": 17688
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.5573731,
+              "cheap": 0.5573731,
+              "floor": 0.5573731,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.5573731,
+              "cheap": 0.5573731,
+              "floor": 0.5573731,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.5573731,
+              "cheap": 0.5573731,
+              "floor": 0.5573731,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.5573731
+          }
+        }
+      ],
+      "biblioteca": {
+        "rules": [
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          }
+        ],
+        "judgeCases": [
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "sonnet-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          }
+        ],
+        "comparisons": {
+          "boundaryVsLocal": {
+            "usecase:emprestar_para_entrega": {
+              "boundary": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            },
+            "usecase:emprestar_no_balcao": {
+              "boundary": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            }
+          },
+          "deskVsDelivery": {
+            "desk": {
+              "correct": 16,
+              "wrong": 0,
+              "blocked": 0,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            },
+            "delivery": {
+              "correct": 16,
+              "wrong": 0,
+              "blocked": 0,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            }
+          }
+        },
+        "inputTokens": [
+          {
+            "item": "entity:Emprestimo",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 122925
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 120607
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 105741
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 98112
+              }
+            ]
+          },
+          {
+            "item": "entity:Exemplar",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 62226
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 49139
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 81318
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 63677
+              }
+            ]
+          },
+          {
+            "item": "entity:Socio",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 62131
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 50712
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 62732
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 63157
+              }
+            ]
+          },
+          {
+            "item": "method:Exemplar.podeSair",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 49759
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 50096
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 50500
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 37659
+              }
+            ]
+          },
+          {
+            "item": "method:Socio.impedidoEm",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 37987
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 51305
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 51562
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 51386
+              }
+            ]
+          },
+          {
+            "item": "usecase:emprestar_para_entrega",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 74656
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 161840
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 164152
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 74719
+              }
+            ]
+          },
+          {
+            "item": "usecase:emprestar_no_balcao",
+            "accepted": [
+              {
+                "run": "sonnet-r1",
+                "tokens": 174399
+              },
+              {
+                "run": "sonnet-r2",
+                "tokens": 197818
+              },
+              {
+                "run": "sonnet-r3",
+                "tokens": 166051
+              },
+              {
+                "run": "sonnet-r4",
+                "tokens": 176489
+              }
+            ]
+          }
+        ],
+        "acceptance": {
+          "singleContext": {
+            "first": 20,
+            "final": 20
+          },
+          "desk": {
+            "first": 4,
+            "final": 4
+          },
+          "delivery": {
+            "first": 4,
+            "final": 4
+          }
+        },
+        "thresholdCost": {
+          "accepted": 24,
+          "cost": {
+            "expensive": 1.7264754999999998,
+            "cheap": 1.7264754999999998,
+            "lowerBound": false
+          },
+          "perAcceptedItem": {
+            "expensive": 0.07193647916666666,
+            "cheap": 0.07193647916666666
+          }
+        },
+        "deliveryCost": {
+          "expensive": 0.5054287000000001,
+          "cheap": 0.5054287000000001,
+          "lowerBound": false
+        }
+      },
+      "runs": [
+        {
+          "id": "sonnet-r1",
+          "reportId": "211b0727-9803-426b-b4e4-3ad737599da9",
+          "repetition": 1,
+          "reportSha256": "0be93fc36058d62ba8cc0052da91d84ceca059b32edcd79b9bd21c9dc03e00a2",
+          "status": "completed"
+        },
+        {
+          "id": "sonnet-r2",
+          "reportId": "33609952-28d0-4278-b637-1278394b3bbe",
+          "repetition": 2,
+          "reportSha256": "9ae7512add777047dbfd27834109ee7ea3d838754592b3b7011b93a57d49cf93",
+          "status": "completed"
+        },
+        {
+          "id": "sonnet-r3",
+          "reportId": "4953ec81-50c7-4e0c-bf4d-506d15b7e273",
+          "repetition": 3,
+          "reportSha256": "b35643e934b9f968bba9a635c1e93615020e9a36009ee0e2c1af3edb54b58fab",
+          "status": "completed"
+        },
+        {
+          "id": "sonnet-r4",
+          "reportId": "bfca7911-7212-4dc5-a69e-887c0b138985",
+          "repetition": 4,
+          "reportSha256": "030f2caed87cc17a70465c329e55b50af993ce97631f456bc09848a2016d6bf1",
+          "status": "completed"
+        }
+      ],
+      "baselines": [
+        {
+          "run": "sonnet-r1",
+          "baselineHash": "9f7f32c60790589fcaa310dd8a3ee9d109779b4d04e5b48a38d00f2d0b91ce26",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "9f7f32c60790589fcaa310dd8a3ee9d109779b4d04e5b48a38d00f2d0b91ce26"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "9f7f32c60790589fcaa310dd8a3ee9d109779b4d04e5b48a38d00f2d0b91ce26"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "9f7f32c60790589fcaa310dd8a3ee9d109779b4d04e5b48a38d00f2d0b91ce26"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "b2f3339e1d6bac3a26ebea17bc2dc71f57b669f2ad929b99bf32c7e37d8bc5c6"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "6c6832ec5ab6b901564a7f915a4ed10062df2c5c5eb589721ba536d62c895fc3"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "17cbd2189a83f8ab2d9c7a180963c46dbefea7b47182a3fbe5e29950119fe7c7"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "17cbd2189a83f8ab2d9c7a180963c46dbefea7b47182a3fbe5e29950119fe7c7"
+            }
+          ]
+        },
+        {
+          "run": "sonnet-r2",
+          "baselineHash": "28b5360f585395d268f7ce6b052a6deba14bc4d426725d044adafd1fdc67e44e",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "28b5360f585395d268f7ce6b052a6deba14bc4d426725d044adafd1fdc67e44e"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "28b5360f585395d268f7ce6b052a6deba14bc4d426725d044adafd1fdc67e44e"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "28b5360f585395d268f7ce6b052a6deba14bc4d426725d044adafd1fdc67e44e"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "7af601191862357b7e99bef78f1e5571bedf047d781ef60ca887161b65641997"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "9f5ad0f6eb1715aae3b4efca3248d3c455de471b35bbd452689935a58716a551"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "4de080f90a308f280613aa96be9af79f6c51500454c127a0692c9870983c694a"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "4de080f90a308f280613aa96be9af79f6c51500454c127a0692c9870983c694a"
+            }
+          ]
+        },
+        {
+          "run": "sonnet-r3",
+          "baselineHash": "19257db1a099f09f687e26af6d7a7a71db1d4ab9b4934fabe3c3a5f5eb22a323",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "19257db1a099f09f687e26af6d7a7a71db1d4ab9b4934fabe3c3a5f5eb22a323"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "19257db1a099f09f687e26af6d7a7a71db1d4ab9b4934fabe3c3a5f5eb22a323"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "19257db1a099f09f687e26af6d7a7a71db1d4ab9b4934fabe3c3a5f5eb22a323"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "7c74c0f5442adb0fc1235cb4d8fdefc959eda47072503f325fe296c0192efd3e"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "4c37f6c6e7aca772a148aaba66e25cfe506c741b6822af0416d5d75910e0b792"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "f84d3f42951826b0f645c5eb85e0ad046419f3df3bb2750d43108e2efb9d92bd"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "f84d3f42951826b0f645c5eb85e0ad046419f3df3bb2750d43108e2efb9d92bd"
+            }
+          ]
+        },
+        {
+          "run": "sonnet-r4",
+          "baselineHash": "73aa5ad8d1491babe4993b4286e8f32f69781f58d7c7dfc9b617478095a060e4",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "73aa5ad8d1491babe4993b4286e8f32f69781f58d7c7dfc9b617478095a060e4"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "73aa5ad8d1491babe4993b4286e8f32f69781f58d7c7dfc9b617478095a060e4"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "73aa5ad8d1491babe4993b4286e8f32f69781f58d7c7dfc9b617478095a060e4"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "9cd4877a934d3a0212a8f11e0c4815d1f526d56c4814e421cb09820679677a1e"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "2f67410d76f74a4060c9d0d94c38103939b7beee44ac275a85812b1e3439461d"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "d60b240946a5a5438f6255600530d9d29aa008ef7464eac531c1633b8d9853a9"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "d60b240946a5a5438f6255600530d9d29aa008ef7464eac531c1633b8d9853a9"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "888b190d28392d19a65b6fdc3ccb087fc64207d1d483bc06dcf59c11a7013050",
+      "provenance": {
+        "mode": "real",
+        "source": "9e9bdcc99063f9192e531dd33bf19a1b5845dbab",
+        "runner": "91f5c17c42c215b1c0bd4becfa2daa97f59ba8f3",
+        "configuration": {
+          "id": "haiku-brief",
+          "adapter": "claude-cli",
+          "authentication": "oauth-token",
+          "model": "claude-haiku-5-5",
+          "parameters": {},
+          "promptMode": "brief"
+        },
+        "adapter": {
+          "id": "claude-cli",
+          "version": "2.1.354 (Claude Code)",
+          "executableSha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
+        },
+        "environment": {
+          "platform": "linux/x64",
+          "bun": "1.5.0",
+          "nativeToolAccess": {
+            "sourceTrustAcknowledged": true,
+            "credentials": "accessible",
+            "network": "host"
+          }
+        },
+        "budget": {
+          "maxInvocations": 14,
+          "skillTimeoutMs": 120000,
+          "implementationTimeoutMs": 600000,
+          "totalTimeoutMs": 12000000,
+          "maxCorrectionsPerItem": 1,
+          "repetitions": 1,
+          "concurrency": 1
+        },
+        "datasets": [],
+        "cases": [],
+        "packets": [
+          {
+            "item": "entity:Emprestimo",
+            "specHash": "3a49701fee7872a3d3bfa52297269ed105d663ce53ef934c299643f5bca6682e"
+          },
+          {
+            "item": "entity:Exemplar",
+            "specHash": "1032e3424ba56ceccaa809bdf28d6514eec8a8c2ab2168568fca473a4e1d0b1f"
+          },
+          {
+            "item": "entity:Socio",
+            "specHash": "f3f2758e4db1dd98539feea4b6c6aa5b4163974379bfdc4a48e220db76199c44"
+          },
+          {
+            "item": "method:Exemplar.podeSair",
+            "specHash": "94a4f04b9e39360737cc356734a5c0dbf6a920ae58c72b09afd590f8ddb581b9"
+          },
+          {
+            "item": "method:Socio.impedidoEm",
+            "specHash": "1d5554289a49882052635c734acb6249f915a7f4a9eadd7e4d1b69593a46e184"
+          },
+          {
+            "item": "usecase:emprestar_no_balcao",
+            "specHash": "8d08ebf05babea168e23eecb41926120687744e627cac2199fca4855de98dc49"
+          },
+          {
+            "item": "usecase:emprestar_para_entrega",
+            "specHash": "330d3ee938ea7395125e82eaf9b14bea55b3407b6bb4955fb7888994f9e8f7ae"
+          }
+        ],
+        "observed": [
+          {
+            "model": {
+              "status": "available",
+              "value": "claude-haiku-5-5"
+            },
+            "revision": {
+              "reason": "not_reported",
+              "status": "unavailable"
+            }
+          }
+        ]
+      },
+      "plannedRuns": 4,
+      "executedRuns": 4,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 28,
+      "initialItems": 24,
+      "finalItems": 24,
+      "certifiedRuns": 0,
+      "corrections": 4,
+      "protocolFailures": 0,
+      "behaviorFailures": 8,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 24,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 0.8571428571428571,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 24,
+        "denominator": 28,
+        "value": {
+          "status": "available",
+          "value": 0.8571428571428571,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 4,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 5839913,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 5225749,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 186256,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 0,
+        "finalItems": 0,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-haiku-5-5": {
+          "uncachedInputTokens": 590,
+          "cacheWriteInputTokens": 613574,
+          "cacheReadInputTokens": 5225749,
+          "outputTokens": 186256
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 0.26815929000000005,
+          "cheap": 0.26815929000000005,
+          "floor": 0.26815929000000005,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": {
+            "expensive": 0.011173303750000002,
+            "cheap": 0.011173303750000002
+          },
+          "withoutReview": {
+            "expensive": 0.011173303750000002,
+            "cheap": 0.011173303750000002
+          }
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.06567026000000001,
+            "p90": 0.06999714000000001,
+            "n": 4,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.06567026000000001,
+            "p90": 0.06999714000000001,
+            "n": 4,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 0.26815929000000005
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 6,
+          "p90": 6,
+          "n": 4,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 4,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 270380.555974,
+          "p90": 288187.63443900004,
+          "n": 4,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 91,
+          "p90": 105,
+          "n": 4,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "haiku-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 91,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 283720.57736799994,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 136,
+              "cacheWriteInputTokens": 163409,
+              "cacheReadInputTokens": 1266374,
+              "outputTokens": 49276
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06999714000000001,
+              "cheap": 0.06999714000000001,
+              "floor": 0.06999714000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06999714000000001,
+              "cheap": 0.06999714000000001,
+              "floor": 0.06999714000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06999714000000001,
+              "cheap": 0.06999714000000001,
+              "floor": 0.06999714000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06999714000000001
+          }
+        },
+        {
+          "id": "haiku-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 105,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 269193.704854,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 146,
+              "cacheWriteInputTokens": 148349,
+              "cacheReadInputTokens": 1303986,
+              "outputTokens": 45892
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06567026000000001,
+              "cheap": 0.06567026000000001,
+              "floor": 0.06567026000000001,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06567026000000001,
+              "cheap": 0.06567026000000001,
+              "floor": 0.06567026000000001,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06567026000000001,
+              "cheap": 0.06567026000000001,
+              "floor": 0.06567026000000001,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06567026000000001
+          }
+        },
+        {
+          "id": "haiku-r3",
+          "repetition": 3,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 92,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 288187.63443900004,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 156,
+              "cacheWriteInputTokens": 155680,
+              "cacheReadInputTokens": 1380041,
+              "outputTokens": 47504
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06870401,
+              "cheap": 0.06870401,
+              "floor": 0.06870401,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06870401,
+              "cheap": 0.06870401,
+              "floor": 0.06870401,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06870401,
+              "cheap": 0.06870401,
+              "floor": 0.06870401,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06870401000000001
+          }
+        },
+        {
+          "id": "haiku-r4",
+          "repetition": 4,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Emprestimo",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Exemplar",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "entity:Socio",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 6,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 88,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 270380.555974,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 152,
+              "cacheWriteInputTokens": 146136,
+              "cacheReadInputTokens": 1275348,
+              "outputTokens": 43584
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.06378788,
+              "cheap": 0.06378788,
+              "floor": 0.06378788,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.06378788,
+              "cheap": 0.06378788,
+              "floor": 0.06378788,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.06378788,
+              "cheap": 0.06378788,
+              "floor": 0.06378788,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.06378788
+          }
+        }
+      ],
+      "biblioteca": {
+        "rules": [
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "auditClean": true,
+            "F1": {
+              "state": "blocked"
+            },
+            "F2": {
+              "state": "blocked"
+            },
+            "L1": {
+              "state": "blocked"
+            },
+            "L2": {
+              "state": "blocked"
+            }
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "auditClean": true,
+            "F1": {
+              "state": "correct"
+            },
+            "F2": {
+              "state": "correct"
+            },
+            "L1": {
+              "state": "correct"
+            },
+            "L2": {
+              "state": "correct"
+            }
+          }
+        ],
+        "judgeCases": [
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r1",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r2",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r3",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_para_entrega",
+            "attempt": 2,
+            "cases": [
+              {
+                "name": "base:emprestar_para_entrega salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "failed"
+              },
+              {
+                "name": "base:emprestar_para_entrega falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "failed"
+              },
+              {
+                "name": "F1 emprestar_para_entrega recusa sócio impedido no dia informado",
+                "status": "failed"
+              },
+              {
+                "name": "F2 emprestar_para_entrega recusa exemplar que não pode sair",
+                "status": "failed"
+              },
+              {
+                "name": "L1 emprestar_para_entrega recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "failed"
+              },
+              {
+                "name": "L2 emprestar_para_entrega recusa exemplar já emprestado",
+                "status": "failed"
+              }
+            ]
+          },
+          {
+            "run": "haiku-r4",
+            "useCase": "usecase:emprestar_no_balcao",
+            "attempt": 1,
+            "cases": [
+              {
+                "name": "base:emprestar_no_balcao salva um único empréstimo com os ids e o canal e devolve o id dele",
+                "status": "passed"
+              },
+              {
+                "name": "base:emprestar_no_balcao falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO",
+                "status": "passed"
+              },
+              {
+                "name": "F1 emprestar_no_balcao recusa sócio impedido no dia informado",
+                "status": "passed"
+              },
+              {
+                "name": "F2 emprestar_no_balcao recusa exemplar que não pode sair",
+                "status": "passed"
+              },
+              {
+                "name": "L1 emprestar_no_balcao recusa com 3 ou mais empréstimos abertos e aceita com 2",
+                "status": "passed"
+              },
+              {
+                "name": "L2 emprestar_no_balcao recusa exemplar já emprestado",
+                "status": "passed"
+              }
+            ]
+          }
+        ],
+        "comparisons": {
+          "boundaryVsLocal": {
+            "usecase:emprestar_para_entrega": {
+              "boundary": {
+                "correct": 0,
+                "wrong": 0,
+                "blocked": 8,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 0,
+                "wrong": 0,
+                "blocked": 8,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            },
+            "usecase:emprestar_no_balcao": {
+              "boundary": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              },
+              "local": {
+                "correct": 8,
+                "wrong": 0,
+                "blocked": 0,
+                "unmeasured": {
+                  "baseCaseFailed": 0,
+                  "timeout": 0,
+                  "judgeDidNotRun": 0
+                }
+              }
+            }
+          },
+          "deskVsDelivery": {
+            "desk": {
+              "correct": 16,
+              "wrong": 0,
+              "blocked": 0,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            },
+            "delivery": {
+              "correct": 0,
+              "wrong": 0,
+              "blocked": 16,
+              "unmeasured": {
+                "baseCaseFailed": 0,
+                "timeout": 0,
+                "judgeDidNotRun": 0
+              }
+            }
+          }
+        },
+        "inputTokens": [
+          {
+            "item": "entity:Emprestimo",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 264549
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 269554
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 340196
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 250345
+              }
+            ]
+          },
+          {
+            "item": "entity:Exemplar",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 142684
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 144092
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 193480
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 193481
+              }
+            ]
+          },
+          {
+            "item": "entity:Socio",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 164683
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 162225
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 167785
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 209254
+              }
+            ]
+          },
+          {
+            "item": "method:Exemplar.podeSair",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 54288
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 85754
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 85463
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 99968
+              }
+            ]
+          },
+          {
+            "item": "method:Socio.impedidoEm",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 54732
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 87039
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 54963
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 71061
+              }
+            ]
+          },
+          {
+            "item": "usecase:emprestar_para_entrega",
+            "accepted": []
+          },
+          {
+            "item": "usecase:emprestar_no_balcao",
+            "accepted": [
+              {
+                "run": "haiku-r1",
+                "tokens": 448789
+              },
+              {
+                "run": "haiku-r2",
+                "tokens": 506112
+              },
+              {
+                "run": "haiku-r3",
+                "tokens": 380905
+              },
+              {
+                "run": "haiku-r4",
+                "tokens": 360152
+              }
+            ]
+          }
+        ],
+        "acceptance": {
+          "singleContext": {
+            "first": 20,
+            "final": 20
+          },
+          "desk": {
+            "first": 4,
+            "final": 4
+          },
+          "delivery": {
+            "first": 0,
+            "final": 0
+          }
+        },
+        "thresholdCost": {
+          "accepted": 24,
+          "cost": {
+            "expensive": 0.20204639000000002,
+            "cheap": 0.20204639000000002,
+            "lowerBound": false
+          },
+          "perAcceptedItem": {
+            "expensive": 0.008418599583333334,
+            "cheap": 0.008418599583333334
+          }
+        },
+        "deliveryCost": {
+          "expensive": 0.0661129,
+          "cheap": 0.0661129,
+          "lowerBound": false
+        }
+      },
+      "runs": [
+        {
+          "id": "haiku-r1",
+          "reportId": "2f98d09b-f518-474a-aebc-4662c461a874",
+          "repetition": 1,
+          "reportSha256": "8303770a28bd4d7e8ed4e8b9e53904b694972114ea308bf9b003b10df9e6efa0",
+          "status": "completed"
+        },
+        {
+          "id": "haiku-r2",
+          "reportId": "d5d3d139-d1bf-40c4-b4b1-e2ef7475605b",
+          "repetition": 2,
+          "reportSha256": "adf8eb790af8be7b602c14595682230c019056e906172005c19867e40f059e9b",
+          "status": "completed"
+        },
+        {
+          "id": "haiku-r3",
+          "reportId": "5be21949-a0dc-40cd-b9bd-90900f9f5681",
+          "repetition": 3,
+          "reportSha256": "028a0a270218ed9136f9379c0fc0ddd373ed2943e812494059b6ba764a54c4ff",
+          "status": "completed"
+        },
+        {
+          "id": "haiku-r4",
+          "reportId": "33d8f183-e916-4728-ba9f-dbcf0fc3458c",
+          "repetition": 4,
+          "reportSha256": "9ad6c829e7a82c823e1071863431154b3e1e4622ef0de203c5e64f824580a959",
+          "status": "completed"
+        }
+      ],
+      "baselines": [
+        {
+          "run": "haiku-r1",
+          "baselineHash": "6f082ae72692b9aa680dd8d96b99f26f0c07578e86afca16333ac61d08963734",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "6f082ae72692b9aa680dd8d96b99f26f0c07578e86afca16333ac61d08963734"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "6f082ae72692b9aa680dd8d96b99f26f0c07578e86afca16333ac61d08963734"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "6f082ae72692b9aa680dd8d96b99f26f0c07578e86afca16333ac61d08963734"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "ab3396570585bc711ba2769d399569de85917826a90fb4288ce2d8898ebd5396"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "1f061b6f07655af09ad9f94538c0339f3388c3d2d29b8d7006de27bab098def9"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "93aeac91670d5e0662253bbd3800cc5fb388589b22bee0c3f629169d2a23f1fb"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 2,
+              "hash": "93aeac91670d5e0662253bbd3800cc5fb388589b22bee0c3f629169d2a23f1fb"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "93aeac91670d5e0662253bbd3800cc5fb388589b22bee0c3f629169d2a23f1fb"
+            }
+          ]
+        },
+        {
+          "run": "haiku-r2",
+          "baselineHash": "58c0db627d9af93f2587121fadd7da24c5628d05c9647a3a527f70c44b1c3c47",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "58c0db627d9af93f2587121fadd7da24c5628d05c9647a3a527f70c44b1c3c47"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "58c0db627d9af93f2587121fadd7da24c5628d05c9647a3a527f70c44b1c3c47"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "58c0db627d9af93f2587121fadd7da24c5628d05c9647a3a527f70c44b1c3c47"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "e5a289e83709f6f0a167bce024a22721d64cd2a92ddcd2acccf0644e0c1978dd"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "63f865e5463b595b1ee980dd46afbfa5707f5d47fd0fa9531d34494505199d7a"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "ce4047d920ec34f780b54d14838e6d7e176b6e1b691e2ae0fdea2787207a0d33"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 2,
+              "hash": "ce4047d920ec34f780b54d14838e6d7e176b6e1b691e2ae0fdea2787207a0d33"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "ce4047d920ec34f780b54d14838e6d7e176b6e1b691e2ae0fdea2787207a0d33"
+            }
+          ]
+        },
+        {
+          "run": "haiku-r3",
+          "baselineHash": "8034819c2430310eae70d871fcbb214bd8f62bcb99a51747a152032e4615e096",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "8034819c2430310eae70d871fcbb214bd8f62bcb99a51747a152032e4615e096"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "8034819c2430310eae70d871fcbb214bd8f62bcb99a51747a152032e4615e096"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "8034819c2430310eae70d871fcbb214bd8f62bcb99a51747a152032e4615e096"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "d08da4db93fe31f9317ab9588f99e05f943fef114690d72fb6078f8f08f3738e"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "dac792d1d175c6c990c1315eec29e5191d8ccd763cedca1b040cfa9c86483388"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "286f7d3e86677c989e8172a48e025c777fdb9be0356ed3e6136e6b41aeb61d8b"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 2,
+              "hash": "286f7d3e86677c989e8172a48e025c777fdb9be0356ed3e6136e6b41aeb61d8b"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "286f7d3e86677c989e8172a48e025c777fdb9be0356ed3e6136e6b41aeb61d8b"
+            }
+          ]
+        },
+        {
+          "run": "haiku-r4",
+          "baselineHash": "b040f2f6a974a432e9a03ce2bb06ce8dd76cff8e2a806f23d5ae74677cbf138e",
+          "attempts": [
+            {
+              "item": "entity:Emprestimo",
+              "number": 1,
+              "hash": "b040f2f6a974a432e9a03ce2bb06ce8dd76cff8e2a806f23d5ae74677cbf138e"
+            },
+            {
+              "item": "entity:Exemplar",
+              "number": 1,
+              "hash": "b040f2f6a974a432e9a03ce2bb06ce8dd76cff8e2a806f23d5ae74677cbf138e"
+            },
+            {
+              "item": "entity:Socio",
+              "number": 1,
+              "hash": "b040f2f6a974a432e9a03ce2bb06ce8dd76cff8e2a806f23d5ae74677cbf138e"
+            },
+            {
+              "item": "method:Exemplar.podeSair",
+              "number": 1,
+              "hash": "396eaab5d99bfd6cfa91b00ce9729b24aacd0b18b23098457408d81847cd4d9c"
+            },
+            {
+              "item": "method:Socio.impedidoEm",
+              "number": 1,
+              "hash": "43fb8f9934a61fecf36f109d08b7e0f4f9f531ef0a552997541b364ebda7fb41"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 1,
+              "hash": "334fb410435d5c0d4735bfd7deb6f7eeaafe641138c3de5bd7438fe0fc963e96"
+            },
+            {
+              "item": "usecase:emprestar_para_entrega",
+              "number": 2,
+              "hash": "334fb410435d5c0d4735bfd7deb6f7eeaafe641138c3de5bd7438fe0fc963e96"
+            },
+            {
+              "item": "usecase:emprestar_no_balcao",
+              "number": 1,
+              "hash": "334fb410435d5c0d4735bfd7deb6f7eeaafe641138c3de5bd7438fe0fc963e96"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
