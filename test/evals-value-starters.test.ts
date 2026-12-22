@@ -129,7 +129,7 @@ describe('smoke', () => {
     [
       'no operation',
       'export const createApp = () => ({});',
-      'first[call] is not a function',
+      'app[call] is not a function',
     ],
     ['no answer', answering('undefined'), 'NOT PLAIN DATA'],
     ['another answer', answering('{ ok: false }'), 'NOT AS EXPECTED'],
@@ -179,12 +179,30 @@ describe('smoke', () => {
       const app = await readFile(join(SAMPLE, 'build/src/app.ts'), 'utf8');
       const inside = '  const inside = new Map<string, number>();\n';
       const shared = await smoke(inside.trim() + app.replace(inside, ''));
-      expect(shared.said).toContain('SHARED BY TWO SYSTEMS enter');
+      expect(shared.said).toContain('NOT AS EXPECTED enter');
       expect(shared.code).toBe(1);
+      expect(shared.said).toContain('each one must start empty');
       const local = await smoke(
         `import { readFileSync } from 'node:fs';\nreadFileSync('smoke.json');\n${app}`,
       );
       expect(local.code).toBe(1);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'a system that createApp starts again passes, as one that keeps and changes its input',
+    async () => {
+      const app = await readFile(join(SAMPLE, 'build/src/app.ts'), 'utf8');
+      const inside = '  const inside = new Map<string, number>();\n';
+      const restarted = await smoke(
+        'let inside = new Map<string, number>();\n' +
+          app.replace(inside, '  inside = new Map();\n'),
+      );
+      expect(restarted).toMatchObject({ code: 0 });
+      const keeps = `export const createApp = () => ({ op: (input) => { input.n = (input.n ?? 0) + 1; return { ok: true, value: input.n }; } });`;
+      expect(
+        await smoke(keeps, expecting({ ok: true, value: 1 })),
+      ).toMatchObject({ code: 0 });
     },
     CLI_TEST_TIMEOUT_MS,
   );

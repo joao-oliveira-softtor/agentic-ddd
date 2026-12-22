@@ -30,16 +30,22 @@ const problemOf = (answer: unknown, expect: unknown) => {
   const data: unknown = JSON.parse(JSON.stringify(answer));
   return Bun.deepMatch({ data: expect }, { data }) ? null : 'NOT AS EXPECTED';
 };
+// Each call has an input of its own: a system may keep what it receives.
+const ask = (app: ReturnType<typeof createApp>, { call, input }: Sample) =>
+  app[call](structuredClone(input)) as unknown;
+// A first system that already worked: the next one must know nothing of it.
+ask(createApp(), samples[0]!);
+const app = createApp();
 let failed = false;
-// The same calls on two systems at once: neither may know of the other.
-const [first, second] = [createApp(), createApp()];
-for (const { call, input, expect } of samples) {
-  const answer: unknown = first[call](input);
-  const problem =
-    problemOf(answer, expect) ??
-    (problemOf(second[call](input), expect) && 'SHARED BY TWO SYSTEMS');
+for (const sample of samples) {
+  const answer = ask(app, sample);
+  const problem = problemOf(answer, sample.expect);
   failed ||= problem !== null;
-  console.log(problem ?? 'ok', call, input, '->', answer);
-  if (problem) console.log('expected', expect);
+  console.log(problem ?? 'ok', sample.call, sample.input, '->', answer);
+  if (problem) console.log('expected', sample.expect);
 }
+if (failed)
+  console.log(
+    'Another createApp() was used before: each one must start empty.',
+  );
 process.exit(failed ? 1 : 0);
