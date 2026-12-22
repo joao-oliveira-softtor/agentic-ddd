@@ -196,15 +196,16 @@ describe('what the models write', () => {
     ['Falta `visit.first()` em uses.', true],
     ['method:Visit.leave is in `uses`, but its body still throws.', false],
     ['The first call is not in `uses`.', false],
+    ['`uses` lacks the static method:Visit.open', true],
     ['The body uses a plate that nobody gives.', false],
     ['usecase:enter lacks its uses', false],
     ['method:Visit.first throws', false],
   ])('a return that names a missing use: %j', (text, named) => {
     expect(
       namesMissingUse(text, { dependsOn: ['method:Visit.leave'] }, [
-        'entity:Visit',
-        'method:Visit.first',
-        'method:Visit.leave',
+        { id: 'entity:Visit', obligations: ['method:Visit.open'] },
+        { id: 'method:Visit.first', obligations: [] },
+        { id: 'method:Visit.leave', obligations: [] },
       ]),
     ).toBe(named);
   });

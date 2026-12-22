@@ -9,10 +9,11 @@ import type { Run } from './value-runner';
 import {
   CHECK_FAILED,
   readWritten,
-  saysBlocked,
   unchecked,
   verdictOf,
   type Outcome,
+  type Outcomes,
+  type TaskList,
   type Tasks,
   type WorkStep,
 } from './value-work';
@@ -82,17 +83,201 @@ async function archivedCriteria(root: string, item: Item): Promise<string> {
 }
 
 /** Whether a returned item tells of a method, as `Visit.leave`, that its `uses` lacks (#355). */
-export const namesMissingUse = (
+export function namesMissingUse(
   text: string,
   { dependsOn }: Pick<Item, 'dependsOn'>,
-  ids: readonly string[],
-) =>
-  /\buses\b/i.test(text) &&
-  [...text.matchAll(/\w+\.\w+/g)].some(([name]) => {
-    const isIt = (id: string) =>
-      id.toLowerCase() === `method:${name}`.toLowerCase();
-    return ids.some(isIt) && !dependsOn.some(isIt);
+  items: readonly Pick<Item, 'id' | 'obligations'>[],
+) {
+  if (!/\buses\b/i.test(text)) return false;
+  const ids = items.map((i) => i.id);
+  const declared = items.flatMap((i) => [i.id, ...i.obligations]);
+  return [...text.matchAll(/\w+\.\w+/g)].some(([name]) => {
+    const method = declared.find(
+      (id) => id.toLowerCase() === `method:${name}`.toLowerCase(),
+    );
+    if (!method) return false;
+    // A static method is not an item: it comes with its entity.
+    const item = ids.includes(method)
+      ? method
+      : method.replace(/^method:(\w+)\..*/, 'entity:$1');
+    return !dependsOn.includes(item);
   });
+}
+
+const agentic = (run: Run, name: string, ...args: string[]) =>
+  run.command(name, ['bun', 'run', '--silent', 'agentic', ...args]);
+/** The report for people goes to the error output, and the one for programs to the other. */
+const verdict = (result: ProcessResult) =>
+  verdictOf([{ ...result, stdout: '' }]);
+
+/** The items of the project, and which of them `status` last said are done. */
+interface Known {
+  items: Item[];
+  done: string[];
+}
+async function readItems(
+  run: Run,
+  known: Known,
+  outcomes: Outcomes,
+): Promise<TaskList> {
+  const listed = async (...args: string[]) => {
+    const result = await agentic(run, 'status', 'status', '--json', ...args);
+    const report = reportOf(statusReport, result);
+    if (report) known.items = report.items;
+    return { report, said: verdictOf([result]).output };
+  };
+  const { report, said } = await listed();
+  const has = (...states: string[]) =>
+    known.items.filter((i) => states.includes(i.baseState)).map((i) => i.id);
+  if (report) {
+    known.done = has('done');
+    return { tasks: tasksOf(known, known.done, outcomes) };
+  }
+  // One test that does not load is enough. The declarations still tell the items, or the last list does.
+  const declared = (await listed('--static')).report;
+  // Without its tests nothing is `done`, but a body that is gone shows.
+  const there = declared
+    ? has('covered', 'done')
+    : known.items.map((i) => i.id);
+  return { tasks: tasksOf(known, there, outcomes), problem: said };
+}
+const tasksOf = (
+  { items, done }: Known,
+  there: readonly string[],
+  outcomes: Outcomes,
+) =>
+  items.map(({ id, dependsOn }) => ({
+    id,
+    dependsOn,
+    finished:
+      there.includes(id) && (outcomes.get(id)?.finished ?? done.includes(id)),
+  }));
+
+/** One item in the hands of `orchestrate`, which throws both what stops the run and what is wrong with the item. */
+interface Trial {
+  run: Run;
+  item: Item;
+  step: WorkStep;
+  outcome?: Outcome;
+  stopped?: boolean;
+}
+async function orStop<T>(trial: Trial, work: Promise<T>) {
+  try {
+    return await work;
+  } catch (error) {
+    trial.stopped = true;
+    throw error;
+  }
+}
+const executorOf = (
+  trial: Trial,
+  promptOf: (brief: string) => string,
+  returned: (text: string) => void,
+): Executor => ({
+  async run({ brief, facts }) {
+    const answer = await orStop(
+      trial,
+      trial.run.session({
+        step: trial.step,
+        model: 'haiku',
+        name: trial.item.id,
+        prompt: promptOf(brief),
+        mayWrite: (path) =>
+          path === facts.sourcePath || path.endsWith('.test.ts'),
+      }),
+    );
+    const left = unchecked(answer);
+    if (left) trial.outcome = left;
+    if (answer && left) returned(answer.finalText!);
+    return {
+      // Whatever else the model answers, `verify` decides.
+      status: left ? 'blocked' : 'done',
+      inputTokens: null,
+      outputTokens: null,
+      durationMs: answer?.durationMs ?? 0,
+      diagnostic: null,
+    };
+  },
+});
+const gatesOf = (trial: Trial, packet: string): Gates => ({
+  packet: () => Promise.resolve(packet),
+  // The runner already undoes what is outside the item, and Haiku has no level above it.
+  snapshot: () => Promise.resolve(null),
+  restore: () => Promise.resolve(),
+  diff: () => Promise.resolve(''),
+  async verify({ specHash }) {
+    const { id } = trial.item;
+    const args = ['verify', '--item', id, '--spec-hash', specHash];
+    const { passed, output } = verdict(
+      await orStop(trial, agentic(trial.run, `${id}-verify`, ...args)),
+    );
+    trial.outcome = passed
+      ? { finished: true }
+      : { finished: false, why: CHECK_FAILED, detail: output };
+    return { passed, report: output };
+  },
+});
+
+async function attempt(
+  trial: Trial,
+  workPrompt: string,
+  returned: (text: string) => void,
+): Promise<Outcome> {
+  const { run, item } = trial;
+  const { id, layer, dependsOn } = item;
+  const packet = await agentic(run, `${id}-packet`, 'packet', id);
+  const { passed, output } = verdict(packet);
+  if (!passed)
+    return {
+      finished: false,
+      why: 'its packet cannot be made',
+      detail: output,
+    };
+  const criteria = await archivedCriteria(run.root, item);
+  try {
+    await orchestrate({
+      waves: [[{ id, layer, dependsOn }]],
+      executor: executorOf(
+        trial,
+        (brief) => `${workPrompt}\n\n${brief}${criteria}`,
+        returned,
+      ),
+      gates: gatesOf(trial, packet.stdout),
+      policy: {
+        tiers: { [layer]: 'haiku' },
+        ladder: ['haiku'],
+        retriesPerTier: 1,
+      },
+      budget: { maxInvocations: 2 },
+      maxBriefTokens: BRIEF_TOKENS,
+      telemetry: { write: () => {} },
+    });
+  } catch (error) {
+    if (trial.stopped) throw error;
+    trial.outcome ??= {
+      finished: false,
+      why: 'its brief cannot be made',
+      detail: String(error),
+    };
+  }
+  return trial.outcome!;
+}
+
+async function verifyChange(run: Run, change: string) {
+  // Haiku moves lines, and `verify` refuses generated files that point to the old ones.
+  const result = await run.command(`verify-${change}`, [
+    'sh',
+    '-c',
+    `bun run --silent agentic compile >&2; bun run --silent agentic verify ${change}`,
+  ]);
+  const status = reportOf(changeReport, result)?.status ?? 'no report';
+  const output = clip(verdict(result).output);
+  await appendFile(
+    join(run.outDir, 'verify.jsonl'),
+    JSON.stringify({ stage: run.stage, change, status, output }) + '\n',
+  );
+  return status;
+}
 
 export interface Items extends Tasks {
   /** `verify` of every change of the stage that ends. */
@@ -103,172 +288,25 @@ export interface Items extends Tasks {
   readonly missingUses: number;
 }
 export function frameworkItems(run: Run, workPrompt: () => string): Items {
-  let items: Item[] = [];
-  /** What `status` last said is done. */
-  let done: string[] = [];
+  const known: Known = { items: [], done: [] };
   let verifyDone = false;
   const missingUses = new Set<string>();
   const verified = new Set<string>();
-  const agentic = (name: string, ...args: string[]) =>
-    run.command(name, ['bun', 'run', '--silent', 'agentic', ...args]);
-  /** The report for people goes to the error output, and the one for programs to the other. */
-  const verdict = (result: ProcessResult) =>
-    verdictOf([{ ...result, stdout: '' }]);
-
-  async function attempt(item: Item, step: WorkStep): Promise<Outcome> {
-    const { id, layer, dependsOn } = item;
-    const packet = await agentic(`${id}-packet`, 'packet', id);
-    const made = verdict(packet);
-    if (!made.passed)
-      return {
-        finished: false,
-        why: 'its packet cannot be made',
-        detail: made.output,
-      };
-    const criteria = await archivedCriteria(run.root, item);
-    // `orchestrate` throws both what stops the run and what is wrong with the item.
-    const state: { outcome?: Outcome; stopped?: boolean } = {};
-    const orStop = async <T>(work: Promise<T>) => {
-      try {
-        return await work;
-      } catch (error) {
-        state.stopped = true;
-        throw error;
-      }
-    };
-    const executor: Executor = {
-      async run({ brief, facts }) {
-        const answer = await orStop(
-          run.session({
-            step,
-            model: 'haiku',
-            name: id,
-            prompt: `${workPrompt()}\n\n${brief}${criteria}`,
-            mayWrite: (path) =>
-              path === facts.sourcePath || path.endsWith('.test.ts'),
-          }),
-        );
-        const left = unchecked(answer);
-        if (left) state.outcome = left;
-        if (
-          answer &&
-          saysBlocked(answer) &&
-          namesMissingUse(
-            answer.finalText!,
-            item,
-            items.map((i) => i.id),
-          )
-        )
-          missingUses.add(id);
-        return {
-          // Whatever else the model answers, `verify` decides.
-          status: left ? 'blocked' : 'done',
-          inputTokens: null,
-          outputTokens: null,
-          durationMs: answer?.durationMs ?? 0,
-          diagnostic: null,
-        };
-      },
-    };
-    const gates: Gates = {
-      packet: () => Promise.resolve(packet.stdout),
-      // The runner already undoes what is outside the item, and Haiku has no level above it.
-      snapshot: () => Promise.resolve(null),
-      restore: () => Promise.resolve(),
-      diff: () => Promise.resolve(''),
-      async verify({ specHash }) {
-        const args = ['verify', '--item', id, '--spec-hash', specHash];
-        const { passed, output } = verdict(
-          await orStop(agentic(`${id}-verify`, ...args)),
-        );
-        state.outcome = passed
-          ? { finished: true }
-          : { finished: false, why: CHECK_FAILED, detail: output };
-        return { passed, report: output };
-      },
-    };
-    try {
-      await orchestrate({
-        waves: [[{ id, layer, dependsOn }]],
-        executor,
-        gates,
-        policy: {
-          tiers: { [layer]: 'haiku' },
-          ladder: ['haiku'],
-          retriesPerTier: 1,
-        },
-        budget: { maxInvocations: 2 },
-        maxBriefTokens: BRIEF_TOKENS,
-        telemetry: { write: () => {} },
-      });
-    } catch (error) {
-      if (state.stopped) throw error;
-      state.outcome ??= {
-        finished: false,
-        why: 'its brief cannot be made',
-        detail: String(error),
-      };
-    }
-    return state.outcome!;
-  }
-
   return {
-    async list(outcomes) {
-      const listed = async (...args: string[]) => {
-        const result = await agentic('status', 'status', '--json', ...args);
-        const report = reportOf(statusReport, result);
-        if (report) ({ items } = report);
-        return { report, said: verdictOf([result]).output };
-      };
-      const { report, said } = await listed();
-      if (report)
-        done = items.filter((i) => i.baseState === 'done').map((i) => i.id);
-      // One test that does not load is enough. The declarations still tell the items, or the last list does.
-      const declared = report ?? (await listed('--static')).report;
-      const isFinished = ({ id, baseState }: Item) => {
-        const ended = outcomes.get(id)?.finished ?? done.includes(id);
-        if (report) return ended && done.includes(id);
-        // Without its tests nothing is `done`, but a body that is gone shows.
-        return ended && (!declared || ['covered', 'done'].includes(baseState));
-      };
-      return {
-        tasks: items.map((item) => ({
-          id: item.id,
-          dependsOn: item.dependsOn,
-          finished: isFinished(item),
-        })),
-        ...(report ? {} : { problem: said }),
-      };
+    list: (outcomes) => readItems(run, known, outcomes),
+    attempt(id, step) {
+      const item = known.items.find((i) => i.id === id)!;
+      return attempt({ run, item, step }, workPrompt(), (text) => {
+        if (namesMissingUse(text, item, known.items)) missingUses.add(id);
+      });
     },
-    attempt: (id, step) =>
-      attempt(
-        items.find((i) => i.id === id)!,
-        step,
-      ),
     async verifyChanges() {
       const statuses: string[] = [];
       for (const path of await proposalsOf(run.root)) {
         const change = PROPOSAL.exec(path)![1]!;
         if (verified.has(change)) continue;
         verified.add(change);
-        // Haiku moves lines, and `verify` refuses generated files that point to the old ones.
-        const result = await run.command(`verify-${change}`, [
-          'sh',
-          '-c',
-          `bun run --silent agentic compile >&2; bun run --silent agentic verify ${change}`,
-        ]);
-        const status = reportOf(changeReport, result)?.status ?? 'no report';
-        statuses.push(status);
-        const { output } = verdict(result);
-        await appendFile(
-          join(run.outDir, 'verify.jsonl'),
-          JSON.stringify({
-            stage: run.stage,
-            change,
-            status,
-            output: clip(output),
-          }) + '\n',
-        );
+        statuses.push(await verifyChange(run, change));
       }
       verifyDone = statuses.length > 0 && statuses.every((s) => s === 'done');
     },
