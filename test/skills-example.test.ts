@@ -298,8 +298,8 @@ test('tutorial matriculas: compila, lista os 7 itens declared com obrigações e
   }
 }, 120_000);
 
-test('tutorial tasks sem opção: hash da árvore gerada estável e portável', async () => {
-  const root = await create();
+/** Hash de nomes, conteúdos e links da árvore gerada, sem os caminhos desta máquina. */
+async function treeHash(root: string) {
   const files: string[] = [];
   for await (const file of new Bun.Glob('**/*').scan({
     cwd: root,
@@ -329,7 +329,15 @@ test('tutorial tasks sem opção: hash da árvore gerada estável e portável', 
     } else if (info.isFile()) hash.update(strip(await readFile(full, 'utf8')));
     hash.update('\0');
   }
-  expect(hash.digest('hex')).toMatchSnapshot();
+  return hash.digest('hex');
+}
+
+test('tutorial tasks sem opção: hash da árvore gerada estável e portável', async () => {
+  expect(await treeHash(await create())).toMatchSnapshot();
+});
+
+test('tutorial matriculas: hash da árvore gerada estável e portável', async () => {
+  expect(await treeHash(await create(false, 'matriculas'))).toMatchSnapshot();
 });
 
 test('removing an incomplete example does not follow links into other directories', async () => {

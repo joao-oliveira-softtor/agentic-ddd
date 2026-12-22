@@ -1,3 +1,5 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`tutorial tasks sem opção: hash da árvore gerada estável e portável 1`] = `"cf7fe6ed69bda5b13b9742187cda9d67dbf6adba58e2f3b79579e7d1866e047b"`;
+
+exports[`tutorial matriculas: hash da árvore gerada estável e portável 1`] = `"767775b22dd9f3e620d57d53d057eebcf95b1287e6fa8130f39a2f1d346acd7e"`;
