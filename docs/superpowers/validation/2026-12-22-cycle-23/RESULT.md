@@ -13,6 +13,7 @@ This file keeps three things apart: what was measured, what the signed rule says
 - Source `72234f9`, runner `947974a`. The model reported is `claude-haiku-5-5`; its revision is not reported.
 - Bundle hash `e05538fc1530c03485e0004e7a32685553bdaf90ef925920ba43d48664776198`, as pre-registered.
 - The search for the token's value in the run folder found no file (done by the coordinator, who operated the run).
+- No tool call of the model, of 87 in the 12 transcripts, matched a word search for reading credentials or using the network. Such a search can miss an attempt.
 - Two owner decisions about the token came after the signature and before the first slot. The sandbox let a command written on purpose read the token; the owner chose to run anyway and revoke it at the end ([comment](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/341#issuecomment-7946307946)). The owner then accepted the same token for cycle 24, so the file is deleted and the token revoked only after both campaigns, not at the end of this one as the pre-registration says ([comment](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/341#issuecomment-7946451336)). Both were still pending when this was written.
 
 ## Measured
