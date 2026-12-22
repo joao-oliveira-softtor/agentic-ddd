@@ -54,6 +54,7 @@ import {
 } from './python-arm';
 import {
   createAttemptWorkspace,
+  UnsafeWorkspaceLink,
   disposeWorkspace,
   ownerWritable,
   skillMask,
@@ -341,6 +342,44 @@ export async function intoPythonBaseline(
   };
   attempt.accepted = false;
   attempt.reason = 'submission_boundary_violation';
+}
+
+/**
+ * The verifier copies the submitted tree, and a link there can refuse the copy. That is the
+ * executor's act (D31): a finding and no measurement, as for a tree the audit cannot read.
+ * Any other error is rethrown.
+ */
+const refusedTree =
+  (attempt: ItemAttempt) =>
+  (error: unknown): null => {
+    if (!(error instanceof UnsafeWorkspaceLink)) throw error;
+    const audit = attempt.audit!;
+    attempt.audit = {
+      ...audit,
+      ok: false,
+      findings: [
+        ...audit.findings,
+        `Unsafe submission tree: link ${error.entry} is absolute, points outside the submitted tree or points nowhere`,
+      ],
+    };
+    return null;
+  };
+
+/**
+ * Accepts or refuses a measured attempt, one without verification included. True when a verifier
+ * command failed as infrastructure.
+ */
+function judgeMeasured(attempt: ItemAttempt): boolean {
+  attempt.accepted =
+    attempt.verification?.ok === true &&
+    attempt.audit?.ok === true &&
+    attempt.reply?.status === 'done';
+  const infra =
+    attempt.verification?.commands.some((c) => verifierInfraError(c.result)) ===
+    true;
+  if (infra) attempt.reason = 'verifier_infrastructure_failed';
+  if (!attempt.accepted) attempt.reason ??= 'independent_verification_failed';
+  return infra;
 }
 
 /** `default`: tasks; `framework`: F no matriculas; `transport`: C0 (`bare`) no matriculas. */
@@ -1103,21 +1142,8 @@ export async function evaluateImplementation(
                       benchmark: manifest.benchmark,
                       items,
                       bundle,
-                    });
-                attempt.accepted =
-                  attempt.verification.ok &&
-                  attempt.audit.ok &&
-                  attempt.reply?.status === 'done';
-                if (
-                  attempt.verification.commands.some((c) =>
-                    verifierInfraError(c.result),
-                  )
-                ) {
-                  infra = true;
-                  attempt.reason = 'verifier_infrastructure_failed';
-                }
-                if (!attempt.accepted)
-                  attempt.reason ??= 'independent_verification_failed';
+                    }).catch(refusedTree(attempt));
+                if (judgeMeasured(attempt)) infra = true;
               } else if (!attempt.reason)
                 attempt.reason = `declared_${attempt.reply?.status ?? 'malformed'}`;
               if (python) await intoPythonBaseline(attempt, workspace.root, baseline);
