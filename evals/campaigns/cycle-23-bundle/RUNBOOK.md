@@ -255,6 +255,8 @@ tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum 
 
 Then open the results PR with the aggregate, the reading and the archive's SHA-256.
 
+The result of the run of 2026-12-22 is in `docs/superpowers/validation/2026-12-22-cycle-23/RESULT.md`.
+
 ## 9. Cost estimate (not a budget)
 
 From the cycle-21 `aggregate.json`, arm `a3-routed`, model `claude-haiku-5-5`: 4 invocations (`entity:Task` and `method:Task.complete`, 2 rounds) used 82 input, 67035 cache write, 624490 cache read and 23611 output tokens. With `evals/pricing.json` and the 1 h cache write, that is US$ 0.0079 per invocation in the tier up to 100k tokens and US$ 0.039 above it.
