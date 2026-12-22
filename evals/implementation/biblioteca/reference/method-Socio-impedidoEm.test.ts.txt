@@ -1,0 +1,13 @@
+import { expect, test } from 'bun:test';
+import { Socio } from '__WORKSPACE__/app/socios/domain/socio';
+const socio = (suspenso: boolean) => Socio.criar('s-41', suspenso, '2031-06-30');
+test('base:Socio suspenso está impedido mesmo com o cadastro em dia', () => {
+  expect(socio(true).impedidoEm('2031-06-15')).toBe(true);
+});
+test('base:Socio com cadastro vencido está impedido', () => {
+  expect(socio(false).impedidoEm('2031-07-01')).toBe(true);
+});
+test('base:Socio em dia não está impedido, nem no último dia de validade', () => {
+  expect(socio(false).impedidoEm('2031-06-15')).toBe(false);
+  expect(socio(false).impedidoEm('2031-06-30')).toBe(false);
+});

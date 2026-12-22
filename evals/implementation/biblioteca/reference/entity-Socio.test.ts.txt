@@ -1,0 +1,8 @@
+import { expect, test } from 'bun:test';
+import { Socio } from '__WORKSPACE__/app/socios/domain/socio';
+test('base:Socio guarda o id, a suspensão e a validade informadas', () => {
+  for (const suspenso of [true, false]) {
+    const socio = Socio.criar('s-41', suspenso, '2031-06-30');
+    expect([socio.id, socio.suspenso, socio.cadastroValidoAte]).toEqual(['s-41', suspenso, '2031-06-30']);
+  }
+});

@@ -1,0 +1,13 @@
+import { expect, test } from 'bun:test';
+import { Emprestimo } from '__WORKSPACE__/app/emprestimos/domain/emprestimo';
+test('base:Emprestimo guarda o id do sócio, o id do exemplar e o canal', () => {
+  for (const canal of ['balcao', 'entrega'] as const) {
+    const emprestimo = Emprestimo.criar('s-41', 'x-7', canal);
+    expect([emprestimo.socioId, emprestimo.exemplarId, emprestimo.canal]).toEqual(['s-41', 'x-7', canal]);
+  }
+});
+test('base:Emprestimo tem um id de texto não vazio', () => {
+  const { id } = Emprestimo.criar('s-41', 'x-7', 'balcao');
+  expect(typeof id).toBe('string');
+  expect(id).not.toBe('');
+});

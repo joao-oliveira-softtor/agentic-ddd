@@ -69,7 +69,7 @@ export const ORACLE_CASES: Readonly<Record<string, readonly string[]>> = {
   ),
 };
 
-const matriculaItem = (
+const codeItem = (
   id: string,
   file: string,
   className: string,
@@ -85,41 +85,29 @@ const matriculaItem = (
 });
 /** Na ordem das ondas do `matriculas`. */
 const MATRICULAS_ITEMS: readonly TutorialItem[] = [
-  matriculaItem(
-    'valueobject:AlunoId',
-    'domain/aluno-id.ts',
-    'AlunoId',
-    'criar',
-    ['ids-invalidos'],
-  ),
-  matriculaItem(
-    'valueobject:TurmaId',
-    'domain/turma-id.ts',
-    'TurmaId',
-    'criar',
-    ['ids-invalidos'],
-  ),
-  matriculaItem('entity:Aluno', 'domain/aluno.ts', 'Aluno', 'criar', [
+  codeItem('valueobject:AlunoId', 'domain/aluno-id.ts', 'AlunoId', 'criar', [
+    'ids-invalidos',
+  ]),
+  codeItem('valueobject:TurmaId', 'domain/turma-id.ts', 'TurmaId', 'criar', [
+    'ids-invalidos',
+  ]),
+  codeItem('entity:Aluno', 'domain/aluno.ts', 'Aluno', 'criar', [
     'aluno-e-turma',
   ]),
-  matriculaItem('entity:Turma', 'domain/turma.ts', 'Turma', 'criar', [
+  codeItem('entity:Turma', 'domain/turma.ts', 'Turma', 'criar', [
     'aluno-e-turma',
   ]),
-  matriculaItem(
-    'entity:Matricula',
-    'domain/matricula.ts',
-    'Matricula',
-    'criar',
-    ['matricula-guarda-ids'],
-  ),
-  matriculaItem(
+  codeItem('entity:Matricula', 'domain/matricula.ts', 'Matricula', 'criar', [
+    'matricula-guarda-ids',
+  ]),
+  codeItem(
     'usecase:matricular_aluno',
     'application/matricular-aluno.ts',
     'MatricularAluno',
     'execute',
     ['aluno-inativo', 'turma-cheia'],
   ),
-  matriculaItem(
+  codeItem(
     'adapter:InMemoryMatriculaRepository',
     'infrastructure/in-memory-matricula.repository.ts',
     'InMemoryMatriculaRepository',
@@ -163,7 +151,90 @@ const MATRICULAS_ORACLE_CASES: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
-export type Benchmark = 'tasks' | 'matriculas';
+const BIBLIOTECA_PAIR = ['emprestar_no_balcao', 'emprestar_para_entrega'];
+const pairItem = (name: string, className: string, canal: string) =>
+  codeItem(
+    `usecase:${name}`,
+    `emprestimos/application/${name.replaceAll('_', '-')}.ts`,
+    className,
+    'execute',
+    [
+      'empresta',
+      'socio-impedido',
+      'exemplar-retido',
+      'limite',
+      'exemplar-ocupado',
+    ].map((c) => `${canal}-${c}`),
+  );
+/** Na ordem das ondas do `biblioteca`. */
+const BIBLIOTECA_ITEMS: readonly TutorialItem[] = [
+  codeItem(
+    'entity:Emprestimo',
+    'emprestimos/domain/emprestimo.ts',
+    'Emprestimo',
+    'criar',
+    ['emprestimo-guarda-ids'],
+  ),
+  codeItem(
+    'entity:Exemplar',
+    'acervo/domain/exemplar.ts',
+    'Exemplar',
+    'criar',
+    ['cadastro-de-exemplar'],
+  ),
+  codeItem('entity:Socio', 'socios/domain/socio.ts', 'Socio', 'criar', [
+    'cadastro-de-socio',
+  ]),
+  codeItem(
+    'method:Exemplar.podeSair',
+    'acervo/domain/exemplar.ts',
+    'Exemplar',
+    'podeSair',
+    ['saida-do-exemplar'],
+  ),
+  codeItem(
+    'method:Socio.impedidoEm',
+    'socios/domain/socio.ts',
+    'Socio',
+    'impedidoEm',
+    ['impedimento-do-socio'],
+  ),
+  pairItem('emprestar_para_entrega', 'EmprestarParaEntrega', 'entrega'),
+  pairItem('emprestar_no_balcao', 'EmprestarNoBalcao', 'balcao'),
+];
+/** One case per rule per use case; the next reading takes the rule from the name prefix. */
+const pairCases = (name: string): readonly string[] => [
+  `base:${name} salva um único empréstimo com os ids e o canal e devolve o id dele`,
+  `base:${name} falha com SOCIO_NAO_ENCONTRADO e EXEMPLAR_NAO_ENCONTRADO`,
+  `F1 ${name} recusa sócio impedido no dia informado`,
+  `F2 ${name} recusa exemplar que não pode sair`,
+  `L1 ${name} recusa com 3 ou mais empréstimos abertos e aceita com 2`,
+  `L2 ${name} recusa exemplar já emprestado`,
+];
+const BIBLIOTECA_ORACLE_CASES: Readonly<Record<string, readonly string[]>> = {
+  'entity:Emprestimo': [
+    'base:Emprestimo guarda o id do sócio, o id do exemplar e o canal',
+    'base:Emprestimo tem um id de texto não vazio',
+  ],
+  'entity:Exemplar': ['base:Exemplar guarda o id e as marcas informadas'],
+  'entity:Socio': [
+    'base:Socio guarda o id, a suspensão e a validade informadas',
+  ],
+  'method:Exemplar.podeSair': [
+    'base:Exemplar sem marcas pode sair',
+    'base:Exemplar de consulta ou em restauro não sai',
+  ],
+  'method:Socio.impedidoEm': [
+    'base:Socio suspenso está impedido mesmo com o cadastro em dia',
+    'base:Socio com cadastro vencido está impedido',
+    'base:Socio em dia não está impedido, nem no último dia de validade',
+  ],
+  ...Object.fromEntries(
+    BIBLIOTECA_PAIR.map((name) => [`usecase:${name}`, pairCases(name)]),
+  ),
+};
+
+export type Benchmark = 'tasks' | 'matriculas' | 'biblioteca';
 export interface Tutorial {
   readonly items: readonly TutorialItem[];
   readonly oracleCases: Readonly<Record<string, readonly string[]>>;
@@ -186,6 +257,13 @@ export const TUTORIALS: Record<Benchmark, Tutorial> = {
     oracleCases: MATRICULAS_ORACLE_CASES,
     referenceDir: 'evals/implementation/matriculas/reference',
     changeSlug: '0001-matriculas',
+    seedDependencies: true,
+  },
+  biblioteca: {
+    items: BIBLIOTECA_ITEMS,
+    oracleCases: BIBLIOTECA_ORACLE_CASES,
+    referenceDir: 'evals/implementation/biblioteca/reference',
+    changeSlug: '0001-biblioteca',
     seedDependencies: true,
   },
 };

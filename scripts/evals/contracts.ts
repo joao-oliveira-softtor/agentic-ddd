@@ -112,7 +112,7 @@ export const manifestSchema = z
         contextRoots: z.strictObject({ dev: contexts, runtime: contexts }),
       }),
     ),
-    benchmark: z.enum(['tasks', 'matriculas']),
+    benchmark: z.enum(['tasks', 'matriculas', 'biblioteca']),
     configurations: z
       .array(
         z.strictObject({
