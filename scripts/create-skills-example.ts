@@ -13,10 +13,19 @@ import { installSkills, symlinkHint } from './install-skills';
 import { shellQuote } from '../src/compiler/packet';
 
 const FRAMEWORK = resolve(import.meta.dir, '..');
-export type Tutorial = 'tasks' | 'matriculas';
+/** Módulos da config de cada tutorial; o compile gera uma skill `<módulo>-dev` por módulo. */
+const MODULES = {
+  tasks: [{ name: 'tasks', path: 'app' }],
+  matriculas: [{ name: 'matriculas', path: 'app' }],
+  biblioteca: ['acervo', 'socios', 'emprestimos'].map((name) => ({
+    name,
+    path: `app/${name}`,
+  })),
+};
+export type Tutorial = keyof typeof MODULES;
 
 const AGENTS_TEXT = (tutorial: Tutorial) =>
-  `# Tutorial ${tutorial}\n\nUse a skill autoral agentic-ddd instalada e a skill gerada ${tutorial}-dev após compile. Executor altera somente corpo atribuído e testes; preserve imports, contratos, propostas e gerados.\n`;
+  `# Tutorial ${tutorial}\n\nUse a skill autoral agentic-ddd instalada e ${MODULES[tutorial].map((m) => `a skill gerada ${m.name}-dev`).join(' e ')} após compile. Executor altera somente corpo atribuído e testes; preserve imports, contratos, propostas e gerados.\n`;
 
 // rm unlinks symlinks and junctions instead of following them, so the framework's node_modules survives.
 export const removeIncompleteExample = (root: string) =>
@@ -107,7 +116,7 @@ export async function createSkillsExample(
     );
     await put(
       'agentic.config.ts',
-      `import { defineConfig } from '@agentic-ddd/compiler';\nexport default defineConfig({ modules: [{ name: '${tutorial}', path: 'app' }], verify: { test: ['bun', 'test'], commands: { typecheck: ['bun', ${JSON.stringify(tsc)}, '--noEmit', '--project', 'tsconfig.json'] } } });\n`,
+      `import { defineConfig } from '@agentic-ddd/compiler';\nexport default defineConfig({ modules: [${MODULES[tutorial].map((m) => `{ name: '${m.name}', path: '${m.path}' }`).join(', ')}], verify: { test: ['bun', 'test'], commands: { typecheck: ['bun', ${JSON.stringify(tsc)}, '--noEmit', '--project', 'tsconfig.json'] } } });\n`,
     );
     await symlink(
       join(FRAMEWORK, 'node_modules'),
@@ -136,13 +145,18 @@ if (import.meta.main) {
       tutorial: 'tasks' as Tutorial,
     }))
     .with(
-      ['--root', notFlag, '--tutorial', P.union('tasks', 'matriculas')],
+      [
+        '--root',
+        notFlag,
+        '--tutorial',
+        P.union('tasks', 'matriculas', 'biblioteca'),
+      ],
       ([, root, , tutorial]) => ({ root, tutorial }),
     )
     .otherwise(() => null);
   if (!parsed) {
     console.error(
-      'Uso: bun run skills:example --root <destino-inexistente> [--tutorial tasks|matriculas]',
+      'Uso: bun run skills:example --root <destino-inexistente> [--tutorial tasks|matriculas|biblioteca]',
     );
     process.exit(2);
   }

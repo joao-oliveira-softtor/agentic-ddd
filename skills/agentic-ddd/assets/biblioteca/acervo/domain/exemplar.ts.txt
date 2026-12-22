@@ -1,0 +1,46 @@
+import { AggregateRoot, notImplemented } from '@agentic-ddd/core';
+import { AgentEntity, AgentMethod, Invariant } from '@agentic-ddd/decorators';
+
+@AgentEntity({ description: 'Exemplar de um livro do acervo.' })
+export class Exemplar extends AggregateRoot<string> {
+  private constructor(id: string, readonly deConsulta: boolean, readonly emRestauro: boolean) { super(id); }
+
+  @AgentMethod({ description: 'Cadastra um exemplar, guardando se é de consulta e se está em restauro.' })
+  static criar(id: string, deConsulta: boolean, emRestauro: boolean): Exemplar {
+    return notImplemented();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  }
+
+  @AgentMethod({ description: 'Diz se o exemplar pode sair da biblioteca.' })
+  @Invariant({ id: 'saida-permitida', text: 'Exemplar de consulta ou em restauro não sai: podeSair devolve false em qualquer um dos dois casos e true nos demais.' })
+  podeSair(): boolean {
+    return notImplemented();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  }
+}

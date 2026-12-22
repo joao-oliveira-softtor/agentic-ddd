@@ -1,0 +1,31 @@
+import { AggregateRoot, notImplemented } from '@agentic-ddd/core';
+import { AgentEntity, AgentMethod, Invariant } from '@agentic-ddd/decorators';
+
+export type Canal = 'balcao' | 'entrega';
+
+@AgentEntity({ description: 'Empréstimo aberto de um exemplar a um sócio.' })
+@Invariant({ id: 'guarda-ids', text: 'O empréstimo guarda só o id do sócio (socioId), o id do exemplar (exemplarId) e o canal (balcao ou entrega). O id do próprio empréstimo é livre: qualquer texto não vazio.' })
+export class Emprestimo extends AggregateRoot<string> {
+  socioId!: string;
+  exemplarId!: string;
+  canal!: Canal;
+
+  @AgentMethod({ description: 'Cria o empréstimo com o id do sócio, o id do exemplar e o canal.' })
+  static criar(socioId: string, exemplarId: string, canal: Canal): Emprestimo {
+    return notImplemented();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  }
+}

@@ -1,0 +1,7 @@
+import { AgentPort } from '@agentic-ddd/decorators';
+import { Socio } from './socio';
+
+@AgentPort({ description: 'Consulta de sócios.', root: () => Socio, methods: { findById: 'Busca o sócio pelo id; ausente devolve null.' } })
+export abstract class SocioRepository {
+  abstract findById(id: string): Promise<Socio | null>;
+}

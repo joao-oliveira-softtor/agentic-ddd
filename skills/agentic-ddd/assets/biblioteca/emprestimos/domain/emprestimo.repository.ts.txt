@@ -1,0 +1,9 @@
+import { AgentPort } from '@agentic-ddd/decorators';
+import { Emprestimo } from './emprestimo';
+
+@AgentPort({ description: 'Persistência de empréstimos.', root: () => Emprestimo, methods: { save: 'Grava o empréstimo.', contarAbertosPorSocio: 'Conta os empréstimos abertos do sócio.', existeAbertoPorExemplar: 'Diz se há empréstimo aberto do exemplar.' } })
+export abstract class EmprestimoRepository {
+  abstract save(emprestimo: Emprestimo): Promise<void>;
+  abstract contarAbertosPorSocio(socioId: string): Promise<number>;
+  abstract existeAbertoPorExemplar(exemplarId: string): Promise<boolean>;
+}

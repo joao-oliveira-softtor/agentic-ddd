@@ -1,0 +1,7 @@
+import { AgentPort } from '@agentic-ddd/decorators';
+import { Exemplar } from './exemplar';
+
+@AgentPort({ description: 'Consulta de exemplares.', root: () => Exemplar, methods: { findById: 'Busca o exemplar pelo id; ausente devolve null.' } })
+export abstract class ExemplarRepository {
+  abstract findById(id: string): Promise<Exemplar | null>;
+}

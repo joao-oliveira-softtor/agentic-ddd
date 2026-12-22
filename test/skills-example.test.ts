@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
+  copyFile,
   lstat,
   mkdir,
   mkdtemp,
@@ -12,6 +13,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { parseProposal } from '../src/compiler/changes/proposal';
 import { toPosix } from '../src/contracts/ir';
 import {
   createSkillsExample,
@@ -19,6 +21,9 @@ import {
   type Tutorial,
 } from '../scripts/create-skills-example';
 import { symlinkHint } from '../scripts/install-skills';
+import { SOLUTIONS } from '../scripts/evals/solutions/biblioteca';
+import { completeItem } from '../scripts/evals/solutions/matriculas';
+import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const dirs: string[] = [];
@@ -298,8 +303,8 @@ test('tutorial matriculas: compila, lista os 7 itens declared com obrigações e
   }
 }, 120_000);
 
-test('tutorial tasks sem opção: hash da árvore gerada estável e portável', async () => {
-  const root = await create();
+/** Hash de nomes, conteúdos e links da árvore gerada, sem os caminhos desta máquina. */
+async function treeHash(root: string) {
   const files: string[] = [];
   for await (const file of new Bun.Glob('**/*').scan({
     cwd: root,
@@ -329,8 +334,174 @@ test('tutorial tasks sem opção: hash da árvore gerada estável e portável', 
     } else if (info.isFile()) hash.update(strip(await readFile(full, 'utf8')));
     hash.update('\0');
   }
-  expect(hash.digest('hex')).toMatchSnapshot();
+  return hash.digest('hex');
+}
+
+test('tutorial tasks sem opção: hash da árvore gerada estável e portável', async () => {
+  expect(await treeHash(await create())).toMatchSnapshot();
 });
+
+test('tutorial matriculas: hash da árvore gerada estável e portável', async () => {
+  expect(await treeHash(await create(false, 'matriculas'))).toMatchSnapshot();
+});
+
+const BIBLIOTECA_ITEMS = [
+  'entity:Emprestimo',
+  'entity:Exemplar',
+  'entity:Socio',
+  'method:Exemplar.podeSair',
+  'method:Socio.impedidoEm',
+  'usecase:emprestar_no_balcao',
+  'usecase:emprestar_para_entrega',
+];
+
+test(
+  'tutorial biblioteca: três módulos, 7 itens declared e toda skill citada no AGENTS.md existe',
+  async () => {
+    const root = await create(false, 'biblioteca');
+    expect(run(root, 'compile')).toMatchObject({ code: 0 });
+    expect(run(root, 'compile', '--check')).toMatchObject({ code: 0 });
+    const { items } = JSON.parse(run(root, 'status', '--json').stdout) as {
+      items: { id: string; module: string; baseState: string }[];
+    };
+    expect(items.map((i) => i.id).sort()).toEqual(BIBLIOTECA_ITEMS);
+    expect([...new Set(items.map((i) => i.module))].sort()).toEqual([
+      'acervo',
+      'emprestimos',
+      'socios',
+    ]);
+    expect(items.every((i) => i.baseState === 'declared')).toBe(true);
+    const agents = await readFile(join(root, 'AGENTS.md'), 'utf8');
+    const cited = new Set(agents.match(/[a-z-]+-dev\b/g));
+    expect([...cited].sort()).toEqual([
+      'acervo-dev',
+      'emprestimos-dev',
+      'socios-dev',
+    ]);
+    for (const skill of cited)
+      expect(await exists(join(root, `.agents/skills/${skill}/SKILL.md`))).toBe(
+        true,
+      );
+  },
+  4 * CLI_TEST_TIMEOUT_MS,
+);
+
+test('biblioteca: os dois casos de uso do par só diferem em uses, nomes e canal', async () => {
+  const read = (file: string) =>
+    readFile(
+      join(
+        ROOT,
+        'skills/agentic-ddd/assets/biblioteca/emprestimos/application',
+        `${file}.ts.txt`,
+      ),
+      'utf8',
+    );
+  const uses = /uses: \[[^\]]*\]/;
+  const desk = await read('emprestar-no-balcao');
+  const delivery = await read('emprestar-para-entrega');
+  const renamed = desk
+    .replaceAll('EmprestarNoBalcao', 'EmprestarParaEntrega')
+    .replaceAll('emprestarNoBalcao', 'emprestarParaEntrega')
+    .replaceAll('emprestar_no_balcao', 'emprestar_para_entrega')
+    .replaceAll('balcao', 'entrega');
+  expect(delivery.replace(uses, '')).toBe(renamed.replace(uses, ''));
+  expect(uses.exec(desk)![0]).toBe(
+    "uses: ['method:Emprestimo.criar', 'method:Socio.impedidoEm', 'method:Exemplar.podeSair']",
+  );
+  expect(uses.exec(delivery)![0]).toBe("uses: ['method:Emprestimo.criar']");
+});
+
+test('biblioteca: os critérios de aceite do par só diferem em nomes e canal', async () => {
+  const path = 'changes/0001-biblioteca/proposal.md';
+  const { proposal } = parseProposal(
+    await readFile(
+      join(ROOT, 'skills/agentic-ddd/assets/biblioteca/proposal.md'),
+      'utf8',
+    ),
+    '0001-biblioteca',
+    path,
+    false,
+  );
+  const of = (prefix: string) =>
+    JSON.stringify(
+      proposal!.acceptance.filter((c) => c.id.startsWith(`${prefix}-`)),
+    );
+  const renamed = of('balcao')
+    .replaceAll('emprestar_no_balcao', 'emprestar_para_entrega')
+    .replaceAll('balcao', 'entrega');
+  expect(of('entrega')).toBe(renamed);
+  expect(JSON.parse(renamed)).toHaveLength(5);
+});
+
+test('biblioteca: a solução com ifs em bloco cabe no corpo dos dois casos de uso', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agentic-block-body-'));
+  dirs.push(dir);
+  for (const id of [
+    'usecase:emprestar_no_balcao',
+    'usecase:emprestar_para_entrega',
+  ]) {
+    const solution = SOLUTIONS[id]!;
+    const file = join(dir, 'app', solution.file!);
+    await mkdir(dirname(file), { recursive: true });
+    await copyFile(
+      join(
+        ROOT,
+        'skills/agentic-ddd/assets/biblioteca',
+        `${solution.file}.txt`,
+      ),
+      file,
+    );
+    const block = solution.bodies![0]!.replace(
+      /^(if .*?) (throw .*)$/gm,
+      '$1 {\n  $2\n}',
+    );
+    // completeItem recusa um corpo que passa da contagem de linhas do esqueleto.
+    await completeItem(dir, id, { ...solution, bodies: [block] });
+  }
+});
+
+// O que só o contexto dono pode dizer: as definições e os métodos que as implementam.
+const OWNER_ONLY = [
+  'impedidoem',
+  'podesair',
+  'suspens',
+  'vencid',
+  'validade',
+  'cadastrovalidoate',
+  'deconsulta',
+  'de consulta',
+  'restauro',
+];
+
+test(
+  'biblioteca: o pacote da entrega não traz as definições de fora e o do balcão traz',
+  async () => {
+    const root = await create(false, 'biblioteca');
+    // Antes do compile a proposta está aberta, e o pacote leva os critérios de aceite.
+    const found = (id: string) => {
+      const packet = run(root, 'packet', id);
+      expect({ code: packet.code, error: packet.stderr }).toEqual({
+        code: 0,
+        error: '',
+      });
+      expect(packet.stdout).toContain(`criterion:0001/`);
+      const text = packet.stdout.toLowerCase();
+      return OWNER_ONLY.filter((word) => text.includes(word));
+    };
+    expect(found('usecase:emprestar_para_entrega')).toEqual([]);
+    expect(found('usecase:emprestar_no_balcao')).toEqual(
+      expect.arrayContaining([
+        'impedidoem',
+        'podesair',
+        'suspens',
+        'vencid',
+        'de consulta',
+        'restauro',
+      ]),
+    );
+  },
+  4 * CLI_TEST_TIMEOUT_MS,
+);
 
 test('removing an incomplete example does not follow links into other directories', async () => {
   const base = await mkdtemp(join(tmpdir(), 'agentic-cleanup-'));

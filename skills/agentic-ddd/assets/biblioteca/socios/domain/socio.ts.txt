@@ -1,0 +1,46 @@
+import { AggregateRoot, notImplemented } from '@agentic-ddd/core';
+import { AgentEntity, AgentMethod, Invariant } from '@agentic-ddd/decorators';
+
+@AgentEntity({ description: 'Sócio da biblioteca.' })
+export class Socio extends AggregateRoot<string> {
+  private constructor(id: string, readonly suspenso: boolean, readonly cadastroValidoAte: string) { super(id); }
+
+  @AgentMethod({ description: 'Cadastra um sócio, guardando se está suspenso e até que dia o cadastro vale (AAAA-MM-DD).' })
+  static criar(id: string, suspenso: boolean, cadastroValidoAte: string): Socio {
+    return notImplemented();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  }
+
+  @AgentMethod({ description: 'Diz se o sócio está impedido de pegar empréstimos no dia informado (AAAA-MM-DD).' })
+  @Invariant({ id: 'impedimento', text: 'O sócio está impedido se está suspenso ou se o cadastro está vencido no dia informado. O cadastro vale até cadastroValidoAte, inclusive: vence no dia seguinte.' })
+  impedidoEm(data: string): boolean {
+    return notImplemented();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  }
+}
