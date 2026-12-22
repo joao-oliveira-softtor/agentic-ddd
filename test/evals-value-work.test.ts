@@ -812,6 +812,11 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           `## ${third}: unfinished (its packet cannot be made)`,
         );
         expect(told).toContain('proposal.frontmatter-missing');
+        expect(await verified(played)).toContainEqual([
+          'build',
+          '0002',
+          'no report',
+        ]);
       },
       WORK_TIMEOUT_MS,
     );
