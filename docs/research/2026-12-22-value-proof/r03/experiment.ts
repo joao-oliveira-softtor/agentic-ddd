@@ -11,7 +11,7 @@ import {
 import {
   readValue,
   type ValueInput,
-} from '../../../../scripts/evals/value-reading';
+} from '../reader-before';
 import type { Score } from '../../../../scripts/evals/value-record';
 import { classify, type Manifest } from './manifest';
 
