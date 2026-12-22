@@ -1,0 +1,7 @@
+
+5. Does raising one run of F lose 'helps'? P at 60, F at 75, swing 12
+   54 of 36005 raises lose it
+   F: project A [74, 64, 64, 72, 92], project B [66, 64, 62, 78, 68]
+   P: project A [44, 52, 46, 72, 68], project B [48, 66, 82, 58, 56]
+   F with one run raised: project A [100, 64, 64, 72, 92], project B [66, 64, 62, 78, 68]
+   then: inconclusive: gain seen, not enough evidence

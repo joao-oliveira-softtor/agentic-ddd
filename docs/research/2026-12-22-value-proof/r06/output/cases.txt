@@ -1,0 +1,50 @@
+## First sentence (F against P)
+T04: "inconclusive: the projects disagree" | gain 10.4 (-1.6, 22.4) | n(F) 2, n(P) 1023, n(P+10) 2
+T04, only the first input: "no gain of 10" | gain -1.6 (-1.6, -1.6) | n(F) 12, n(P) 1013, n(P+10) 1
+T05: "inconclusive: gain seen, not enough evidence" | gain 12.0 (12.0, 12.0) | n(F) 256, n(P) 1024, n(P+10) 12
+blind h: +20 and 0: "helps" | gain 10.0 (20.0, 0.0) | n(F) 32, n(P) 1024, n(P+10) 638
+blind 5.2 before: "small gain" | gain 8.0 (8.0, 8.0) | n(F) 1, n(P) 1024, n(P+10) 1
+blind 5.2 after: "inconclusive: a few runs carry it" | gain 15.2 (22.4, 8.0) | n(F) 1, n(P) 1024, n(P+10) 2
+counts disagree: "inconclusive: a few runs carry it" | gain 22.4 (22.4, 22.4) | n(F) 1, n(P) 1024, n(P+10) 12
+harms by 1.2: "harms" | gain -1.2 (-1.2, -1.2) | n(F) 1013, n(P) 12, n(P+10) 1
+small gain, runs that overlap: "small gain" | gain 2.0 (2.0, 2.0) | n(F) 4, n(P) 1024, n(P+10) 1
+not enough evidence: "inconclusive: not enough evidence" | gain 6.0 (-4.0, 16.0) | n(F) 790, n(P) 286, n(P+10) 170
+no gain of 10, with a split: "no gain of 10" | gain -0.2 (-10.4, 10.0) | n(F) 475, n(P) 567, n(P+10) 32
+P at 86: "inconclusive: no room" | gain 0.0 (0.0, 0.0) | n(F) 1024, n(P) 1024, n(P+10) 1
+
+## Second sentence (F against S; F $0.70 and S $1.00 a run unless said)
+T01: today "worth-it" | money "nothing finished to compare", without the floor "nothing finished to compare" | quality "no difference shown" | finished F 0+0 S 0+0
+T02: today "worth-it" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 3+3 S 5+5
+T03: today "worth-it" | money "nothing finished to compare", without the floor "nothing finished to compare" | quality "no difference shown" | finished F 0+0 S 0+0
+T06: today "not-worth-it/but-cheaper" | money "nothing finished to compare", without the floor "nothing finished to compare" | quality "worse" | finished F 0+0 S 0+0
+T07 both free: today "worth-it" | money "no claim: cost not measured", without the floor "no claim: cost not measured" | quality "no difference shown" | finished F 5+5 S 5+5
+T07 S free: today "not-worth-it" | money "no claim: cost not measured", without the floor "no claim: cost not measured" | quality "no difference shown" | finished F 5+5 S 5+5
+T08 at 79.99%: today "worth-it" | money "cheaper per finished system", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 5+5 S 5+5
+T08 at 80%: today "worth-it" | money "cheaper per finished system", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 5+5 S 5+5
+T08 at 80.00999999999999%: today "not-shown/no-rule-applies" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 5+5 S 5+5
+T09: today "worth-it" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 4+5 S 5+5
+T10 F cut by time: today "not-shown/cost-measured-in-part" | money "no claim: cost not measured", without the floor "no claim: cost not measured" | quality "no difference shown" | finished F 5+5 S 5+5
+T10 S cut by time: today "worth-it" | money "cheaper per finished system", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 5+5 S 5+5
+T11: today "worth-it" | money "no claim", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 3+5 S 3+5
+T12: today "worth-it" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 4+4 S 5+5
+blind d: F 0 finished, S 4: today "worth-it" | money "only S finished systems", without the floor "only S finished systems" | quality "no difference shown" | finished F 0+0 S 2+2
+blind i: 900% of the cost: today "better" | money "no saving", without the floor "no saving" | quality "better" | finished F 0+0 S 0+0
+every run 49 of 50 at half the price: today "not-worth-it/but-cheaper" | money "only S finished systems", without the floor "only S finished systems" | quality "worse" | finished F 0+0 S 5+5
+the same, S also at 49 of 50: today "worth-it" | money "nothing finished to compare", without the floor "nothing finished to compare" | quality "no difference shown" | finished F 0+0 S 0+0
+F 9 finished, S 5, same cost: today "not-worth-it" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 5+4 S 2+3
+1 finished each, the rest at 62 and 70: today "not-worth-it/but-cheaper" | money "no claim", without the floor "cheaper per finished system" | quality "worse" | finished F 1+0 S 1+0
+F 4+4 with two dead, S 3+3 with the rest at 60: today "worth-it" | money "cheaper per finished system", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 4+4 S 3+3
+blind 5.1: one F run per project dies early: today "worth-it" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 4+4 S 5+5
+blind j: F 20, S 10: today "better" | money "nothing finished to compare", without the floor "nothing finished to compare" | quality "better" | finished F 0+0 S 0+0
+no saving: today "not-worth-it" | money "no saving", without the floor "no saving" | quality "no difference shown" | finished F 5+5 S 5+5
+only F finished: today "worth-it" | money "only F finished systems", without the floor "only F finished systems" | quality "better, by less than 10 points" | finished F 5+5 S 0+0
+quality, a few runs: today "better" | money "only F finished systems", without the floor "only F finished systems" | quality "inconclusive: a few runs carry it" | finished F 1+1 S 0+0
+quality, the projects disagree: today "worth-it" | money "only F finished systems", without the floor "only F finished systems" | quality "inconclusive: the projects disagree" | finished F 0+1 S 0+0
+F 98, S 100: today "not-worth-it/but-cheaper" | money "only S finished systems", without the floor "only S finished systems" | quality "worse" | finished F 0+0 S 5+5
+F fails twice at 98, 85% of the cost: today "not-shown/no-rule-applies" | money "no claim", without the floor "no claim" | quality "no difference shown" | finished F 4+4 S 4+4
+the same two runs dead, 72% of the cost: today "worth-it" | money "cheaper per finished system", without the floor "cheaper per finished system" | quality "no difference shown" | finished F 4+4 S 4+4
+
+## Every count of finished systems, 0 to 5 in each project of each team, a failure at 92
+floor 0: {"claims":2055,"dearerThan80":0,"fewerThanS":0,"lostByImproving":0,"wonByCost":0}
+floor 4: {"claims":405,"dearerThan80":0,"fewerThanS":0,"lostByImproving":0,"wonByCost":0}
+
