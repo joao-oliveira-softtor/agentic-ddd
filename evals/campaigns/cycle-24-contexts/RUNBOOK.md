@@ -10,13 +10,14 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 ## 1. Authorization PR
 
-Done in #349; kept as the record, and for a new authorization. `SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit:
+Done in #349. The commands replace whatever `sourceRef` the files have, so they also serve a new authorization. `SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit:
 
 ```bash
 SHA=$(git rev-parse HEAD) && echo "$SHA"
 C=evals/campaigns/cycle-24-contexts
-sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
-sed -i "s/\`set-at-authorization\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
+OLD=$(bun -e 'console.log(require("./evals/campaigns/cycle-24-contexts/manifests/haiku-r1.json").sourceRef)')
+sed -i "s/\"$OLD\"/\"$SHA\"/" $C/manifests/*.json
+sed -i "s/\`$OLD\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
 ```
 
 By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; only if the owner accepted the two limits of section 7, change both "Needs the owner's acceptance for this campaign" to "Accepted by the owner on <date>"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts`, `test/evals-biblioteca-reading.test.ts`, the sentence of section 4 of the pre-registration on 16 of 20 and 3 of 4, and every mention of the budget in this runbook. A changed number of repetitions or of model calls also changes `index.json`, the estimate and the counts of runs and submissions in the pre-registration (sections 2, 6 and 7), and the `slot` lines, "at most 14" and every "eight" (runs or manifests) in both files, the `sed` above included. The test does not check the estimate, the "4 runs" of section 7 or the "16 of 20 and 3 of 4" of section 4.

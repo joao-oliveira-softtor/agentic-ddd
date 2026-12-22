@@ -6,7 +6,7 @@ Date: 2026-12-22
 
 This file is versioned before any real run. The campaign produces a measurement; the decision is the owner's. The first real run waits for this authorization on `main`, the green CI of the `sourceRef` commit and the token. Until then the only run allowed is the offline rehearsal in `test/evals-contexts-campaign.test.ts` (scripted adapter, no network, no cost). The same test checks this text against the eight manifests, the index and the constants of `scripts/evals/biblioteca-reading.ts`. The steps of a real run are in `RUNBOOK.md`, next to this file.
 
-Authorization (owner, 2026-12-22; the answers are quoted as given):
+Authorization (owner, 2026-12-22; the answers are quoted without the label "(Recomendado)" that three of them carried; #349 has them in full):
 
 - Thresholds: "Mais rigor no balcão". `deskGap` goes from the proposed 1 to 0; the question listed the five thresholds, and the other four stay as proposed.
 - Size and budget: "US$ 10". The question stated 8 runs, at most 14 calls each, 112 in total, one correction per item, 10 minutes per call and 200 minutes per run.
@@ -14,7 +14,13 @@ Authorization (owner, 2026-12-22; the answers are quoted as given):
 - Security limits: "Aceito os dois", for this campaign (section 7).
 - Operator and token: the coordinator (the agent session that coordinates this work) operates the campaign, as in cycle 23, with the same token, in a file that only the owner's user can read. The file is deleted and the token revoked after both campaigns.
 - Measured commit: `sourceRef`, set by the coordinator (section 1).
-- Not mentioned in the questions, and kept as proposed: the outside-incident and stopping rules (as in cycle 23), the other reasons to be inconclusive, the order of the runs, `skillTimeoutMs`, the detailed list of section 6, and leaving the rule states of an invalidated use case out of the corrected counts.
+- Not mentioned in the questions, and kept as proposed:
+  - `costRatio` compares the `cheap` figure, which favours Haiku (section 3).
+  - A verifier command or the judge that passes 120 s, or is killed from outside, counts against the model unless an incident was recorded in time (section 3).
+  - An error that only the private judge sees gets no second attempt (section 5).
+  - The other known limits of section 7, among them: a submission can forge the per-item verification (#318), and a model could fetch the judge and the reference solutions from this public repository without leaving a trace.
+  - The outside-incident and stopping rules (as in cycle 23), the other reasons to be inconclusive, the order of the runs and `skillTimeoutMs`.
+  - The detailed list of what counts as tampering, and leaving the rule states of an invalidated use case out of the corrected counts (section 6).
 
 ## 1. Question, arms and items
 
@@ -58,7 +64,7 @@ The last column says where the owner signed each number.
 | `skillTimeoutMs` | 120000 | as cycle 23; no skill case runs here | manager | not asked: nothing here uses it |
 | `totalTimeoutMs` | 12000000 | per run: 14 x 10 min + 60 min | manager | #349, 2026-12-22 |
 | `singleContextGap` | at most 2 | Haiku below Sonnet on the 20 single-context item-runs (5 items x 4). The 2026-12-14 rule "tolerate 1 item below Sonnet" was made for 8 | manager | #349, 2026-12-22 |
-| `deskGap` | at most 0 | Haiku below Sonnet on the 4 desk item-runs: it may not be below. With only 4, a single chance error changes the conclusion | owner (the manager proposed 1) | #349, 2026-12-22 |
+| `deskGap` | at most 0 | Haiku below Sonnet on the 4 desk item-runs: it may not be below. With only 4, a single chance error changes the conclusion | the manager proposed 1; the owner chose the option with 0 | #349, 2026-12-22 |
 | `sonnetSingleContext` | at least 18 | Sonnet accepted of the 20; below it the project is not fit to measure | manager | #349, 2026-12-22 |
 | `sonnetDesk` | at least 3 | Sonnet accepted of the 4 desk item-runs; same reason | manager | #349, 2026-12-22 |
 | `costRatio` | at most 0.5 | Haiku over Sonnet, cost per accepted item of the 6 threshold items; signed in cycle 23 for another base | manager | #349, 2026-12-22 |

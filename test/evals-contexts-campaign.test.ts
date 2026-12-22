@@ -424,6 +424,8 @@ linuxTest(
       const script = `${edit.replace('$(git rev-parse HEAD)', ref)}\n${hashes}`;
       expect(bash(script, {}, dir).code).toBe(0);
       const files = await committed(join(dir, CAMPAIGN));
+      for (const m of files.manifests)
+        expect(JSON.parse(m).sourceRef).toBe(ref);
       // The two edits the runbook leaves to a person.
       const text = files.text
         .replace(/^Status: PROPOSED.*$/m, 'Status: SIGNED by the owner.')
