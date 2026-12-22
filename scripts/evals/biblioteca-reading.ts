@@ -4,7 +4,7 @@ import {
   armReasons,
   ignoredIncidents,
   incidentReasons,
-  meets,
+  readThreshold,
   type Threshold,
 } from './bundle-reading';
 import type { ItemAttempt, ItemResult, Usage } from './contracts';
@@ -223,11 +223,6 @@ export function bibliotecaMetrics(
 }
 
 type Configuration = CampaignReport['configurations'][number];
-type Id = keyof typeof BIBLIOTECA_READING.thresholds;
-const read = (id: Id, value: number | null) => ({
-  value,
-  met: meets(BIBLIOTECA_READING.thresholds[id], value),
-});
 
 /** Reasons for one arm to be inconclusive. */
 function reasonsOf(id: string, c: Configuration | undefined) {
@@ -263,24 +258,25 @@ export function classifyBiblioteca(campaign: CampaignReport) {
     ...reasonsOf(BIBLIOTECA_ARMS.sonnet, sonnet),
     ...incidentReasons(campaign),
   ];
+  const limit = BIBLIOTECA_READING.thresholds;
   const thresholds = {
-    singleContextGap: read(
-      'singleContextGap',
+    singleContextGap: readThreshold(
+      limit.singleContextGap,
       combine(
         final(sonnet, 'singleContext'),
         final(haiku, 'singleContext'),
         gap,
       ),
     ),
-    deskGap: read(
-      'deskGap',
+    deskGap: readThreshold(
+      limit.deskGap,
       combine(final(sonnet, 'desk'), final(haiku, 'desk'), gap),
     ),
-    sonnetSingleContext: read(
-      'sonnetSingleContext',
+    sonnetSingleContext: readThreshold(
+      limit.sonnetSingleContext,
       final(sonnet, 'singleContext'),
     ),
-    sonnetDesk: read('sonnetDesk', final(sonnet, 'desk')),
+    sonnetDesk: readThreshold(limit.sonnetDesk, final(sonnet, 'desk')),
   };
   const outcome = match({
     inconclusive: reasons.length > 0,
@@ -304,8 +300,8 @@ export function classifyBiblioteca(campaign: CampaignReport) {
     reasons,
     thresholds,
     // Stated apart: it never changes the outcome.
-    cost: read(
-      'costRatio',
+    cost: readThreshold(
+      limit.costRatio,
       combine(cheap(haiku), cheap(sonnet), (h, s) => h / s),
     ),
     ...ignoredIncidents(campaign),

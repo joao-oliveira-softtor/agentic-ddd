@@ -669,8 +669,15 @@ export function controlMetrics(executed: Executed[]) {
   return { items };
 }
 /** Só `biblioteca`: o que a leitura da campanha precisa de cada execução. */
-function bibliotecaRuns(executed: Executed[], pricing: Pricing) {
-  return bibliotecaMetrics(
+function bibliotecaBlock(
+  executed: Executed[],
+  planned: Slot[],
+  pricing: Pricing,
+  benchmarks: ReadonlyMap<string, string>,
+) {
+  // Pelos manifestos planejados: uma campanha sem execução também é lida (inconclusiva).
+  if (!planned.some((r) => benchmarks.get(r.id) === 'biblioteca')) return {};
+  const biblioteca = bibliotecaMetrics(
     executed.map(({ slot, report }) => {
       const b = report.benchmarks.find(
         (b) => b.configuration === slot.configuration,
@@ -686,13 +693,14 @@ function bibliotecaRuns(executed: Executed[], pricing: Pricing) {
       return cost && !cost.lowerBound ? cost : null;
     },
   );
+  return { biblioteca };
 }
 function summarize(
   executed: Executed[],
   planned: Slot[],
   pricing: Pricing,
   itemCounts: ReadonlyMap<string, number>,
-  bibliotecaSlots: ReadonlySet<string>,
+  benchmarks: ReadonlyMap<string, string>,
 ) {
   const plannedItems = planned.reduce((n, r) => n + itemCounts.get(r.id)!, 0);
   let correctCases = 0,
@@ -844,10 +852,7 @@ function summarize(
     ...(executed.some((r) => r.report.manifest.benchmark === 'matriculas')
       ? { matriculas: controlMetrics(executed) }
       : {}),
-    // Pelos manifestos planejados: uma campanha sem execução também é lida (inconclusiva).
-    ...(planned.some((r) => bibliotecaSlots.has(r.id))
-      ? { biblioteca: bibliotecaRuns(executed, pricing) }
-      : {}),
+    ...bibliotecaBlock(executed, planned, pricing, benchmarks),
   };
 }
 function grouping({ slot, report }: Executed) {
@@ -955,7 +960,7 @@ export async function aggregateCampaign(path: string) {
   const root = dirname(resolve(path));
   const executed: Executed[] = [];
   const itemCounts = new Map<string, number>();
-  const bibliotecaSlots = new Set<string>();
+  const benchmarks = new Map<string, string>();
   const reportIds = new Set<string>();
   for (const slot of index.runs) {
     const manifest = manifestSchema.parse(
@@ -964,7 +969,7 @@ export async function aggregateCampaign(path: string) {
     if (!manifest.configurations.some((c) => c.id === slot.configuration))
       throw Error('Configuration absent from planned manifest');
     itemCounts.set(slot.id, planItems(manifest).length);
-    if (manifest.benchmark === 'biblioteca') bibliotecaSlots.add(slot.id);
+    benchmarks.set(slot.id, manifest.benchmark);
     if (slot.result.status === 'not_run') continue;
     const report = inputReportSchema.parse(
       JSON.parse((await checkedFile(root, slot.result.report)).toString()),
@@ -1004,7 +1009,7 @@ export async function aggregateCampaign(path: string) {
           index.runs.filter((r) => r.configuration === configuration),
           pricing,
           itemCounts,
-          bibliotecaSlots,
+          benchmarks,
         ),
         notRun: index.runs
           .filter(
@@ -1028,7 +1033,7 @@ export async function aggregateCampaign(path: string) {
           g.runs.map((r) => r.slot),
           pricing,
           itemCounts,
-          bibliotecaSlots,
+          benchmarks,
         ),
         runs: g.runs.map((r) => ({
           id: r.slot.id,

@@ -61,19 +61,20 @@ type Id = 'T1' | 'T2' | 'T3' | 'T4' | 'T5' | 'T6' | 'T8';
 type Reading = { value: number | null; met: boolean | null };
 type Configuration = CampaignReport['configurations'][number];
 
-/** Whether a value meets a threshold; no value, no answer. */
-export const meets = (t: Threshold, value: number | null) =>
-  value === null
-    ? null
-    : match(t.op)
-        .with('min', () => value >= t.value)
-        .with('max', () => value <= t.value)
-        .with('eq', () => value === t.value)
-        .exhaustive();
-const read = (id: Id, value: number | null): Reading => ({
+/** A value against its threshold; no value, no answer. */
+export const readThreshold = (t: Threshold, value: number | null): Reading => ({
   value,
-  met: meets(BUNDLE_READING.thresholds[id], value),
+  met:
+    value === null
+      ? null
+      : match(t.op)
+          .with('min', () => value >= t.value)
+          .with('max', () => value <= t.value)
+          .with('eq', () => value === t.value)
+          .exhaustive(),
 });
+const read = (id: Id, value: number | null) =>
+  readThreshold(BUNDLE_READING.thresholds[id], value);
 
 /** Motivos de a leitura ficar inconclusiva (regra 1) para um braço. */
 export function armReasons(
