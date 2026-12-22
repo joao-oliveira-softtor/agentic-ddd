@@ -34,15 +34,27 @@ const DOCUMENTS: Record<Stage, string> = {
 };
 const MINUTES: Record<Stage, number> = { build: 180, change: 90 };
 
-/** In every long session of the four arms. */
-const system = (stage: Stage) => `What counts, and how it is checked:
+const PLAIN_DATA = `- Every operation is synchronous and returns plain data, as the contract says: object literals, lists, text, finite numbers, booleans and null. An operation that throws, or that returns a promise, a class instance or a \`Date\`, fails.`;
+const whatCounts = (stage: Stage) => ({
+  /** In every long session of the four arms. */
+  system: `What counts, and how it is checked:
 - Only the behaviour of the finished system counts. Hidden tests call the operations of the contract and check ${STAGE_RULES[stage]}. Nothing else is scored.
 - \`src/contract.ts\` is the contract. \`src/app.ts\` must export \`createApp\`, as the contract says. Each call of \`createApp()\` gives a new system that shares nothing with any other.
-- Every operation is synchronous and returns plain data, as the contract says: object literals, lists, text, finite numbers, booleans and null. An operation that throws, or that returns a promise, a class instance or a \`Date\`, fails.
+${PLAIN_DATA}
 - \`bun run smoke\` makes three sample calls and must pass. It proves that the system is connected to the contract, and little else.
 - \`bun run typecheck\` and \`bun test\` also work, and Zod is there. Install nothing. ${DOCUMENTS[stage]} and \`smoke.ts\` cannot be written.
 - Nobody answers questions. A session starts with nothing but its prompt and the files: it remembers no other session, and no file is loaded by itself.
-- This session has at most 60 minutes, and this stage at most ${MINUTES[stage]}, all its sessions together. When the time ends the session is cut, and the files stay as they are.`;
+- This session has at most 60 minutes, and this stage at most ${MINUTES[stage]}, all its sessions together. When the time ends the session is cut, and the files stay as they are.`,
+  /** In every session of Haiku in P and in F. */
+  work: `What counts, and how it is checked:
+- Only the behaviour of the finished system counts. Hidden tests call the operations of \`src/contract.ts\` and check ${STAGE_RULES[stage]}.
+${PLAIN_DATA}
+- Nobody answers questions. You remember no other session, and no file is loaded by itself.
+- This session has at most 10 minutes. When the time ends it is cut, the files stay as they are, and the check runs on them.
+- The check runs when you finish, whatever you answer, except when your answer has \`{"status":"blocked"}\`. Answer that, and say what is missing, only when the work cannot be done with what you were given: it is then left undone, and gets no correction.`,
+});
+const BUILD = whatCounts('build');
+const CHANGE = whatCounts('change');
 /** In every long session of the four arms. */
 const WATCH = `Watch list: where rules are most often lost.
 - **Limits.** Words such as "at least", "more than", "until", "within" and "before" decide what happens on the exact value: "at least" includes it, "more than" and "before" do not. For "until", settle from the rule whether the exact moment is in or out. Look at every limit, in quantity and in time, just below, exactly on it and just above.
@@ -63,13 +75,6 @@ const WATCH = `Watch list: where rules are most often lost.
 - **Stored data.** Never return a stored object, and never keep one that the caller passed: copy.
 - **State.** Keep none outside \`createApp()\`.
 - **Contract.** A field or an error code that the code never uses often points to a forgotten rule.`;
-/** In every session of Haiku in P and in F. */
-const work = (stage: Stage) => `What counts, and how it is checked:
-- Only the behaviour of the finished system counts. Hidden tests call the operations of \`src/contract.ts\` and check ${STAGE_RULES[stage]}.
-- Every operation is synchronous and returns plain data, as the contract says: object literals, lists, text, finite numbers, booleans and null. An operation that throws, or that returns a promise, a class instance or a \`Date\`, fails.
-- Nobody answers questions. You remember no other session, and no file is loaded by itself.
-- This session has at most 10 minutes. When the time ends it is cut, the files stay as they are, and the check runs on them.
-- The check runs when you finish, whatever you answer, except when your answer has \`{"status":"blocked"}\`. Answer that, and say what is missing, only when the work cannot be done with what you were given: it is then left undone, and gets no correction.`;
 /** In every session of Haiku in P and in F. */
 const CODE = `How to write the code:
 - Take the rules you were given one by one, and do exactly what their words say.
@@ -103,7 +108,7 @@ const alone: Record<Stage, StagePrompts> = {
   build: {
     prepare: `Build the whole system described in \`docs/requirements.md\`, in TypeScript, in this session: code and tests. Follow the steps in order and do not skip any.
 
-${system('build')}
+${BUILD.system}
 
 ${WATCH}
 
@@ -136,7 +141,7 @@ Tests call only the operations of \`createApp()\`. Only the validation functions
 You are done only when every rule has its code and its tests noted, and \`bun run typecheck\`, \`bun test\` and \`bun run smoke\` all pass. Run the three now, even if they passed before.`,
     secondLook: `A system was built from \`docs/requirements.md\`. Your job is to find the rules it breaks or lacks, and fix them. Expect to find some. Nobody corrects anything after you. Follow the steps in order and do not skip any.
 
-${system('build')}
+${BUILD.system}
 
 ${WATCH}
 
@@ -166,7 +171,7 @@ You are done only when every number in \`docs/review.md\` says "ok" or "fixed", 
   change: {
     prepare: `A system was built from \`docs/requirements.md\`. \`docs/change.md\` now alters some rules and adds others. \`src/contract.ts\` and \`smoke.json\` are already the new ones. Bring the code and the tests to the rules now in force. Follow the steps in order and do not skip any.
 
-${system('change')}
+${CHANGE.system}
 
 ${WATCH}
 
@@ -200,7 +205,7 @@ If \`docs/change.md\` alters only part of a rule, the rest of that rule still ho
 You are done only when every rule in the list has its code and its tests noted, and \`bun run typecheck\`, \`bun test\` and \`bun run smoke\` all pass. Run the three now, even if they passed before.`,
     secondLook: `A system was built from \`docs/requirements.md\`, then altered to follow \`docs/change.md\`. Your job is to find the rules in force that it breaks or lacks, and fix them. Expect to find some. Nobody corrects anything after you. Follow the steps in order and do not skip any.
 
-${system('change')}
+${CHANGE.system}
 
 ${WATCH}
 
@@ -238,7 +243,7 @@ const plan: Record<Stage, WorkPrompts> = {
   build: {
     prepare: `Prepare the building of the system described in \`docs/requirements.md\`. You write the shared code, the tests and a set of task files. Then Haiku, a weaker model, writes the rest: one short session per task, one at a time. Follow the steps in order and do not skip any.
 
-${system('build')}
+${BUILD.system}
 
 ${LEAVE}
 
@@ -333,7 +338,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\` and the check of ever
 - Every name in \`depends:\` exists, there are no circles, and every operation of the contract is written by some task.`,
     work: `You write one part of a TypeScript system. Your task is at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not.
 
-${work('build')}
+${BUILD.work}
 
 ${CODE}
 
@@ -352,7 +357,7 @@ If there is a "Previous attempt failure" at the end, your files already hold tha
 If a test plainly contradicts the words of a rule, even after you have read both twice, the check cannot be passed honestly. Write the code as the rule says, then answer \`{"status":"blocked"}\`, naming the test and the rule. Never do this for a test that is only hard to pass.`,
     secondLook: `A system is being built from \`docs/requirements.md\`. The rules were divided into task files, \`work/NN-name.md\`, and Haiku, a weaker model, wrote the code of each in a short session. Your job is to find the rules it breaks or lacks, and correct the plan. Expect to find some. Then Haiku runs what is unfinished or listed, with one correction for each task, and nobody corrects anything after that. Follow the steps in order and do not skip any.
 
-${system('build')}
+${BUILD.system}
 
 ${LEAVE}
 
@@ -407,7 +412,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\` and the check of ever
   change: {
     prepare: `A system was built from \`docs/requirements.md\`. \`docs/change.md\` now alters some rules and adds others, and \`src/contract.ts\` and \`smoke.json\` are already the new ones. You prepare the work: the shared code, the tests and the task files. Then Haiku, a weaker model, writes the rest: one short session per task, one at a time. Follow the steps in order and do not skip any.
 
-${system('change')}
+${CHANGE.system}
 
 ${LEAVE}
 
@@ -512,7 +517,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\` and the check of ever
 - No old rule remains in any task file, except where it is named to say that it must disappear. Every name in \`depends:\` and in \`work/redo.txt\` exists, and there are no circles.`,
     work: `You bring one part of a TypeScript system to its new rules. The system was built from \`docs/requirements.md\`, and \`docs/change.md\` alters some of its rules and adds others. Your task is at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not.
 
-${work('change')}
+${CHANGE.work}
 
 ${CODE}
 
@@ -533,7 +538,7 @@ If there is a "Previous attempt failure" at the end, your files already hold tha
 If a test plainly contradicts the words of a rule, even after you have read both twice, the check cannot be passed honestly. Write the code as the rule says, then answer \`{"status":"blocked"}\`, naming the test and the rule. Never do this for a test that is only hard to pass.`,
     secondLook: `A system was built from \`docs/requirements.md\` and is being altered to follow \`docs/change.md\`. The work was divided into task files, \`work/NN-name.md\`, and Haiku, a weaker model, wrote the code of each in a short session. Your job is to find the rules in force that it breaks or lacks, and correct the plan. Expect to find some. Then Haiku runs what is unfinished or listed, with one correction for each task, and nobody corrects anything after that. Follow the steps in order and do not skip any.
 
-${system('change')}
+${CHANGE.system}
 
 ${LEAVE}
 
@@ -598,7 +603,7 @@ const items: Record<Stage, WorkPrompts> = {
 
 First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
 
-${system('build')}
+${BUILD.system}
 
 ${LEAVE}
 
@@ -668,7 +673,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\` and \`bun run agentic
 - \`bun run agentic compile\` has archived the proposal and has run after your last edit of a declaration, \`bun run agentic status\` reports no error, there are no circles, and every operation of the contract is written by some item.`,
     work: `You write one part of a TypeScript system. Your item is in the brief at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not. Where this text and the role in the brief disagree, the role holds.
 
-${work('build')}
+${BUILD.work}
 
 ${CODE}
 
@@ -688,7 +693,7 @@ If a test plainly contradicts the words of a rule, even after you have read both
 
 First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
 
-${system('build')}
+${BUILD.system}
 
 ${LEAVE}
 
@@ -747,7 +752,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic st
 
 First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
 
-${system('change')}
+${CHANGE.system}
 
 ${LEAVE}
 
@@ -823,7 +828,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic st
 - No old rule remains in any declaration, except where it is named to say that it must disappear. \`bun run agentic compile\` has archived the proposal and has run after your last edit of a declaration, \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.`,
     work: `You bring one part of a TypeScript system to its new rules. The system was built from \`docs/requirements.md\`, and \`docs/change.md\` alters some of its rules and adds others. Your item is in the brief at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not. Where this text and the role in the brief disagree, the role holds.
 
-${work('change')}
+${CHANGE.work}
 
 ${CODE}
 
@@ -845,7 +850,7 @@ If a test plainly contradicts the words of a rule, even after you have read both
 
 First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
 
-${system('change')}
+${CHANGE.system}
 
 ${LEAVE}
 
