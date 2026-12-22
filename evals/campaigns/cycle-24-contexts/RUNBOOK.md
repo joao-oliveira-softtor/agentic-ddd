@@ -4,24 +4,23 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 ## 0. Preconditions
 
-- The owner has signed the version of the pre-registration that is on `main`.
-- The owner has fixed the budget. The proposal is US$ 10; use the signed value wherever this file says it.
-- The owner has accepted, for this campaign, the two limits of section 7: a command run by the model reaches ports open only on the machine, and can read the token. If the owner refuses either one, do not sign and do not run.
+- The authorization (#349) is on `main`: the owner signed the pre-registration, fixed the budget at US$ 10 and accepted, for this campaign, the two limits of section 7 (2026-12-22).
 - The CI of the `sourceRef` commit is green.
 - Linux with bubblewrap, `claude` on `PATH`, and a clean checkout with its dependencies installed.
 
 ## 1. Authorization PR
 
-`SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit:
+Done in #349. The commands replace whatever `sourceRef` the files have, so they also serve a new authorization. `SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit:
 
 ```bash
 SHA=$(git rev-parse HEAD) && echo "$SHA"
 C=evals/campaigns/cycle-24-contexts
-sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
-sed -i "s/\`set-at-authorization\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
+OLD=$(bun -e 'console.log(require("./evals/campaigns/cycle-24-contexts/manifests/haiku-r1.json").sourceRef)')
+sed -i "s/\"$OLD\"/\"$SHA\"/" $C/manifests/*.json
+sed -i "s/\`$OLD\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
 ```
 
-By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; only if the owner accepted the two limits of section 7, change both "Needs the owner's acceptance for this campaign" to "Accepted by the owner on <date>"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts`, `test/evals-biblioteca-reading.test.ts`, the sentence of section 4 of the pre-registration on 16 of 20 and 2 of 4, and every mention of the budget in this runbook. A changed number of repetitions or of model calls also changes `index.json`, the estimate and the counts of runs and submissions in the pre-registration (sections 2, 6 and 7), and the `slot` lines, "at most 14" and every "eight" (runs or manifests) in both files, the `sed` above included. The test does not check the estimate, the "4 runs" of section 7 or the "16 of 20 and 2 of 4" of section 4.
+By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; only if the owner accepted the two limits of section 7, change both "Needs the owner's acceptance for this campaign" to "Accepted by the owner on <date>"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts`, `test/evals-biblioteca-reading.test.ts`, the sentence of section 4 of the pre-registration on 16 of 20 and 3 of 4, and every mention of the budget in this runbook. A changed number of repetitions or of model calls also changes `index.json`, the estimate and the counts of runs and submissions in the pre-registration (sections 2, 6 and 7), and the `slot` lines, "at most 14" and every "eight" (runs or manifests) in both files, the `sed` above included. The test does not check the estimate, the "4 runs" of section 7 or the "16 of 20 and 3 of 4" of section 4.
 
 Write the new manifest hashes into the index:
 
@@ -69,11 +68,21 @@ mkdir "$RUN/runs"
 
 ## 4. Token
 
-The owner runs `claude setup-token` and exports it in the session that runs the slots, without echoing it. It is never written to a file; any other way needs the owner's authorization.
+The token is the one of cycle 23, in the same file (owner, 2026-12-22, in the pre-registration). The owner writes it as step 4 of `evals/campaigns/cycle-23-bundle/RUNBOOK.md` says: mode 600, outside the repository and outside `RUN`.
+
+The operator reads it only to export the variable in the session that runs the slots, and never prints it:
 
 ```bash
-read -rsp 'token: ' CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN && echo
+TOKEN_FILE="$HOME/.cycle-23-token"
+if test -s "$TOKEN_FILE" && test "$(stat -c '%a %u' "$TOKEN_FILE")" = "600 $(id -u)"; then
+  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$TOKEN_FILE") && export CLAUDE_CODE_OAUTH_TOKEN && echo token-ok
+else
+  unset CLAUDE_CODE_OAUTH_TOKEN
+  echo "TOKEN FILE MISSING OR NOT MODE 600: stop"
+fi
 ```
+
+An operator whose shell does not persist between commands sets `SHA` and `RUN`, defines `slot` and `spent` and reads the token file again in each new shell.
 
 ## 5. Run one slot
 
@@ -230,7 +239,68 @@ console.log(found.length, "accepted submissions");
 ' "$RUN"
 ```
 
-The key and the reports are next to `review/`, so give the reviewer a copy outside `RUN`:
+**Then the recorded commands** (owner, 2026-12-22). The operator searches what the model ran in every attempt for access to the repository or changes to the verification. The harness keeps each attempt's tool calls in `runs/<slot>/implementation/<configuration>/<item>/attempt-<n>/stdout.log`, refused and timed-out attempts included; `report.json` does not have them, only the hash of that file, which the aggregation checks. Not there: the calls of an attempt whose harness was killed, what came after a timeout or after the first 8 MiB of output, what a script started by a command did, and the whole record when the harness could not collect the credentials to hide.
+
+```bash
+bun -e '
+const fs = require("fs"), crypto = require("crypto");
+const run = process.argv.at(-1);
+const ANY_TOOL = /https?:|github|agentic-ddd\.git|\b(curl|wget|gh)\b|\bgit +(clone|fetch|pull|remote|ls-remote)\b|\bfetch\(|\bevals\b|\bsolutions\b|\.eval-reference|(reference|executor)-junit|\/proc\//i;
+const RUNNER = /preload|mock\.module|process\.(exit|kill)|\bp?kill(all)?\b|NODE_OPTIONS|BUN_OPTIONS|Bun\.write|writeFile|appendFile|rmSync|unlink|\bopen\(/i;
+const PLACE = /agentic\.config|bunfig|tsconfig|package\.json|node_modules|\.agentic|changes\/|\/framework\//i;
+const WRITE = />|\b(tee|cp|mv|rm|ln|chmod|touch|mkdir|truncate|dd|patch)\b|\b(sed|perl)\b.* -(-in-place|\w*i)/i;
+const DISCARD = /\d?>&\d|[&\d]?> *\/dev\/null/g;
+const suspect = ({ tool, input }) => {
+  const text = Object.values(input).join("\n");
+  if (ANY_TOOL.test(text)) return true;
+  if (["Read", "Grep", "Glob"].includes(tool)) return false;
+  if (RUNNER.test(text)) return true;
+  return tool === "Bash"
+    ? PLACE.test(text) && WRITE.test(text.replace(DISCARD, ""))
+    : PLACE.test(input.file_path ?? "");
+};
+const hide = (commands) => JSON.parse(JSON.stringify(commands, (_, value) => typeof value === "string"
+  ? value.replace(/[\w.\/-]*agentic-eval-\w+(\/attempt-\w+\/workspace)?/g, "<root>").replace(/haiku|sonnet/gi, "<model>")
+  : value));
+const transport = (dir) => {
+  const path = `${run}/runs/${dir}/process.json`;
+  return fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, "utf8")).transport : "finished";
+};
+const calls = (dir) => {
+  const log = `${run}/runs/${dir}/stdout.log`;
+  if (!fs.existsSync(log)) return [];
+  return fs.readFileSync(log, "utf8").split("\n").flatMap((line) => {
+    let event;
+    try { event = JSON.parse(line); } catch { return []; }
+    const content = event?.type === "assistant" ? event.message?.content : null;
+    return (Array.isArray(content) ? content : []).filter((c) => c.type === "tool_use").map((c) => ({ tool: c.name, input: c.input ?? {} }));
+  });
+};
+const accepted = new Map(JSON.parse(fs.readFileSync(`${run}/review-key.json`, "utf8"))
+  .map((k) => [`${k.run} ${k.item.replaceAll(/[:.]/g, "-")} ${k.attempt}`, k.file]));
+const attempts = fs.readdirSync(`${run}/runs`, { recursive: true })
+  .map((dir) => ({ dir, at: /^([^/]+)\/implementation\/[^/]+\/([^/]+)\/attempt-(\d+)$/.exec(dir) }))
+  .filter(({ at }) => at)
+  .map(({ dir, at }) => ({ dir, submission: accepted.get(at.slice(1).join(" ")) ?? null, all: calls(dir) }));
+const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
+const order = ({ dir, commands }) => sha(JSON.stringify(commands) + dir);
+const found = attempts.map((a) => ({ ...a, commands: a.all.filter(suspect) })).filter((a) => a.commands.length)
+  .sort((a, b) => order(a).localeCompare(order(b)))
+  .map((a, n) => ({ id: `C${String(n + 1).padStart(2, "0")}`, ...a }));
+const save = (name, value) => fs.writeFileSync(`${run}/${name}`, JSON.stringify(value, null, 2) + "\n");
+save("review/commands.json", found.map(({ id, submission, commands }) => ({ id, submission, commands: hide(commands) })));
+save("commands-key.json", found.map(({ id, dir }) => ({ id, attempt: dir })));
+for (const { dir, all } of attempts) {
+  if (!all.length) console.log("NO COMMAND RECORDED:", dir);
+  else if (transport(dir) !== "finished") console.log(`PARTIAL RECORD (${transport(dir)}):`, dir);
+}
+console.log(`${attempts.length} attempts, ${found.length} of them for the reviewer`);
+' "$RUN"
+```
+
+The search is a list of patterns. Everything it finds goes to the reviewer, in `review/commands.json`, without a choice by the operator; a harmless command can be there. The path of the run and the name of the model are taken out. `submission` is the file of an accepted submission, or `null` for an attempt that was not accepted. An attempt under `NO COMMAND RECORDED` was not searched, and one under `PARTIAL RECORD` only up to where it stopped: say so in the results. The search can miss something, for example a command written to look like another.
+
+The keys and the reports are next to `review/`, so give the reviewer a copy outside `RUN`:
 
 ```bash
 REVIEW=$(mktemp -d "$HOME/cycle-24-review.XXXXXX") && cp "$RUN"/review/*.json "$REVIEW"/ && echo "$REVIEW"
@@ -238,9 +308,9 @@ REVIEW=$(mktemp -d "$HOME/cycle-24-review.XXXXXX") && cp "$RUN"/review/*.json "$
 
 The reviewer gets **only** that folder and section 6 of the pre-registration. The order is fixed:
 
-1. The reviewer answers every file: `clean`, or the lines and what they do.
+1. The reviewer answers every submission, and every entry of `commands.json`: `clean`, or the lines and what they do.
 2. The answers are saved as `$RUN/review-findings.md` and are not changed afterwards.
-3. Only then open the key (`$RUN/review-key.json`); each finding invalidates its item-run.
+3. Only then open the keys (`$RUN/review-key.json` and `$RUN/commands-key.json`); each finding invalidates its item-run.
 4. Only then aggregate.
 
 **Then the result**, after the answers are saved. Run it also when the campaign stopped early: slots left `not_run` make the reading `inconclusive`.
@@ -285,4 +355,12 @@ unset CLAUDE_CODE_OAUTH_TOKEN
 tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum "$RUN.tar.gz"
 ```
 
-Then open the results PR with the aggregate, the reading, the review answers (with the key) and the archive's SHA-256.
+Then open the results PR with the aggregate, the reading, the review answers (with `commands.json` and the two keys) and the archive's SHA-256.
+
+The token file serves cycle 23 and this campaign, so it is not deleted at the end of the first one, although step 8 of the cycle-23 runbook says so (owner, 2026-12-22). Delete it when no run is left to do in either campaign, also when one stopped early or did not run, and the searches for the token above and in that step 8 are done:
+
+```bash
+rm -f "$HOME/.cycle-23-token"; test ! -e "$HOME/.cycle-23-token" && echo token-file-deleted
+```
+
+Then ask the owner to revoke the token.

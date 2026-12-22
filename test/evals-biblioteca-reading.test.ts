@@ -471,7 +471,7 @@ test('the arms and the thresholds are one constant, each pointing to the pre-reg
     ),
   ).toEqual({
     singleContextGap: ['max', 2],
-    deskGap: ['max', 1],
+    deskGap: ['max', 0],
     sonnetSingleContext: ['min', 18],
     sonnetDesk: ['min', 3],
     costRatio: ['max', 0.5],
@@ -486,8 +486,8 @@ test('the arms and the thresholds are one constant, each pointing to the pre-reg
 test.each<[string, Arm, Arm, string]>([
   ['as good as Sonnet', {}, {}, 'implements'],
   [
-    '2 below on the 20 and 1 below on the desk',
-    { singleLost: 2, deskLost: 1 },
+    '2 below on the 20 and level on the desk',
+    { singleLost: 2 },
     {},
     'implements',
   ],
@@ -498,10 +498,10 @@ test.each<[string, Arm, Arm, string]>([
     {},
     'does-not-implement',
   ],
-  ['2 below on the desk', { deskLost: 2 }, {}, 'single-context-only'],
+  ['1 below on the desk', { deskLost: 1 }, {}, 'single-context-only'],
   [
     'the gap is against Sonnet, not 20',
-    { singleLost: 4, deskLost: 2 },
+    { singleLost: 4, deskLost: 1 },
     { singleLost: 2, deskLost: 1 },
     'implements',
   ],
@@ -521,20 +521,20 @@ test.each<[string, Arm, Arm, string]>([
 
 test('each threshold reads its value on both sides of the limit', () => {
   const at = classifyBiblioteca(
-    campaign({ singleLost: 4, deskLost: 2 }, { singleLost: 2, deskLost: 1 }),
+    campaign({ singleLost: 4, deskLost: 1 }, { singleLost: 2, deskLost: 1 }),
   );
   expect(at.thresholds).toEqual({
     singleContextGap: { value: 2, met: true },
-    deskGap: { value: 1, met: true },
+    deskGap: { value: 0, met: true },
     sonnetSingleContext: { value: 18, met: true },
     sonnetDesk: { value: 3, met: true },
   });
   const past = classifyBiblioteca(
-    campaign({ singleLost: 6, deskLost: 4 }, { singleLost: 3, deskLost: 2 }),
+    campaign({ singleLost: 6, deskLost: 3 }, { singleLost: 3, deskLost: 2 }),
   );
   expect(past.thresholds).toEqual({
     singleContextGap: { value: 3, met: false },
-    deskGap: { value: 2, met: false },
+    deskGap: { value: 1, met: false },
     sonnetSingleContext: { value: 17, met: false },
     sonnetDesk: { value: 2, met: false },
   });

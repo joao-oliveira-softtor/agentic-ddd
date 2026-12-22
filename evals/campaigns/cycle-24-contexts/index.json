@@ -10,7 +10,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/haiku-r1.json",
-        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+        "sha256": "80782fefc6968a8117a7a02c0533a62128d29160ff0bd7ea17a2bf09f4661cc5"
       },
       "result": {
         "status": "not_run",
@@ -24,7 +24,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/sonnet-r1.json",
-        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+        "sha256": "2500cdc4d4511a2e0283934a820a4a212f78e77241580b1171392e6b7cb925e3"
       },
       "result": {
         "status": "not_run",
@@ -38,7 +38,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/haiku-r2.json",
-        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+        "sha256": "80782fefc6968a8117a7a02c0533a62128d29160ff0bd7ea17a2bf09f4661cc5"
       },
       "result": {
         "status": "not_run",
@@ -52,7 +52,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/sonnet-r2.json",
-        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+        "sha256": "2500cdc4d4511a2e0283934a820a4a212f78e77241580b1171392e6b7cb925e3"
       },
       "result": {
         "status": "not_run",
@@ -66,7 +66,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/haiku-r3.json",
-        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+        "sha256": "80782fefc6968a8117a7a02c0533a62128d29160ff0bd7ea17a2bf09f4661cc5"
       },
       "result": {
         "status": "not_run",
@@ -80,7 +80,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/sonnet-r3.json",
-        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+        "sha256": "2500cdc4d4511a2e0283934a820a4a212f78e77241580b1171392e6b7cb925e3"
       },
       "result": {
         "status": "not_run",
@@ -94,7 +94,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/haiku-r4.json",
-        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+        "sha256": "80782fefc6968a8117a7a02c0533a62128d29160ff0bd7ea17a2bf09f4661cc5"
       },
       "result": {
         "status": "not_run",
@@ -108,7 +108,7 @@
       "plannedCases": 0,
       "manifest": {
         "path": "manifests/sonnet-r4.json",
-        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+        "sha256": "2500cdc4d4511a2e0283934a820a4a212f78e77241580b1171392e6b7cb925e3"
       },
       "result": {
         "status": "not_run",
