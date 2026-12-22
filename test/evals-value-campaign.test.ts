@@ -62,6 +62,24 @@ const PRICES = sha256(
 );
 const DRAWN = orderFrom({ rule: 'draw', seed: SEED });
 
+const prompts = JSON.parse(
+  JSON.stringify(PROVISIONAL_PROMPTS).replaceAll('PROVISIONAL. ', ''),
+) as typeof PROVISIONAL_PROMPTS;
+const pilot: CampaignConfig = {
+  kind: 'pilot',
+  authorization: { by: 'the owner', date: '2026-12-22', budgetUsd: 60 },
+  lossesPerArm: 2,
+  frameworkCommit: 'a'.repeat(40),
+  cli: { version: '1.0', sha256: 'a'.repeat(64) },
+  promptsSha256: hashOf(prompts),
+  pricingSha256: PRICES,
+  projects: [
+    { name: 'p1', version: 'one' },
+    { name: 'p2', version: 'one' },
+  ],
+  practice: true,
+  sonnetAlone: false,
+};
 describe('the schedule', () => {
   test('the drawn order is the one of the published vector', () => {
     expect(DRAWN.lines).toEqual(
@@ -112,15 +130,30 @@ describe('the schedule', () => {
     expect(inItsBlock({ ...slots[0]!, project: 'p2' }, PROJECTS)).toBe(false);
   });
   test('the pilot has P four times and H once on each project, and F only on the public sample', () => {
-    const slots = pilotSchedule(PROJECTS, true);
+    const slots = pilotSchedule(PROJECTS, true, false);
     const text = (list: Slot[]) =>
       list.map((s) => `${s.block} ${s.project} ${s.arm}${s.run}`).join(', ');
     expect(text(slots)).toBe(
       '1 sample F1, 1 sample P1, 2 p1 P1, 3 p2 P1, 4 p1 P2, 5 p2 P2, 6 p1 P3, 7 p2 P3, 8 p1 P4, 9 p2 P4, 10 p1 H1, 11 p2 H1',
     );
-    expect(text(pilotSchedule(['p2'], false))).toBe(
+    expect(text(pilotSchedule(['p2'], false, false))).toBe(
       '1 p2 P1, 2 p2 P2, 3 p2 P3, 4 p2 P4, 5 p2 H1',
     );
+  });
+  test('Sonnet alone enters the pilot only if the owner wants it', () => {
+    const without = pilotSchedule(PROJECTS, true, false);
+    const slots = pilotSchedule(PROJECTS, true, true);
+    expect(slots.slice(0, without.length)).toEqual(without);
+    expect(slots.slice(without.length)).toEqual([
+      { block: 12, project: 'p1', arm: 'S', run: 1 },
+      { block: 13, project: 'p2', arm: 'S', run: 1 },
+      { block: 14, project: 'p1', arm: 'S', run: 2 },
+      { block: 15, project: 'p2', arm: 'S', run: 2 },
+    ]);
+    const { sonnetAlone: _, ...silent } = pilot;
+    expect(campaignConfig.parse(silent)).toEqual(pilot);
+    expect(scheduleOf(pilot)).toHaveLength(12);
+    expect(scheduleOf({ ...pilot, sonnetAlone: true })).toHaveLength(16);
   });
 });
 
@@ -594,6 +627,16 @@ describe.skipIf(process.platform !== 'linux')('conducting', () => {
     );
   });
 
+  test('a journal or a record that cannot be read is not taken for nothing', async () => {
+    const folder = await temp('unreadable');
+    const event = { event: 'ended', reason: 'x' } as const;
+    await mkdir(join(folder, 'journal.jsonl'));
+    expect(await note(folder, event).catch(String)).toContain('EISDIR');
+    await mkdir(join(folder, 'record.json'));
+    expect(await recordIn(folder, slots[0]!).catch(String)).toContain('EISDIR');
+    await mkdir(join(folder, 'sessions.jsonl'));
+    expect(await readBill(folder, false).catch(String)).toContain('EISDIR');
+  });
   test('a record of another run is refused', async () => {
     const outDir = await temp('record');
     const [slot] = slots;
@@ -663,24 +706,7 @@ describe.skipIf(process.platform !== 'linux')('before any money', () => {
           executableSha256: sha,
         }),
     }) as unknown as EvalAdapter;
-  const prompts = JSON.parse(
-    JSON.stringify(PROVISIONAL_PROMPTS).replaceAll('PROVISIONAL. ', ''),
-  ) as typeof PROVISIONAL_PROMPTS;
-  const pilot: CampaignConfig = {
-    kind: 'pilot',
-    authorization: { by: 'the owner', date: '2026-12-22', budgetUsd: 60 },
-    lossesPerArm: 2,
-    frameworkCommit: 'a'.repeat(40),
-    cli: { version: '1.0', sha256: 'a'.repeat(64) },
-    promptsSha256: hashOf(prompts),
-    pricingSha256: PRICES,
-    projects: [
-      { name: 'p1', version: 'one' },
-      { name: 'p2', version: 'one' },
-    ],
-    practice: true,
-  };
-  const { practice: _, ...rest } = pilot;
+  const { practice: _, sonnetAlone: __, ...rest } = pilot;
   const campaign = {
     ...rest,
     kind: 'campaign',

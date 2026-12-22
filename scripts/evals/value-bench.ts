@@ -62,6 +62,8 @@ export const campaignConfig = z.discriminatedUnion('kind', [
     projects: z.array(project).min(1).max(2),
     /** Whether F and P run once on the public sample first. */
     practice: z.boolean(),
+    /** Whether S runs twice on each project (Q2 of ADR-0017). */
+    sonnetAlone: z.boolean().default(false),
   }),
   z.strictObject({
     kind: z.literal('campaign'),
@@ -104,7 +106,7 @@ export function scheduleOf(config: CampaignConfig): Slot[] {
   if (new Set([...names, SAMPLE_PROJECT]).size !== names.length + 1)
     throw Error('value campaign: two projects have one name');
   return config.kind === 'pilot'
-    ? pilotSchedule(names, config.practice)
+    ? pilotSchedule(names, config.practice, config.sonnetAlone)
     : campaignSchedule(names, parseOrder(config.order));
 }
 /** Where the documents and the cases of a project are. */
@@ -161,6 +163,15 @@ export async function notAsFixed(
 const refuse = (why: readonly string[]) => {
   if (why.length) throw Error(`value campaign: refused: ${why.join('; ')}`);
 };
+
+/** The documents and the cases, each time that they are read. */
+export async function refuseSealed(
+  { sealed }: CampaignPlace,
+  signed: Means['sealed'],
+) {
+  const changed = await checkSealed(sealed, signed);
+  refuse(changed ? [changed] : []);
+}
 
 /** All the hashes of the framework and of the packages, which a project keeps using until it is judged. */
 const benchFiles = async (source: PreparedSource, starters: string) =>
@@ -224,8 +235,13 @@ export async function reopenBench({ bench }: Opened): Promise<Starters> {
     throw Error('value campaign: the framework or the packages changed');
   return startersAt(bench.source, bench.starters);
 }
-/** The code that runs and judges is the one the campaign opened with. */
-export async function checkHarness({ place, harness }: Opened) {
+/** The code that runs and judges, which is in `running`, is the one the campaign opened with. */
+export async function checkHarness(
+  { place, harness }: Opened,
+  running: string,
+) {
+  if (running !== place.repository)
+    throw Error('value campaign: it was opened from another checkout');
   if ((await fingerprintOrigin(place.repository)) !== harness)
     throw Error('value campaign: the harness is not the one that opened it');
 }
@@ -248,7 +264,7 @@ export const tokenOf = (
   { repository, sealed, work, token }: CampaignPlace,
   folder: string,
 ) => readToken(token, [repository, sealed, work, folder]);
-/** Checks everything again, and gives what plays a run. */
+/** Checks everything again but the harness, and gives what plays a run. */
 export async function playerOf(
   campaign: Opened,
   means: Means,
@@ -260,12 +276,13 @@ export async function playerOf(
     ...notAllowed(config, readingSigned),
     ...(await notAsFixed(config, place, means)),
   ]);
-  await checkHarness(campaign);
   const starters = await reopenBench(campaign);
   const pricing = await loadPricing();
   const { adapter, prompts } = means;
-  return async ({ arm, project, run }, outDir, beforeSession) =>
-    runProject({
+  return async ({ arm, project, run }, outDir, beforeSession) => {
+    // A campaign takes hours, and the documents are read now.
+    await refuseSealed(place, means.sealed);
+    return runProject({
       arm,
       project,
       run,
@@ -284,4 +301,5 @@ export async function playerOf(
         },
       },
     });
+  };
 }

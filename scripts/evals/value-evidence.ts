@@ -27,6 +27,12 @@ export async function writeWhole(path: string, text: string) {
 }
 export const writeJson = (path: string, value: unknown) =>
   writeWhole(path, JSON.stringify(value, null, 2) + '\n');
+/** The text; `null` only when there is no file: any other error must not look like nothing. */
+export const readIfThere = (path: string) =>
+  readFile(path, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
 export const readJson = async (path: string): Promise<unknown> =>
   JSON.parse(await readFile(path, 'utf8'));
 

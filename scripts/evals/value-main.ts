@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { match } from 'ts-pattern';
 import {
   campaignConfig,
+  checkHarness,
   cliAdapter,
   loadCampaign,
   openCampaign,
@@ -12,6 +13,7 @@ import {
   tokenOf,
   type Means,
 } from './value-bench';
+import { within } from './isolation';
 import {
   alone,
   conduct,
@@ -100,7 +102,10 @@ const textOf = (flags: Flags, name: keyof typeof options) => {
 };
 
 async function open(flags: Flags, { repository, means }: Tools) {
-  const path = resolve(textOf(flags, 'config'));
+  const path = await realpath(textOf(flags, 'config'));
+  // The checkout must be clean, so what is in it was committed, and says who authorized it.
+  if (!within(await realpath(repository), path))
+    throw Error('value campaign: the config is not in the repository');
   const written = (await readJson(path)) as { kind?: string };
   // The order is a file of its own: it is written after the signature.
   const config =
@@ -150,9 +155,10 @@ function listen(abort: AbortController) {
 async function conductCampaign(
   folder: string,
   despiteWindow: boolean,
-  { means }: Tools,
+  { repository, means }: Tools,
 ) {
   const campaign = await loadCampaign(folder);
+  await checkHarness(campaign, repository);
   const token = await tokenOf(campaign.place, folder);
   const abort = new AbortController();
   const signals = listen(abort);

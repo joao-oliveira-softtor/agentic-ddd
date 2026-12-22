@@ -87,10 +87,14 @@ export const inItsBlock = (
   projects: readonly string[],
 ) => block === 2 * run - 1 + projects.indexOf(project);
 
-/** P four times and H once on each project; F never runs on them before the signature. */
+/**
+ * P four times and H once on each project, and S twice if the owner wants it (Q2 of ADR-0017). F never runs on
+ * them before the signature.
+ */
 export function pilotSchedule(
   projects: readonly string[],
   practice: boolean,
+  sonnetAlone: boolean,
 ): Slot[] {
   const blocks: Omit<Slot, 'block'>[][] = [];
   if (practice)
@@ -101,13 +105,15 @@ export function pilotSchedule(
         run: 1,
       })),
     );
-  for (const [arm, run] of [
+  const each: [Arm, number][] = [
     ['P', 1],
     ['P', 2],
     ['P', 3],
     ['P', 4],
     ['H', 1],
-  ] as const)
+  ];
+  if (sonnetAlone) each.push(['S', 1], ['S', 2]);
+  for (const [arm, run] of each)
     for (const project of projects) blocks.push([{ project, arm, run }]);
   return blocks.flatMap((slots, i) =>
     slots.map((slot) => ({ block: i + 1, ...slot })),

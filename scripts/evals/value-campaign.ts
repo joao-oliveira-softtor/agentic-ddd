@@ -4,7 +4,13 @@ import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { sha256 } from './isolation';
 import { readBill, windowsAfter } from './value-bill';
-import { hashOf, hashTree, writeJson, writeWhole } from './value-evidence';
+import {
+  hashOf,
+  hashTree,
+  readIfThere,
+  writeJson,
+  writeWhole,
+} from './value-evidence';
 import { runRecord } from './value-record';
 import type { RunResult } from './value-runner';
 import type { Slot } from './value-schedule';
@@ -85,7 +91,7 @@ export async function readJournal(folder: string): Promise<JournalEvent[]> {
 /** Without the time, which the journal writes. */
 type Untimed<E> = E extends unknown ? Omit<E, 'at'> : never;
 export async function note(folder: string, event: Untimed<JournalEvent>) {
-  const before = await readFile(journalPath(folder), 'utf8').catch(() => '');
+  const before = (await readIfThere(journalPath(folder))) ?? '';
   const line = journalEvent.parse({ ...event, at: new Date().toISOString() });
   await writeWhole(journalPath(folder), `${before}${JSON.stringify(line)}\n`);
 }
@@ -292,9 +298,7 @@ export async function alone<T>(folder: string, work: () => Promise<T>) {
 }
 /** The record of a finished run; `null` when it did not get to the end. */
 export async function recordIn(outDir: string, { project, arm, run }: Slot) {
-  const text = await readFile(join(outDir, 'record.json'), 'utf8').catch(
-    () => null,
-  );
+  const text = await readIfThere(join(outDir, 'record.json'));
   if (text === null) return null;
   const record = runRecord.parse(JSON.parse(text));
   if (record.project !== project || record.arm !== arm || record.run !== run)

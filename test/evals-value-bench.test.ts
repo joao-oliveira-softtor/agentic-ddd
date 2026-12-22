@@ -1,9 +1,16 @@
 import { afterAll, expect, spyOn, test } from 'bun:test';
-import { appendFile, readFile, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  copyFile,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import type { AdapterResult } from '../scripts/evals/contracts';
 import {
   loadCampaign,
+  playerOf,
   reopenBench,
   scheduleOf,
 } from '../scripts/evals/value-bench';
@@ -58,6 +65,11 @@ test.skipIf(!sandboxed)(
         },
       });
       const interrupt = () => process.emit('SIGINT', 'SIGINT');
+      const outside = join(folder, '../pilot.json');
+      await copyFile(join(place.repository, 'pilot.json'), outside);
+      expect(
+        await main(['open', ...open, '--config', outside], tools).catch(String),
+      ).toContain('not in the repository');
       expect(await main(['open', ...open], tools)).toBe(0);
 
       // Stopped twice, with time between the two: the session ends, and the run is lost.
@@ -133,6 +145,26 @@ test.skipIf(!sandboxed)(
       ).toContain('changed');
       await writeFile(join(place.repository, 'new.ts'), '');
       expect(await refused()).toContain('the harness is not the one');
+      const other = { ...tools, repository: `${place.repository}-2` };
+      expect(await refused(other)).toContain('from another checkout');
+      await rm(join(place.repository, 'new.ts'));
+      await rm(source);
+      // The documents are read before each run, so they are checked there too.
+      const documents = join(place.sealed, 'p1/one/requirements.md');
+      const played = await playerOf(
+        await loadCampaign(folder),
+        await tools.means(place.cli, TOKEN),
+        new AbortController().signal,
+      );
+      const requirements = await readFile(documents, 'utf8');
+      await appendFile(documents, 'more\n');
+      const [, , third] = scheduleOf(config);
+      expect(
+        await played(third!, join(folder, 'never'), () =>
+          Promise.reject(Error('a session')),
+        ).catch(String),
+      ).toContain('0 missing, 1 changed');
+      await writeFile(documents, requirements);
       await appendFile(place.cli, '\n');
       expect(await refused()).toContain('the CLI is not the fixed one');
       await appendFile(join(folder, 'campaign.json'), ' ');

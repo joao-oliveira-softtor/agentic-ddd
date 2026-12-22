@@ -1,9 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { match, P } from 'ts-pattern';
 import { z } from 'zod';
 import { object } from './adapters/native';
 import type { AdapterResult } from './contracts';
+import { readIfThere } from './value-evidence';
 import type { RunRecord } from './value-record';
 
 /** What the raw output of a run says of its money, and of why a session ended (#397). */
@@ -48,7 +48,7 @@ export interface Bill {
   /** The id of the last session. */
   last?: string;
 }
-const readLog = (path: string) => readFile(path, 'utf8').catch(() => '');
+const readLog = async (path: string) => (await readIfThere(path)) ?? '';
 /** The JSON lines of a file; one cut in the middle is left out. */
 function* linesOf(text: string): Generator<Record<string, unknown>> {
   for (const line of text.split('\n'))

@@ -100,7 +100,7 @@ export async function realBench(prompts = SCRIPTS): Promise<RealBench> {
   await writeFile(place.cli, FAKE_CLI, { mode: 0o755 });
   await writeFile(place.token, TOKEN, { mode: 0o600 });
   const folder = join(root, 'campaign');
-  const path = join(root, 'pilot.json');
+  const path = join(repository, 'pilot.json');
   const config: RealBench['config'] = {
     kind: 'pilot',
     authorization: { by: 'a test', date: '2026-12-22', budgetUsd: 60 },
@@ -111,8 +111,12 @@ export async function realBench(prompts = SCRIPTS): Promise<RealBench> {
     pricingSha256: sha256(await readFile(join(checkout, 'evals/pricing.json'))),
     projects: [{ name: 'p1', version: 'one' }],
     practice: true,
+    sonnetAlone: false,
   };
   await writeJson(path, config);
+  git(repository, 'add', 'pilot.json');
+  const author = ['-c', 'user.name=test', '-c', 'user.email=test@example.com'];
+  git(repository, ...author, 'commit', '--quiet', '--message', 'the pilot');
   return {
     folder,
     place,
