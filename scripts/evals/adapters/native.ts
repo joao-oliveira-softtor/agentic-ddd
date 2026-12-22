@@ -23,6 +23,7 @@ import { available, emptyUsage, unavailable } from '../contracts';
 import {
   getWorkspace,
   protectedWorkspacePaths,
+  removeCopy,
   sandboxCommand,
   sha256,
 } from '../isolation';
@@ -344,6 +345,7 @@ export function createNativeAdapter(
             },
             timeoutMs: request.timeoutMs,
             evidenceDir: request.evidenceDir,
+            outputLimitBytes: request.outputLimitBytes,
             secrets,
             collectSecrets: async () => {
               try {
@@ -376,7 +378,7 @@ export function createNativeAdapter(
         );
         return result;
       } finally {
-        await rm(home, { recursive: true, force: true });
+        await removeCopy(home);
       }
     },
   };

@@ -293,6 +293,8 @@ export interface AdapterRequest {
   writable?: readonly string[];
   /** Mount the private framework in the sandbox. Absent: only in `implementation` mode. */
   framework?: boolean;
+  /** Absent: the limit of `runProcess`. */
+  outputLimitBytes?: number;
 }
 export interface AdapterInfo {
   id: AdapterId;
@@ -334,6 +336,8 @@ export interface ProcessRequest {
   collectSecrets?: () => Promise<readonly string[]>;
   /** Adds bwrap's `--new-session` and `--json-status-fd 3` after argv[0] and reads the status; a run that never reached exec is `sandbox_not_started`. */
   statusChannel?: boolean;
+  /** Output kept before the process is stopped. Absent: `OUTPUT_LIMIT_BYTES`. */
+  outputLimitBytes?: number;
 }
 export interface ProcessResult {
   transport: AdapterResult['transport'];

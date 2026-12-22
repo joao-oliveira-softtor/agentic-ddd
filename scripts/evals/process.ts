@@ -108,6 +108,7 @@ export async function runProcess(
 ): Promise<ProcessResult> {
   const started = performance.now();
   const { argv, stdio } = withStatusChannel(request);
+  const { outputLimitBytes = OUTPUT_LIMIT_BYTES } = request;
   let transport: ProcessResult['transport'] = 'finished';
   let diagnostic: string | null = null;
   let exitCode: number | null = null;
@@ -191,7 +192,7 @@ export async function runProcess(
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            const remaining = OUTPUT_LIMIT_BYTES - bytes;
+            const remaining = outputLimitBytes - bytes;
             if (remaining > 0) {
               const chunk = Buffer.from(value.subarray(0, remaining));
               chunks[index]!.push(chunk);

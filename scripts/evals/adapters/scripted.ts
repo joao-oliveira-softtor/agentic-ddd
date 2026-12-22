@@ -80,6 +80,7 @@ export function createScriptedAdapter(
           env: { PATH: '/usr/bin:/bin' },
           timeoutMs: request.timeoutMs,
           evidenceDir: request.evidenceDir,
+          outputLimitBytes: request.outputLimitBytes,
         },
         options,
       );
