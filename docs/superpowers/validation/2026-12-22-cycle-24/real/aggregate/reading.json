@@ -1,0 +1,26 @@
+{
+  "outcome": "implements",
+  "reasons": [],
+  "thresholds": {
+    "singleContextGap": {
+      "value": 0,
+      "met": true
+    },
+    "deskGap": {
+      "value": 0,
+      "met": true
+    },
+    "sonnetSingleContext": {
+      "value": 20,
+      "met": true
+    },
+    "sonnetDesk": {
+      "value": 4,
+      "met": true
+    }
+  },
+  "cost": {
+    "value": 0.11702824048183713,
+    "met": true
+  }
+}

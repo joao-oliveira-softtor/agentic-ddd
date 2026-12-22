@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "artifacts": [
+    {
+      "path": "aggregate.json",
+      "sha256": "2aa020aca02ff613f223cc17f5bdd9491df45de604aaacec5522aa235af8b8cb",
+      "bytes": 176139
+    },
+    {
+      "path": "aggregate.md",
+      "sha256": "df8ed0ce0c98e64b7be4186490c2cc750b86e1f7c9effb0b0c4f6feb4c96637a",
+      "bytes": 11086
+    },
+    {
+      "path": "reading.json",
+      "sha256": "e9232a1ba50bcba10ece21c2e0059f3794881803ca19389dc558ff0faa0ae1a8",
+      "bytes": 401
+    }
+  ]
+}
