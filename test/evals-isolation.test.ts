@@ -1,5 +1,7 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
+import * as fsPromises from 'node:fs/promises';
 import {
+  chmod,
   mkdtemp,
   mkdir,
   writeFile,
@@ -18,7 +20,9 @@ import {
   sandboxCommand,
   reserveOutput,
   fingerprintOrigin,
+  UnsafeWorkspaceLink,
 } from '../scripts/evals/isolation';
+import type { PreparedSource } from '../scripts/evals/contracts';
 import { runProcess } from '../scripts/evals/process';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 
@@ -207,4 +211,68 @@ test('rejects dirty sources, outward links, and existing or origin-contained out
     linkFailure = e;
   }
   expect(String(linkFailure)).toContain('link');
+});
+
+/** A tree holding one link, and the part of a source an attempt copy reads. */
+async function linked(target: (tree: string) => string) {
+  const root = await mkdtemp(join(tmpdir(), 'eval-linked-'));
+  roots.push(root);
+  const tree = join(root, 'tree');
+  await mkdir(join(tree, 'locked'), { recursive: true });
+  await writeFile(join(tree, 'locked/file'), 'x');
+  await symlink(target(tree), join(tree, 'left-behind'));
+  const source = { root, frameworkRoot: join(root, 'framework') };
+  return {
+    tree,
+    copy: () =>
+      createAttemptWorkspace(source as PreparedSource, tree, 'implementation'),
+  };
+}
+
+// As root the removal cannot be refused, so the test would prove nothing.
+test.skipIf(process.getuid?.() === 0)(
+  'a read-only folder in the refused copy does not replace the link refusal',
+  async () => {
+    const { tree, copy } = await linked((t) => join(t, 'locked'));
+    await chmod(join(tree, 'locked'), 0o555);
+    try {
+      await expect(copy()).rejects.toBeInstanceOf(UnsafeWorkspaceLink);
+    } finally {
+      await chmod(join(tree, 'locked'), 0o755);
+    }
+  },
+);
+
+async function copyWithRealpathFailing(code: string) {
+  const { copy } = await linked(() => 'locked');
+  const original = fsPromises.realpath;
+  const spy = spyOn(fsPromises, 'realpath').mockImplementation(((
+    path: string,
+  ) =>
+    path.endsWith('/left-behind')
+      ? Promise.reject(Object.assign(Error(`${code}: injected`), { code }))
+      : original(path)) as never);
+  try {
+    return await copy().then(
+      () => null,
+      (error: unknown) => error,
+    );
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+test('a link that cannot be resolved is refused as a link', async () => {
+  for (const code of ['ENOENT', 'ELOOP', 'ENOTDIR', 'EACCES', 'ENAMETOOLONG'])
+    expect(await copyWithRealpathFailing(code)).toBeInstanceOf(
+      UnsafeWorkspaceLink,
+    );
+});
+
+test('a machine failure while resolving a link is not the link refusal', async () => {
+  for (const code of ['EMFILE', 'EIO', 'ENOMEM']) {
+    const error = await copyWithRealpathFailing(code);
+    expect(error).not.toBeInstanceOf(UnsafeWorkspaceLink);
+    expect(String(error)).toContain(code);
+  }
 });
