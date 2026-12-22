@@ -1266,6 +1266,12 @@ test('biblioteca: the aggregate gains its block and reading.json; other benchmar
     priced.inputTokens.find((i) => i.item === 'entity:Socio')!.accepted,
   ).toEqual([{ run: 'run-1', tokens: 174492 }]);
   expect(priced.thresholdCost.perAcceptedItem!.cheap).toBeCloseTo(1.1);
+  // Both bands and the mark, nothing else of the derived cost.
+  expect(Object.keys(priced.thresholdCost.cost!)).toEqual([
+    'expensive',
+    'cheap',
+    'lowerBound',
+  ]);
   // A refused audit stays refused: the row mark changes no acceptance.
   const refused = await withAttempt({ byModel }, false);
   expect(refused.acceptance.singleContext).toEqual({ first: 0, final: 0 });
@@ -1275,6 +1281,8 @@ test('biblioteca: the aggregate gains its block and reading.json; other benchmar
     requests: { status: 'unreconciled', items: [], residual: {} },
   });
   expect(bounded.thresholdCost.perAcceptedItem).toBeNull();
+  // No usage to price: no cost, never zero.
+  expect((await withAttempt({})).thresholdCost.cost).toBeNull();
 });
 
 test('an index that mixes biblioteca with another benchmark is refused', async () => {
