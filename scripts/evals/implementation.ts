@@ -365,6 +365,23 @@ const refusedTree =
     return null;
   };
 
+/**
+ * Accepts or refuses a measured attempt, one without verification included. True when a verifier
+ * command failed as infrastructure.
+ */
+function judgeMeasured(attempt: ItemAttempt): boolean {
+  attempt.accepted =
+    attempt.verification?.ok === true &&
+    attempt.audit?.ok === true &&
+    attempt.reply?.status === 'done';
+  const infra =
+    attempt.verification?.commands.some((c) => verifierInfraError(c.result)) ===
+    true;
+  if (infra) attempt.reason = 'verifier_infrastructure_failed';
+  if (!attempt.accepted) attempt.reason ??= 'independent_verification_failed';
+  return infra;
+}
+
 /** `default`: tasks; `framework`: F no matriculas; `transport`: C0 (`bare`) no matriculas. */
 export type RetryPolicy = 'default' | 'framework' | 'transport';
 export const retryPolicy = (
@@ -1126,20 +1143,7 @@ export async function evaluateImplementation(
                       items,
                       bundle,
                     }).catch(refusedTree(attempt));
-                attempt.accepted =
-                  attempt.verification?.ok === true &&
-                  attempt.audit.ok &&
-                  attempt.reply?.status === 'done';
-                if (
-                  attempt.verification?.commands.some((c) =>
-                    verifierInfraError(c.result),
-                  )
-                ) {
-                  infra = true;
-                  attempt.reason = 'verifier_infrastructure_failed';
-                }
-                if (!attempt.accepted)
-                  attempt.reason ??= 'independent_verification_failed';
+                if (judgeMeasured(attempt)) infra = true;
               } else if (!attempt.reason)
                 attempt.reason = `declared_${attempt.reply?.status ?? 'malformed'}`;
               if (python) await intoPythonBaseline(attempt, workspace.root, baseline);
