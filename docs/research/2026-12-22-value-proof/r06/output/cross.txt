@@ -1,0 +1,14 @@
+3000 campaigns, no difference: {
+  "inconclusive: no room": 763,
+  "no saving": 576,
+  "inconclusive: gain seen, not enough evidence": 252,
+  "cheaper per finished system": 235,
+  harms: 826,
+  "nothing finished to compare": 1197,
+  helps: 645,
+  "no gain of 10": 183,
+  "no claim": 992,
+  "inconclusive: not enough evidence": 311,
+  "inconclusive: a few runs carry it": 1,
+  "small gain": 19,
+}

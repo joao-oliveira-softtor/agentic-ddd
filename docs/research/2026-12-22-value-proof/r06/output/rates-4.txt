@@ -1,0 +1,7 @@
+
+4. Which conditions of the money claim do something? Random campaigns with cost 70%
+   100000 campaigns, 88500 where both finish something
+   F finishes as many: refuses 5350 of the 41621 the others accept
+   loss under 10 in each project: refuses 12297 of the 48568 the others accept
+   S does not win: refuses 5 of the 36276 the others accept
+   F winning with 10 points of head start would refuse 2494 of 36271 more

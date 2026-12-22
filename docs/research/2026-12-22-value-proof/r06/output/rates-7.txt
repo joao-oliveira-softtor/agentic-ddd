@@ -1,0 +1,18 @@
+
+6. Is the 5% kept? 300 tables of scores by place, every one of the 1,024 draws, worst share in %
+   helps, no effect                                4.98
+   harms, no effect                                4.98
+   helps or harms, no effect                       9.96
+   small gain, no effect                           4.88
+   less than 10, when F is 10 above in every place    4.98
+
+   Only the averages are equal (60): how often helps
+                                                  today  joined   +gate
+   F 66.7 in 90% of runs, else 0; swing 12         8.38    8.22    7.36
+   F 70.6 in 85% of runs, else 0; swing 6         12.36   12.36   12.12
+   F 70.6 in 85% of runs, else 0; swing 2         15.26   15.26   15.26
+   F 75 in 80% of runs, else 0; swing 6           14.63   14.63   10.14
+   What the gate costs: a true gain of 15, swing 12
+   0% of the runs of each team at zero            75.35   73.79   73.79
+   5% of the runs of each team at zero            59.49   58.27   53.05
+   10% of the runs of each team at zero           49.87   49.04   44.82
