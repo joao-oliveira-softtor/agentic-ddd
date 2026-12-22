@@ -613,7 +613,7 @@ linuxTest(
       const { out, code } = bash(search, { RUN: run });
       expect(code).toBe(0);
       expect(out).toContain('6 attempts, 3 of them for the reviewer');
-      expect(out.match(/^NO COMMAND RECORDED: .*$/gm)!.sort()).toEqual(
+      expect([...out.match(/^NO COMMAND RECORDED: .*$/gm)!].sort()).toEqual(
         [1, 2].map(
           (n) => `NO COMMAND RECORDED: ${haiku}/entity-Exemplar/attempt-${n}`,
         ),
