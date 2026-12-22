@@ -104,10 +104,14 @@ const endsWaiting = (events: readonly Record<string, unknown>[]) =>
       e.subtype === 'api_retry' ||
       !(e.error || e.type === 'result' || e.type === 'rate_limit_event'),
   )?.subtype === 'api_retry';
+/** The code of the error that ended a session. */
+function errorCodeIn(events: readonly Record<string, unknown>[]) {
+  const end = events.findLast((e) => e.type === 'result');
+  return end?.is_error === true ? end.api_error_status : undefined;
+}
 /** What the service said, in the raw output of a session that did not finish. */
 function causeIn(events: readonly Record<string, unknown>[]): string | null {
-  const end = events.findLast((e) => e.type === 'result');
-  const status = end?.is_error === true ? end.api_error_status : undefined;
+  const status = errorCodeIn(events);
   if (typeof status === 'number' && status !== 429)
     return isOfService(status) ? `service error: ${status}` : null;
   if (status !== 429 && !endsWaiting(events)) return null;
