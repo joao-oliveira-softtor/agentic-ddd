@@ -124,6 +124,8 @@ function ruleStates(runs: readonly BibliotecaRun[]) {
       return {
         run: run.id,
         useCase,
+        // A refused audit (a file outside the item) keeps the states and is marked.
+        auditClean: first?.audit?.ok !== false,
         ...(Object.fromEntries(
           RULES.map((rule) => [rule, ruleState(first, rule)]),
         ) as Record<Rule, RuleState>),

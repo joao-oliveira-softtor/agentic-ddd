@@ -36,6 +36,7 @@ interface Shape {
   accepted?: boolean;
   inputTokens?: number;
   cost?: number;
+  audit?: { ok: boolean } | null;
 }
 const attempt = (item: string, shape: Shape = {}): ItemAttempt => {
   const cases: Case[] = (oracleCases[item] ?? []).map((name) => ({
@@ -69,6 +70,7 @@ const attempt = (item: string, shape: Shape = {}): ItemAttempt => {
               : { exitCode: 0, cases, ...shape.judge },
         },
     accepted: shape.accepted ?? true,
+    audit: shape.audit ?? null,
   } as unknown as ItemAttempt;
 };
 /** One run of the 7 items; `patch` gives the attempts of an item, else one accepted attempt. */
@@ -282,12 +284,15 @@ test('a single accepted item carries the whole cost of the threshold items', () 
 
 /** Acceptance of one arm: how many of the 20 single-context and 4 desk item-runs end rejected. */
 interface Arm {
+  /** Single-context item-runs rejected first and accepted on the retry. */
+  retried?: number;
   singleLost?: number;
   deskLost?: number;
   cost?: number;
   delivery?: Shape;
 }
 const armRuns = ({
+  retried = 0,
   singleLost = 0,
   deskLost = 0,
   cost = 1,
@@ -298,6 +303,8 @@ const armRuns = ({
       ITEMS.map((i) => [i.id, [{ cost }]]),
     );
     SINGLE.forEach((id, n) => {
+      if (r * SINGLE.length + n < retried)
+        patch[id] = [{ cost, accepted: false }, { cost }];
       if (r * SINGLE.length + n < singleLost)
         patch[id] = [{ cost, accepted: false }];
     });
@@ -444,6 +451,61 @@ test('a free Haiku is a cost of zero, not a missing one', () => {
     value: 0,
     met: true,
   });
+});
+
+test('the thresholds read the final acceptance, not the first attempt', () => {
+  const r = classifyBiblioteca(campaign({ retried: 5 }));
+  expect(r.thresholds.singleContextGap).toEqual({ value: 0, met: true });
+});
+
+test('a Haiku above Sonnet is a negative gap, not a distance', () => {
+  const r = classifyBiblioteca(campaign({}, { singleLost: 2, deskLost: 1 }));
+  expect(r.thresholds.singleContextGap).toEqual({ value: -2, met: true });
+  expect(r.thresholds.deskGap).toEqual({ value: -1, met: true });
+});
+
+test('the cost ratio reads the cheap band', () => {
+  const read = campaign();
+  const [haiku] = read.configurations;
+  const sonnet =
+    read.configurations[1]!.biblioteca!.thresholdCost.perAcceptedItem!;
+  haiku!.biblioteca!.thresholdCost.perAcceptedItem = {
+    expensive: sonnet.expensive * 10,
+    cheap: sonnet.cheap / 2,
+  };
+  expect(classifyBiblioteca(read).cost).toEqual({ value: 0.5, met: true });
+});
+
+test("Sonnet's reasons make the campaign inconclusive too", () => {
+  const read = campaign();
+  read.configurations[1]!.infrastructureFailures = 1;
+  const r = classifyBiblioteca(read);
+  expect(r.outcome).toBe('inconclusive');
+  expect(r.reasons).toEqual([
+    'sonnet-medium-brief: falha de infraestrutura em tentativa',
+  ]);
+});
+
+test('an arm without the biblioteca block counts as not run', () => {
+  const read = campaign();
+  delete read.configurations[0]!.biblioteca;
+  const r = classifyBiblioteca(read);
+  expect(r.outcome).toBe('inconclusive');
+  expect(r.reasons).toEqual(['haiku-brief: sem execução no agregado']);
+});
+
+test('a row says when the audit refused its first attempt, and keeps its states', () => {
+  const rows = (audit: { ok: boolean } | null) =>
+    bibliotecaMetrics([run('r1', { [DESK]: [{ audit }] })], price).rules.find(
+      (r) => r.useCase === DESK,
+    )!;
+  expect(rows({ ok: false })).toMatchObject({
+    auditClean: false,
+    F1: 'correct',
+  });
+  expect(rows({ ok: true }).auditClean).toBe(true);
+  // Never audited: nothing was refused, and the states already say not measured.
+  expect(rows(null).auditClean).toBe(true);
 });
 
 const at = '2026-12-22T10:00:00Z';

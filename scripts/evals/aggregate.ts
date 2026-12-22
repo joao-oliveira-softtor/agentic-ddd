@@ -953,6 +953,12 @@ async function checkIncident(
     startedAfter: accepted ? later.map((r) => r.slot.id) : [],
   };
 }
+/** A leitura da `biblioteca` é de um benchmark só: misturado, ela leria execuções que não têm os itens. */
+function refuseMixed(benchmarks: ReadonlyMap<string, string>) {
+  const kinds = new Set(benchmarks.values());
+  if (kinds.has('biblioteca') && kinds.size > 1)
+    throw Error('Campaign index mixes biblioteca with another benchmark');
+}
 export async function aggregateCampaign(path: string) {
   const indexBytes = await bytes(resolve(path));
   const index = campaignSchema.parse(JSON.parse(indexBytes.toString()));
@@ -985,6 +991,7 @@ export async function aggregateCampaign(path: string) {
     await verifyArtifacts(resolve(root, slot.result.report.path), report);
     executed.push({ slot, report });
   }
+  refuseMixed(benchmarks);
   const groups = new Map<
     string,
     { key: ReturnType<typeof grouping>; runs: Executed[] }

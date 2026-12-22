@@ -1236,7 +1236,7 @@ test('biblioteca: the aggregate gains its block and reading.json; other benchmar
       outputTokens: 100_000,
     },
   };
-  const withAttempt = async (usage: Partial<Usage>) => {
+  const withAttempt = async (usage: Partial<Usage>, auditOk = true) => {
     await mutate(f, (r) => {
       const item = r.benchmarks[0]!.items.find(
         (i) => i.item === 'entity:Socio',
@@ -1255,6 +1255,7 @@ test('biblioteca: the aggregate gains its block and reading.json; other benchmar
         item: item.item,
       };
       attempt.execution.usage = { ...attempt.execution.usage, ...usage };
+      attempt.audit = { ...attempt.audit!, ok: auditOk };
       item.attempts = [attempt];
     });
     return (await aggregateCampaign(f.path)).configurations[0]!.biblioteca!;
@@ -1265,10 +1266,28 @@ test('biblioteca: the aggregate gains its block and reading.json; other benchmar
     priced.inputTokens.find((i) => i.item === 'entity:Socio')!.accepted,
   ).toEqual([{ run: 'run-1', tokens: 174492 }]);
   expect(priced.thresholdCost.perAcceptedItem!.cheap).toBeCloseTo(1.1);
+  // A refused audit stays refused: the row mark changes no acceptance.
+  const refused = await withAttempt({ byModel }, false);
+  expect(refused.acceptance.singleContext).toEqual({ first: 0, final: 0 });
   // Only a lower bound is no cost per item.
   const bounded = await withAttempt({
     byModel,
     requests: { status: 'unreconciled', items: [], residual: {} },
   });
   expect(bounded.thresholdCost.perAcceptedItem).toBeNull();
+});
+
+test('an index that mixes biblioteca with another benchmark is refused', async () => {
+  const f = await campaign(2);
+  const manifest = {
+    ...(await Bun.file(join(f.root, 'manifest.json')).json()),
+    benchmark: 'biblioteca',
+  };
+  await writeFile(join(f.root, 'other.json'), JSON.stringify(manifest));
+  f.index.runs[2]!.manifest = {
+    path: 'other.json',
+    sha256: sha256(await readFile(join(f.root, 'other.json'))),
+  };
+  await writeFile(f.path, JSON.stringify(f.index));
+  await rejectsIndex(f.path, 'mixes biblioteca');
 });
