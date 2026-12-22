@@ -15,7 +15,7 @@ export interface Case {
   missing?: string;
   /** Of each run; US$ 0.70 for F and 1.00 for S if nothing is said. */
   costUsd?: { F: number; S: number };
-  /** Teams with a session cut by time. */
+  /** Teams with a session whose cost was measured only in part. */
   cut?: string[];
   /** How many runs of each project had one rule wrong after the build; the others had none. */
   incompleteBuilds?: { F: number };
@@ -29,9 +29,22 @@ export interface Answer {
   words: string;
   mustGet: string;
   mustNot: string;
+  condition: string;
+  /** The reasons of a *no claim* were not counted apart. */
+  howOften?: string;
+}
+export interface Limit {
+  /** Its name in `VALUE_READING`. */
+  name: string;
+  value: number;
+  what: string;
+  text: string;
+  where: string;
+  origin: string;
 }
 export const QUESTIONS = ['first', 'quality', 'money'] as const;
 export const RULE: {
+  numbers: Limit[];
   cases: Case[];
   answers: Record<Question, Answer[]>;
   before: Record<string, string>;
@@ -114,14 +127,16 @@ function extrasText({ missing, costUsd, cut, incompleteBuilds }: Case) {
     missing && `one run of ${missing} is missing`,
     costUsd &&
       `a run costs ${usd(costUsd.F)} with F and ${usd(costUsd.S)} with S`,
-    ...(cut ?? []).map((arm) => `a session of ${arm} was cut by time`),
+    ...(cut ?? []).map(
+      (arm) => `the cost of a session of ${arm} was measured only in part`,
+    ),
     incompleteBuilds &&
       `in ${incompleteBuilds.F} run of F in each project, one rule wrong after the build`,
   ]
     .filter(Boolean)
     .join('; ');
 }
-export const caseLine = (c: Case) =>
+const caseLine = (c: Case) =>
   [
     '',
     `\`${c.id}\``,
@@ -133,16 +148,66 @@ export const caseLine = (c: Case) =>
   ]
     .join(' | ')
     .trim();
-export const beforeLine = ([id, words]: [string, string]) => {
+const beforeLine = ([id, words]: [string, string]) => {
   const c = RULE.cases.find((other) => other.id === id)!;
   const now = [c.first, c.quality, c.money].flatMap((a) =>
     a ? [`\`${a}\``] : [],
   );
   return `| \`${id}\` | ${words} | ${now.join(', ')} |`;
 };
-/** What `rule.md` has in place of each mark. */
-export const tables = () => ({
-  first: RULE.cases.filter((c) => c.P).map(caseLine),
-  second: RULE.cases.filter((c) => c.S).map(caseLine),
-  before: Object.entries(RULE.before).map(beforeLine),
-});
+const row = (cells: readonly string[]) => `| ${cells.join(' | ')} |`;
+const code = (text: string) => `\`${text}\``;
+const REASON = 'no-claim: ';
+const answerLine = (a: Answer, i: number) =>
+  row([
+    `${i + 1}`,
+    code(a.answer),
+    a.words,
+    a.condition,
+    code(a.mustGet),
+    code(a.mustNot),
+    a.howOften!,
+  ]);
+const reasonLine = (a: Answer) =>
+  row([
+    code(a.answer.slice(REASON.length)),
+    a.words.slice(REASON.length),
+    a.condition,
+    code(a.mustGet),
+    code(a.mustNot),
+  ]);
+const WITH_REASONS =
+  '| 9 | `no-claim:` and the conditions | no claim: and the words of each condition that is true, in this order, with `; ` between them | at least one of the four conditions below is true | see below | see below | 0 to 88% |';
+const table = (head: string, lines: readonly string[]) => [
+  row(head.split(', ')),
+  row(head.split(', ').map(() => '---')),
+  ...lines,
+];
+/** The tables of `rule.md`, whole, as the data gives them. */
+export function tablesOf({ numbers, answers, cases, before }: typeof RULE) {
+  const head = 'Order, Answer, Words, Condition, Must get, Must not, How often';
+  const reasons = answers.money.filter((a) => a.answer.startsWith(REASON));
+  const paid = answers.money.filter((a) => !reasons.includes(a));
+  return {
+    numbers: table(
+      'Number, Value, Where it is used, Origin',
+      numbers.map((n) => row([n.what, n.text, n.where, n.origin])),
+    ),
+    'answers:first': table(head, answers.first.map(answerLine)),
+    'answers:quality': table(head, answers.quality.map(answerLine)),
+    'answers:money': table(head, [...paid.map(answerLine), WITH_REASONS]),
+    reasons: table(
+      'Condition, Words, Is true when, Must get, Must not',
+      reasons.map(reasonLine),
+    ),
+    'cases:first': table(
+      'Case, F, P, Also, first',
+      cases.filter((c) => c.P).map(caseLine),
+    ),
+    'cases:second': table(
+      'Case, F, S, Also, quality, money',
+      cases.filter((c) => c.S).map(caseLine),
+    ),
+    before: table('Case, Before, Now', Object.entries(before).map(beforeLine)),
+  };
+}

@@ -10,7 +10,7 @@ import {
   type Scores,
   type Team,
 } from '../docs/research/2026-12-22-value-proof/r06/rule';
-import { inputOf, five, QUESTIONS, RULE, tables } from './helpers/value-rule';
+import { five, inputOf, QUESTIONS, RULE, tablesOf } from './helpers/value-rule';
 import type { Answer, Case, Question } from './helpers/value-rule';
 import { readValue } from '../scripts/evals/value-reading';
 
@@ -48,25 +48,36 @@ const campaignOf = (c: Case): Campaign => {
 };
 
 type Conditions = Record<string, boolean>;
-const wins = (a: Scores, b: Scores, head = 0) => count(a, b, head) <= 51;
+/** The numbers of the page, under the names that the code will use. */
+const limit = (name: string) =>
+  RULE.numbers.find((n) => n.name === name)!.value;
+const MARGIN = limit('marginPoints');
+const wins = (a: Scores, b: Scores, head = 0) =>
+  count(a, b, head) <= limit('swapsToWin');
+/** `rule.ts` counts the head start in rules out of 50 too. */
+const HEAD = MARGIN / 2;
 /** The conditions of each table, each one whole: none knows about an order. */
 function firstConditions({ F, O, missing }: Campaign): Conditions {
   const [f, p] = [F.final, O.final];
   const { by, all } = gains(f, p);
   const whole = !missing;
-  const [up, down, ahead] = [wins(f, p), wins(p, f), wins(p, f, 5)];
+  const [up, down, ahead] = [wins(f, p), wins(p, f), wins(p, f, HEAD)];
   const level = by.every((g) => g >= 0);
-  const room = p.every((runs) => runs.reduce((a, b) => a + b) <= 212.5);
+  const room = p.every(
+    (runs) => runs.reduce((a, b) => a + b) <= 2.5 * limit('ceilingPoints'),
+  );
   const harms = down && all < 0;
-  const small = whole && all < 10 && !harms && ahead;
+  const small = whole && all < MARGIN && !harms && ahead;
   return {
     'inconclusive/missing-run': !whole,
-    'inconclusive/few-runs': whole && up && all >= 10 && level && ahead,
-    helps: whole && up && all >= 10 && level && !ahead,
+    'inconclusive/few-runs': whole && up && all >= MARGIN && level && ahead,
+    helps: whole && up && all >= MARGIN && level && !ahead,
     harms: whole && harms,
-    'inconclusive/projects-disagree': whole && all >= 10 && !level,
-    'inconclusive/not-enough-for-the-gain': whole && all >= 10 && level && !up,
-    'inconclusive/not-enough-evidence': whole && all < 10 && !harms && !ahead,
+    'inconclusive/projects-disagree': whole && all >= MARGIN && !level,
+    'inconclusive/not-enough-for-the-gain':
+      whole && all >= MARGIN && level && !up,
+    'inconclusive/not-enough-evidence':
+      whole && all < MARGIN && !harms && !ahead,
     'inconclusive/no-room': small && !room,
     'small-gain': small && room && up && all > 0,
     'no-gain': small && room && !(up && all > 0),
@@ -76,15 +87,15 @@ function qualityConditions({ F, O, missing }: Campaign): Conditions {
   const [f, s] = [F.final, O.final];
   const { by, all } = gains(f, s);
   const whole = !missing;
-  const [up, down, ahead] = [wins(f, s), wins(s, f), wins(s, f, 5)];
+  const [up, down, ahead] = [wins(f, s), wins(s, f), wins(s, f, HEAD)];
   const level = by.every((g) => g >= 0);
-  const large = whole && up && all >= 10;
+  const large = whole && up && all >= MARGIN;
   return {
     'inconclusive/missing-run': !whole,
     'inconclusive/few-runs': large && level && ahead,
     better: large && level && !ahead,
     'inconclusive/projects-disagree': large && !level,
-    'slightly-better': whole && up && all > 0 && all < 10,
+    'slightly-better': whole && up && all > 0 && all < MARGIN,
     worse: whole && down && all < 0,
     'no-difference-shown': whole && !(up && all > 0) && !(down && all < 0),
   };
@@ -99,10 +110,10 @@ function moneyConditions({ F, O, missing }: Campaign): Conditions {
   const open = paid && !noSaving;
   const both = open && nF > 0 && nS > 0;
   const failed = [
-    F.cost / O.cost > 0.8,
+    100 * F.cost > limit('costCeilingPercent') * O.cost,
     nF < nS,
-    each.some((n) => n < 4),
-    gains(F.final, O.final).by.some((g) => g <= -10),
+    each.some((n) => n < limit('finishedInProject')),
+    gains(F.final, O.final).by.some((g) => g <= -MARGIN),
   ];
   const reasons = REASONS.filter((_, i) => failed[i]);
   return {
@@ -112,7 +123,7 @@ function moneyConditions({ F, O, missing }: Campaign): Conditions {
     'nothing-finished': open && nF === 0 && nS === 0,
     'only-F-finished': open && nF > 0 && nS === 0,
     'only-S-finished': open && nF === 0 && nS > 0,
-    'no-claim/f-cut': both && F.cut === true,
+    'no-claim/cost-in-part': both && F.cut === true,
     cheaper: both && !F.cut && !reasons.length,
     [`no-claim: ${reasons.join(', ')}`]: both && !F.cut && reasons.length > 0,
   };
@@ -140,7 +151,7 @@ const R06: Record<string, string> = {
   'slightly-better': 'better, by less than 10 points',
   'no-difference-shown': 'no difference shown',
   'no-claim/cost-not-measured': 'no claim: cost not measured',
-  'no-claim/f-cut': 'no claim: cost not measured',
+  'no-claim/cost-in-part': 'no claim: cost not measured',
   'no-saving': 'no saving',
   'nothing-finished': 'nothing finished to compare',
   'only-F-finished': 'only F finished systems',
@@ -164,6 +175,18 @@ const words = (question: Question, answer: string, c: Campaign) => {
     return a! + b!;
   }) as [number, number];
   const share = c.F.cost / c.O.cost;
+  /** Duels where F is less than 10 points ahead; exactly 10 is half. */
+  const near = c.F.final
+    .flatMap((runs, p) =>
+      runs.flatMap((x) => c.O.final[p]!.map((y) => 5 - (x - y))),
+    )
+    .reduce((n, d) => n + (Math.sign(d) + 1) / 2, 0);
+  const reasons: Conditions = {
+    'above-80': share > 0.8,
+    'fewer-finished': nF < nS,
+    'below-floor': finished(c.F).some((n) => n < 4),
+    'ten-below': by.some((g) => g <= -10),
+  };
   const averages = c.O.final.map((runs) => runs.reduce((a, b) => a + b) / 2.5);
   const claims: Conditions = {
     helps: all >= 10 && by.every((g) => g >= 0),
@@ -173,12 +196,15 @@ const words = (question: Question, answer: string, c: Campaign) => {
     'small-gain': all > 0 && all < 10,
     'slightly-better': all > 0 && all < 10,
     'no-gain': all < 10,
-    'inconclusive/few-runs': all >= 10,
+    'inconclusive/few-runs': all >= 10 && 2 * near > 50,
     'inconclusive/projects-disagree': all >= 10 && by.some((g) => g < 0),
     'inconclusive/not-enough-for-the-gain': all >= 10,
     'inconclusive/not-enough-evidence': all < 10,
     'inconclusive/no-room': averages.some((a) => a > 85),
-    'no-difference-shown': true,
+    // The winner of the duels, if there is one, does not average more.
+    'no-difference-shown':
+      !(wins(c.F.final, c.O.final) && all > 0) &&
+      !(wins(c.O.final, c.F.final) && all < 0),
     // What the words promise: a finished system of F cost at most 80% of one of S.
     cheaper: c.F.cost / nF <= (0.8 * c.O.cost) / nS + 1e-9 && nF >= nS,
     'no-saving': share >= 1 && nF <= nS,
@@ -186,9 +212,12 @@ const words = (question: Question, answer: string, c: Campaign) => {
     'only-F-finished': nF > 0 && nS === 0,
     'only-S-finished': nF === 0 && nS > 0,
     'no-claim/cost-not-measured': c.F.cost === 0 || c.O.cost === 0,
-    'no-claim/f-cut': c.F.cut === true,
+    'no-claim/cost-in-part': c.F.cut === true,
   };
-  return claims[answer] ?? answer.startsWith('no-claim: ');
+  if (!answer.startsWith('no-claim: ')) return claims[answer] === true;
+  // It names all that failed, and nothing else.
+  const failed = Object.keys(reasons).filter((r) => reasons[r]);
+  return answer === `no-claim: ${failed.join(', ')}`;
 };
 
 /** Everything wrong with one campaign, in the three questions. */
@@ -241,41 +270,19 @@ function problemsOf(answers: Record<Question, Answer[]>, cases: Case[]) {
     ];
   });
 }
-/** The lines that the page should have, and does not. */
-function missingFrom(text: string, answers = RULE.answers) {
-  const { first: one, second, before } = tables();
-  const lines = text.split('\n');
-  const rows = QUESTIONS.flatMap((question) =>
-    answers[question].map(({ answer, words: said, mustGet, mustNot }) => {
-      const reason = answer.startsWith('no-claim: ');
-      const name = reason ? answer.slice(10) : answer;
-      const parts = [
-        `| \`${name}\` | ${reason ? said.slice(10) : said} | `,
-        `| \`${mustGet}\` | \`${mustNot}\` |`,
-      ];
-      return { name: `${question} ${answer}`, parts };
-    }),
+/** The tables that are not in the page, whole and with nothing more, as the data gives them. */
+const missingFrom = (text: string, rule = RULE) =>
+  Object.entries(tablesOf(rule)).flatMap(([name, lines]) =>
+    text.includes(`\n\n${lines.join('\n')}\n\n`) ? [] : [name],
   );
-  return [
-    ...[...one, ...second, ...before].filter((line) => !lines.includes(line)),
-    ...rows
-      .filter(
-        ({ parts }) => !lines.some((l) => parts.every((p) => l.includes(p))),
-      )
-      .map(({ name }) => name),
-  ];
-}
 
 test('every answer has a case that must get it and one that must not', () => {
   expect(problemsOf(RULE.answers, RULE.cases)).toEqual([]);
   expect(new Set(RULE.cases.map((c) => c.id)).size).toBe(RULE.cases.length);
 });
 
-test('the page has the same words and the same cases', () => {
+test('the page has the tables of the data', () => {
   expect(missingFrom(page)).toEqual([]);
-  expect(page.match(/^\| `[^`]+` \| [\d /]+ \| [\d /]+ \|/gm)).toHaveLength(
-    RULE.cases.length,
-  );
 });
 
 test.each(RULE.cases)('$id', (c) => {
@@ -372,13 +379,18 @@ test('a broken table is noticed', () => {
   expect(problemsIn(eleven, 0)).toEqual([
     'money: R06 does not say no-claim: below-floor',
   ]);
-  // A page left behind: other words, and another number in a case.
-  expect(missingFrom(page.replace('| harms |', '| does harm |'))).toEqual([
-    'first harms',
+  // A page left behind: words, a condition, a number, or an answer too many.
+  const left = (from: string, to: string) => {
+    expect(page).toContain(from);
+    return missingFrom(page.replace(from, to));
+  };
+  expect(left('| harms |', '| does harm |')).toEqual(['answers:first']);
+  expect(left('5 × cost of F > 4', '5 × cost of F ≥ 4')).toEqual(['reasons']);
+  expect(left('| 51 of 1,024 |', '| 400 of 1,024 |')).toEqual(['numbers']);
+  expect(left('\n| 10 | ', '\n| 10 | `new` |\n| 10 | ')).toEqual([
+    'answers:first',
   ]);
-  expect(missingFrom(page.replace('| 59 / 59 |', '| 58 / 58 |'))).toHaveLength(
-    1,
-  );
+  expect(left('| 59 / 59 |', '| 58 / 58 |')).toHaveLength(1);
 });
 
 test('what the reader answers today is written down before it changes', () => {

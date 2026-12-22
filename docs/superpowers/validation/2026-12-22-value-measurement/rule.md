@@ -17,14 +17,14 @@ H gets no answer: only its numbers are shown.
 ## What the rule receives
 
 - **Runs.** Each has a project, a team, a number from 1 to 5, and the number of its block. A project has exactly five runs of each team, or fewer if some are missing.
-- **Blocks.** Run *k* of a team is in block 2*k* − 1 in the first project and in block 2*k* in the second. So run *k* of F and run *k* of P in the same project are in the same block. Any other block number is refused.
+- **Blocks.** Run *k* of a team is in block 2*k* − 1 in the first project and in block 2*k* in the second. The first project is project A of the signed pre-registration, which is also the first in the list of rules. So run *k* of F and run *k* of P in the same project are in the same block. Any other block number is refused.
 - **Rules in force**, by project: one list after the build and one at the end. A rule in both lists is **kept**. A rule only in the second is new or altered.
 - **Scores.** For each run, whether it obeys each rule in force after the build, and at the end.
-- **Sessions** of each run: cost in US$, and whether the time limit cut it. For a cut session, only a part of the cost was measured.
+- **Sessions** of each run: cost in US$, and whether that cost was measured only in part (in the records, `cutByTime`).
 - **Findings**: runs in which the second reader confirmed what the first one found (section 6 of the design).
 - **Lost attempts**: what was spent in runs that were lost and started again.
 
-Everything is read twice. In the **official** reading, a run with a confirmed finding obeys no rule at both stages. In the other, findings change nothing. The answers and the counts come out for both; only two counts are the same in both: the confirmed findings, and the dead runs, which use the scores of the judge.
+Everything is read twice. In the **official** reading, a run with a confirmed finding obeys no rule at both stages. In the other, findings change nothing. The answers and the counts come out for both; what does not depend on the scores is the same in both, and so are the confirmed findings and the dead runs, which use the scores of the judge.
 
 ## Words with an exact meaning
 
@@ -36,13 +36,13 @@ Everything is read twice. In the **official** reading, a run with a confirmed fi
 - **X wins** (against Y): count the half duels of X in the real result, adding both projects. Count them again in each of the 1,024 swaps. X wins if **at most 51** of the 1,024 counts are equal to the real one or higher *(proposed, Q5)*. The real one is always among them.
 - **X wins with the head start**: the same, after adding 10 points to **every real score of X, before the swaps**. A score may pass 100.
 - **Finished system**: a run with every rule right after the build **and** every rule right at the end *(proposed, Q1)*. In the official reading, a run with a confirmed finding is never finished.
-- **Cost of a team**: the sum of all the sessions of its ten runs. Each session is rounded to the nearest billionth of a dollar, so the sums are exact. The cost of lost attempts is not in it. **Cut**: at least one session of the team was cut by time, so its real cost is this or more.
+- **Cost of a team**: the sum of all the sessions of its ten runs. Each session is rounded to the nearest billionth of a dollar (a half goes up), so the sums are exact. The cost of lost attempts is not in it. The cost was **measured only in part** if that is so for at least one session of the team: the time limit cut it, or the record of its use is not whole. Then the real cost is this or more.
 
 All comparisons are exact, with no rounding before a decision. "At most", "at least" and "or more" include the limit; "less than", "more than" and "below" do not.
 
 ## The numbers
 
-Each is in one place in the code (`VALUE_READING`), so that the owner can change it.
+Each will be in one place in the code (`VALUE_READING`, when #384 ends), so that the owner can change it. One more choice has no number: to be cheaper, F finishes **no fewer** systems than S *(proposed, Q4)*.
 
 | Number | Value | Where it is used | Origin |
 | --- | --- | --- | --- |
@@ -51,12 +51,11 @@ Each is in one place in the code (`VALUE_READING`), so that the owner can change
 | ceiling of P | 85% | no room | *(proposed)* design, section 4 |
 | cost of F | at most 80% of S | cheaper | *(proposed)* design, section 4 |
 | finished systems of F | at least 4 of 5 in each project | cheaper | *(proposed, Q3)* |
-| finished systems of F | no fewer than S | cheaper | *(proposed, Q4)* |
 | difference of the Sonnet share | more than 15 points | a note | *(proposed)* design, section 4 |
 | dead run | 10% of the rules or less at the end | a count | *(proposed)* what the design accepts for an empty system |
 | difference of lost attempts | more than 1 | a note | *(proposed)* R04, B.5 |
 
-Three smaller choices of the ADR are here for approval: F must lose less than 10 points in **each** project to be cheaper; a total cost of zero means "not measured"; one session of F cut by time stops the money claim.
+Three smaller choices of the ADR are here for approval: F must lose less than 10 points in **each** project to be cheaper; a total cost of zero means "not measured"; one session of F with its cost measured only in part stops the money claim.
 
 ## The answers
 
@@ -81,9 +80,9 @@ In this table the gain is F minus P.
 | 9 | `small-gain` | a small gain, of less than 10 points on average | F wins and the gain is above zero | `fp-one-more` | `fp-equal` | 0 to 13% |
 | 10 | `no-gain` | no gain of 10 points or more on average | anything else | `fp-equal` | `fp-one-more` | 0 to 87% |
 
-The words of line 2 follow from its condition: P can only win with the head start if, counting ties as half, F is less than 10 points ahead in more than half of the duels.
+The words of line 2 follow from its condition: P can only win with the head start if, counting ties as half, F is less than 10 points ahead in more than half of the duels (a duel with exactly 10 points between them is the tie). So F is at most 10 points ahead in most of them.
 
-**What is supposed:** the judge is right; the order of the runs was drawn *(Q5)*; one run does not change the next; F and P lose runs alike. The reader cannot check these. Then, if F were never better than P in any place of the order, "helps" would come out in at most 5% of campaigns; "helps" or "harms" together, when there is no difference at all, in at most 10%. This is about "never better", not about "equal on average": with equal averages and unequal shapes, R06 found up to 15%. A sentence about a size also needs the average to agree with it *(proposed, Q6)*.
+**What is supposed:** the judge is right; the order of the runs was drawn *(Q5)*; one run does not change the next; F and P lose runs alike; the readers look for findings in both alike. The reader cannot check these. Then, if F were never better than P in any place of the order, "helps" would come out in at most 5% of campaigns; "helps" or "harms" together, when there is no difference at all, in at most 10%. This is about "never better", not about "equal on average": with equal averages and unequal shapes, R06 found up to 15%. A sentence about a size also needs the average to agree with it *(proposed, Q6)*.
 
 ### quality: F against S
 
@@ -92,7 +91,7 @@ In this table the gain is F minus S.
 | Order | Answer | Words | Condition | Must get | Must not | How often |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `inconclusive/missing-run` | inconclusive: some runs are missing | F or S has fewer than ten runs | `fs-missing-s` | `fs-equal` | not simulated |
-| 2 | `inconclusive/few-runs` | inconclusive: a few runs carry the gain, and in most duels F is at most 10 points ahead | F wins, the gain is 10 or more, no project has a gain below zero, **and** S wins with the head start | `fs-few` | `fs-ten` | never seen |
+| 2 | `inconclusive/few-runs` | inconclusive: a few runs carry the gain, and in most duels F is at most 10 points ahead | F wins, the gain is 10 or more, no project has a gain below zero, **and** S wins with the head start | `fs-few` | `fs-ten` | 0%: none in 40,000 |
 | 3 | `better` | better, by 10 points or more on average | F wins, the gain is 10 or more, and no project has a gain below zero | `fs-ten` | `fs-59` | 0 to 41% |
 | 4 | `inconclusive/projects-disagree` | inconclusive: the projects disagree, because F averages less than S in one of them | F wins and the gain is 10 or more | `fs-disagree` | `fs-few` | 0 to 0.2% |
 | 5 | `slightly-better` | better, by less than 10 points on average | F wins and the gain is above zero | `fs-59` | `fs-ten` | 0 to 7% |
@@ -107,13 +106,13 @@ In this table the gain is F minus S.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `no-claim/missing-run` | no claim: some runs are missing | F or S has fewer than ten runs | `fs-missing-s` | `T08-80` | not simulated |
 | 2 | `no-claim/cost-not-measured` | no claim: a total cost of zero means that it was not measured | the cost of F is zero, or the cost of S is zero | `T07-s-zero` | `fs-one-cent` | not simulated |
-| 3 | `no-saving` | no saving: F costs the same as S or more, and finished no more systems | S is not cut, F costs the same as S or more, and F finished no more systems than S | `fs-same-price` | `fs-one-cent-less` | 0 to 61%; 0 when F costs less |
+| 3 | `no-saving` | no saving: F costs the same as S or more, and finished no more systems | the cost of S was measured whole, F costs the same as S or more, and F finished no more systems than S | `fs-same-price` | `fs-one-cent-less` | 0 to 61%; 0 when F costs less |
 | 4 | `nothing-finished` | nothing finished to compare | F and S finished no system | `T03` | `fs-only-f` | 0 to 100% |
 | 5 | `only-F-finished` | only F finished systems | S finished no system | `fs-only-f` | `fs-one-each` | 0 to 25% |
 | 6 | `only-S-finished` | only S finished systems | F finished no system | `fs-only-s` | `fs-one-each` | 0 to 25% |
-| 7 | `no-claim/f-cut` | no claim: a session of F was cut by time, so F may have cost more | F is cut | `T10-f-cut` | `T10-s-cut` | not simulated |
-| 8 | `cheaper` | cheaper per finished system | none of the four conditions below is true | `T08-80` | `T08-80.01` | never seen |
-| 9 | `no-claim:` and the conditions | no claim: and the words of each condition that is true, in this order, with `; ` between them | at least one of the four conditions below is true | | | 0 to 88% |
+| 7 | `no-claim/cost-in-part` | no claim: the cost of a session of F was measured only in part, so F may have cost more | the cost of F was measured only in part | `T10-f-cut` | `T10-s-cut` | not simulated |
+| 8 | `cheaper` | cheaper per finished system | none of the four conditions below is true | `T08-80` | `T08-80.01` | 0%: none in 40,000 |
+| 9 | `no-claim:` and the conditions | no claim: and the words of each condition that is true, in this order, with `; ` between them | at least one of the four conditions below is true | see below | see below | 0 to 88% |
 
 The four conditions of the last two lines:
 
@@ -124,27 +123,27 @@ The four conditions of the last two lines:
 | `below-floor` | F finished fewer than 4 of 5 systems in a project | in at least one project *(proposed, Q3)* | `T11` | `fs-floor-met` |
 | `ten-below` | F averages 10 points or more below S in a project | the gain is −10 or less in at least one project | `fs-ten-below` | `fs-nine-below` |
 
-**What is supposed:** the costs were measured. "Cheaper" is about these ten runs of each team and is not a forecast. It implies that a finished system of F cost at most 80% of one of S: F cost at most 80% in all and finished at least as many. A cut session of S does not stop it, because the real cost of S can only be higher.
+**What is supposed:** the costs were measured. "Cheaper" is about these ten runs of each team and is not a forecast. It implies that a finished system of F cost at most 80% of one of S: F cost at most 80% in all and finished at least as many. A cost of S measured only in part does not stop it, because the real cost of S can only be higher.
 
-**Expect silence.** At the difficulty that the design aims at, almost no run finishes a system. In the 8 situations "cheaper" never came out in 5,000 campaigns each, and with both teams at 60% "nothing finished to compare" came out in all of them. R06 found "cheaper" in 63% of campaigns when each team finishes 9 runs in 10 and F costs 70%.
+**Expect silence.** At the difficulty that the design aims at, almost no run finishes a system. In the 8 situations, 5,000 campaigns each, "cheaper" never came out, though in the easiest one it is possible (about 2 in 10,000), and with both teams at 60% "nothing finished to compare" came out in all of them. R06 found "cheaper" in 63% of campaigns when each team finishes 9 runs in 10 and F costs 70%.
 
 ## What is printed with the answers
 
-Without the numbers, an answer says too much. The words never say "proved".
+Without the numbers, an answer says too much. What follows is in the text of the answer or in the data next to it, and the averages are always in the text. The words never say "proved".
 
 - **If a run is missing**, only how many runs each of the two teams has. No average, duel, swap or cost of that comparison is printed.
-- **first and quality:** both averages and the gain, in the two projects together and in each; duels won, tied and lost; the number of the 1,024 swaps for each team, never without the averages; the worst run, the spread (standard deviation, with n − 1) and the dead runs of each team. In **quality**, the cost of F next to that of S too.
+- **first and quality:** both averages and the gain, in the two projects together and in each; duels won, tied and lost; the number of the 1,024 swaps for each team, never without the averages; the worst run and the spread of each team in each project (standard deviation of its five runs, with n − 1), and its dead runs. In **quality**, the cost of F next to that of S too.
 - **After "helps", "a small gain" and "harms":** "in these two projects together", and the chance that goes with the count *n* of the winner: if the order was drawn, a result this good for it would come up by luck with a chance of at most *n* in 1,024.
-- **money:** finished systems of each team (of 5 in each project, of 10 in all); the cost of a run and of a finished system, in each project and in all; the averages; what the lost attempts cost, apart. It says "equivalent API price, not what a subscription charges", and that no error rate is promised. A cost of a cut team is printed as "at least".
+- **money:** finished systems of each team (of 5 in each project, of 10 in all); the cost of a run and of a finished system, in each project and in all; the averages; what the lost attempts cost, apart. It says "equivalent API price, not what a subscription charges", and that no error rate is promised. A cost measured only in part is printed as "at least". With no finished system in a project, the cost of a finished one there is "none".
 - **Note on Sonnet:** if the average share of the code of F that came from Sonnet and that of P differ by more than 15 points, the first answer says which of the two had more.
-- **Note on lost attempts:** if F and P lost a different number of attempts, and the difference is more than 1, the first answer says that the chance above may not hold.
+- **Note on lost attempts:** if F and P lost a different number of attempts, and the difference is more than 1, the first answer says that the chance of a wrong answer may be more than 5%.
 - **Rounding** is only for the eye: two decimals, or more if two would show a number on the wrong side of a limit (9.996 is not printed as 10.00 next to "less than 10 points").
 
-**Counts for each run and team, with no limit:** complete after the build; complete at the end; finished (both); confirmed findings; dead runs; missing runs; lost attempts. The last four are shown apart, because they are different things. These counts are shown even if runs are missing, but no average is. And the kept rules: how many could break (right after the build), how many of those broke (wrong at the end), and how many of **all** the kept rules are right at the end. If none could break, it says that preservation was not tested. The number of breaks is a floor: if an altered rule has a part that did not change, and nobody wrote that part as a rule of its own, its break does not show.
+**Counts for each run and team, with no limit:** complete after the build; complete at the end; finished (both); confirmed findings; dead runs; missing runs; lost attempts. The last four are shown apart, because they are different things. These counts are shown even if runs are missing, but no average is. And the kept rules: how many could break (right after the build), how many of those broke (wrong at the end), and how many of **all** the kept rules are right at the end. A rule counts once for each run. In the official reading, all rules of a run with a confirmed finding count as wrong at both stages. If none could break, it says that preservation was not tested. The number of breaks is a floor: if an altered rule has a part that did not change, and nobody wrote that part as a rule of its own, its break does not show.
 
 - **A finding:** F and S finish all their ten runs, F at 70% of the cost, and one run of F in the second project has a confirmed finding. Official: that run counts as 0 points and is not finished, so the averages of F are 100 and 80, F finished 9 systems and S 10, and money is `no-claim: fewer-finished, ten-below`. Without the findings: `cheaper`.
 - **T12:** F has ten runs complete at the end. In one run of each project a rule was wrong after the build. So: 8 complete after the build, 10 at the end, **8 finished**.
-- **T13:** rule K is kept, and is right after the build and wrong at the end. Rule A is in force only after the build and A2 only at the end, and A2 is wrong. So: 1 kept rule could break, **1 broke**, 0 are right at the end, and **1 new or altered rule is wrong**.
+- **T13**, one run: rule K is kept, and is right after the build and wrong at the end. Rule A is in force only after the build and A2 only at the end, and A2 is wrong. So: 1 kept rule could break, **1 broke**, 0 are right at the end, and **1 new or altered rule is wrong**.
 
 ## What is refused
 
@@ -152,9 +151,9 @@ The reading stops, and gives no answer at all, on: a number of projects other th
 
 ## The cases
 
-Points at the end, in percent. `60 / 50` means that all five runs of the first project have 60 and those of the second 50. If nothing else is said: every rule right after the build, no finding, each run of F costs US$ 0.70 and each run of S US$ 1.00. Each project has 100 rules, all of them kept. A team that a case does not name has 50 in every run. Which run is missing, or which session is cut, changes nothing.
+Points at the end, in percent. `60 / 50` means that all five runs of the first project have 60 and those of the second 50. If nothing else is said: every rule right after the build, no finding, each run of F costs US$ 0.70 and each run of S US$ 1.00. Each project has 100 rules, all of them kept. A team that a case does not name has 50 in every run. Which run is missing, or which session was measured only in part, changes nothing.
 
-T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-cut` and `T10-s-cut`; T13 is above.
+T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-cut` and `T10-s-cut`; T13 and the example of a finding are above; the tests of #382 run them.
 
 ### F against P
 
@@ -181,6 +180,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fp-eight-twice` | 58 / 58 | 50 / 50 |  | `small-gain` |
 | `fp-room-86` | 86 / 86 | 86 / 86 |  | `inconclusive/no-room` |
 | `fp-room-85` | 85 / 85 | 85 / 85 |  | `no-gain` |
+| `fp-room-far-below` | 0 0 86 86 86 / 0 0 86 86 86 | 86 / 86 |  | `inconclusive/no-room` |
 | `fp-equal` | 50 / 50 | 50 / 50 |  | `no-gain` |
 | `fp-one-more` | 51 / 51 | 50 / 50 |  | `small-gain` |
 | `fp-opposite` | 56 48 60 52 48 / 68 72 60 62 60 | 64 66 66 58 62 / 52 54 54 54 58 |  | `no-gain` |
@@ -213,16 +213,16 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fs-same-price` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S | `no-difference-shown` | `no-saving` |
 | `fs-one-cent-less` | 100 / 100 | 100 / 100 | a run costs US$ 0.99 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: above-80` |
 | `fs-same-price-one-more` | 100 / 100 | 92 100 100 100 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S | `no-difference-shown` | `no-claim: above-80` |
-| `fs-same-price-s-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; a session of S was cut by time | `no-difference-shown` | `no-claim: above-80` |
-| `fs-dearer-and-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; a session of F was cut by time | `no-difference-shown` | `no-saving` |
+| `fs-same-price-s-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; the cost of a session of S was measured only in part | `no-difference-shown` | `no-claim: above-80` |
+| `fs-dearer-and-cut` | 100 / 100 | 100 / 100 | a run costs US$ 1.00 with F and US$ 1.00 with S; the cost of a session of F was measured only in part | `no-difference-shown` | `no-saving` |
 | `fs-only-f` | 100 / 100 | 98 / 98 |  | `slightly-better` | `only-F-finished` |
 | `fs-only-s` | 98 / 98 | 100 / 100 |  | `worse` | `only-S-finished` |
 | `fs-one-each` | 100 98 98 98 98 / 98 | 100 / 100 |  | `worse` | `no-claim: fewer-finished, below-floor` |
 | `T09` | 50 100 100 100 100 / 100 | 100 / 100 |  | `no-difference-shown` | `no-claim: fewer-finished, ten-below` |
 | `fs-ten-below` | 0 100 100 100 100 / 100 | 50 100 100 100 100 / 100 |  | `no-difference-shown` | `no-claim: ten-below` |
 | `fs-nine-below` | 1 100 100 100 100 / 100 | 50 100 100 100 100 / 100 |  | `no-difference-shown` | `cheaper` |
-| `T10-f-cut` | 100 / 100 | 100 / 100 | a session of F was cut by time | `no-difference-shown` | `no-claim/f-cut` |
-| `T10-s-cut` | 100 / 100 | 100 / 100 | a session of S was cut by time | `no-difference-shown` | `cheaper` |
+| `T10-f-cut` | 100 / 100 | 100 / 100 | the cost of a session of F was measured only in part | `no-difference-shown` | `no-claim/cost-in-part` |
+| `T10-s-cut` | 100 / 100 | 100 / 100 | the cost of a session of S was measured only in part | `no-difference-shown` | `cheaper` |
 | `T11` | 92 92 100 100 100 / 100 | 92 92 100 100 100 / 100 |  | `no-difference-shown` | `no-claim: below-floor` |
 | `fs-floor-met` | 92 100 100 100 100 / 100 | 92 100 100 100 100 / 100 |  | `no-difference-shown` | `cheaper` |
 | `T12` | 100 / 100 | 100 / 100 | in 1 run of F in each project, one rule wrong after the build | `no-difference-shown` | `no-claim: fewer-finished` |
@@ -250,7 +250,7 @@ The words of `value-reading.ts` at `2300ec6`, before this table, for the same ca
 | `T08-80` | worth it | `no-difference-shown`, `cheaper` |
 | `T08-80.01` | not shown | `no-difference-shown`, `no-claim: above-80` |
 | `T09` | worth it | `no-difference-shown`, `no-claim: fewer-finished, ten-below` |
-| `T10-f-cut` | not shown | `no-difference-shown`, `no-claim/f-cut` |
+| `T10-f-cut` | not shown | `no-difference-shown`, `no-claim/cost-in-part` |
 | `T10-s-cut` | worth it | `no-difference-shown`, `cheaper` |
 | `T11` | worth it | `no-difference-shown`, `no-claim: below-floor` |
 | `T12` | worth it | `no-difference-shown`, `no-claim: fewer-finished` |
@@ -261,11 +261,12 @@ A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced
 
 | What | How | Result |
 | --- | --- | --- |
-| Every answer has a case that must get it, and a close one that must not | each case runs | 62 cases |
+| Every answer has a case that must get it, and a close one that must not | each case runs | 63 cases |
 | Each valid input gets one answer | the conditions are written apart, each with no "otherwise" and no order, and exactly one is true | 4,000 drawn campaigns, 1,296 counts of finished systems at 5 prices |
-| No words come next to numbers that deny them | for each answer, what its words say about the numbers is checked | the same campaigns |
-| The table can fail | a contradiction, an answer that never comes out, a missing floor and an outdated table are each noticed | 5 broken versions |
-| It is enough by itself | a new agent wrote the rule reading only this page, and it was compared with the rule of R06 | every case right, and no difference in 1,500 drawn campaigns; the places where it had to guess were then written here |
+| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer, and checked | the same campaigns |
+| The table can fail | a contradiction, an answer that never comes out, a missing floor and an outdated table are each noticed | 8 broken versions |
+| The page and the data are the same | the tables of numbers, answers and cases are written from the data, whole; a test compares them. It does not understand the conditions in words: that they mean what the test and the code do is what the owner, the reviewers and the next line check | every row |
+| It is enough by itself | a new agent wrote the rule reading only this page, and it was compared with the rule of R06 | every case right in its first run, and no difference in 3,000 drawn campaigns. It said where it had to guess, and what matters of that is now written here |
 
 This is "checked in these cases", not a proof for every input. No solver was used here; one that does not answer in time would prove nothing. **If a number or a condition changes, all of this has to run again**, and the owner approves the changed words again.
 
@@ -273,7 +274,8 @@ This is "checked in these cases", not a proof for every input. No solver was use
 
 - It does not say that the rule is the right one, or that the framework helps.
 - Improving one run of F can, rarely, take away "helps": 54 times in 36,005 in R06. It comes from counting duels in swaps.
-- `harms` and `worse` have no minimum size: 1.2 points are enough if they are steady. The size is printed.
-- `helps` can come with no gain in one project (`fp-one-project`), and `no-gain` with a project 10 points above and another 10 below (`fp-opposite`). The projects are printed.
+- `harms` and `worse` have no minimum size: a steady loss under 1 point is enough. The size is printed.
+- `inconclusive/no-room` can come next to a large loss, if the loss is not steady: in `fp-room-far-below` F averages 34 points less. The same shape with P below 85% gives `no-gain`. This is the rule of R06; the owner may prefer another answer.
+- `helps` can come with no gain in one project (`fp-one-project`), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` with F ahead in one project and far behind in the other. The projects are printed.
 - `cheaper` may be true of the two projects together and not of one of them. The cost by project is printed.
 - The run that dies early is cheap, and can help its team to look cheaper. Dead runs are printed.
