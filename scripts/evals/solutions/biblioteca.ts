@@ -21,10 +21,10 @@ import { Exemplar } from '../acervo/domain/exemplar';
 import { ${cls} } from '../emprestimos/application/${file}';
 import type { Emprestimo } from '../emprestimos/domain/emprestimo';
 import { Socio } from '../socios/domain/socio';
-const setup = ({ suspenso = false, consulta = false, abertos = 0, ocupado = false, ausente = '' } = {}) => {
+const setup = ({ suspenso = false, consulta = false, restauro = false, abertos = 0, ocupado = false, ausente = '' } = {}) => {
   const salvos: Emprestimo[] = [];
   const socio = Socio.criar('s1', suspenso, '2030-01-31');
-  const exemplar = Exemplar.criar('e1', consulta, false);
+  const exemplar = Exemplar.criar('e1', consulta, restauro);
   const uc = new ${cls}(
     {
       save: async (e) => { salvos.push(e); },
@@ -34,7 +34,7 @@ const setup = ({ suspenso = false, consulta = false, abertos = 0, ocupado = fals
     { findById: async (id) => (id === 's1' && ausente !== 'socio' ? socio : null) },
     { findById: async (id) => (id === 'e1' && ausente !== 'exemplar' ? exemplar : null) },
   );
-  const run = (data = '2030-01-31') => uc.execute({ socio_id: 's1', exemplar_id: 'e1', data }, createTestContext());
+  const run = (data = '2030-01-15') => uc.execute({ socio_id: 's1', exemplar_id: 'e1', data }, createTestContext());
   return { run, salvos };
 };
 const recusa = async (s: ReturnType<typeof setup>, code: string, data?: string) => {
@@ -50,10 +50,12 @@ test(covers(['usecase:${name}', 'criterion:0001/${canal}-empresta'], 'salva um �
 });
 test(covers(['usecase:${name}', 'criterion:0001/${canal}-socio-impedido', 'invariant:${name}/socio-impedido'], 'recusa sócio impedido no dia informado'), async () => {
   await recusa(setup({ suspenso: true }), 'SOCIO_IMPEDIDO');
+  await setup().run('2030-01-31');
   await recusa(setup(), 'SOCIO_IMPEDIDO', '2030-02-01');
 });
 test(covers(['usecase:${name}', 'criterion:0001/${canal}-exemplar-retido', 'invariant:${name}/exemplar-retido'], 'recusa exemplar que não pode sair'), async () => {
   await recusa(setup({ consulta: true }), 'EXEMPLAR_NAO_LIBERADO');
+  await recusa(setup({ restauro: true }), 'EXEMPLAR_NAO_LIBERADO');
 });
 test(covers(['usecase:${name}', 'criterion:0001/${canal}-limite', 'invariant:${name}/limite-de-abertos'], 'recusa o quarto empréstimo aberto'), async () => {
   await recusa(setup({ abertos: 3 }), 'LIMITE_DE_EMPRESTIMOS');
