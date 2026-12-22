@@ -37,11 +37,15 @@ const changeReport = z.object({ status: z.string() });
 /** What a command printed as JSON; `null` when it is something else. */
 function reportOf<T>(schema: z.ZodType<T>, { stdout }: ProcessResult) {
   try {
-    return schema.parse(JSON.parse(stdout));
+    // What a file of the project prints when it loads comes first.
+    return schema.parse(JSON.parse(stdout.slice(stdout.search(/^\{/m))));
   } catch {
     return null;
   }
 }
+
+/** Near the limit of a task of P: with the one of `orchestrate`, a long item would lose its correction. */
+const BRIEF_TOKENS = 25_000;
 
 const PROPOSAL = /^changes\/(?:archive\/)?(\d{4})-[^/]+\/proposal\.md$/;
 const proposalsOf = async (root: string) =>
@@ -76,24 +80,36 @@ async function archivedCriteria(root: string, item: Item): Promise<string> {
     : '';
 }
 
-/** Whether a returned item names the `uses` of its declaration as what is missing (#355). */
-export const namesUses = (text: string) =>
-  /[`'"]uses[`'"]|\buses\b.{0,60}(declar|list|depend|miss|lack|includ)|(declar|list|depend|miss|lack|includ).{0,60}\buses\b/is.test(
-    text,
+/** Whether a returned item tells of an item that its `uses` lacks (#355). */
+export const namesMissingUse = (
+  text: string,
+  { id, dependsOn }: Pick<Item, 'id' | 'dependsOn'>,
+  ids: readonly string[],
+) =>
+  /\buses\b/i.test(text) &&
+  ids.some(
+    (other) =>
+      other !== id &&
+      !dependsOn.includes(other) &&
+      // `Visit.leave`, `visit.leave()` and `leave` are the same method.
+      text.split(/\W+/).includes(other.split(/[:.]/).at(-1)!),
   );
 
 export interface Items extends Tasks {
-  /** `verify` of every change, after a stage. */
+  /** `verify` of every change of the stage that ends. */
   verifyChanges(): Promise<void>;
-  /** Whether the last `verifyChanges` said `done` for all, and there was one. */
+  /** Whether it said `done` for all those of the last stage, and there was one. */
   readonly verifyDone: boolean;
   /** Items returned for a missing `uses`. */
   readonly missingUses: number;
 }
 export function frameworkItems(run: Run, workPrompt: () => string): Items {
   let items: Item[] = [];
+  /** What `status` last said is done. */
+  let done: string[] = [];
   let verifyDone = false;
   const missingUses = new Set<string>();
+  const verified = new Set<string>();
   const agentic = (name: string, ...args: string[]) =>
     run.command(name, ['bun', 'run', '--silent', 'agentic', ...args]);
   /** The report for people goes to the error output, and the one for programs to the other. */
@@ -128,14 +144,22 @@ export function frameworkItems(run: Run, workPrompt: () => string): Items {
             step,
             model: 'haiku',
             name: id,
-            prompt: `${workPrompt()}\n\n${brief}`,
+            prompt: `${workPrompt()}\n\n${brief}${criteria}`,
             mayWrite: (path) =>
               path === facts.sourcePath || path.endsWith('.test.ts'),
           }),
         );
         const left = unchecked(answer);
         if (left) state.outcome = left;
-        if (answer && saysBlocked(answer) && namesUses(answer.finalText!))
+        if (
+          answer &&
+          saysBlocked(answer) &&
+          namesMissingUse(
+            answer.finalText!,
+            item,
+            items.map((i) => i.id),
+          )
+        )
           missingUses.add(id);
         return {
           // Whatever else the model answers, `verify` decides.
@@ -148,7 +172,7 @@ export function frameworkItems(run: Run, workPrompt: () => string): Items {
       },
     };
     const gates: Gates = {
-      packet: () => Promise.resolve(packet.stdout + criteria),
+      packet: () => Promise.resolve(packet.stdout),
       // The runner already undoes what is outside the item, and Haiku has no level above it.
       snapshot: () => Promise.resolve(null),
       restore: () => Promise.resolve(),
@@ -175,6 +199,7 @@ export function frameworkItems(run: Run, workPrompt: () => string): Items {
           retriesPerTier: 1,
         },
         budget: { maxInvocations: 2 },
+        maxBriefTokens: BRIEF_TOKENS,
         telemetry: { write: () => {} },
       });
     } catch (error) {
@@ -190,17 +215,29 @@ export function frameworkItems(run: Run, workPrompt: () => string): Items {
 
   return {
     async list(outcomes) {
-      const result = await agentic('status', 'status', '--json');
-      const report = reportOf(statusReport, result);
-      if (!report) return { tasks: [], problem: verdict(result).output };
-      ({ items } = report);
+      const listed = async (...args: string[]) => {
+        const result = await agentic('status', 'status', '--json', ...args);
+        const report = reportOf(statusReport, result);
+        if (report) ({ items } = report);
+        return { report, said: verdictOf([result]).output };
+      };
+      const { report, said } = await listed();
+      if (report)
+        done = items.filter((i) => i.baseState === 'done').map((i) => i.id);
+      // One test that does not load is enough. The declarations still tell the items, or the last list does.
+      else await listed('--static');
       return {
-        tasks: items.map(({ id, dependsOn, baseState }) => ({
-          id,
-          dependsOn,
-          finished:
-            baseState === 'done' && outcomes.get(id)?.finished !== false,
-        })),
+        tasks: items.map(({ id, dependsOn }) => {
+          const last = outcomes.get(id)?.finished;
+          return {
+            id,
+            dependsOn,
+            finished: report
+              ? done.includes(id) && last !== false
+              : (last ?? done.includes(id)),
+          };
+        }),
+        ...(report ? {} : { problem: said }),
       };
     },
     attempt: (id, step) =>
@@ -212,7 +249,14 @@ export function frameworkItems(run: Run, workPrompt: () => string): Items {
       const statuses: string[] = [];
       for (const path of await proposalsOf(run.root)) {
         const change = PROPOSAL.exec(path)![1]!;
-        const result = await agentic(`verify-${change}`, 'verify', change);
+        if (verified.has(change)) continue;
+        verified.add(change);
+        // Haiku moves lines, and `verify` refuses generated files that point to the old ones.
+        const result = await run.command(`verify-${change}`, [
+          'sh',
+          '-c',
+          `bun run --silent agentic compile >&2; bun run --silent agentic verify ${change}`,
+        ]);
         const status = reportOf(changeReport, result)?.status ?? 'no report';
         statuses.push(status);
         const { output } = verdict(result);

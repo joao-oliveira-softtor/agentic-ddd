@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ScriptedAction } from '../scripts/evals/adapters/scripted';
-import { namesUses } from '../scripts/evals/value-items';
+import { namesMissingUse } from '../scripts/evals/value-items';
 import { parseTask } from '../scripts/evals/value-plan';
 import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
@@ -193,13 +193,19 @@ const framework: ArmFixture = {
 describe('what the models write', () => {
   test.each([
     ['`uses` does not list method:Visit.first', true],
-    ['The declaration has no "uses" for it.', true],
-    ['method:Visit.first is not listed in uses', true],
-    ['Falta method:Visit.first em `uses`.', true],
+    ['Falta `visit.first()` em uses.', true],
+    ['method:Visit.leave is in `uses`, and has no body.', false],
     ['The body uses a plate that nobody gives.', false],
-    ['no plate', false],
-  ])('a return that names the declaration: %j', (text, named) => {
-    expect(namesUses(text)).toBe(named);
+    ['usecase:enter lacks its uses', false],
+    ['method:Visit.first throws', false],
+  ])('a return that names a missing use: %j', (text, named) => {
+    expect(
+      namesMissingUse(
+        text,
+        { id: 'usecase:enter', dependsOn: ['method:Visit.leave'] },
+        ['usecase:enter', 'method:Visit.first', 'method:Visit.leave'],
+      ),
+    ).toBe(named);
   });
   const IDS = ['01-cars', '01-cars-and-more', '02-fees', 'method:Visit.leave'];
   test.each([
@@ -649,6 +655,14 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         script.map((text) => act(text)),
         { arm: 'F' },
       );
+    const verified = async ({ outDir }: Played) =>
+      (await readFile(join(outDir, 'verify.jsonl'), 'utf8'))
+        .trim()
+        .split('\n')
+        .map((line) => {
+          const v = JSON.parse(line) as Record<string, string>;
+          return [v.stage, v.change, v.status];
+        });
     const blocked = (why: string) =>
       `echo '${JSON.stringify({ status: 'blocked', findings: [why] })}'`;
 
@@ -686,15 +700,8 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         expect(newest).toBeGreaterThan(0);
         expect(again.indexOf('criterion:0001/parked')).toBeGreaterThan(newest);
         expect(again).not.toContain('criterion:0002/seen');
-        const verified = (
-          await readFile(join(played.outDir, 'verify.jsonl'), 'utf8')
-        )
-          .trim()
-          .split('\n')
-          .map((line) => JSON.parse(line) as Record<string, string>);
-        expect(verified.map((v) => [v.stage, v.change, v.status])).toEqual([
+        expect(await verified(played)).toEqual([
           ['build', '0001', 'done'],
-          ['change', '0001', 'done'],
           ['change', '0002', 'needs-human'],
         ]);
         expect(recordOf(played)).toMatchObject({
@@ -706,31 +713,64 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       WORK_TIMEOUT_MS,
     );
     test(
-      'the record counts the items returned for a missing `uses`, and says when every change is done',
+      'the record counts the items returned for a missing `uses`, and says when the last change is done',
       async () => {
-        const uses = blocked('`uses` does not list method:Visit.first');
         const played = await run(
           prepare.replace(NO_TYPECHECK, ''),
           solve(first),
-          uses,
-          blocked('no plate'),
-          'true',
-          uses,
-          solve(third),
-          'true',
           solve(second),
+          blocked('`uses` does not list method:Visit.first'),
+          'true',
+          `sed -i '1i // One line more.' ${FILES[third]}.ts; ${solve(third)}`,
+          proposal('0002-again', `"${first}"`, criterion('washed', first)) +
+            `sed -i 's/The first step\\./The first step, again./' ${FILES[first]}.ts; ` +
+            `sed -i "s#'criterion:0001/parked'#'criterion:0001/parked', 'criterion:0002/washed'#" ${FILES[first]}.test.ts; ` +
+            COMPILE,
         );
+        expect(await verified(played)).toEqual([
+          ['build', '0001', 'done'],
+          ['change', '0002', 'done'],
+        ]);
         expect(recordOf(played)).toMatchObject({
           verifyDone: true,
           missingUses: 1,
         });
+      },
+      // The one with the real typecheck.
+      WORK_TIMEOUT_MS * 2,
+    );
+    test(
+      'a test that does not load, and something printed while loading, hide no item',
+      async () => {
+        const broken = `echo "import './nothing';" > ${FILES[second]}.test.ts`;
+        const played = await run(
+          prepare + `echo "console.log('loaded');" >> ${FILES[first]}.ts`,
+          solve(first),
+          broken,
+          broken,
+          solve(third),
+          'cat work/results.md',
+          solve(second),
+        );
+        const told = await played.said('build-second-look');
+        expect(told).toContain(`## ${first}: finished`);
+        expect(told).toContain(`## ${second}: unfinished (the check failed)`);
+        expect(told).toContain('The tasks could not be read:');
+        expect(steps(played).slice(5, 8)).toEqual([
+          'build-second-look',
+          'build-redo-usecase-second_step',
+          'change-prepare',
+        ]);
+        // The change stage had no change of its own.
+        expect(await verified(played)).toEqual([['build', '0001', 'done']]);
+        expect(recordOf(played)).toMatchObject({ verifyDone: false });
       },
       WORK_TIMEOUT_MS,
     );
     test(
       'an item whose brief cannot be made stays unfinished, and the run goes on',
       async () => {
-        const long = `sed -i "s/A step\\./$(head -c 90000 /dev/zero | tr '\\0' x)/" ${FILES[second]}.ts; `;
+        const long = `sed -i "s/A step\\./$(head -c 110000 /dev/zero | tr '\\0' x)/" ${FILES[second]}.ts; `;
         const played = await run(
           prepare.replace(COMPILE, long + COMPILE),
           solve(first),
