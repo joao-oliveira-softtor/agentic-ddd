@@ -1,0 +1,16 @@
+
+3. Can the money sentence speak? S and F with this average and swing, cost 70%
+                                                 S none  S <90% nofloor  joined   today
+   average 60, swing 12                           99.44   92.40    0.00    0.00   48.12
+   average 70, swing 12                           92.24   55.58    0.32    0.00   47.98
+   average 80, swing 6                            99.16   49.66    0.00    0.00   92.72
+   average 80, swing 12                           56.20    7.77   12.95    0.00   49.47
+   average 85, swing 6                            90.53    5.30    0.75    0.00   92.77
+   average 90, swing 6                            50.32    0.03   19.31    0.00   93.75
+   average 90, swing 12                            7.57    0.04   50.21    0.01   61.83
+   average 95, swing 6                             5.53    0.00   54.62    0.03   95.47
+   At least one of ten systems with 50 rules right, if rules failed independently (exact)
+   each rule right 90%, one stage / two stages     5.04    0.03
+   each rule right 95%, one stage / two stages    55.10    5.77
+   each rule right 98%, one stage / two stages    98.92   75.90
+   each rule right 99%, one stage / two stages    99.99   98.95

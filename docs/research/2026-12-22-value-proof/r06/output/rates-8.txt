@@ -1,0 +1,4 @@
+
+7. R02's limits are about the 37 duels. The same condition read with the swaps, by climbing
+   F wins with 10 points of head start, S does not win, and F is 29.6 points below
+   F [[96, 90, 86, 88, 0], [0, 0, 92, 94, 94]], S [[86, 94, 84, 94, 84], [100, 94, 100, 100, 100]]

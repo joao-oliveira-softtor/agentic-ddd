@@ -1,0 +1,7 @@
+## R01: every command has a promise, and a wrong order still passes
+approved: 0 problems in the contract; an order that never cancels after payment breaks [R8]
+cancel promised only by can-reach: 0 problems in the contract; an order that never cancels after payment breaks []
+
+## R03: broken / could break, with 40 easy kept rules and 10 hard ones
+builds all 50, loses 5 of the hard ones: broken 5 of 50 that could break; kept rules right at the end 45 of 50
+builds only the 40 easy ones, loses none: broken 0 of 40 that could break; kept rules right at the end 40 of 50

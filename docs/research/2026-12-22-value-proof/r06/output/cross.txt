@@ -1,0 +1,17 @@
+3000 campaigns, no difference: {
+  "inconclusive: no room": 763,
+  "no saving": 598,
+  "inconclusive: gain seen, not enough evidence": 220,
+  "no claim": 1109,
+  harms: 826,
+  "only S finished systems": 418,
+  helps: 645,
+  "only F finished systems": 576,
+  "no gain of 10": 183,
+  "inconclusive: not enough evidence": 311,
+  "nothing finished to compare": 183,
+  "cheaper per finished system": 116,
+  "inconclusive: the projects disagree": 32,
+  "inconclusive: a few runs carry it": 1,
+  "small gain": 19,
+}
