@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
@@ -53,6 +53,7 @@ afterAll(async () => {
 async function rehearse(
   name: string,
   submission: (id: string, attempt: number) => Solution | undefined,
+  tamper?: (id: string, attempt: number, root: string) => Promise<void>,
 ) {
   const manifest: RunManifest = {
     ...evalManifest,
@@ -88,6 +89,7 @@ async function rehearse(
               r.id,
               submission(r.id, attempt) ?? SOLUTIONS[r.id],
             );
+            await tamper?.(r.id, attempt, r.cwd);
           },
         },
       ]).run(request, options);
@@ -150,14 +152,35 @@ test(covers([${declared}], 'não exercita nada'), () => {
 };
 
 test('a judge-only error is one failed attempt; one a gate also sees is corrected without the judge', async () => {
-  const { items, seen } = await rehearse('wrong', (id, attempt) => {
-    if (id === DELIVERY) return { ...wrongF1(id), test: weak(id) };
-    if (id === DESK && attempt === 1) return wrongF1(id);
-    return undefined;
-  });
+  const linked = 'entity:Emprestimo';
+  const { items, seen } = await rehearse(
+    'wrong',
+    (id, attempt) => {
+      if (id === DELIVERY) return { ...wrongF1(id), test: weak(id) };
+      if (id === DESK && attempt === 1) return wrongF1(id);
+      return undefined;
+    },
+    // The first item to run leaves an absolute link in the tree it submits.
+    async (id, attempt, root) => {
+      if (id === linked && attempt === 1)
+        await symlink(join(root, 'app'), join(root, 'app/test/left-behind'));
+    },
+  );
   const of = (id: string) => items.find((i) => i.item === id)!;
   const failures = (id: string) => of(id).attempts[0]!.verification!.findings;
   const judge = 'Private behavior oracle failed';
+
+  // Um link na árvore entregue é ato do executor: tentativa recusada, a seguinte roda.
+  expect(seen[0]!.id).toBe(linked);
+  const [first, second] = of(linked).attempts;
+  expect(first!.reason).toBe('submission_boundary_violation');
+  expect(first!.verification).toBeNull();
+  expect(second!.accepted).toBe(true);
+  expect(of(linked).state).toBe('accepted');
+  // E a rodada segue: todos os outros itens rodaram.
+  expect(IDS.filter((id) => id !== DELIVERY).map((id) => of(id).state)).toEqual(
+    Array(IDS.length - 1).fill('accepted'),
+  );
 
   // Só o juiz vê: nenhuma outra reprovação, nenhuma correção.
   expect(failures(DELIVERY)).toHaveLength(1);

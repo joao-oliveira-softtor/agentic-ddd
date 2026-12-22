@@ -133,3 +133,66 @@ for (const name of PAIR)
       },
       TIMEOUT,
     );
+
+const SAVE = 'await this.emprestimos.save(emprestimo);';
+const EXPIRED = 'socio.impedidoEm(input.data)';
+/** Erros que só um caso pode ver: [o que a solução faz, trecho, o que fica no lugar, caso]. */
+const SLIPS: [string, string, string, string][] = [
+  ['saves twice', SAVE, `${SAVE}\n${SAVE}`, 'base:'],
+  ['never saves', SAVE, '', 'base:'],
+  ['does not await the save', SAVE, SAVE.slice('await '.length), 'base:'],
+  [
+    'compares only the month of the validity',
+    EXPIRED,
+    'socio.suspenso || input.data.slice(0, 7) > socio.cadastroValidoAte.slice(0, 7)',
+    'F1 ',
+  ],
+  [
+    'ignores the year of the validity',
+    EXPIRED,
+    'socio.suspenso || input.data.slice(5) > socio.cadastroValidoAte.slice(5)',
+    'F1 ',
+  ],
+];
+
+for (const name of PAIR)
+  for (const [slip, from, to, prefix] of SLIPS)
+    test(
+      `${name} that ${slip} fails only its own case`,
+      async () => {
+        const id = `usecase:${name}`;
+        const solution = SOLUTIONS[id]!;
+        const body = solution.bodies![0]!.replace(from, () => to);
+        expect(body).not.toBe(solution.bodies![0]);
+        const root = await workspace({
+          [id]: { ...solution, bodies: [body] },
+        });
+        const result = await oracle(root, id);
+        expect(result.failed).toHaveLength(1);
+        expect(result.failed[0]).toStartWith(prefix);
+        if (prefix === 'base:')
+          expect(result.failed[0]).toContain('salva um único');
+      },
+      TIMEOUT,
+    );
+
+for (const [slip, body] of [
+  ['the month', 'data.slice(0, 7) > this.cadastroValidoAte.slice(0, 7)'],
+  ['the day and month', 'data.slice(5) > this.cadastroValidoAte.slice(5)'],
+])
+  test(
+    `impedidoEm that compares only ${slip} fails the expired case`,
+    async () => {
+      const id = 'method:Socio.impedidoEm';
+      const root = await workspace({
+        [id]: {
+          ...SOLUTIONS[id]!,
+          bodies: [`return this.suspenso || ${body};`],
+        },
+      });
+      expect((await oracle(root, id)).failed).toEqual([
+        'base:Socio com cadastro vencido está impedido',
+      ]);
+    },
+    TIMEOUT,
+  );
