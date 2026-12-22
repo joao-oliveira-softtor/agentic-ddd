@@ -270,6 +270,16 @@ test('no accepted item or no price leaves the cost per item without a value', ()
   ).toBeNull();
 });
 
+test('a single accepted item carries the whole cost of the threshold items', () => {
+  const onlyOne = Object.fromEntries(
+    ITEMS.map((i) => [i.id, [{ accepted: i.id === 'entity:Socio' }]]),
+  );
+  expect(bibliotecaMetrics([run('r1', onlyOne)], price).thresholdCost).toEqual({
+    accepted: 1,
+    perAcceptedItem: { expensive: 6, cheap: 3 },
+  });
+});
+
 /** Acceptance of one arm: how many of the 20 single-context and 4 desk item-runs end rejected. */
 interface Arm {
   singleLost?: number;
@@ -427,6 +437,13 @@ test('cost is stated apart, on the cheap band: at most half of Sonnet is met', (
   expect(over.outcome).toBe('implements');
   const none = classifyBiblioteca(campaign({ singleLost: 20, deskLost: 4 }));
   expect(none.cost).toEqual({ value: null, met: null });
+});
+
+test('a free Haiku is a cost of zero, not a missing one', () => {
+  expect(classifyBiblioteca(campaign({ cost: 0 })).cost).toEqual({
+    value: 0,
+    met: true,
+  });
 });
 
 const at = '2026-12-22T10:00:00Z';

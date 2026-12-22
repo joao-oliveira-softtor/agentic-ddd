@@ -108,7 +108,7 @@ function ruleState(attempt: ItemAttempt | undefined, rule: Rule): RuleState {
 }
 
 const attemptsOf = (run: BibliotecaRun, item: string) =>
-  run.items.find((i) => i.item === item)?.attempts ?? [];
+  run.items.find((i) => i.item === item)!.attempts;
 
 const count = (states: readonly RuleState[]) => ({
   correct: states.filter((s) => s === 'correct').length,
