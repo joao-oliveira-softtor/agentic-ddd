@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test as bunTest } from 'bun:test';
-import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
@@ -16,9 +16,11 @@ import {
 } from '../scripts/evals/solutions/matriculas';
 import { TUTORIALS } from '../scripts/evals/tutorials';
 import { evalManifest, frozenSource } from './helpers/evals';
-import { ownerWords } from './helpers/owner-words';
 
-/** Offline run of the real harness over `biblioteca`, one scripted submission per call. */
+/**
+ * Offline run of the real harness over `biblioteca`, one scripted submission per call. The run with
+ * the reference solutions is the Sonnet arm of `evals-contexts-campaign`.
+ */
 const insideVerify = process.env.AGENTIC_DDD_VERIFY === '1';
 const test = (name: string, body: () => Promise<void>, timeoutMs = 900000) =>
   bunTest.skipIf(insideVerify)(name, body, timeoutMs);
@@ -27,16 +29,10 @@ const { items: ITEMS, oracleCases } = TUTORIALS.biblioteca;
 const IDS = ITEMS.map((i) => i.id);
 const DESK = 'usecase:emprestar_no_balcao';
 const DELIVERY = 'usecase:emprestar_para_entrega';
-const NEIGHBOURS = [
-  'app/acervo/domain/exemplar.ts',
-  'app/socios/domain/socio.ts',
-  'app/emprestimos/domain/emprestimo.ts',
-];
 
 interface Seen {
   id: string;
   prompt: string;
-  neighbours: string[];
 }
 let fixture: Awaited<ReturnType<typeof frozenSource>>;
 let out: string;
@@ -77,13 +73,7 @@ async function rehearse(
         {
           finalText: '{"status":"done","summary":"offline fixture"}',
           before: async (r) => {
-            seen.push({
-              id: r.id,
-              prompt: r.prompt,
-              neighbours: await Promise.all(
-                NEIGHBOURS.map((f) => readFile(join(r.cwd, f), 'utf8')),
-              ),
-            });
+            seen.push({ id: r.id, prompt: r.prompt });
             await completeItem(
               r.cwd,
               r.id,
@@ -104,30 +94,6 @@ async function rehearse(
   });
   return { items: report.benchmarks[0]!.items, seen };
 }
-
-test('with the reference solutions the 7 items are accepted, neighbours in place', async () => {
-  const { items, seen } = await rehearse('reference', () => undefined);
-  expect(items.map((i) => [i.item, i.state, i.attempts.length])).toEqual(
-    IDS.map((id) => [id, 'accepted', 1]),
-  );
-  const promptOf = (id: string) => seen.find((s) => s.id === id)!.prompt;
-  for (const id of [DESK, DELIVERY]) {
-    for (const source of seen.find((s) => s.id === id)!.neighbours)
-      expect(source).not.toContain('notImplemented()');
-    expect(promptOf(id)).toContain('criterion:0001/');
-  }
-  expect(ownerWords(promptOf(DELIVERY))).toEqual([]);
-  expect(ownerWords(promptOf(DESK))).toEqual(
-    expect.arrayContaining([
-      'impedidoem',
-      'podesair',
-      'suspens',
-      'vencid',
-      'de consulta',
-      'restauro',
-    ]),
-  );
-});
 
 /** Corpo que erra F1: olha só a suspensão. */
 const wrongF1 = (id: string): Solution => ({

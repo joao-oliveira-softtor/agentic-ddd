@@ -17,25 +17,28 @@ export const BIBLIOTECA_ARMS = {
   sonnet: 'sonnet-medium-brief',
 } as const;
 
-const proposed = (
+const PREREG =
+  'evals/campaigns/cycle-24-contexts/PREREGISTRATION.md, section 2';
+
+const registered = (
   op: Threshold['op'],
   value: number,
   what: string,
-): Threshold => ({ op, value, source: `proposed, not signed: ${what}` });
+): Threshold => ({ op, value, source: `${PREREG}: ${what}` });
 
-/** The proposals of the reading. None is signed: the cycle-24 pre-registration has to repeat them. */
+/** The thresholds of the reading; whether they are signed is stated only in the pre-registration. */
 export const BIBLIOTECA_READING = {
   plannedRuns: 4,
   thresholds: {
-    singleContextGap: proposed(
+    singleContextGap: registered(
       'max',
       2,
       'Haiku below Sonnet on the 20 single-context item-runs',
     ),
-    deskGap: proposed('max', 1, 'Haiku below Sonnet on the 4 desk item-runs'),
-    sonnetSingleContext: proposed('min', 18, 'Sonnet accepted of the 20'),
-    sonnetDesk: proposed('min', 3, 'Sonnet accepted of the 4'),
-    costRatio: proposed(
+    deskGap: registered('max', 1, 'Haiku below Sonnet on the 4 desk item-runs'),
+    sonnetSingleContext: registered('min', 18, 'Sonnet accepted of the 20'),
+    sonnetDesk: registered('min', 3, 'Sonnet accepted of the 4'),
+    costRatio: registered(
       'max',
       0.5,
       'Haiku over Sonnet, cost per accepted item of the 6 threshold items, cheap band',

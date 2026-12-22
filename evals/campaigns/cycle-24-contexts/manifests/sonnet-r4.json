@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "sourceRef": "set-at-authorization",
+  "skillDatasets": [],
+  "benchmark": "biblioteca",
+  "configurations": [
+    {
+      "id": "sonnet-medium-brief",
+      "adapter": "claude-cli",
+      "authentication": "oauth-token",
+      "promptMode": "brief",
+      "model": "claude-sonnet-5-5",
+      "parameters": {
+        "reasoningEffort": "medium"
+      }
+    }
+  ],
+  "budget": {
+    "maxInvocations": 14,
+    "skillTimeoutMs": 120000,
+    "implementationTimeoutMs": 600000,
+    "totalTimeoutMs": 12000000,
+    "maxCorrectionsPerItem": 1,
+    "repetitions": 1,
+    "concurrency": 1
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "id": "cycle-24-contexts",
+  "repetitionsPerConfiguration": 4,
+  "runs": [
+    {
+      "id": "haiku-r1",
+      "configuration": "haiku-brief",
+      "repetition": 1,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/haiku-r1.json",
+        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "sonnet-r1",
+      "configuration": "sonnet-medium-brief",
+      "repetition": 1,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/sonnet-r1.json",
+        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "haiku-r2",
+      "configuration": "haiku-brief",
+      "repetition": 2,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/haiku-r2.json",
+        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "sonnet-r2",
+      "configuration": "sonnet-medium-brief",
+      "repetition": 2,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/sonnet-r2.json",
+        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "haiku-r3",
+      "configuration": "haiku-brief",
+      "repetition": 3,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/haiku-r3.json",
+        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "sonnet-r3",
+      "configuration": "sonnet-medium-brief",
+      "repetition": 3,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/sonnet-r3.json",
+        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "haiku-r4",
+      "configuration": "haiku-brief",
+      "repetition": 4,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/haiku-r4.json",
+        "sha256": "6979be4591c9b7ecf872c7a2ea4d177c265de6a561e3b085a5fa30fad48f889e"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    },
+    {
+      "id": "sonnet-r4",
+      "configuration": "sonnet-medium-brief",
+      "repetition": 4,
+      "plannedCases": 0,
+      "manifest": {
+        "path": "manifests/sonnet-r4.json",
+        "sha256": "a03199003bc9cfe6333c255f7d4e17ef2d18a077128d7d26633f0690428a612b"
+      },
+      "result": {
+        "status": "not_run",
+        "reason": "not_executed_yet"
+      }
+    }
+  ]
+}
