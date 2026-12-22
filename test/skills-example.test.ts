@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import {
+  copyFile,
   lstat,
   mkdir,
   mkdtemp,
@@ -12,6 +13,7 @@ import {
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { parseProposal } from '../src/compiler/changes/proposal';
 import { toPosix } from '../src/contracts/ir';
 import {
   createSkillsExample,
@@ -19,6 +21,8 @@ import {
   type Tutorial,
 } from '../scripts/create-skills-example';
 import { symlinkHint } from '../scripts/install-skills';
+import { SOLUTIONS } from '../scripts/evals/solutions/biblioteca';
+import { completeItem } from '../scripts/evals/solutions/matriculas';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '..');
@@ -405,6 +409,55 @@ test('biblioteca: os dois casos de uso do par só diferem em uses, nomes e canal
     "uses: ['method:Emprestimo.criar', 'method:Socio.impedidoEm', 'method:Exemplar.podeSair']",
   );
   expect(uses.exec(delivery)![0]).toBe("uses: ['method:Emprestimo.criar']");
+});
+
+test('biblioteca: os critérios de aceite do par só diferem em nomes e canal', async () => {
+  const path = 'changes/0001-biblioteca/proposal.md';
+  const { proposal } = parseProposal(
+    await readFile(
+      join(ROOT, 'skills/agentic-ddd/assets/biblioteca/proposal.md'),
+      'utf8',
+    ),
+    '0001-biblioteca',
+    path,
+    false,
+  );
+  const of = (prefix: string) =>
+    JSON.stringify(
+      proposal!.acceptance.filter((c) => c.id.startsWith(`${prefix}-`)),
+    );
+  const renamed = of('balcao')
+    .replaceAll('emprestar_no_balcao', 'emprestar_para_entrega')
+    .replaceAll('balcao', 'entrega');
+  expect(of('entrega')).toBe(renamed);
+  expect(JSON.parse(renamed)).toHaveLength(5);
+});
+
+test('biblioteca: a solução com ifs em bloco cabe no corpo dos dois casos de uso', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'agentic-block-body-'));
+  dirs.push(dir);
+  for (const id of [
+    'usecase:emprestar_no_balcao',
+    'usecase:emprestar_para_entrega',
+  ]) {
+    const solution = SOLUTIONS[id]!;
+    const file = join(dir, 'app', solution.file!);
+    await mkdir(dirname(file), { recursive: true });
+    await copyFile(
+      join(
+        ROOT,
+        'skills/agentic-ddd/assets/biblioteca',
+        `${solution.file}.txt`,
+      ),
+      file,
+    );
+    const block = solution.bodies![0]!.replace(
+      /^(if .*?) (throw .*)$/gm,
+      '$1 {\n  $2\n}',
+    );
+    // completeItem recusa um corpo que passa da contagem de linhas do esqueleto.
+    await completeItem(dir, id, { ...solution, bodies: [block] });
+  }
 });
 
 // O que só o contexto dono pode dizer: as definições e os métodos que as implementam.
