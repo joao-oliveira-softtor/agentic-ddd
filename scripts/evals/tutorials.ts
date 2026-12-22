@@ -69,7 +69,7 @@ export const ORACLE_CASES: Readonly<Record<string, readonly string[]>> = {
   ),
 };
 
-const codeItem = (
+const matriculaItem = (
   id: string,
   file: string,
   className: string,
@@ -85,29 +85,41 @@ const codeItem = (
 });
 /** Na ordem das ondas do `matriculas`. */
 const MATRICULAS_ITEMS: readonly TutorialItem[] = [
-  codeItem('valueobject:AlunoId', 'domain/aluno-id.ts', 'AlunoId', 'criar', [
-    'ids-invalidos',
-  ]),
-  codeItem('valueobject:TurmaId', 'domain/turma-id.ts', 'TurmaId', 'criar', [
-    'ids-invalidos',
-  ]),
-  codeItem('entity:Aluno', 'domain/aluno.ts', 'Aluno', 'criar', [
+  matriculaItem(
+    'valueobject:AlunoId',
+    'domain/aluno-id.ts',
+    'AlunoId',
+    'criar',
+    ['ids-invalidos'],
+  ),
+  matriculaItem(
+    'valueobject:TurmaId',
+    'domain/turma-id.ts',
+    'TurmaId',
+    'criar',
+    ['ids-invalidos'],
+  ),
+  matriculaItem('entity:Aluno', 'domain/aluno.ts', 'Aluno', 'criar', [
     'aluno-e-turma',
   ]),
-  codeItem('entity:Turma', 'domain/turma.ts', 'Turma', 'criar', [
+  matriculaItem('entity:Turma', 'domain/turma.ts', 'Turma', 'criar', [
     'aluno-e-turma',
   ]),
-  codeItem('entity:Matricula', 'domain/matricula.ts', 'Matricula', 'criar', [
-    'matricula-guarda-ids',
-  ]),
-  codeItem(
+  matriculaItem(
+    'entity:Matricula',
+    'domain/matricula.ts',
+    'Matricula',
+    'criar',
+    ['matricula-guarda-ids'],
+  ),
+  matriculaItem(
     'usecase:matricular_aluno',
     'application/matricular-aluno.ts',
     'MatricularAluno',
     'execute',
     ['aluno-inativo', 'turma-cheia'],
   ),
-  codeItem(
+  matriculaItem(
     'adapter:InMemoryMatriculaRepository',
     'infrastructure/in-memory-matricula.repository.ts',
     'InMemoryMatriculaRepository',
@@ -151,6 +163,7 @@ const MATRICULAS_ORACLE_CASES: Readonly<Record<string, readonly string[]>> = {
   ],
 };
 
+const codeItem = matriculaItem;
 const BIBLIOTECA_PAIR = ['emprestar_no_balcao', 'emprestar_para_entrega'];
 const pairItem = (name: string, className: string, canal: string) =>
   codeItem(

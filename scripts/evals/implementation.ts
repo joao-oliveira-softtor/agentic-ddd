@@ -845,8 +845,7 @@ export async function evaluateImplementation(
     const python = configuration.promptMode === 'neutral-python';
     // P0: `neutral/`, `tests/` and `tasks/` replace the bundle project; its status and waves are read once.
     if (python) await preparePythonBaseline(source, initial, baseline);
-    else
-      await cp(initial, baseline, { recursive: true, verbatimSymlinks: true });
+    else await cp(initial, baseline, { recursive: true, verbatimSymlinks: true });
     const pythonNext = python
       ? (JSON.parse(
           (
@@ -990,13 +989,7 @@ export async function evaluateImplementation(
         // P0: the item's neutral brief; B0: the bundle's own packet, only for its verify command.
         const packet = python
           ? await pythonBriefText(initial, eligible)
-          : await itemPacket(
-              source,
-              itemBaseline,
-              eligible,
-              bundle,
-              runOptions,
-            );
+          : await itemPacket(source, itemBaseline, eligible, bundle, runOptions);
         if (!python && !packet.includes(item.specHash))
           throw Error('Packet omitted original specHash');
         const handoff: ItemHandoff = {
@@ -1164,8 +1157,7 @@ export async function evaluateImplementation(
                 if (judgeMeasured(attempt)) infra = true;
               } else if (!attempt.reason)
                 attempt.reason = `declared_${attempt.reply?.status ?? 'malformed'}`;
-              if (python)
-                await intoPythonBaseline(attempt, workspace.root, baseline);
+              if (python) await intoPythonBaseline(attempt, workspace.root, baseline);
               if (bare ? oracleGreen(attempt.verification) : attempt.accepted) {
                 if (!seeded && !python) {
                   if (assignment.file)
