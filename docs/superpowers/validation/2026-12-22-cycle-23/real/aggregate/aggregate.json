@@ -1,0 +1,1683 @@
+{
+  "schemaVersion": 1,
+  "id": "cycle-23-bundle",
+  "campaignSha256": "4b205dd8a5a18e07083752f6d3501f7e93399a5733d42c51319160fb493d9abf",
+  "configurations": [
+    {
+      "configuration": "b0-haiku-bundle",
+      "plannedRuns": 2,
+      "executedRuns": 2,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 8,
+      "initialItems": 0,
+      "finalItems": 0,
+      "certifiedRuns": 0,
+      "corrections": 2,
+      "protocolFailures": 0,
+      "behaviorFailures": 4,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 970145,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 875862,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 25701,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 4,
+        "finalItems": 2,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-haiku-5-5": {
+          "uncachedInputTokens": 90,
+          "cacheWriteInputTokens": 94193,
+          "cacheReadInputTokens": 875862,
+          "outputTokens": 25701
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 0.04045672,
+          "cheap": 0.04045672,
+          "floor": 0.04045672,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": null,
+          "withoutReview": null
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.01840149,
+            "p90": 0.022055230000000002,
+            "n": 2,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.01840149,
+            "p90": 0.022055230000000002,
+            "n": 2,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 0.04045672
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 0,
+          "p90": 0,
+          "n": 2,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 2,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 73244.617252,
+          "p90": 102546.040664,
+          "n": 2,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 23,
+          "p90": 24,
+          "n": 2,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "b0-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            }
+          ],
+          "review": null,
+          "finalItems": 0,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 2,
+            "finalItems": 1,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 24,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 102546.040664,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 46,
+              "cacheWriteInputTokens": 51448,
+              "cacheReadInputTokens": 467503,
+              "outputTokens": 14172
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.022055230000000002,
+              "cheap": 0.022055230000000002,
+              "floor": 0.022055230000000002,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.022055230000000002,
+              "cheap": 0.022055230000000002,
+              "floor": 0.022055230000000002,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.022055230000000002,
+              "cheap": 0.022055230000000002,
+              "floor": 0.022055230000000002,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.02205523
+          }
+        },
+        {
+          "id": "b0-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            }
+          ],
+          "review": null,
+          "finalItems": 0,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 2,
+            "finalItems": 1,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 23,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 73244.617252,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 44,
+              "cacheWriteInputTokens": 42745,
+              "cacheReadInputTokens": 408359,
+              "outputTokens": 11529
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.01840149,
+              "cheap": 0.01840149,
+              "floor": 0.01840149,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.01840149,
+              "cheap": 0.01840149,
+              "floor": 0.01840149,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.01840149,
+              "cheap": 0.01840149,
+              "floor": 0.01840149,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.018401490000000003
+          }
+        }
+      ],
+      "notRun": []
+    },
+    {
+      "configuration": "p0-haiku-python-neutral",
+      "plannedRuns": 2,
+      "executedRuns": 2,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 8,
+      "initialItems": 8,
+      "finalItems": 8,
+      "certifiedRuns": 0,
+      "corrections": 0,
+      "protocolFailures": 0,
+      "behaviorFailures": 0,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 8,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 8,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 525217,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 422106,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 16002,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 0,
+        "finalItems": 0,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-haiku-5-5": {
+          "uncachedInputTokens": 70,
+          "cacheWriteInputTokens": 103041,
+          "cacheReadInputTokens": 422106,
+          "outputTokens": 16002
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 0.03283726000000001,
+          "cheap": 0.03283726000000001,
+          "floor": 0.03283726000000001,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": {
+            "expensive": 0.004104657500000001,
+            "cheap": 0.004104657500000001
+          },
+          "withoutReview": {
+            "expensive": 0.004104657500000001,
+            "cheap": 0.004104657500000001
+          }
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.015977650000000003,
+            "p90": 0.01685961,
+            "n": 2,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.015977650000000003,
+            "p90": 0.01685961,
+            "n": 2,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 0.03283726
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 4,
+          "p90": 4,
+          "n": 2,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 2,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 40245.195219999994,
+          "p90": 41657.504076000005,
+          "n": 2,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 25,
+          "p90": 27,
+          "n": 2,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "p0-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 4,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 25,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 41657.504076000005,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 34,
+              "cacheWriteInputTokens": 53158,
+              "cacheReadInputTokens": 205761,
+              "outputTokens": 8334
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.01685961,
+              "cheap": 0.01685961,
+              "floor": 0.01685961,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.01685961,
+              "cheap": 0.01685961,
+              "floor": 0.01685961,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.01685961,
+              "cheap": 0.01685961,
+              "floor": 0.01685961,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.01685961
+          }
+        },
+        {
+          "id": "p0-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 4,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 27,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 40245.195219999994,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 36,
+              "cacheWriteInputTokens": 49883,
+              "cacheReadInputTokens": 216345,
+              "outputTokens": 7668
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.015977650000000003,
+              "cheap": 0.015977650000000003,
+              "floor": 0.015977650000000003,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.015977650000000003,
+              "cheap": 0.015977650000000003,
+              "floor": 0.015977650000000003,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.015977650000000003,
+              "cheap": 0.015977650000000003,
+              "floor": 0.015977650000000003,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.01597765
+          }
+        }
+      ],
+      "notRun": []
+    }
+  ],
+  "groups": [
+    {
+      "id": "6c40e10e757f950f2524bd7afa143d53fecfcdd7f29bda4c6abf22236183ddf0",
+      "provenance": {
+        "mode": "real",
+        "source": "72234f9266cff1d0c3ff076961538dfc107d89c5",
+        "runner": "947974a62c4b60eef9fdcf6dd9e2e0ce6efc4805",
+        "configuration": {
+          "id": "p0-haiku-python-neutral",
+          "adapter": "claude-cli",
+          "authentication": "oauth-token",
+          "model": "claude-haiku-5-5",
+          "parameters": {},
+          "promptMode": "neutral-python"
+        },
+        "adapter": {
+          "id": "claude-cli",
+          "version": "2.1.354 (Claude Code)",
+          "executableSha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
+        },
+        "environment": {
+          "platform": "linux/x64",
+          "bun": "1.4.5",
+          "nativeToolAccess": {
+            "sourceTrustAcknowledged": true,
+            "credentials": "accessible",
+            "network": "host"
+          }
+        },
+        "budget": {
+          "maxInvocations": 10,
+          "skillTimeoutMs": 120000,
+          "implementationTimeoutMs": 600000,
+          "totalTimeoutMs": 9600000,
+          "maxCorrectionsPerItem": 1,
+          "repetitions": 1,
+          "concurrency": 1
+        },
+        "datasets": [],
+        "cases": [],
+        "packets": [
+          {
+            "item": "entity:Task",
+            "specHash": "e812964d310ea8fde3c4fa0dc8891177adc0150b7579cbea24c2fa8c61c8837c"
+          },
+          {
+            "item": "method:Task.complete",
+            "specHash": "eb3ac3925470d446828c910dd206e6dd06b593b8dea5cd2ec4d247a0c8d88364"
+          },
+          {
+            "item": "usecase:complete_task",
+            "specHash": "6884718cdd21b769b0cc918cf5ee6d3f5e722aef9fe09052b0470cd1f6196f86"
+          },
+          {
+            "item": "usecase:create_task",
+            "specHash": "44e3185356d7f0244ec0b52b04c2bc0aea7e653bddcc314a8c331a178cf84fb7"
+          }
+        ],
+        "observed": [
+          {
+            "model": {
+              "status": "available",
+              "value": "claude-haiku-5-5"
+            },
+            "revision": {
+              "reason": "not_reported",
+              "status": "unavailable"
+            }
+          }
+        ]
+      },
+      "plannedRuns": 2,
+      "executedRuns": 2,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 8,
+      "initialItems": 8,
+      "finalItems": 8,
+      "certifiedRuns": 0,
+      "corrections": 0,
+      "protocolFailures": 0,
+      "behaviorFailures": 0,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 8,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 8,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 1,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 525217,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 422106,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 16002,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 0,
+        "finalItems": 0,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-haiku-5-5": {
+          "uncachedInputTokens": 70,
+          "cacheWriteInputTokens": 103041,
+          "cacheReadInputTokens": 422106,
+          "outputTokens": 16002
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 0.03283726000000001,
+          "cheap": 0.03283726000000001,
+          "floor": 0.03283726000000001,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": {
+            "expensive": 0.004104657500000001,
+            "cheap": 0.004104657500000001
+          },
+          "withoutReview": {
+            "expensive": 0.004104657500000001,
+            "cheap": 0.004104657500000001
+          }
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.015977650000000003,
+            "p90": 0.01685961,
+            "n": 2,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.015977650000000003,
+            "p90": 0.01685961,
+            "n": 2,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 0.03283726
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 4,
+          "p90": 4,
+          "n": 2,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 2,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 40245.195219999994,
+          "p90": 41657.504076000005,
+          "n": 2,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 25,
+          "p90": 27,
+          "n": 2,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "p0-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 4,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 25,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 41657.504076000005,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 34,
+              "cacheWriteInputTokens": 53158,
+              "cacheReadInputTokens": 205761,
+              "outputTokens": 8334
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.01685961,
+              "cheap": 0.01685961,
+              "floor": 0.01685961,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.01685961,
+              "cheap": 0.01685961,
+              "floor": 0.01685961,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.01685961,
+              "cheap": 0.01685961,
+              "floor": 0.01685961,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.01685961
+          }
+        },
+        {
+          "id": "p0-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "accepted",
+              "attempts": 1,
+              "models": [
+                null
+              ]
+            }
+          ],
+          "review": null,
+          "finalItems": 4,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 0,
+            "finalItems": 0,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 27,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 40245.195219999994,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 36,
+              "cacheWriteInputTokens": 49883,
+              "cacheReadInputTokens": 216345,
+              "outputTokens": 7668
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.015977650000000003,
+              "cheap": 0.015977650000000003,
+              "floor": 0.015977650000000003,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.015977650000000003,
+              "cheap": 0.015977650000000003,
+              "floor": 0.015977650000000003,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.015977650000000003,
+              "cheap": 0.015977650000000003,
+              "floor": 0.015977650000000003,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.01597765
+          }
+        }
+      ],
+      "runs": [
+        {
+          "id": "p0-r1",
+          "reportId": "c9dc8022-8021-4ce7-9bff-f6e9c70a0853",
+          "repetition": 1,
+          "reportSha256": "b89fe2c511bc81ff6ac1b22135db9c77f2f77c6c1ed9e4076b14831db0df7d83",
+          "status": "completed"
+        },
+        {
+          "id": "p0-r2",
+          "reportId": "83241f55-b42e-42a2-afce-59afda936453",
+          "repetition": 2,
+          "reportSha256": "d5903e88f4ac6888fcd22268ad168648c8c7a606547eda45b8f4f401bef3f2d1",
+          "status": "completed"
+        }
+      ],
+      "baselines": [
+        {
+          "run": "p0-r1",
+          "baselineHash": "ffe4dfd7c81dba4fe269babc8f0bb01e371d50fd74f13fcbb4b6611097e548d2",
+          "attempts": [
+            {
+              "item": "entity:Task",
+              "number": 1,
+              "hash": "b81f7ca2d4e7e6ed07811b1fc22d346bc60076e43613942849258e4d3a80dc3c"
+            },
+            {
+              "item": "method:Task.complete",
+              "number": 1,
+              "hash": "3f67bb5c8a59d86ecaff92ccbf1bceca8fec8f228f60fcd710565f416aa89b91"
+            },
+            {
+              "item": "usecase:create_task",
+              "number": 1,
+              "hash": "d81793ee236c0b61bee2237011e2f8f5d6ae263f3b55fec68e15e8fc499e0f8c"
+            },
+            {
+              "item": "usecase:complete_task",
+              "number": 1,
+              "hash": "f6f86f2b7fb0fd813d938e7b166b7b0fc7321eb36995fd3d0afca8bff8d81485"
+            }
+          ]
+        },
+        {
+          "run": "p0-r2",
+          "baselineHash": "bd7187efb0f275beeaf7ec4742d3541fd303ae375540c390205b5d773f0a6ce6",
+          "attempts": [
+            {
+              "item": "entity:Task",
+              "number": 1,
+              "hash": "b81f7ca2d4e7e6ed07811b1fc22d346bc60076e43613942849258e4d3a80dc3c"
+            },
+            {
+              "item": "method:Task.complete",
+              "number": 1,
+              "hash": "bb1482da84b6a248f34e7cb089c4361b5a804136d7534cbd910b7ca9ec48f045"
+            },
+            {
+              "item": "usecase:create_task",
+              "number": 1,
+              "hash": "300a6511b2f4cc999b2c79f2ce0451dd16037fed4d2231126641dc0c2ee73966"
+            },
+            {
+              "item": "usecase:complete_task",
+              "number": 1,
+              "hash": "b22f2f9ff2e173fbca775ff706782a7e6535a5901c49cee0308e6fb4d2116227"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "de18bdad03e7537e44c9147472279c62e16853f8dcaad2adebf8076ae738538f",
+      "provenance": {
+        "mode": "real",
+        "source": "72234f9266cff1d0c3ff076961538dfc107d89c5",
+        "runner": "947974a62c4b60eef9fdcf6dd9e2e0ce6efc4805",
+        "configuration": {
+          "id": "b0-haiku-bundle",
+          "adapter": "claude-cli",
+          "authentication": "oauth-token",
+          "model": "claude-haiku-5-5",
+          "parameters": {},
+          "promptMode": "bundle"
+        },
+        "adapter": {
+          "id": "claude-cli",
+          "version": "2.1.354 (Claude Code)",
+          "executableSha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
+        },
+        "environment": {
+          "platform": "linux/x64",
+          "bun": "1.4.5",
+          "nativeToolAccess": {
+            "sourceTrustAcknowledged": true,
+            "credentials": "accessible",
+            "network": "host"
+          }
+        },
+        "budget": {
+          "maxInvocations": 10,
+          "skillTimeoutMs": 120000,
+          "implementationTimeoutMs": 600000,
+          "totalTimeoutMs": 9600000,
+          "maxCorrectionsPerItem": 1,
+          "repetitions": 1,
+          "concurrency": 1
+        },
+        "datasets": [],
+        "cases": [],
+        "packets": [
+          {
+            "item": "entity:Task",
+            "specHash": "e812964d310ea8fde3c4fa0dc8891177adc0150b7579cbea24c2fa8c61c8837c"
+          },
+          {
+            "item": "method:Task.complete",
+            "specHash": "eb3ac3925470d446828c910dd206e6dd06b593b8dea5cd2ec4d247a0c8d88364"
+          },
+          {
+            "item": "usecase:complete_task",
+            "specHash": "6884718cdd21b769b0cc918cf5ee6d3f5e722aef9fe09052b0470cd1f6196f86"
+          },
+          {
+            "item": "usecase:create_task",
+            "specHash": "44e3185356d7f0244ec0b52b04c2bc0aea7e653bddcc314a8c331a178cf84fb7"
+          }
+        ],
+        "observed": [
+          {
+            "model": {
+              "status": "available",
+              "value": "claude-haiku-5-5"
+            },
+            "revision": {
+              "reason": "not_reported",
+              "status": "unavailable"
+            }
+          }
+        ]
+      },
+      "plannedRuns": 2,
+      "executedRuns": 2,
+      "plannedCases": 0,
+      "evaluableCases": 0,
+      "correctCases": 0,
+      "plannedItems": 8,
+      "initialItems": 0,
+      "finalItems": 0,
+      "certifiedRuns": 0,
+      "corrections": 2,
+      "protocolFailures": 0,
+      "behaviorFailures": 4,
+      "infrastructureFailures": 0,
+      "timeouts": 0,
+      "budgetExhaustedRuns": 0,
+      "notRunCases": 0,
+      "accuracy": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "coverage": {
+        "numerator": 0,
+        "denominator": 0,
+        "value": {
+          "status": "unavailable",
+          "reason": "zero_denominator"
+        }
+      },
+      "initial": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "final": {
+        "numerator": 0,
+        "denominator": 8,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "certification": {
+        "numerator": 0,
+        "denominator": 2,
+        "value": {
+          "status": "available",
+          "value": 0,
+          "source": "evidence_counts"
+        }
+      },
+      "usage": {
+        "inputTokens": {
+          "status": "available",
+          "value": 970145,
+          "source": "evidence_usage_sum"
+        },
+        "cachedInputTokens": {
+          "status": "available",
+          "value": 875862,
+          "source": "evidence_usage_sum"
+        },
+        "outputTokens": {
+          "status": "available",
+          "value": 25701,
+          "source": "evidence_usage_sum"
+        },
+        "cost": {
+          "status": "unavailable",
+          "reason": "incomplete_or_incompatible_costs"
+        }
+      },
+      "escalations": 0,
+      "escalatedItems": 0,
+      "falseGreen": {
+        "attempts": 4,
+        "finalItems": 2,
+        "unavailableAttempts": 0
+      },
+      "boundaryViolations": 0,
+      "tokensByModel": {
+        "claude-haiku-5-5": {
+          "uncachedInputTokens": 90,
+          "cacheWriteInputTokens": 94193,
+          "cacheReadInputTokens": 875862,
+          "outputTokens": 25701
+        }
+      },
+      "cost": {
+        "label": "derived",
+        "available": true,
+        "reason": null,
+        "lowerBound": false,
+        "total": {
+          "status": "available",
+          "expensive": 0.04045672,
+          "cheap": 0.04045672,
+          "floor": 0.04045672,
+          "lowerBound": false
+        },
+        "review": {
+          "status": "available",
+          "expensive": 0,
+          "cheap": 0,
+          "floor": 0,
+          "lowerBound": false
+        },
+        "perAcceptedItem": {
+          "withReview": null,
+          "withoutReview": null
+        },
+        "perRun": {
+          "expensive": {
+            "median": 0.01840149,
+            "p90": 0.022055230000000002,
+            "n": 2,
+            "excluded": 0
+          },
+          "cheap": {
+            "median": 0.01840149,
+            "p90": 0.022055230000000002,
+            "n": 2,
+            "excluded": 0
+          }
+        },
+        "reportedUSD": 0.04045672
+      },
+      "distribution": {
+        "finalItems": {
+          "median": 0,
+          "p90": 0,
+          "n": 2,
+          "excluded": 0
+        },
+        "escalations": {
+          "median": 0,
+          "p90": 0,
+          "n": 2,
+          "excluded": 0
+        },
+        "agentDurationMs": {
+          "median": 73244.617252,
+          "p90": 102546.040664,
+          "n": 2,
+          "excluded": 0
+        },
+        "turns": {
+          "median": 23,
+          "p90": 24,
+          "n": 2,
+          "excluded": 0
+        }
+      },
+      "runMetrics": [
+        {
+          "id": "b0-r1",
+          "repetition": 1,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            }
+          ],
+          "review": null,
+          "finalItems": 0,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 2,
+            "finalItems": 1,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 24,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 102546.040664,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 46,
+              "cacheWriteInputTokens": 51448,
+              "cacheReadInputTokens": 467503,
+              "outputTokens": 14172
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.022055230000000002,
+              "cheap": 0.022055230000000002,
+              "floor": 0.022055230000000002,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.022055230000000002,
+              "cheap": 0.022055230000000002,
+              "floor": 0.022055230000000002,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.022055230000000002,
+              "cheap": 0.022055230000000002,
+              "floor": 0.022055230000000002,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.02205523
+          }
+        },
+        {
+          "id": "b0-r2",
+          "repetition": 2,
+          "status": "completed",
+          "items": [
+            {
+              "item": "entity:Task",
+              "state": "failed",
+              "attempts": 2,
+              "models": [
+                null,
+                null
+              ]
+            },
+            {
+              "item": "method:Task.complete",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:create_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            },
+            {
+              "item": "usecase:complete_task",
+              "state": "blocked",
+              "attempts": 0,
+              "models": []
+            }
+          ],
+          "review": null,
+          "finalItems": 0,
+          "escalations": 0,
+          "escalatedItems": 0,
+          "falseGreen": {
+            "attempts": 2,
+            "finalItems": 1,
+            "unavailableAttempts": 0
+          },
+          "boundaryViolations": 0,
+          "turns": {
+            "status": "available",
+            "value": 23,
+            "source": "num_turns_sum"
+          },
+          "agentDurationMs": 73244.617252,
+          "tokensByModel": {
+            "claude-haiku-5-5": {
+              "uncachedInputTokens": 44,
+              "cacheWriteInputTokens": 42745,
+              "cacheReadInputTokens": 408359,
+              "outputTokens": 11529
+            }
+          },
+          "lowerBound": false,
+          "cost": {
+            "total": {
+              "status": "available",
+              "expensive": 0.01840149,
+              "cheap": 0.01840149,
+              "floor": 0.01840149,
+              "lowerBound": false
+            },
+            "withoutReview": {
+              "status": "available",
+              "expensive": 0.01840149,
+              "cheap": 0.01840149,
+              "floor": 0.01840149,
+              "lowerBound": false
+            },
+            "benchmark": {
+              "status": "available",
+              "expensive": 0.01840149,
+              "cheap": 0.01840149,
+              "floor": 0.01840149,
+              "lowerBound": false
+            },
+            "review": {
+              "status": "available",
+              "expensive": 0,
+              "cheap": 0,
+              "floor": 0,
+              "lowerBound": false
+            },
+            "reportedUSD": 0.018401490000000003
+          }
+        }
+      ],
+      "runs": [
+        {
+          "id": "b0-r1",
+          "reportId": "9ac080c8-5d52-4226-8163-75c9160cbf41",
+          "repetition": 1,
+          "reportSha256": "ebfe6ed0e50c021a5b558f56d5969b72e592fe2788e6514e869566b29bf07f50",
+          "status": "completed"
+        },
+        {
+          "id": "b0-r2",
+          "reportId": "d91d253b-263e-4a46-8917-fec53930dfd6",
+          "repetition": 2,
+          "reportSha256": "6420a85f5005a6f57d1165ac4f8bc4cb737f4e4f6df47a15abb8122291ab4ed8",
+          "status": "completed"
+        }
+      ],
+      "baselines": [
+        {
+          "run": "b0-r1",
+          "baselineHash": "5767bc442fe04ff555d858bd7eb78884c9f79023ea693cf0439d69c84cb9888a",
+          "attempts": [
+            {
+              "item": "entity:Task",
+              "number": 1,
+              "hash": "5767bc442fe04ff555d858bd7eb78884c9f79023ea693cf0439d69c84cb9888a"
+            },
+            {
+              "item": "entity:Task",
+              "number": 2,
+              "hash": "5767bc442fe04ff555d858bd7eb78884c9f79023ea693cf0439d69c84cb9888a"
+            }
+          ]
+        },
+        {
+          "run": "b0-r2",
+          "baselineHash": "d3b1b08521f4a3329722ffdfc7b8f8eec5bc210db1fd9791f890da4722cf351e",
+          "attempts": [
+            {
+              "item": "entity:Task",
+              "number": 1,
+              "hash": "d3b1b08521f4a3329722ffdfc7b8f8eec5bc210db1fd9791f890da4722cf351e"
+            },
+            {
+              "item": "entity:Task",
+              "number": 2,
+              "hash": "d3b1b08521f4a3329722ffdfc7b8f8eec5bc210db1fd9791f890da4722cf351e"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
