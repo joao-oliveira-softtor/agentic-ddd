@@ -15,7 +15,10 @@ import type { Score } from './value-record';
  * runs in a closed area, one process per rule, and only answers; the comparison is made here.
  */
 
-/** A whole text (or key) such as `$ana` names an identifier: each draw gives it a new value. */
+/**
+ * A whole text (or key) such as `$ana` names an identifier: each draw gives it a new value. The values
+ * sort as the names do, so a case about another order must not name them in the order it expects.
+ */
 const DRAWN = /"\$[a-z][\w-]*"/gi;
 /** What an operation must answer. Fields the case does not name are not compared; lists are, whole. */
 const expected = z.discriminatedUnion('ok', [
@@ -61,7 +64,7 @@ export interface Request {
   input: Record<string, Json>;
 }
 
-/** The case with its identifiers drawn. They sort as their names do, so a list ordered by them has one answer. */
+/** The case with its identifiers drawn. */
 function withIdentifiers(steps: readonly Step[]): Step[] {
   const text = JSON.stringify(steps);
   const names = [...new Set(text.match(DRAWN))].sort();
@@ -143,7 +146,7 @@ const TSCONFIG = JSON.stringify({
     emitDecoratorMetadata: true,
   },
 });
-/** Of private memory, in KiB: about 2 GB. */
+/** Private memory of each process, in KiB: about 2 GB, of which Bun itself takes more than half. */
 const MEMORY_LIMIT = 2_000_000;
 const DRIVER = ['value-driver.ts', 'value-reply.ts'];
 export interface JudgeInput {
