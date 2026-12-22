@@ -195,7 +195,7 @@ export const EMPTIED_GOAL = replace('R11', {
 /** Nothing is weaker, and the goal of R11 becomes impossible. */
 export const IMPOSSIBLE_GOAL = add(
   need(
-    'R14',
+    'R15',
     'Only cancelled orders are confirmed.',
     { kind: 'only-if', command: 'confirm', when: { status: ['cancelled'] } },
     'Order / confirm',
