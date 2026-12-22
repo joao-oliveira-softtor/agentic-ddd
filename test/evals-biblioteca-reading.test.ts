@@ -236,6 +236,12 @@ test('the judge cases of every attempt of the pair are published, names and stat
   expect(m.judgeCases.map((c) => c.useCase)).toEqual([DELIVERY, DESK, DESK]);
 });
 
+test('a discarded judge publishes no case, not even a passed one', () => {
+  const judge = { collectionError: 'x', cases: allCases('passed') };
+  const m = bibliotecaMetrics([run('r1', { [DESK]: [{ judge }] })], price);
+  expect(m.judgeCases.find((c) => c.useCase === DESK)!.cases).toBeNull();
+});
+
 test('a reply that is not the protocol leaves the judge to say', () => {
   expect(stateOf({ finalText: 'nonsense' })).toBe('correct');
   expect(stateOf({ finalText: 'nonsense', failing: ['F1'] })).toBe('wrong');
@@ -600,8 +606,10 @@ test('a row says when the audit refused its first attempt, and keeps its states'
     F1: { state: 'correct' },
   });
   expect(rows({ ok: true }).auditClean).toBe(true);
-  // Never audited: nothing was refused, and the states already say not measured.
-  expect(rows(null).auditClean).toBe(true);
+  // No audit says nothing, neither for an attempt nor for an item never attempted.
+  expect(rows(null).auditClean).toBeNull();
+  const never = bibliotecaMetrics([run('r1', { [DESK]: [] })], price);
+  expect(never.rules.find((r) => r.useCase === DESK)!.auditClean).toBeNull();
 });
 
 const at = '2026-12-22T10:00:00Z';
@@ -691,6 +699,10 @@ test('the delivery cost is published apart, a lower bound marked, none as null',
     lowerBound: false,
   });
   expect(cost(UNPRICED).deliveryCost).toBeNull();
+  // An executed run that never attempted the delivery has no delivery cost either.
+  expect(
+    bibliotecaMetrics([run('r1', { [DELIVERY]: [] })], price).deliveryCost,
+  ).toBeNull();
   // Nothing executed is no cost, not a cost of zero.
   expect(bibliotecaMetrics([], price).deliveryCost).toBeNull();
   expect(bibliotecaMetrics([], price).thresholdCost.cost).toBeNull();

@@ -76,10 +76,10 @@ export const readThreshold = (t: Threshold, value: number | null): Reading => ({
 const read = (id: Id, value: number | null) =>
   readThreshold(BUNDLE_READING.thresholds[id], value);
 
-/** Motivos de a leitura ficar inconclusiva (regra 1) para um braço. */
 /** The bundle rule: the whole arm has to be priced, and not as a minimum. */
 const armCostUnread = (c: Configuration) =>
   pilotArm(c).cost === null || c.cost.lowerBound;
+/** Motivos de a leitura ficar inconclusiva (regra 1) para um braço. */
 export function armReasons(
   id: string,
   c: Configuration | undefined,
