@@ -249,7 +249,7 @@ test('the pre-registration (0.3.4) has the outside-incident rule, the authorizat
   const text = await textOf('PREREGISTRATION.md');
   expect(text).toContain('Version: 0.3.4');
   expect(text).toContain('**US$ 5** (owner, 2026-12-22)');
-  expect(text).toContain('Exception (owner, 2026-12-22), for this campaign: the owner writes the token to one file');
+  expect(text).toContain('Exception (owner, 2026-12-22), for this campaign: the owner writes the token to one file that only the owner\'s user can read');
   expect(text).toContain('- Outside incident (owner, 2026-12-21): ');
   expect(text).toContain('- A recorded incident stops the campaign after that slot, even if the run completes');
   expect(text).toContain('or a recorded outside incident (see Stopping rules)');
