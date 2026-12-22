@@ -1,0 +1,38 @@
+import { z } from 'zod';
+import { DomainError, notImplemented, type UseCase, type UseCaseContext } from '@agentic-ddd/core';
+import { AgentUseCase, Invariant } from '@agentic-ddd/decorators';
+import { Emprestimo } from '../domain/emprestimo';
+import { EmprestimoRepository } from '../domain/emprestimo.repository';
+import { SocioRepository } from '../../socios/domain/socio.repository';
+import { ExemplarRepository } from '../../acervo/domain/exemplar.repository';
+
+export const emprestarParaEntregaInput = z.object({ socio_id: z.string().min(1), exemplar_id: z.string().min(1), data: z.iso.date() });
+export const emprestarParaEntregaOutput = z.object({ emprestimo_id: z.string() });
+export type EmprestarParaEntregaInput = z.infer<typeof emprestarParaEntregaInput>;
+export type EmprestarParaEntregaOutput = z.infer<typeof emprestarParaEntregaOutput>;
+
+@AgentUseCase({ name: 'emprestar_para_entrega', description: 'Empresta um exemplar a um sócio no dia informado, pelo canal entrega, e salva um único empréstimo; sócio ou exemplar ausente falha com SOCIO_NAO_ENCONTRADO ou EXEMPLAR_NAO_ENCONTRADO.', whenToUse: 'Quando o empréstimo é pelo canal entrega.', whenNotToUse: 'Para o outro canal de empréstimo.', input: emprestarParaEntregaInput, output: emprestarParaEntregaOutput, uses: ['method:Emprestimo.criar'], ports: () => [EmprestimoRepository, SocioRepository, ExemplarRepository] })
+@Invariant({ id: 'socio-impedido', text: 'Sócio impedido no dia informado não empresta: falha com SOCIO_IMPEDIDO. Quem define o impedimento é `socios`.' })
+@Invariant({ id: 'exemplar-retido', text: 'Exemplar que não pode sair não é emprestado: falha com EXEMPLAR_NAO_LIBERADO. Quem define o que pode sair é `acervo`.' })
+@Invariant({ id: 'limite-de-abertos', text: 'Um sócio tem no máximo 3 empréstimos abertos: com 3 (contarAbertosPorSocio) falha com LIMITE_DE_EMPRESTIMOS.' })
+@Invariant({ id: 'exemplar-livre', text: 'Exemplar com empréstimo aberto (existeAbertoPorExemplar) falha com EXEMPLAR_JA_EMPRESTADO.' })
+export class EmprestarParaEntrega implements UseCase<EmprestarParaEntregaInput, EmprestarParaEntregaOutput> {
+  constructor(private readonly emprestimos: EmprestimoRepository, private readonly socios: SocioRepository, private readonly exemplares: ExemplarRepository) {}
+  async execute(input: EmprestarParaEntregaInput, ctx: UseCaseContext): Promise<EmprestarParaEntregaOutput> {
+    return notImplemented();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  }
+}

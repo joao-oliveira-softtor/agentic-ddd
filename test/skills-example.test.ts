@@ -19,6 +19,7 @@ import {
   type Tutorial,
 } from '../scripts/create-skills-example';
 import { symlinkHint } from '../scripts/install-skills';
+import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const dirs: string[] = [];
@@ -339,6 +340,115 @@ test('tutorial tasks sem opção: hash da árvore gerada estável e portável', 
 test('tutorial matriculas: hash da árvore gerada estável e portável', async () => {
   expect(await treeHash(await create(false, 'matriculas'))).toMatchSnapshot();
 });
+
+const BIBLIOTECA_ITEMS = [
+  'entity:Emprestimo',
+  'entity:Exemplar',
+  'entity:Socio',
+  'method:Exemplar.podeSair',
+  'method:Socio.impedidoEm',
+  'usecase:emprestar_no_balcao',
+  'usecase:emprestar_para_entrega',
+];
+
+test(
+  'tutorial biblioteca: três módulos, 7 itens declared e toda skill citada no AGENTS.md existe',
+  async () => {
+    const root = await create(false, 'biblioteca');
+    expect(run(root, 'compile')).toMatchObject({ code: 0 });
+    expect(run(root, 'compile', '--check')).toMatchObject({ code: 0 });
+    const { items } = JSON.parse(run(root, 'status', '--json').stdout) as {
+      items: { id: string; module: string; baseState: string }[];
+    };
+    expect(items.map((i) => i.id).sort()).toEqual(BIBLIOTECA_ITEMS);
+    expect([...new Set(items.map((i) => i.module))].sort()).toEqual([
+      'acervo',
+      'emprestimos',
+      'socios',
+    ]);
+    expect(items.every((i) => i.baseState === 'declared')).toBe(true);
+    const agents = await readFile(join(root, 'AGENTS.md'), 'utf8');
+    const cited = new Set(agents.match(/[a-z-]+-dev\b/g));
+    expect([...cited].sort()).toEqual([
+      'acervo-dev',
+      'emprestimos-dev',
+      'socios-dev',
+    ]);
+    for (const skill of cited)
+      expect(await exists(join(root, `.agents/skills/${skill}/SKILL.md`))).toBe(
+        true,
+      );
+  },
+  4 * CLI_TEST_TIMEOUT_MS,
+);
+
+test('biblioteca: os dois casos de uso do par só diferem em uses, nomes e canal', async () => {
+  const read = (file: string) =>
+    readFile(
+      join(
+        ROOT,
+        'skills/agentic-ddd/assets/biblioteca/emprestimos/application',
+        `${file}.ts.txt`,
+      ),
+      'utf8',
+    );
+  const uses = /uses: \[[^\]]*\]/;
+  const desk = await read('emprestar-no-balcao');
+  const delivery = await read('emprestar-para-entrega');
+  const renamed = desk
+    .replaceAll('EmprestarNoBalcao', 'EmprestarParaEntrega')
+    .replaceAll('emprestarNoBalcao', 'emprestarParaEntrega')
+    .replaceAll('emprestar_no_balcao', 'emprestar_para_entrega')
+    .replaceAll('balcao', 'entrega');
+  expect(delivery.replace(uses, '')).toBe(renamed.replace(uses, ''));
+  expect(uses.exec(desk)![0]).toBe(
+    "uses: ['method:Emprestimo.criar', 'method:Socio.impedidoEm', 'method:Exemplar.podeSair']",
+  );
+  expect(uses.exec(delivery)![0]).toBe("uses: ['method:Emprestimo.criar']");
+});
+
+// O que só o contexto dono pode dizer: as definições e os métodos que as implementam.
+const OWNER_ONLY = [
+  'impedidoem',
+  'podesair',
+  'suspens',
+  'vencid',
+  'validade',
+  'cadastrovalidoate',
+  'deconsulta',
+  'de consulta',
+  'restauro',
+];
+
+test(
+  'biblioteca: o pacote da entrega não traz as definições de fora e o do balcão traz',
+  async () => {
+    const root = await create(false, 'biblioteca');
+    // Antes do compile a proposta está aberta, e o pacote leva os critérios de aceite.
+    const found = (id: string) => {
+      const packet = run(root, 'packet', id);
+      expect({ code: packet.code, error: packet.stderr }).toEqual({
+        code: 0,
+        error: '',
+      });
+      expect(packet.stdout).toContain(`criterion:0001/`);
+      const text = packet.stdout.toLowerCase();
+      return OWNER_ONLY.filter((word) => text.includes(word));
+    };
+    expect(found('usecase:emprestar_para_entrega')).toEqual([]);
+    expect(found('usecase:emprestar_no_balcao')).toEqual(
+      expect.arrayContaining([
+        'impedidoem',
+        'podesair',
+        'suspens',
+        'vencid',
+        'de consulta',
+        'restauro',
+      ]),
+    );
+  },
+  4 * CLI_TEST_TIMEOUT_MS,
+);
 
 test('removing an incomplete example does not follow links into other directories', async () => {
   const base = await mkdtemp(join(tmpdir(), 'agentic-cleanup-'));
