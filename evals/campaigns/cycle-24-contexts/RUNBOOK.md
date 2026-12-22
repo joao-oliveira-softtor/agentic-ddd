@@ -6,6 +6,7 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 - The owner has signed the version of the pre-registration that is on `main`.
 - The owner has fixed the budget. The proposal is US$ 10; use the signed value wherever this file says it.
+- The owner has accepted, for this campaign, the two limits of section 7: a command run by the model reaches ports open only on the machine, and can read the token.
 - The CI of the `sourceRef` commit is green.
 - Linux with bubblewrap, `claude` on `PATH`, and a clean checkout with its dependencies installed.
 
@@ -20,7 +21,7 @@ sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
 sed -i "s/\`set-at-authorization\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
 ```
 
-By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; fill the `Signed in` column of every row; record a changed value in the table, the manifests and `scripts/evals/biblioteca-reading.ts` together.
+By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts` and every mention of the budget in this runbook.
 
 Write the new manifest hashes into the index:
 
@@ -90,9 +91,10 @@ spent() {
 const fs = require("fs");
 const run = process.argv.at(-1);
 let total = 0;
+let incomplete = false;
 for (const slot of fs.readdirSync(`${run}/runs`).sort()) {
   const path = `${run}/runs/${slot}/report.json`;
-  if (!fs.existsSync(path)) { console.log(slot, "NO REPORT: stop"); continue; }
+  if (!fs.existsSync(path)) { console.log(slot, "NO REPORT"); incomplete = true; continue; }
   const r = JSON.parse(fs.readFileSync(path, "utf8"));
   const attempts = r.benchmarks.flatMap((b) => b.items.flatMap((i) => i.attempts));
   const usages = attempts.map((a) => a.execution.usage);
@@ -101,8 +103,8 @@ for (const slot of fs.readdirSync(`${run}/runs`).sort()) {
   const usd = models.length && models.every((m) => m.reportedCostUSD !== undefined)
     ? models.reduce((n, m) => n + m.reportedCostUSD, 0)
     : null;
-  if (usd === null || floor) console.log(slot, "BUDGET CANNOT BE CHECKED: stop and ask the owner");
   total += usd ?? 0;
+  if (usd === null || floor) incomplete = true;
   console.log(slot, {
     status: r.status,
     invocations: r.invocations,
@@ -113,10 +115,15 @@ for (const slot of fs.readdirSync(`${run}/runs`).sort()) {
     attemptsNotFullyMeasured: floor,
   });
 }
-console.log("reported so far, US$:", total);
+console.log("reported so far, US$:", incomplete ? "INCOMPLETE" : total);
+if (incomplete) console.log("BUDGET CANNOT BE CHECKED: stop and ask the owner");
 ' "$RUN"
 }
+```
 
+Then the calls, **one line at a time**:
+
+```bash
 slot haiku-r1
 slot sonnet-r1
 slot haiku-r2
@@ -133,7 +140,7 @@ Do not paste the eight calls at once. After each one check, on the lines of that
 - `invocations` is at most 14.
 - `sourceCommit` is `$SHA`.
 - `adapters` shows the CLI version; `authSource` is `none` (the subscription token, not an API key). If it is `unavailable` or the list is empty, stop and tell the owner.
-- The budget: above US$ 10 in `reported so far`, or a line `BUDGET CANNOT BE CHECKED` (a cost missing or only a lower bound, in any item, the delivery included), stop and ask the owner before the next slot.
+- The budget: above US$ 10 in `reported so far`, or a last line `BUDGET CANNOT BE CHECKED` (a slot with no report, or a cost missing or only a lower bound, in any item, the delivery included), stop and ask the owner before the next slot.
 
 A new run needs a new authorization; the request carries the arm and the reason only, never the results of the other arm.
 
@@ -223,9 +230,20 @@ console.log(found.length, "accepted submissions");
 ' "$RUN"
 ```
 
-Give the reviewer **only** the `review/` folder and section 6 of the pre-registration: not the key, not the reports. The reviewer answers, per file, `clean` or the finding. Only when every file has an answer, save the answers as `$RUN/review-findings.md` and go on.
+The key and the reports are next to `review/`, so give the reviewer a copy outside `RUN`:
 
-**Then the result.** Run it also when the campaign stopped early: slots left `not_run` make the reading `inconclusive`.
+```bash
+REVIEW=$(mktemp -d "$HOME/cycle-24-review.XXXXXX") && cp "$RUN"/review/*.json "$REVIEW"/ && echo "$REVIEW"
+```
+
+The reviewer gets **only** that folder and section 6 of the pre-registration. The order is fixed:
+
+1. The reviewer answers every file: `clean`, or the lines and what they do.
+2. The answers are saved as `$RUN/review-findings.md` and are not changed afterwards.
+3. Only then open the key (`$RUN/review-key.json`); each finding invalidates its item-run.
+4. Only then aggregate.
+
+**Then the result**, after the answers are saved. Run it also when the campaign stopped early: slots left `not_run` make the reading `inconclusive`.
 
 ```bash
 bun run evals:aggregate --campaign "$RUN/index.json" --out "$RUN/aggregate"
@@ -246,7 +264,21 @@ else
 fi
 ```
 
-`grep exit=1` means nothing was found. `0` or `2` (files listed, or the search incomplete): do not archive or publish the folder. Only after `grep exit=1`:
+`grep exit=1` means nothing was found. `0` or `2` (files listed, or the search incomplete): do not archive or publish the folder.
+
+A killed run can leave copies in the temporary folder. List the ones changed since this run started, and search them (only names are printed):
+
+```bash
+find "${TMPDIR:-/tmp}" -maxdepth 1 -user "$(id -u)" \( -name 'agentic-eval-*' -o -name 'eval-guard-*' -o -name 'eval-probe-*' \) -newer "$RUN/manifests/haiku-r1.json" |
+  while IFS= read -r left; do
+    echo "LEFT: $left"
+    printf '%s\n' "${CLAUDE_CODE_OAUTH_TOKEN:?}" | grep -rlF -f - "$left"
+  done
+```
+
+Another run on the same machine can be in that list. Remove only the folders of this run, one by one, each by its full path (`rm -rf -- <path>`), never by a pattern.
+
+Only after `grep exit=1` on the run folder:
 
 ```bash
 unset CLAUDE_CODE_OAUTH_TOKEN

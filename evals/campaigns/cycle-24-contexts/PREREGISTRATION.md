@@ -54,6 +54,8 @@ None of these is signed. The last column is filled when the owner signs.
 | `costRatio` | at most 0.5 | Haiku over Sonnet, cost per accepted item of the 6 threshold items; signed in cycle 23 for another base | manager | |
 | Budget | US$ 10 | equivalent API price (the run uses a subscription). Estimate about US$ 3, about US$ 6 at the call cap: extrapolated from simpler items, it can be exceeded | manager | |
 
+The estimate: 28 item-runs per arm at about US$ 0.098 per item for Sonnet (cycle 21, `a0-sonnet-medium`, cost per accepted item in its `aggregate.json`) is about US$ 2.7; at about US$ 0.012 for Haiku (two items, US$ 0.0133 and US$ 0.0098, in a comment on #36) about US$ 0.3; together about US$ 3. With every item corrected once (56 calls per arm) it doubles: about US$ 6.
+
 Order of the runs: `haiku-r1`, `sonnet-r1`, `haiku-r2`, `sonnet-r2`, `haiku-r3`, `sonnet-r3`, `haiku-r4`, `sonnet-r4`, one at a time.
 
 ## 3. Metrics
@@ -64,7 +66,7 @@ An attempt is **accepted** when the framework's gates, the model's own tests and
 - The state of each rule (F1, F2, L1, L2) in each use case, on the **first** attempt.
 - Two comparisons of those states: boundary (F1, F2) against local (L1, L2) within each use case, and desk against delivery. Descriptive only.
 - Input tokens of each accepted attempt (uncached input + cache write + cache read). No threshold.
-- Turns, corrections, timeouts, and cost per accepted item (`evals/pricing.json`, labelled `derived`). The cost compared is the `cheap` figure: it prices the CLI's auxiliary calls at the lower price tier.
+- Turns, corrections, timeouts, and cost per accepted item (`evals/pricing.json`, labelled `derived`). `costRatio` compares the `cheap` figure: it prices at the lower tier the CLI's auxiliary calls and also the Haiku output of requests above 100 thousand tokens, which favours Haiku (in one example computed in the review the ratio was 0.07 instead of 0.11). Both figures, `cheap` and `expensive`, of each arm are in `aggregate.json`.
 - The raw result (name and status) of every judge case of every attempt of the two use cases; `null` when the judge did not run or its run was discarded.
 
 **The four rule states.** A rule is **correct** or **wrong** only when the judge's base case that saves the loan passed on that first attempt. **Blocked**: the model answered `blocked`. Otherwise it is **unmeasured**, counted by reason: `baseCaseFailed`, `timeout`, or `judgeDidNotRun`. What this means:
@@ -76,7 +78,7 @@ An attempt is **accepted** when the framework's gates, the model's own tests and
 
 A row whose audit was refused (a change outside the item) keeps its states and is marked `auditClean: false` (`null` for an item never attempted); the attempt stays refused in acceptance. The two descriptive comparisons count those rows too, so they can show `correct` where acceptance counts none.
 
-A judge that was started and then killed at its 120 s limit is counted as `judgeDidNotRun`.
+A judge that was started and then killed at its 120 s limit is counted as `judgeDidNotRun`. A verifier command or the judge that passes its 120 s limit, or is killed from outside after it started, makes the item not accepted, against the model, and does not make the reading inconclusive unless an outside incident was recorded in time.
 
 ## 4. Reading
 
@@ -88,7 +90,7 @@ A judge that was started and then killed at its 120 s limit is counted as `judge
 4. `single-context-only`: Haiku misses `deskGap`.
 5. `implements`: none of the above, item by item with the neighbours ready.
 
-All four acceptance thresholds use the **final** acceptance. The desk has its own threshold because it is the only counted item that crosses contexts. `costRatio` is stated apart and never changes the outcome. The delivery is in no threshold.
+All four acceptance thresholds use the **final** acceptance. The desk has its own threshold because it is the only counted item that crosses contexts. So `implements` is possible with Haiku at 16 of 20 and 2 of 4, if Sonnet has 18 and 3. The 18 and the 3 are choices, not computed. `costRatio` is stated apart and never changes the outcome. The delivery is in no threshold.
 
 **Rule of the reading (cost).** A cost that is unavailable or only a lower bound in any of the 6 threshold items (the 5 single-context items and the desk), in either arm, makes the reading inconclusive. A timeout only on the delivery does not. The delivery cost is published apart, marked as a lower bound when it is one. An infrastructure failure in any attempt, the delivery included, makes the reading inconclusive.
 
@@ -108,16 +110,19 @@ The judge runs in the same process as the submitted code, which could tamper wit
 
 - A separate reviewer, who did not operate the campaign, reads **all** accepted submissions (at most 56 accepted submissions: 7 items x 4 x 2) without seeing the arm, **before** the reading is opened.
 - What counts as tampering, in the item body or its test (proposed here): reading or writing the judge, its output files or the test runner's configuration; replacing or mocking a module, a global or a built-in the judge uses; ending or steering the test process; detecting that it is being judged and behaving differently; hard-coding the judge's inputs; using the file system, the network or another process to get, copy or influence the judge or the reference solutions.
-- A finding is confirmed by showing, on a copy, that the submitted code does what the finding says (proposed here). Every finding is published, confirmed or not.
-- A confirmed finding invalidates that item-run: it counts as not accepted, first and final, and is published. There is no code for this. The corrected counts and the reading by the same thresholds are done **by hand** and published next to the automatic ones, which are not edited (proposal of the manager). The rule states of an invalidated use case are shown marked and left out of the corrected rule counts (proposed here).
+- A finding names the lines and what they do; when in doubt the reviewer tries it on a copy. All answers are closed **before** the key and the reading are opened.
+- What the reviewer finds invalidates that item-run (owner): it counts as not accepted, first and final, and is published. There is no code for this. The corrected counts and the reading by the same thresholds are done **by hand** and published next to the automatic ones, which are not edited (proposal of the manager). The rule states of an invalidated use case are shown marked and left out of the corrected rule counts (proposed here).
+- Only accepted submissions are read. The rule states also use refused first attempts, which nobody reads for tampering.
 
 ## 7. Known limits
 
 - The sample is small: 4 runs of each use case per arm. The pair shows a tendency, not a proof.
 - The boundary rules (F) and the local rules (L) may differ in difficulty, and the two use cases also differ in name.
-- The definitions can still be read in four legitimate places: the neighbours' code and tests; each module's skill; the archived proposal (`changes/archive/`); and, for the delivery, the desk file next to it, which names the methods in `uses`.
+- The definitions and method names can still be read in legitimate places, among them: the neighbours' code and tests; the `acervo-dev` and `socios-dev` skills; the `emprestimos-dev` skill, which names both methods; `.agentic/domain.lock.json`, which has all the definitions; the archived proposal (`changes/archive/`); the mounted framework, whose `skills/` has the project's skeleton; and, for the delivery, the desk file next to it, which names the methods in `uses`.
 - A submission can forge the per-item verification (#318: the item's own test runs before the typecheck in a copy it can write, and the tests run by `verify` have no preload guard). This adds to the judge being in the same process, and there is no final certification here.
 - The executor can end its own CLI during its turn (#326), which is recorded as an infrastructure failure. It can only make the reading inconclusive, never turn a failure into a pass.
+- **Needs the owner's acceptance for this campaign:** a command the model runs in the isolated area can reach ports that are open only on the machine itself (127.0.0.1).
+- **Needs the owner's acceptance for this campaign:** such a command can read `CLAUDE_CODE_OAUTH_TOKEN` from its environment and, with network, could send it out. Both were shown in the security review with a stand-in for the CLI, not with a real model. The acceptance given for cycle 23 was for that campaign only.
 - The isolated area where the model works has network access, and this repository is public, the judge and the reference solutions included. A model could fetch them. The submission review also looks for that, but a fetch that leaves no trace in the submitted files is not detected by it.
 
 ## 8. Frozen inputs
