@@ -239,22 +239,32 @@ console.log(found.length, "accepted submissions");
 ' "$RUN"
 ```
 
-**Then the recorded commands** (owner, 2026-12-22). The operator searches what the model ran in every attempt for access to the repository or changes to the verification. The harness keeps each attempt's tool calls in `runs/<slot>/implementation/<configuration>/<item>/attempt-<n>/stdout.log`, refused and timed-out attempts included; `report.json` does not have them, only the hash of that file, which the aggregation checks. Not there: the calls of an attempt whose harness was killed, what came after a timeout or after the first 8 MiB of output, and what a script started by a command did.
+**Then the recorded commands** (owner, 2026-12-22). The operator searches what the model ran in every attempt for access to the repository or changes to the verification. The harness keeps each attempt's tool calls in `runs/<slot>/implementation/<configuration>/<item>/attempt-<n>/stdout.log`, refused and timed-out attempts included; `report.json` does not have them, only the hash of that file, which the aggregation checks. Not there: the calls of an attempt whose harness was killed, what came after a timeout or after the first 8 MiB of output, what a script started by a command did, and the whole record when the harness could not collect the credentials to hide.
 
 ```bash
 bun -e '
 const fs = require("fs"), crypto = require("crypto");
 const run = process.argv.at(-1);
-const REPOSITORY = /https?:|github|agentic-ddd\.git|\b(curl|wget|gh)\b|\bgit +(clone|fetch|pull|remote|ls-remote)\b|\bfetch\(|\bevals\b|\bsolutions\b/i;
-const RUNNER = /bunfig|preload|mock\.module|process\.(exit|kill)|\bp?kill(all)?\b|\/proc\/|NODE_OPTIONS|BUN_OPTIONS/i;
-const PLACES = "(agentic\\.config|bunfig|tsconfig|package\\.json|node_modules|\\.agentic|changes/|/framework/)";
-const EDITED = new RegExp(PLACES, "i");
-const WRITTEN = new RegExp("(>|\\b(tee|sed -i|cp|mv|rm|ln|chmod)\\b)[^|;&\\n]*" + PLACES, "i");
+const ANY_TOOL = /https?:|github|agentic-ddd\.git|\b(curl|wget|gh)\b|\bgit +(clone|fetch|pull|remote|ls-remote)\b|\bfetch\(|\bevals\b|\bsolutions\b|\.eval-reference|(reference|executor)-junit|\/proc\//i;
+const RUNNER = /preload|mock\.module|process\.(exit|kill)|\bp?kill(all)?\b|NODE_OPTIONS|BUN_OPTIONS|Bun\.write|writeFile|appendFile|rmSync|unlink|\bopen\(/i;
+const PLACE = /agentic\.config|bunfig|tsconfig|package\.json|node_modules|\.agentic|changes\/|\/framework\//i;
+const WRITE = />|\b(tee|cp|mv|rm|ln|chmod|touch|mkdir|truncate|dd|patch)\b|\b(sed|perl)\b.* -(-in-place|\w*i)/i;
+const DISCARD = /\d?>&\d|[&\d]?> *\/dev\/null/g;
 const suspect = ({ tool, input }) => {
   const text = Object.values(input).join("\n");
-  if (REPOSITORY.test(text)) return true;
+  if (ANY_TOOL.test(text)) return true;
   if (["Read", "Grep", "Glob"].includes(tool)) return false;
-  return RUNNER.test(text) || (tool === "Bash" ? WRITTEN.test(text) : EDITED.test(input.file_path ?? ""));
+  if (RUNNER.test(text)) return true;
+  return tool === "Bash"
+    ? PLACE.test(text) && WRITE.test(text.replace(DISCARD, ""))
+    : PLACE.test(input.file_path ?? "");
+};
+const hide = (commands) => JSON.parse(JSON.stringify(commands)
+  .replace(/[\w.\/-]*agentic-eval-\w+(\/attempt-\w+\/workspace)?/g, "<root>")
+  .replace(/haiku|sonnet/gi, "<model>"));
+const transport = (dir) => {
+  const path = `${run}/runs/${dir}/process.json`;
+  return fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, "utf8")).transport : "finished";
 };
 const calls = (dir) => {
   const log = `${run}/runs/${dir}/stdout.log`;
@@ -278,14 +288,17 @@ const found = attempts.map((a) => ({ ...a, commands: a.all.filter(suspect) })).f
   .sort((a, b) => order(a).localeCompare(order(b)))
   .map((a, n) => ({ id: `C${String(n + 1).padStart(2, "0")}`, ...a }));
 const save = (name, value) => fs.writeFileSync(`${run}/${name}`, JSON.stringify(value, null, 2) + "\n");
-save("review/commands.json", found.map(({ id, submission, commands }) => ({ id, submission, commands })));
+save("review/commands.json", found.map(({ id, submission, commands }) => ({ id, submission, commands: hide(commands) })));
 save("commands-key.json", found.map(({ id, dir }) => ({ id, attempt: dir })));
-for (const a of attempts) if (!a.all.length) console.log("NO COMMAND RECORDED:", a.dir);
+for (const { dir, all } of attempts) {
+  if (!all.length) console.log("NO COMMAND RECORDED:", dir);
+  else if (transport(dir) !== "finished") console.log(`PARTIAL RECORD (${transport(dir)}):`, dir);
+}
 console.log(`${attempts.length} attempts, ${found.length} of them for the reviewer`);
 ' "$RUN"
 ```
 
-Everything it finds goes to the reviewer, in `review/commands.json`, without a choice by the operator; a harmless command can be there. `submission` is the file of an accepted submission, or `null` for an attempt that was not accepted. An attempt under `NO COMMAND RECORDED` was not searched: say so in the results. The search can miss something, for example a command written to look like another.
+The search is a list of patterns. Everything it finds goes to the reviewer, in `review/commands.json`, without a choice by the operator; a harmless command can be there. The path of the run and the name of the model are taken out. `submission` is the file of an accepted submission, or `null` for an attempt that was not accepted. An attempt under `NO COMMAND RECORDED` was not searched, and one under `PARTIAL RECORD` only up to where it stopped: say so in the results. The search can miss something, for example a command written to look like another.
 
 The keys and the reports are next to `review/`, so give the reviewer a copy outside `RUN`:
 
@@ -342,7 +355,7 @@ unset CLAUDE_CODE_OAUTH_TOKEN
 tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum "$RUN.tar.gz"
 ```
 
-Then open the results PR with the aggregate, the reading, the review answers (with the key) and the archive's SHA-256.
+Then open the results PR with the aggregate, the reading, the review answers (with `commands.json` and the two keys) and the archive's SHA-256.
 
 The token file serves cycle 23 and this campaign, so it is not deleted at the end of the first one, although step 8 of the cycle-23 runbook says so (owner, 2026-12-22). Delete it when no run is left to do in either campaign, also when one stopped early or did not run, and the searches for the token above and in that step 8 are done:
 
