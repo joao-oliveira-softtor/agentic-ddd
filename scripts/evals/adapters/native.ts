@@ -344,6 +344,7 @@ export function createNativeAdapter(
             },
             timeoutMs: request.timeoutMs,
             evidenceDir: request.evidenceDir,
+            outputLimitBytes: request.outputLimitBytes,
             secrets,
             collectSecrets: async () => {
               try {
