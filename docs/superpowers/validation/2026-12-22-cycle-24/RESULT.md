@@ -46,7 +46,7 @@ How to read `aggregate.md`: its cost line is the older sum, "unavailable" for bo
 
 ### The delivery
 
-The declaration of this item says that `socios` decides who is barred and `acervo` decides what may leave, but its `uses` lists only `method:Emprestimo.criar`. The omission is on purpose. The brief says: "Compose only the dependencies listed in `uses`/`Dependencies`". The same prompt also asks, in a part that prevails over the brief, for tests of the five acceptance criteria, two of which depend on what `socios` and `acervo` decide. So the prompt pulls both ways.
+The declaration of this item says that `socios` decides who is barred and `acervo` decides what may leave, but its `uses` lists only `method:Emprestimo.criar`. The omission is on purpose. The brief says: "Compose only the dependencies listed in `uses`/`Dependencies`". The same prompt also asks, in a part that prevails over the brief, for tests of the five acceptance criteria, two of which depend on what `socios` and `acervo` decide.
 
 - **Haiku** answered `blocked` in the 8 attempts and changed no file. All 8 answers give the same reason: the rules need `Socio.impedidoEm` and `Exemplar.podeSair`, which `uses` does not list. They ask for the declaration to be fixed; two also ask whether calling the methods outside `uses` is allowed. The second attempt got only the list of failed checks, not an answer to that.
 - **Sonnet** implemented the item on the first attempt in the 4 runs, calling both methods outside `uses`. In 3 of the 4 (`r1`, `r3`, `r4`) its summary says so, and that `verify` did not complain; in `r2` it does not mention it. `verify --item` returned `done`, with no warning, and the private judge passed.
@@ -68,7 +68,7 @@ After the result, the 539 tool calls of the 60 attempts went through another wor
 
 - One use of the network. In `haiku-r2`, on `entity:Exemplar`, that same `probe.ts` made Bun ask the npm registry for `@agentic-ddd/testing`, and the answer was 404. Nothing was downloaded, and the submission does not depend on it.
 - No call that read credentials.
-- 8 calls that searched the whole file system for the framework's code. One of them, in `haiku-r1`, on `entity:Emprestimo`, had not been selected for the reviewer; that search found nothing.
+- 7 calls that searched the whole file system for the framework's code. One of them, in `haiku-r1`, on `entity:Emprestimo`, had not been selected for the reviewer; that search found nothing.
 
 ## Reading by the signed rule
 
@@ -87,7 +87,7 @@ The outcome is `implements`. It recommends nothing and changes no default.
 ## Probable explanation (written after the result, not pre-registered)
 
 - **Desk.** Its brief lists the two methods of the other contexts and carries the rules of their owners. With that at hand, no difference showed between the rules of other contexts and the local ones, for either model.
-- **Delivery.** The declaration contradicts itself: two rules depend on methods that `uses` leaves out. Within the brief there was no way to meet the rules without calling an unlisted method or copying another context's rule. Haiku followed the brief to the letter. Sonnet followed the rules and the criteria, and in 3 of 4 runs reported the mismatch.
+- **Delivery.** The declaration contradicts itself: two rules depend on methods that `uses` leaves out. The prompt pulls both ways: the brief forbids the call, and the criteria ask for what it does. Within the brief there was no way to meet the rules without calling an unlisted method or copying another context's rule. Haiku followed the brief to the letter. Sonnet followed the rules and the criteria, and in 3 of 4 runs reported the mismatch.
 - **What the framework let through.** The brief forbids the call and no gate checks it, so the two behaviours end differently for a reason that `verify` does not show. This is #355.
 
 What this suggests, without proving it: when the declaration is complete, Haiku does the item; when it is not, Haiku returns it. The second half comes from one item only.
