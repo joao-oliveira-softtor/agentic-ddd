@@ -90,6 +90,7 @@ const copyPackages = async (framework: string, to: string) => {
     );
 };
 export interface Starters {
+  readonly root: string;
   /** The source whose `frameworkRoot` is what the arm's projects link to. */
   sourceOf(arm: Arm): PreparedSource;
   /** A new folder with the project of the arm as the build starts. */
@@ -102,17 +103,26 @@ export async function prepareStarters(
 ): Promise<Starters> {
   // Outside the folder of the framework, whose name the arms without it would see.
   const root = await mkdtemp(join(tmpdir(), 'project-'));
-  const plain = join(root, 'dependencies');
-  // A project links to one folder only, so F gets its copy inside the framework's.
-  const inFramework = join(source.frameworkRoot, 'dependencies');
-  for (const folder of [plain, inFramework])
+  for (const folder of dependenciesOf(source, root))
     await copyPackages(source.frameworkRoot, folder);
+  return startersAt(source, root);
+}
+/** For F, inside the framework's folder: a project links to one folder only. */
+const dependenciesOf = (source: PreparedSource, root: string) =>
+  [
+    join(root, 'dependencies'),
+    join(source.frameworkRoot, 'dependencies'),
+  ] as const;
+/** The starters already prepared in `root`: what a finished project links to stays where it was. */
+export function startersAt(source: PreparedSource, root: string): Starters {
+  const [plain, inFramework] = dependenciesOf(source, root);
   const sourceOf = (arm: Arm): PreparedSource => ({
     ...source,
     root,
     frameworkRoot: arm === 'F' ? source.frameworkRoot : plain,
   });
   return {
+    root,
     sourceOf,
     async create(arm, documents) {
       const project = await mkdtemp(join(root, 'starter-'));
