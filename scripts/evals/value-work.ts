@@ -1,7 +1,7 @@
 import { appendFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { clip } from '../orchestrate';
-import type { AdapterResult } from './contracts';
+import type { AdapterResult, ProcessResult } from './contracts';
 import { readPrivateFile } from './private-files';
 import { clear, putBack } from './value-files';
 import type { WorkPrompts } from './value-prompts';
@@ -24,9 +24,15 @@ export type Outcome =
 /** The last outcome of each task in the run, by id. */
 export type Outcomes = Map<string, Outcome>;
 export type WorkStep = 'work' | 'redo';
+export interface TaskList {
+  /** In the order to work. */
+  tasks: Task[];
+  /** Why the tasks could not be read. */
+  problem?: string;
+}
 export interface Tasks {
-  /** In the order to work. Read again before each pass, because the second look may change them. */
-  list(outcomes: Outcomes): Promise<Task[]>;
+  /** Read again before each pass, because the second look may change them. */
+  list(outcomes: Outcomes): Promise<TaskList>;
   /** A session, its check and, if that fails, one correction. */
   attempt(id: string, step: WorkStep): Promise<Outcome>;
 }
@@ -39,25 +45,71 @@ const RESULTS = 'work/results.md';
 /** What fits in the argument of a command, where the prompts go. */
 const FILE_LIMIT = 100 * 1024;
 /** A file a session wrote; one that is not there, is not a file or is too long, is empty. */
-export const readWritten = (root: string, path: string) =>
-  readPrivateFile(root, join(root, path), FILE_LIMIT).catch(() => '');
-/** `- \`work/01-cars.md\`` names the task `01-cars`. */
-export const taskId = (text: string) =>
-  text.replace(/^[\s\-*`]+|[\s*`]+$/g, '').replace(/^work\/|\.md$/g, '');
+export const readWritten = async (root: string, path: string) => {
+  const text = await readPrivateFile(root, join(root, path), FILE_LIMIT).catch(
+    () => '',
+  );
+  // No command takes one in its arguments.
+  return text.replaceAll('\0', '');
+};
+/** `work/01-cars.md` names the task `01-cars`, and so does `01` alone. */
+export const taskNamed = (name: string, ids: readonly string[]) => {
+  const id = name.replace(/^(\.\/)?work\/|\.md$|\.$/g, '');
+  return ids.includes(id) ? id : ids.find((i) => i.startsWith(`${id}-`));
+};
+/** The tasks a line names, whatever else it says: `1. 01-cars: wrong total`. */
+export function tasksIn(line: string, ids: readonly string[]): string[] {
+  const words = line.split(/[\s,;`'"*()[\]]+/).map((w) => w.replace(/:$/, ''));
+  const named = (exact: boolean) =>
+    words
+      .filter((w) => w && (!exact || !/^\d+\.?$/.test(w)))
+      .flatMap((w) => taskNamed(w, ids) ?? []);
+  const whole = named(true);
+  return [...new Set(whole.length ? whole : named(false))];
+}
 /** The answer of a work session is JSON with a `status`; it counts also with other text around it. */
 export const saysBlocked = ({ finalText }: AdapterResult) =>
-  /"status"\s*:\s*"blocked"/.test(finalText ?? '');
+  [...(finalText ?? '').matchAll(/"status"\s*:\s*"(\w+)"/g)].at(-1)?.[1] ===
+  'blocked';
 
-export const NO_TIME: Outcome = {
+/** What the commands of a check said, for the model that gets it back. */
+export const verdictOf = (results: readonly ProcessResult[]) => ({
+  passed: results.every((r) => r.transport === 'finished' && r.exitCode === 0),
+  output: results
+    .map((r) => [r.stdout, r.stderr, r.diagnostic ?? ''].join('\n').trim())
+    .filter(Boolean)
+    .join('\n\n'),
+});
+
+const NO_TIME: Outcome = {
   finished: false,
   why: 'the stage has no time left',
 };
-export const BLOCKED = 'returned by the model';
+const BLOCKED = 'returned by the model';
 export const CHECK_FAILED = 'the check failed';
+/** How a session leaves its task when nothing is left to check. */
+export const unchecked = (answer: AdapterResult | null): Outcome | null =>
+  !answer
+    ? NO_TIME
+    : saysBlocked(answer)
+      ? { finished: false, why: BLOCKED, detail: answer.finalText! }
+      : null;
 const waits = (ids: readonly string[]): Outcome => ({
   finished: false,
   why: `it depends on unfinished work: ${ids.join(', ')}`,
 });
+
+/** The finished tasks Sonnet lists to run again. A line that names none is told in the log. */
+async function listedAgain(run: Run, ids: readonly string[], log: Log) {
+  const again: string[] = [];
+  for (const line of (await readWritten(run.root, REDO)).split('\n')) {
+    const named = tasksIn(line, ids);
+    again.push(...named);
+    if (!named.length && line.trim()) await log({ unknown: line });
+  }
+  return again;
+}
+type Log = (event: object) => Promise<void>;
 
 /** One pass over what is unfinished or listed to redo. */
 async function pass(
@@ -66,14 +118,27 @@ async function pass(
   outcomes: Outcomes,
   step: WorkStep,
 ) {
-  const redo = (await readWritten(run.root, REDO)).split('\n').map(taskId);
-  const all = await tasks.list(outcomes);
-  let pending = all.filter((t) => !t.finished || redo.includes(t.id));
+  const log: Log = (event) =>
+    appendFile(
+      join(run.outDir, 'work.jsonl'),
+      JSON.stringify({ stage: run.stage, step, ...event }) + '\n',
+    );
+  const { tasks: all } = await tasks.list(outcomes);
+  const again = await listedAgain(
+    run,
+    all.map((t) => t.id),
+    log,
+  );
+  let pending = all.filter((t) => !t.finished || again.includes(t.id));
+  const isPending = (id: string) => pending.some((t) => t.id === id);
+  // A finished task counts also when the plan no longer has it.
   const ready = new Set(
-    all.filter((t) => !pending.includes(t)).map((t) => t.id),
+    [
+      ...all.map((t) => t.id),
+      ...[...outcomes].filter(([, o]) => o.finished).map(([id]) => id),
+    ].filter((id) => !isPending(id)),
   );
   while (pending.length) {
-    const isPending = (id: string) => pending.some((t) => t.id === id);
     // With none, the tasks left depend on each other.
     const task =
       pending.find((t) => !t.dependsOn.some(isPending)) ?? pending[0]!;
@@ -84,22 +149,18 @@ async function pass(
       : await tasks.attempt(task.id, step);
     if (outcome.finished) ready.add(task.id);
     outcomes.set(task.id, outcome);
-    await appendFile(
-      join(run.outDir, 'work.jsonl'),
-      JSON.stringify({ stage: run.stage, step, id: task.id, ...outcome }) +
-        '\n',
-    );
+    await log({ id: task.id, ...outcome });
   }
 }
 
-const resultLines = (id: string, outcome: Outcome | undefined) =>
-  !outcome || outcome.finished
-    ? [`## ${id}: finished`, '']
-    : [
-        `## ${id}: unfinished (${outcome.why})`,
-        '',
-        ...(outcome.detail ? [clip(outcome.detail), ''] : []),
-      ];
+function resultLines({ id, finished }: Task, outcome: Outcome | undefined) {
+  if (finished) return [`## ${id}: finished`, ''];
+  const { why, detail = '' } =
+    outcome?.finished === false
+      ? outcome
+      : { why: 'it was finished, and work done after it broke it' };
+  return [`## ${id}: unfinished (${why})`, '', clip(detail), ''];
+}
 
 /** One stage of F or P. `outcomes` goes from one stage to the next. */
 export async function plannedStage(
@@ -115,9 +176,10 @@ export async function plannedStage(
     prompt: prompts.prepare,
   });
   await pass(run, tasks, outcomes, 'work');
-  const results = (await tasks.list(outcomes)).flatMap(({ id }) =>
-    resultLines(id, outcomes.get(id)),
-  );
+  const { tasks: all, problem } = await tasks.list(outcomes);
+  const results = all.flatMap((t) => resultLines(t, outcomes.get(t.id)));
+  if (problem !== undefined)
+    results.push('The tasks could not be read:', '', clip(problem), '');
   await clear(run.root, REDO);
   await putBack(run.root, {
     [RESULTS]: ['# Results of the work', '', ...results].join('\n'),

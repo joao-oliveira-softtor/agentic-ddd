@@ -121,7 +121,10 @@ const folderName = (parts: (string | undefined)[]) =>
     .join('-')
     .replaceAll(/[^\w-]+/g, '-')
     .slice(0, 100);
-const isWork = (step: Session['step']) => step === 'work' || step === 'redo';
+const limitOf = (step: Session['step'], limits: Limits) =>
+  step === 'work' || step === 'redo'
+    ? limits.workSessionMs
+    : limits.longSessionMs;
 
 function openRun(
   input: RunInput,
@@ -187,7 +190,7 @@ function openRun(
     },
     async session(spec) {
       const timeoutMs = Math.min(
-        isWork(spec.step) ? limits.workSessionMs : limits.longSessionMs,
+        limitOf(spec.step, limits),
         Math.floor(deadline - performance.now()),
       );
       if (timeoutMs <= 0) return null;
@@ -208,7 +211,8 @@ function openRun(
           mode: 'implementation',
           ...MODELS[spec.model],
           cwd: root,
-          prompt: spec.prompt,
+          // A test may print one, and no command takes it in its arguments.
+          prompt: spec.prompt.replaceAll('\0', ''),
           timeoutMs,
           evidenceDir,
           writable: await writableIn(root, mayWrite),

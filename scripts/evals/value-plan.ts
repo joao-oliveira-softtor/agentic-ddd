@@ -2,104 +2,112 @@ import { clip } from '../orchestrate';
 import { listFiles } from './value-files';
 import type { Run } from './value-runner';
 import {
-  BLOCKED,
   CHECK_FAILED,
-  NO_TIME,
   readWritten,
-  saysBlocked,
-  taskId,
+  taskNamed,
+  unchecked,
+  verdictOf,
+  type Outcome,
   type Tasks,
+  type WorkStep,
 } from './value-work';
 
 /**
  * The tasks of P (#365): the files `work/NN-name.md` that Sonnet writes, each with a line `depends:` (other
  * tasks, or nothing) and a line `check:` (the command that tests it).
  */
-const TASK_FILE = /^work\/\d[^/]*\.md$/;
+const TASK_FILE = /^work\/(\d[^/]*)\.md$/;
 const TYPECHECK = ['bun', 'node_modules/typescript/bin/tsc', '--noEmit'];
 
-/** The value of a `name: value` line, also in a list or in bold. */
-const valueOf = (text: string, name: string) =>
-  new RegExp(`^[^\\w\\n]*${name}[^\\w\\n:]*:[ \\t*]*(.*)$`, 'im')
-    .exec(text)?.[1]
-    ?.trim() ?? '';
+/** A `depends:` line, also in a list or in bold, and the list below it. */
+const DEPENDS =
+  /^[^\w\n]*depends(?: on)?[^\w\n:]*:(.*(?:\n\s*[-*]\s*["'`]?(?:work\/)?\d.*)*)/im;
+/** A `check:` line, or the block of code below it. */
+const CHECK =
+  /^[^\w\n]*check[^\w\n:]*:[ \t*]*(?:(\S.*)|\n\s*```.*\n([\s\S]*?)\n\s*```)/im;
 
-export function parseTask(text: string): {
+export function parseTask(
+  text: string,
+  ids: readonly string[],
+): {
   dependsOn: string[];
   /** Empty when the file names no command: the check is the typecheck alone. */
   check: string;
 } {
+  const [, line = '', block = ''] = CHECK.exec(text) ?? [];
   return {
-    dependsOn: valueOf(text, 'depends(?: on)?')
-      .split(/[\s,;]+/)
-      .map(taskId)
-      .filter((id) => /^\d/.test(id)),
-    check: valueOf(text, 'check').replace(/^`(.*)`$/, '$1'),
+    dependsOn: (DEPENDS.exec(text)?.[1] ?? '')
+      .split(/[\s,;`'"*()[\]]+/)
+      .filter((name) => /^(\.\/)?(work\/)?\d/.test(name))
+      .map((name) => taskNamed(name, ids) ?? name),
+    check: (/^`([^`]+)`/.exec(line)?.[1] ?? line).trim() || block.trim(),
   };
 }
 
-export function planTasks(run: Run, workPrompt: () => string): Tasks {
-  /** What each task said when it was last tried: one that says something else is new work. */
-  const tried = new Map<string, string>();
-  const textOf = (id: string) => readWritten(run.root, `work/${id}.md`);
+async function readPlan(root: string) {
+  const ids = (await listFiles(root))
+    .flatMap((path) => TASK_FILE.exec(path)?.[1] ?? [])
+    .sort();
+  return Promise.all(
+    ids.map(async (id) => {
+      const text = await readWritten(root, `work/${id}.md`);
+      return { id, text, ...parseTask(text, ids) };
+    }),
+  );
+}
+type Planned = Awaited<ReturnType<typeof readPlan>>[number];
 
-  async function check(id: string, command: string) {
+async function attempt(
+  run: Run,
+  workPrompt: string,
+  { id, text, check }: Planned,
+  step: WorkStep,
+): Promise<Outcome> {
+  if (!text) return { finished: false, why: 'its file cannot be read' };
+  let correction = '';
+  for (;;) {
+    const answer = await run.session({
+      step,
+      model: 'haiku',
+      name: id,
+      prompt: `${workPrompt}\n\nTask work/${id}.md:\n\n${text}${correction}`,
+      mayWrite: (path) => path.startsWith('src/'),
+    });
+    const outcome = unchecked(answer);
+    if (outcome) return outcome;
     const results = [await run.command(`${id}-typecheck`, TYPECHECK)];
-    if (command)
-      results.push(await run.command(`${id}-check`, ['sh', '-c', command]));
-    return {
-      passed: results.every((r) => r.transport === 'finished' && !r.exitCode),
-      output: results
-        .map((r) => [r.stdout, r.stderr, r.diagnostic ?? ''].join('\n').trim())
-        .filter(Boolean)
-        .join('\n\n'),
-    };
+    if (check)
+      results.push(await run.command(`${id}-check`, ['sh', '-c', check]));
+    const { passed, output } = verdictOf(results);
+    if (passed) return { finished: true };
+    if (correction)
+      return { finished: false, why: CHECK_FAILED, detail: output };
+    correction = `\n\nPrevious attempt failure:\n\n${clip(output)}`;
   }
+}
+
+export function planTasks(run: Run, workPrompt: () => string): Tasks {
+  let plan: Planned[] = [];
   return {
     async list(outcomes) {
-      const files = (await listFiles(run.root)).filter((path) =>
-        TASK_FILE.test(path),
-      );
-      const ids = files.map(taskId).sort();
-      return Promise.all(
-        ids.map(async (id) => {
-          const text = await textOf(id);
-          return {
-            id,
-            // `01` is enough to name `01-cars`.
-            dependsOn: parseTask(text).dependsOn.map(
-              (name) =>
-                ids.find((other) => other.startsWith(`${name}-`)) ?? name,
-            ),
-            finished:
-              outcomes.get(id)?.finished === true && tried.get(id) === text,
-          };
-        }),
-      );
+      plan = await readPlan(run.root);
+      return {
+        tasks: plan.map(({ id, dependsOn }) => ({
+          id,
+          dependsOn,
+          finished: outcomes.get(id)?.finished === true,
+        })),
+        ...(plan.length
+          ? {}
+          : { problem: 'There is no file with a name like work/01-name.md.' }),
+      };
     },
-    async attempt(id, step) {
-      const text = await textOf(id);
-      tried.set(id, text);
-      if (!text) return { finished: false, why: 'its file cannot be read' };
-      const { check: command } = parseTask(text);
-      let correction = '';
-      for (;;) {
-        const answer = await run.session({
-          step,
-          model: 'haiku',
-          name: id,
-          prompt: `${workPrompt()}\n\nTask work/${id}.md:\n\n${text}${correction}`,
-          mayWrite: (path) => path.startsWith('src/'),
-        });
-        if (!answer) return NO_TIME;
-        if (saysBlocked(answer))
-          return { finished: false, why: BLOCKED, detail: answer.finalText! };
-        const { passed, output } = await check(id, command);
-        if (passed) return { finished: true };
-        if (correction)
-          return { finished: false, why: CHECK_FAILED, detail: output };
-        correction = `\n\nPrevious attempt failure:\n\n${clip(output)}`;
-      }
-    },
+    attempt: (id, step) =>
+      attempt(
+        run,
+        workPrompt(),
+        plan.find((t) => t.id === id)!,
+        step,
+      ),
   };
 }

@@ -43,6 +43,11 @@ describe('the lines inside bodies', () => {
       [4, 7, 13],
     ],
     [
+      'a comment and a blank line in the middle of a statement',
+      'function f() {\n  a(\n    // no\n\n    1,\n  );\n}',
+      [2, 5, 6],
+    ],
+    [
       'declarations',
       'import a from "a";\ninterface B { c(): void }\ndeclare function d(): void;\nconst e = { f: 1 };\ntype G = () => void;',
       [],
@@ -84,6 +89,44 @@ describe('the share', () => {
       ),
     ).toBe(0.5);
   });
+  test('the author is the one of the line itself, and not of the next', async () => {
+    const text = body('a', 'one()', 'two()');
+    expect(
+      await share(
+        ['haiku', { 'src/a.ts': text }],
+        ['sonnet', { 'src/a.ts': text.replace('one', 'six') }],
+      ),
+    ).toBe(0.5);
+  });
+  test('code that moves keeps its author', async () => {
+    const one = body(
+      'one',
+      'const plate = readThePlateOfTheCar()',
+      'return plate',
+    );
+    const two = body(
+      'two',
+      'const fee = theFeeOfTheWholeMonth()',
+      'return fee',
+    );
+    expect(
+      await share(
+        [
+          'haiku',
+          { 'src/a.ts': one + two, 'src/b.ts': one.replace('one', 'b') },
+        ],
+        ['sonnet', { 'src/a.ts': two, 'src/c.ts': one }],
+      ),
+    ).toBe(0);
+  });
+  test('a name that git refuses, and a line only TypeScript sees, change nothing', async () => {
+    expect(
+      await share(
+        ['sonnet', { 'src/.git/a.ts': body('a', 'one("\u2028")', 'two()') }],
+        ['haiku', { 'src/b.ts': body('b', 'one()', 'two()') }],
+      ),
+    ).toBe(0.5);
+  });
   test('new spaces do not make a new author', async () => {
     const text = body('a', 'one()');
     expect(
@@ -101,6 +144,8 @@ describe('the share', () => {
           'sonnet',
           {
             'src/a.test.ts': mine,
+            'src/a_test.ts': mine,
+            'src/a.spec.ts': mine,
             'src/app.ts': mine,
             'smoke.ts': mine,
             'src/a.md': mine,

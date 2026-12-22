@@ -1,7 +1,8 @@
-import { cp, lstat, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, lstat, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import ts from 'typescript';
+import { sha256 } from './isolation';
 import { listFiles } from './value-files';
 import type { RunRecord } from './value-record';
 
@@ -10,41 +11,50 @@ export interface Copy {
   folder: string;
   by: RunRecord['sessions'][number]['model'] | 'harness';
 }
-/** Code of the system: no test, and not the wiring file. */
+/** Code of the system: no test, as `bun test` finds them, and not the wiring file. */
 const isCounted = (path: string) =>
   /^src\/.*\.ts$/.test(path) &&
-  !path.endsWith('.test.ts') &&
+  !/[._](test|spec)\.ts$/.test(path) &&
   path !== 'src/app.ts';
 
+const isBody = (node: ts.Node) => {
+  const { parent } = node;
+  return ts.isFunctionLike(parent) && 'body' in parent && parent.body === node;
+};
+/** The bodies that are in no other body. */
+function* bodiesIn(node: ts.Node, source: ts.SourceFile): Generator<ts.Node> {
+  if (isBody(node)) yield node;
+  else
+    for (const child of node.getChildren(source))
+      yield* bodiesIn(child, source);
+}
+/** The words and signs of the code, with no comment. */
+function* wordsIn(node: ts.Node, source: ts.SourceFile): Generator<ts.Node> {
+  if (ts.isJSDoc(node)) return;
+  const children = node.getChildren(source);
+  if (!children.length && node.getWidth(source)) yield node;
+  for (const child of children) yield* wordsIn(child, source);
+}
 /** The lines, from 1, with code inside a function or method body: not the braces, blank lines or comments. */
 export function bodyLines(text: string): Set<number> {
   const source = ts.createSourceFile(
     'file.ts',
-    text,
+    // Lines for TypeScript, and not for git.
+    text.replaceAll(/[\u2028\u2029]|\r(?!\n)/g, ' '),
     ts.ScriptTarget.Latest,
     true,
   );
   const lineAt = (position: number) =>
     source.getLineAndCharacterOfPosition(position).line + 1;
   const lines = new Set<number>();
-  const visit = (node: ts.Node, inside: boolean) => {
-    if (ts.isJSDoc(node)) return;
-    const { parent } = node;
-    const isBody =
-      ts.isFunctionLike(parent) && 'body' in parent && parent.body === node;
-    if (isBody && ts.isBlock(node) && !inside) {
-      for (const statement of node.statements) visit(statement, true);
-      return;
-    }
-    const children = node.getChildren(source);
-    for (const child of children) visit(child, inside || isBody);
-    if (!(inside || isBody) || children.length || !node.getWidth(source))
-      return;
-    const last = lineAt(node.end);
-    for (let line = lineAt(node.getStart(source)); line <= last; line++)
+  const parts = [...bodiesIn(source, source)].flatMap((body) =>
+    ts.isBlock(body) ? [...body.statements] : [body],
+  );
+  for (const word of parts.flatMap((part) => [...wordsIn(part, source)])) {
+    const last = lineAt(word.end);
+    for (let line = lineAt(word.getStart(source)); line <= last; line++)
       lines.add(line);
-  };
-  visit(source, false);
+  }
   return lines;
 }
 
@@ -73,31 +83,35 @@ export async function sonnetShare(copies: readonly Copy[]): Promise<number> {
     git('harness', 'init', '--quiet');
     let files: string[] = [];
     for (const { folder, by } of copies) {
-      await rm(join(repo, 'src'), { recursive: true, force: true });
+      for (const file of files) await rm(join(repo, file));
       files = [];
       for (const path of (await listFiles(folder)).filter(isCounted)) {
         if (!(await lstat(join(folder, path))).isFile()) continue;
-        files.push(path);
-        await mkdir(dirname(join(repo, path)), { recursive: true });
-        await cp(join(folder, path), join(repo, path));
+        // A name of ours: git refuses some that a model may choose.
+        const file = `${sha256(path)}.ts`;
+        files.push(file);
+        await cp(join(folder, path), join(repo, file));
       }
       git(by, 'add', '--all', '--force');
       git(by, 'commit', '--quiet', '--allow-empty', '--message', by);
     }
     const authors: string[] = [];
-    for (const path of files) {
+    for (const file of files) {
       const blamed = git(
         'harness',
         'blame',
         '-w',
+        // Code that moves, in its file or to another, keeps its author.
+        '-M',
+        '-C',
         '--line-porcelain',
         '--',
-        path,
+        file,
       )
         .split('\n')
         .filter((line) => line.startsWith('author '))
         .map((line) => line.slice('author '.length));
-      for (const line of bodyLines(await readFile(join(repo, path), 'utf8')))
+      for (const line of bodyLines(await readFile(join(repo, file), 'utf8')))
         authors.push(blamed[line - 1]!);
     }
     return authors.length

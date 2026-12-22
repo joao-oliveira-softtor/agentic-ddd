@@ -5,7 +5,7 @@ import type { ScriptedAction } from '../scripts/evals/adapters/scripted';
 import { parseTask } from '../scripts/evals/value-plan';
 import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
-import { saysBlocked, taskId } from '../scripts/evals/value-work';
+import { saysBlocked, tasksIn } from '../scripts/evals/value-work';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 import {
   act,
@@ -20,6 +20,8 @@ import {
   type Stand,
 } from './helpers/value-run';
 
+/** Some tens of commands in the closed area. */
+const WORK_TIMEOUT_MS = CLI_TEST_TIMEOUT_MS * 4;
 /** The arms where Haiku works on what Sonnet prepared (#365): the same rules, one test each. */
 interface ArmFixture {
   arm: 'P';
@@ -49,6 +51,7 @@ const plan: ArmFixture = {
 };
 
 describe('what the models write', () => {
+  const IDS = ['01-cars', '01-cars-and-more', '02-fees', 'method:Visit.leave'];
   test.each([
     [
       'depends: 01-cars, 02-fees\ncheck: bun test src/a.test.ts',
@@ -61,23 +64,44 @@ describe('what the models write', () => {
       'bun test a',
     ],
     ['depends: none\ncheck:', [], ''],
-    ['Depends on: 01\nno command', ['01'], ''],
+    ['Depends on: 01\nno command', ['01-cars'], ''],
+    ['depends: 1\ncheck: a', ['1'], 'a'],
     ['depends:\ncheck: grep "a: b" x | head', [], 'grep "a: b" x | head'],
+    [
+      'depends:\n  - 01-cars\n  - "work/02-fees.md"\ncheck: a',
+      ['01-cars', '02-fees'],
+      'a',
+    ],
+    [
+      'depends: [01-cars, 02-fees].\ncheck: `a b` (must pass)',
+      ['01-cars', '02-fees'],
+      'a b',
+    ],
+    ['- depends: 02\n- check:\n\n```sh\na\nb\n```\n', ['02-fees'], 'a\nb'],
+    ['depends: 09-none', ['09-none'], ''],
   ])('the task %j', (text, dependsOn, check) => {
-    expect(parseTask(text)).toEqual({ dependsOn, check });
+    expect(parseTask(text, IDS)).toEqual({ dependsOn, check });
   });
   test.each([
-    ['01-cars', '01-cars'],
-    ['- `work/01-cars.md`', '01-cars'],
-    ['* method:Visit.leave ', 'method:Visit.leave'],
-    ['', ''],
-  ])('the id in %j', (text, id) => {
-    expect(taskId(text)).toBe(id);
+    ['01-cars', ['01-cars']],
+    ['- `work/01-cars.md`', ['01-cars']],
+    ['1. 02-fees: 2 rules are wrong', ['02-fees']],
+    ['01', ['01-cars']],
+    ['./work/01-cars.md, 02-fees.', ['01-cars', '02-fees']],
+    ['01-cars-and-more', ['01-cars-and-more']],
+    ['* method:Visit.leave ', ['method:Visit.leave']],
+    ['method:Visit.leave: it forgets the plate', ['method:Visit.leave']],
+    ['method:Visit.leaveAll', []],
+    ['the fees', []],
+    ['', []],
+  ])('the tasks in the line %j', (line, named) => {
+    expect(tasksIn(line, IDS)).toEqual(named);
   });
   test.each([
     ['{"status":"blocked","summary":""}', true],
     ['I cannot.\n```json\n{ "status": "blocked" }\n```', true],
     ['{"status":"done","summary":"blocked"}', false],
+    ['Not {"status":"blocked"}: {"status":"done"}', false],
     ['blocked', false],
     [null, false],
   ])('the answer %j', (finalText, blocked) => {
@@ -92,6 +116,19 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
   }, 120_000);
   afterAll(() => stand?.close());
 
+  /** The first session past the script ends the run: what comes after it proves nothing. */
+  const play = (
+    arm: 'P',
+    script: ScriptedAction[],
+    options: Parameters<Stand['run']>[1] = {},
+  ) => {
+    let left = script.length;
+    return stand.run(script, {
+      arm,
+      outsideFailure: () => Promise.resolve(left-- > 0 ? null : 'no script'),
+      ...options,
+    });
+  };
   /** The sessions of a run in order, without their numbers. */
   const steps = ({ requests }: Played) => requests.map((r) => r.id.slice(4));
   /** How each task ended, pass by pass. */
@@ -107,6 +144,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
             id: string;
             finished: boolean;
             why?: string;
+            unknown?: string;
           },
       )
       .filter((o) => o.stage === stage);
@@ -117,15 +155,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
     const run = (
       script: ScriptedAction[],
       options: Parameters<Stand['run']>[1] = {},
-    ) => {
-      let left = 1 + script.length;
-      return stand.run([act(prepare), ...script], {
-        arm,
-        // The first session past the script ends the run: what comes after it proves nothing.
-        outsideFailure: () => Promise.resolve(left-- > 0 ? null : 'no script'),
-        ...options,
-      });
-    };
+    ) => play(arm, [act(prepare), ...script], options);
     const done = (id: string) => act(`${solve(id)}; echo '{"status":"done"}'`);
     const failed = (id: string) =>
       act(`${spoil(id)}; echo '{"status":"done"}'`);
@@ -184,7 +214,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           'second-look',
         ]);
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test.each([
@@ -204,7 +234,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         });
         expect(steps(played)[2]).toBe(`build-work-${name(second)}`);
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test(
@@ -236,7 +266,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         );
         expect(results).toContain('spoiled');
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test(
@@ -273,7 +303,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           [second, true],
         ]);
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test(
@@ -311,7 +341,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         expect(recordOf(played).sessions).toHaveLength(11);
         expect(await readdir(played.outDir)).toContain('change');
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test(
@@ -339,7 +369,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           'redo.txt',
         );
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test(
@@ -356,7 +386,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           (await outcomes(played)).find((o) => o.id === third),
         ).toMatchObject({ finished: false, why: 'the stage has no time left' });
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
 
     test(
@@ -396,7 +426,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           );
         expect((await outcomes(played))[0]).toMatchObject({ finished: true });
       },
-      CLI_TEST_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
   });
 
@@ -406,20 +436,17 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
     test(
       'the typecheck is part of the check, on a copy of the project',
       async () => {
-        const played = await stand.run(
-          [
-            act(
-              write(
-                'work/01-first.md',
-                'depends:\ncheck: touch src/made-by-the-check; echo checked',
-              ),
+        const played = await play('P', [
+          act(
+            write(
+              'work/01-first.md',
+              'depends:\ncheck: touch src/made-by-the-check; echo checked',
             ),
-            act(`echo 'export const n: number = "";' > src/n.ts`),
-            act(`echo 'export const n: number = 1;' > src/n.ts`),
-            act('ls src'),
-          ],
-          { arm: 'P' },
-        );
+          ),
+          act(`echo 'export const n: number = "";' > src/n.ts`),
+          act(`echo 'export const n: number = 1;' > src/n.ts`),
+          act('ls src'),
+        ]);
         expect(played.requests[2]!.prompt).toContain('TS2322');
         expect(played.requests[2]!.prompt).toContain('checked');
         expect((await outcomes(played))[0]!.finished).toBe(true);
@@ -427,59 +454,87 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           'contract.ts\nn.ts\n',
         );
       },
-      CLI_TEST_TIMEOUT_MS,
+      WORK_TIMEOUT_MS,
     );
     test(
-      'the text of the task goes to Haiku, and a task whose text changed is new work',
+      'the text of the task goes to Haiku, and a finished task runs again only when it is listed',
       async () => {
-        const played = await stand.run(
-          [
-            act(planFile(first, '')),
-            good(first),
-            act(planFile(second, '01') + `echo 'More.' >> work/${first}.md`),
-            good(first),
-            good(second),
-          ],
-          { arm: 'P' },
-        );
-        expect(played.requests[1]!.prompt).toContain(`# ${first}\ndepends:`);
-        expect(steps(played).slice(2, 5)).toEqual([
-          'build-second-look',
-          `build-redo-${first}`,
-          `build-redo-${second}`,
+        const played = await play('P', [
+          act(planFile(first, '')),
+          good(first),
+          act(
+            planFile(second, first) +
+              `echo 'More.' >> work/${first}.md; echo 'the rest' > work/redo.txt`,
+          ),
+          good(second),
+          act(`mv work/${first}.md gone; echo 02 > work/redo.txt`),
+          good(second),
         ]);
-        expect(played.requests[3]!.prompt).toContain('More.');
+        expect(played.requests[1]!.prompt).toContain(`# ${first}\ndepends:`);
+        expect(steps(played).slice(2, 6)).toEqual([
+          'build-second-look',
+          `build-redo-${second}`,
+          'change-prepare',
+          // Its dependency is finished, though the plan no longer has it.
+          `change-work-${second}`,
+        ]);
+        expect((await outcomes(played))[1]).toMatchObject({
+          step: 'redo',
+          unknown: 'the rest',
+        });
       },
-      CLI_TEST_TIMEOUT_MS,
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a check may print what no command takes in its arguments',
+      async () => {
+        const played = await play('P', [
+          act(
+            write('work/01-first.md', `depends:\ncheck: printf 'a\\0b'; false`),
+          ),
+          act('true'),
+        ]);
+        expect(played.requests[2]!.prompt).toEndWith('failure:\n\nab');
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a plan with no task is told to the second look',
+      async () => {
+        const played = await play('P', [
+          act('mkdir -p work; echo 1 > work/plan.md'),
+          act('cat work/results.md'),
+        ]);
+        expect(await played.said('build-second-look')).toContain(
+          'There is no file with a name like work/01-name.md.',
+        );
+      },
+      WORK_TIMEOUT_MS,
     );
     test(
       'a task whose file is too long to be a prompt does not run, and says so',
       async () => {
-        const played = await stand.run(
-          [act('mkdir -p work; yes long | head -c 200000 > work/01-first.md')],
-          { arm: 'P' },
-        );
+        const played = await play('P', [
+          act('mkdir -p work; yes long | head -c 200000 > work/01-first.md'),
+        ]);
         expect(steps(played)[1]).toBe('build-second-look');
         expect((await outcomes(played))[0]).toMatchObject({
           finished: false,
           why: 'its file cannot be read',
         });
       },
-      CLI_TEST_TIMEOUT_MS,
+      WORK_TIMEOUT_MS,
     );
     test(
       'tasks that depend on each other, or on one that does not exist, wait',
       async () => {
-        const played = await stand.run(
-          [
-            act(
-              planFile(first, second) +
-                planFile(second, first) +
-                planFile('03-lost', '09-none'),
-            ),
-          ],
-          { arm: 'P' },
-        );
+        const played = await play('P', [
+          act(
+            planFile(first, second) +
+              planFile(second, first) +
+              planFile('03-lost', '09-none'),
+          ),
+        ]);
         expect(steps(played)).not.toContain(`build-work-${first}`);
         const why = (await outcomes(played))
           .filter((o) => o.step === 'work')
@@ -491,7 +546,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           `${second}: it depends on unfinished work: ${first}`,
         ]);
       },
-      CLI_TEST_TIMEOUT_MS,
+      WORK_TIMEOUT_MS,
     );
     test(
       'the record says how much of the final code came from Sonnet, and what each session cost',
@@ -518,7 +573,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         ]);
         expect(record.sessions[1]!.costUsd).toBeCloseTo(0.00015, 10);
       },
-      CLI_TEST_TIMEOUT_MS,
+      WORK_TIMEOUT_MS,
     );
   });
 });
