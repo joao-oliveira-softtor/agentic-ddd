@@ -245,9 +245,11 @@ test('the pre-registration (0.3.1) states the P0 oracle and its limit; the six P
   ]);
 });
 
-test('the pre-registration (0.3.3) has the outside-incident rule and nothing left open from 0.3.2', async () => {
+test('the pre-registration (0.3.4) has the outside-incident rule, the authorization and nothing left open', async () => {
   const text = await textOf('PREREGISTRATION.md');
-  expect(text).toContain('Version: 0.3.3');
+  expect(text).toContain('Version: 0.3.4');
+  expect(text).toContain('**US$ 5** (owner, 2026-12-22)');
+  expect(text).toContain('Exception (owner, 2026-12-22), for this campaign: the owner writes the token to one file');
   expect(text).toContain('- Outside incident (owner, 2026-12-21): ');
   expect(text).toContain('- A recorded incident stops the campaign after that slot, even if the run completes');
   expect(text).toContain('or a recorded outside incident (see Stopping rules)');
@@ -258,7 +260,7 @@ test('the pre-registration (0.3.3) has the outside-incident rule and nothing lef
   );
   expect(text).not.toContain('may claim the latter');
   expect(text).toContain('whoever operates the campaign sees the output of the run while it runs');
-  for (const stale of ['not signed by the owner', "Open for the owner's signature", '(manager\'s choice, open for review)', 'not yet confirmed'])
+  for (const stale of ['not signed by the owner', "Open for the owner's signature", '(manager\'s choice, open for review)', 'not yet confirmed', 'not signed yet', 'Not signed yet', 'has not signed', 'TBD'])
     expect(text).not.toContain(stale);
   expect(text).not.toMatch(/open for review/i);
 });
