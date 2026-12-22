@@ -987,10 +987,12 @@ test('matriculas: baseline semeado traz só as soluções dos colaboradores', as
       'matriculas',
     ]);
     expect(made.exitCode).toBe(0);
-    const root = await seedBaseline({ root: dir } as PreparedSource, initial, [
-      'entity:Aluno',
-      'valueobject:AlunoId',
-    ]);
+    const root = await seedBaseline(
+      { root: dir } as PreparedSource,
+      initial,
+      ['entity:Aluno', 'valueobject:AlunoId'],
+      'matriculas',
+    );
     const read = (file: string) => readFile(join(root, file), 'utf8');
     for (const file of ['app/domain/aluno.ts', 'app/domain/aluno-id.ts'])
       expect(await read(file)).not.toContain('notImplemented()');

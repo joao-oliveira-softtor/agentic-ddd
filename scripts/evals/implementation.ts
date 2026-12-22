@@ -68,7 +68,8 @@ import {
   type IrView,
   type TutorialItem,
 } from './tutorials';
-import { completeItem } from './solutions/matriculas';
+import { completeItem, SOLUTIONS, type Solution } from './solutions/matriculas';
+import { SOLUTIONS as BIBLIOTECA } from './solutions/biblioteca';
 import {
   COMMAND_TIMEOUT_MS,
   cliArgv,
@@ -401,16 +402,25 @@ export const wantsRetry = (policy: RetryPolicy, attempt: ItemAttempt) =>
     )
     .exhaustive();
 
+/** Reference solutions a seeded benchmark takes the collaborators from. */
+const SEED_SOLUTIONS: Record<Benchmark, Record<string, Solution>> = {
+  tasks: {},
+  matriculas: SOLUTIONS,
+  biblioteca: BIBLIOTECA,
+};
+
 /** Esqueleto + soluções de referência (corpo e teste) dos colaboradores do item. */
 export async function seedBaseline(
   source: PreparedSource,
   initial: string,
   collaboratorIds: readonly string[],
+  benchmark: Benchmark,
 ): Promise<string> {
   const parent = await mkdtemp(join(source.root, 'seeded-'));
   const root = join(parent, basename(initial));
   await cp(initial, root, { recursive: true, verbatimSymlinks: true });
-  for (const id of collaboratorIds) await completeItem(root, id);
+  for (const id of collaboratorIds)
+    await completeItem(root, id, SEED_SOLUTIONS[benchmark][id]);
   return root;
 }
 
@@ -796,7 +806,8 @@ export async function evaluateImplementation(
     const python = configuration.promptMode === 'neutral-python';
     // P0: `neutral/`, `tests/` and `tasks/` replace the bundle project; its status and waves are read once.
     if (python) await preparePythonBaseline(source, initial, baseline);
-    else await cp(initial, baseline, { recursive: true, verbatimSymlinks: true });
+    else
+      await cp(initial, baseline, { recursive: true, verbatimSymlinks: true });
     const pythonNext = python
       ? (JSON.parse(
           (
@@ -871,6 +882,7 @@ export async function evaluateImplementation(
                   `colaboradores ausentes para o item ${eligible}`,
                 );
               })(),
+            manifest.benchmark,
           );
           seededParent = dirname(itemBaseline);
           status = JSON.parse(
@@ -939,7 +951,13 @@ export async function evaluateImplementation(
         // P0: the item's neutral brief; B0: the bundle's own packet, only for its verify command.
         const packet = python
           ? await pythonBriefText(initial, eligible)
-          : await itemPacket(source, itemBaseline, eligible, bundle, runOptions);
+          : await itemPacket(
+              source,
+              itemBaseline,
+              eligible,
+              bundle,
+              runOptions,
+            );
         if (!python && !packet.includes(item.specHash))
           throw Error('Packet omitted original specHash');
         const handoff: ItemHandoff = {
@@ -1120,7 +1138,8 @@ export async function evaluateImplementation(
                   attempt.reason ??= 'independent_verification_failed';
               } else if (!attempt.reason)
                 attempt.reason = `declared_${attempt.reply?.status ?? 'malformed'}`;
-              if (python) await intoPythonBaseline(attempt, workspace.root, baseline);
+              if (python)
+                await intoPythonBaseline(attempt, workspace.root, baseline);
               if (bare ? oracleGreen(attempt.verification) : attempt.accepted) {
                 if (!seeded && !python) {
                   if (assignment.file)

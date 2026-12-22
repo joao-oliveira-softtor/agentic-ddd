@@ -300,23 +300,34 @@ export interface IrView {
 }
 /**
  * Fecho transitivo de `dependsOn` ∪ `references` ∪ raízes dos ports do use-case ∪ raiz do
- * port do adapter: o que o item usa sem que o grafo registre aresta (D4).
+ * port do adapter, cada raiz com os métodos dela: o que o item usa sem que o grafo registre
+ * aresta (D4).
  */
 export function collaborators(
   id: string,
   dependsOn: Readonly<Record<string, readonly string[]>>,
   ir: IrView,
 ): string[] {
-  const root = (port: string) => ir.ports?.find((p) => p.id === port)?.root;
-  const direct = (item: string): string[] =>
-    [
-      ...(dependsOn[item] ?? []),
-      ...(ir.entities?.find((e) => e.id === item)?.references ?? []),
-      ...(ir.useCases?.find((u) => u.id === item)?.ports ?? []).map(root),
-      ...[ir.adapters?.find((a) => a.id === item)?.implements].map((p) =>
-        p ? root(p) : undefined,
-      ),
-    ].filter((x): x is string => !!x);
+  // The port hands the item its root, methods included: those are items of their own.
+  const withMethods = (port: string) => {
+    const root = ir.ports?.find((p) => p.id === port)?.root;
+    if (!root) return [];
+    const methods = `method:${root.slice(root.indexOf(':') + 1)}.`;
+    return [
+      root,
+      ...Object.keys(dependsOn).filter((i) => i.startsWith(methods)),
+    ];
+  };
+  const direct = (item: string): string[] => [
+    ...(dependsOn[item] ?? []),
+    ...(ir.entities?.find((e) => e.id === item)?.references ?? []),
+    ...(ir.useCases?.find((u) => u.id === item)?.ports ?? []).flatMap(
+      withMethods,
+    ),
+    ...(ir.adapters ?? [])
+      .filter((a) => a.id === item)
+      .flatMap((a) => withMethods(a.implements)),
+  ];
   const seen = new Set<string>();
   const queue = direct(id);
   for (let next; (next = queue.pop());)
