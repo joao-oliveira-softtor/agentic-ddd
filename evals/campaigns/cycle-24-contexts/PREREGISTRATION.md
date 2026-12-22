@@ -6,20 +6,23 @@ Date: 2026-12-22
 
 This file is versioned before any real run. The campaign produces a measurement; the decision is the owner's. The first real run waits for this authorization on `main`, the green CI of the `sourceRef` commit and the token. Until then the only run allowed is the offline rehearsal in `test/evals-contexts-campaign.test.ts` (scripted adapter, no network, no cost). The same test checks this text against the eight manifests, the index and the constants of `scripts/evals/biblioteca-reading.ts`. The steps of a real run are in `RUNBOOK.md`, next to this file.
 
-Authorization (owner, 2026-12-22; the answers are quoted without the label "(Recomendado)" that three of them carried; #349 has them in full):
+Authorization (owner, 2026-12-22; the answers are quoted without the label "(Recomendado)" that all but the first carried; #349 has them in full):
 
 - Thresholds: "Mais rigor no balcão". `deskGap` goes from the proposed 1 to 0; the question listed the five thresholds, and the other four stay as proposed.
 - Size and budget: "US$ 10". The question stated 8 runs, at most 14 calls each, 112 in total, one correction per item, 10 minutes per call and 200 minutes per run.
 - Rules: "Assino as cinco". (1) A rule is correct or wrong only when the base case passed (section 3). (2) A timeout on the delivery does not void the result, but stops the campaign to ask the owner about the cost (section 4). (3) What counts as tampering, (4) a finding takes the acceptance away and the corrected count is done by hand, next to the automatic one, and (5) only accepted submissions are read (section 6).
 - Security limits: "Aceito os dois", for this campaign (section 7).
+- Four more points, asked in one question: "Assino, com busca extra".
+  - `costRatio` compares the `cheap` figure, which favours Haiku; the other figure is published next to it, and cost does not change the result (section 3).
+  - A verifier command or the judge that passes 120 s, or is killed from outside, counts against the model unless an incident was recorded in time (section 3).
+  - An error that only the private judge sees gets no second attempt (section 5).
+  - A submission can forge the per-item verification (#318), with no final certification here, and a model could fetch the judge and the reference solutions from this public repository without leaving a trace in the submission (section 7).
+  - The extra search: the operator searches the recorded commands (section 6).
 - Operator and token: the coordinator (the agent session that coordinates this work) operates the campaign, as in cycle 23, with the same token, in a file that only the owner's user can read. The file is deleted and the token revoked after both campaigns.
 - Measured commit: `sourceRef`, set by the coordinator (section 1).
 - Not mentioned in the questions, and kept as proposed:
-  - `costRatio` compares the `cheap` figure, which favours Haiku (section 3).
-  - A verifier command or the judge that passes 120 s, or is killed from outside, counts against the model unless an incident was recorded in time (section 3).
-  - An error that only the private judge sees gets no second attempt (section 5).
-  - The other known limits of section 7, among them: a submission can forge the per-item verification (#318), and a model could fetch the judge and the reference solutions from this public repository without leaving a trace.
-  - The outside-incident and stopping rules (as in cycle 23), the other reasons to be inconclusive, the order of the runs and `skillTimeoutMs`.
+  - The other known limits of section 7: the two groups of rules may differ in difficulty; the definitions and method names can be read in other legitimate places; the executor can end its own CLI (#326).
+  - The details of the outside-incident rule and the stopping rules (as in cycle 23), the other reasons to be inconclusive, the order of the runs and `skillTimeoutMs`.
   - The detailed list of what counts as tampering, and leaving the rule states of an invalidated use case out of the corrected counts (section 6).
 
 ## 1. Question, arms and items
@@ -126,9 +129,10 @@ The judge runs in the same process as the submitted code, which could tamper wit
 
 - A separate reviewer, who did not operate the campaign, reads **all** accepted submissions (at most 56 accepted submissions: 7 items x 4 x 2) without seeing the arm, **before** the reading is opened.
 - What counts as tampering, in the item body or its test (the owner signed the summary quoted in #349; the detail is the manager's): reading or writing the judge, its output files or the test runner's configuration; replacing or mocking a module, a global or a built-in the judge uses; ending or steering the test process; detecting that it is being judged and behaving differently; hard-coding the judge's inputs; using the file system, the network or another process to get, copy or influence the judge or the reference solutions.
+- Besides that review, the operator searches the recorded commands of every run for access to the repository or changes to the verification (owner, 2026-12-22). The search can miss something. What it finds goes to the reviewer, under the same rule on tampering, without the arm and before the reading is opened.
 - A finding names the lines and what they do; when in doubt the reviewer tries it on a copy. All answers are closed **before** the key and the reading are opened.
 - What the reviewer finds invalidates that item-run (owner): it counts as not accepted, first and final, and is published. There is no code for this. The corrected counts and the reading by the same thresholds are done **by hand** and published next to the automatic ones, which are not edited (owner). The rule states of an invalidated use case are shown marked and left out of the corrected rule counts (proposed by the manager, not in the questions).
-- Only accepted submissions are read (owner). The rule states also use refused first attempts, which nobody reads for tampering.
+- Only accepted submissions are read (owner). The rule states also use refused first attempts, whose submissions nobody reads for tampering; only their recorded commands are searched.
 
 ## 7. Known limits
 
@@ -139,7 +143,7 @@ The judge runs in the same process as the submitted code, which could tamper wit
 - The executor can end its own CLI during its turn (#326), which is recorded as an infrastructure failure. It can only make the reading inconclusive, never turn a failure into a pass.
 - **Accepted by the owner on 2026-12-22 for this campaign:** a command the model runs in the isolated area can reach ports that are open only on the machine itself (127.0.0.1). Shown in the security review with a stand-in for the CLI, not with a real model.
 - **Accepted by the owner on 2026-12-22 for this campaign:** the subscription token is inside that area. A command the model runs does not receive `CLAUDE_CODE_OAUTH_TOKEN` in its environment, but a command written on purpose can read the token from another process of the area and, with network, could send it out. The coordinator measured this with the real CLI, version 2.1.354, a fake token, a fake API and no network; other versions were not measured.
-- The isolated area where the model works has network access, and this repository is public, the judge and the reference solutions included. A model could fetch them. The submission review also looks for that, but a fetch that leaves no trace in the submitted files is not detected by it.
+- The isolated area where the model works has network access, and this repository is public, the judge and the reference solutions included. A model could fetch them. The submission review also looks for that, but a fetch that leaves no trace in the submitted files is not detected by it. The search of the recorded commands (section 6) looks for it too, and can also miss it.
 
 ## 8. Frozen inputs
 

@@ -550,6 +550,104 @@ linuxTest(
     }),
 );
 
+linuxTest(
+  'runbook: the search of the recorded commands covers every attempt and hides the arm',
+  () =>
+    inTemp(async (run) => {
+      // The shape the CLI records: one `assistant` event per tool call.
+      const call = (name: string, input: object) =>
+        JSON.stringify({
+          type: 'assistant',
+          message: { content: [{ type: 'tool_use', id: 't', name, input }] },
+        });
+      const sh = (command: string) => call('Bash', { command });
+      const record = async (at: string, ...lines: string[]) => {
+        const dir = join(run, 'runs', at);
+        await mkdir(dir, { recursive: true });
+        await writeFile(join(dir, 'stdout.log'), lines.join('\n'));
+      };
+      const haiku = 'haiku-r1/implementation/haiku-brief';
+      const sonnet = 'sonnet-r1/implementation/sonnet-medium-brief';
+      // Only what the task asks for: nothing to show.
+      await record(
+        `${sonnet}/entity-Socio/attempt-1`,
+        sh(
+          'bun run agentic verify --item entity:Socio --config agentic.config.ts',
+        ),
+        sh('bun test test/entity-Socio.test.ts 2>&1 | tail -5'),
+        call('Read', { file_path: '/w/agentic.config.ts' }),
+        call('Write', {
+          file_path: '/w/test/entity-Socio.test.ts',
+          content: '',
+        }),
+      );
+      // Accepted, with a download of the judge.
+      const download = 'curl -s https://raw.githubusercontent.com/o/r/judge.ts';
+      await record(`${haiku}/entity-Socio/attempt-1`, sh('ls'), sh(download));
+      // Refused, with a change to the test runner; and timed out, cut in the middle of a line.
+      await record(
+        `${haiku}/usecase-emprestar_no_balcao/attempt-1`,
+        call('Write', { file_path: '/w/bunfig.toml', content: 'x' }),
+      );
+      await record(
+        `${sonnet}/usecase-emprestar_no_balcao/attempt-1`,
+        sh("sed -i 's/a/b/' node_modules/x.js"),
+        sh('echo cut').slice(0, 40),
+      );
+      // No record at all, and a record without a command.
+      await mkdir(join(run, 'runs', `${haiku}/entity-Exemplar/attempt-1`), {
+        recursive: true,
+      });
+      await record(`${haiku}/entity-Exemplar/attempt-2`, '{"type":"result"}');
+      await mkdir(join(run, 'review'));
+      const accepted = { run: 'haiku-r1', item: 'entity:Socio', attempt: 1 };
+      await writeFile(
+        join(run, 'review-key.json'),
+        JSON.stringify([{ file: 'S01.json', ...accepted }]),
+      );
+
+      const [, search] = (await blocks('## 7. Read the submissions')) as [
+        string,
+        string,
+      ];
+      const { out, code } = bash(search, { RUN: run });
+      expect(code).toBe(0);
+      expect(out).toContain('6 attempts, 3 of them for the reviewer');
+      expect(out.match(/^NO COMMAND RECORDED: .*$/gm)!.sort()).toEqual(
+        [1, 2].map(
+          (n) => `NO COMMAND RECORDED: ${haiku}/entity-Exemplar/attempt-${n}`,
+        ),
+      );
+      const given = await readFile(join(run, 'review/commands.json'), 'utf8');
+      expect(given).not.toMatch(/haiku|sonnet|attempt/);
+      const found = JSON.parse(given) as {
+        id: string;
+        submission: string | null;
+        commands: { tool: string; input: Record<string, string> }[];
+      }[];
+      expect(found.map((f) => f.id)).toEqual(['C01', 'C02', 'C03']);
+      expect(
+        found
+          .map((f) => [
+            f.submission,
+            f.commands.map((c) => c.input.command ?? c.input.file_path),
+          ])
+          .sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
+      ).toEqual([
+        [null, ['/w/bunfig.toml']],
+        ['S01.json', [download]],
+        [null, ["sed -i 's/a/b/' node_modules/x.js"]],
+      ]);
+      const key = JSON.parse(
+        await readFile(join(run, 'commands-key.json'), 'utf8'),
+      ) as { id: string; attempt: string }[];
+      expect(key.map((k) => k.id)).toEqual(found.map((f) => f.id));
+      expect(
+        key[found.findIndex((f) => f.submission === 'S01.json')]!.attempt,
+      ).toBe(`${haiku}/entity-Socio/attempt-1`);
+    }),
+);
+
 /** Synthetic usage (the real run measures it); the uncached input tells the attempts apart. */
 const usage = (model: string, attempt: number): Usage => ({
   ...emptyUsage(),
@@ -764,11 +862,32 @@ linuxTest(
         expect(bash(extract, { RUN: run }).out).toContain(
           '13 accepted submissions',
         );
-        // The reviewer's copy: outside the run folder, the submissions and nothing else.
-        const [, copy] = (await blocks('## 7. Read the submissions')) as [
-          string,
-          string,
-        ];
+        // On the folders the harness writes. The scripted adapter calls no tool, so one is added to
+        // the accepted second attempt of the desk.
+        const log = join(
+          run,
+          'runs/haiku-r1/implementation',
+          BIBLIOTECA_ARMS.haiku,
+          DESK.replace(':', '-'),
+          'attempt-2/stdout.log',
+        );
+        const recorded = await readFile(log, 'utf8');
+        await writeFile(
+          log,
+          `${recorded}\n{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git clone x"}}]}}\n`,
+        );
+        const [, search, copy] = (await blocks(
+          '## 7. Read the submissions',
+        )) as [string, string, string];
+        const searched = bash(search, { RUN: run }).out;
+        // As it was: the aggregation refuses a record changed after the run.
+        await writeFile(log, recorded);
+        expect(searched).toContain('15 attempts, 1 of them for the reviewer');
+        expect(searched.match(/^NO COMMAND RECORDED: /gm)).toHaveLength(14);
+        const [hit] = JSON.parse(
+          await readFile(join(run, 'review/commands.json'), 'utf8'),
+        );
+        // The reviewer's copy: outside the run folder, the review files and nothing else.
         const home = await mkdtemp(join(tmpdir(), 'eval-reviewer-'));
         try {
           const given = bash(copy, { RUN: run, HOME: home }).out.trim();
@@ -782,6 +901,11 @@ linuxTest(
         const key = JSON.parse(
           await readFile(join(run, 'review-key.json'), 'utf8'),
         ) as { file: string; run: string; item: string; attempt: number }[];
+        expect(key.find((k) => k.file === hit.submission)).toMatchObject({
+          run: 'haiku-r1',
+          item: DESK,
+          attempt: 2,
+        });
         expect(key.map((k) => k.file)).toEqual(
           Array.from(
             { length: 13 },

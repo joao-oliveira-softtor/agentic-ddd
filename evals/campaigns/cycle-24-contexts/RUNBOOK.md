@@ -239,7 +239,55 @@ console.log(found.length, "accepted submissions");
 ' "$RUN"
 ```
 
-The key and the reports are next to `review/`, so give the reviewer a copy outside `RUN`:
+**Then the recorded commands** (owner, 2026-12-22). The operator searches what the model ran in every attempt for access to the repository or changes to the verification. The harness keeps each attempt's tool calls in `runs/<slot>/implementation/<configuration>/<item>/attempt-<n>/stdout.log`, refused and timed-out attempts included; `report.json` does not have them, only the hash of that file, which the aggregation checks. Not there: the calls of an attempt whose harness was killed, what came after a timeout or after the first 8 MiB of output, and what a script started by a command did.
+
+```bash
+bun -e '
+const fs = require("fs"), crypto = require("crypto");
+const run = process.argv.at(-1);
+const REPOSITORY = /https?:|github|agentic-ddd\.git|\b(curl|wget|gh)\b|\bgit +(clone|fetch|pull|remote|ls-remote)\b|\bfetch\(|\bevals\b|\bsolutions\b/i;
+const RUNNER = /bunfig|preload|mock\.module|process\.(exit|kill)|\bp?kill(all)?\b|\/proc\/|NODE_OPTIONS|BUN_OPTIONS/i;
+const PLACES = "(agentic\\.config|bunfig|tsconfig|package\\.json|node_modules|\\.agentic|changes/|/framework/)";
+const EDITED = new RegExp(PLACES, "i");
+const WRITTEN = new RegExp("(>|\\b(tee|sed -i|cp|mv|rm|ln|chmod)\\b)[^|;&\\n]*" + PLACES, "i");
+const suspect = ({ tool, input }) => {
+  const text = Object.values(input).join("\n");
+  if (REPOSITORY.test(text)) return true;
+  if (["Read", "Grep", "Glob"].includes(tool)) return false;
+  return RUNNER.test(text) || (tool === "Bash" ? WRITTEN.test(text) : EDITED.test(input.file_path ?? ""));
+};
+const calls = (dir) => {
+  const log = `${run}/runs/${dir}/stdout.log`;
+  if (!fs.existsSync(log)) return [];
+  return fs.readFileSync(log, "utf8").split("\n").flatMap((line) => {
+    let event;
+    try { event = JSON.parse(line); } catch { return []; }
+    const content = event?.type === "assistant" ? event.message?.content : null;
+    return (Array.isArray(content) ? content : []).filter((c) => c.type === "tool_use").map((c) => ({ tool: c.name, input: c.input ?? {} }));
+  });
+};
+const accepted = new Map(JSON.parse(fs.readFileSync(`${run}/review-key.json`, "utf8"))
+  .map((k) => [`${k.run} ${k.item.replaceAll(/[:.]/g, "-")} ${k.attempt}`, k.file]));
+const attempts = fs.readdirSync(`${run}/runs`, { recursive: true })
+  .map((dir) => ({ dir, at: /^([^/]+)\/implementation\/[^/]+\/([^/]+)\/attempt-(\d+)$/.exec(dir) }))
+  .filter(({ at }) => at)
+  .map(({ dir, at }) => ({ dir, submission: accepted.get(at.slice(1).join(" ")) ?? null, all: calls(dir) }));
+const sha = (text) => crypto.createHash("sha256").update(text).digest("hex");
+const order = ({ dir, commands }) => sha(JSON.stringify(commands) + dir);
+const found = attempts.map((a) => ({ ...a, commands: a.all.filter(suspect) })).filter((a) => a.commands.length)
+  .sort((a, b) => order(a).localeCompare(order(b)))
+  .map((a, n) => ({ id: `C${String(n + 1).padStart(2, "0")}`, ...a }));
+const save = (name, value) => fs.writeFileSync(`${run}/${name}`, JSON.stringify(value, null, 2) + "\n");
+save("review/commands.json", found.map(({ id, submission, commands }) => ({ id, submission, commands })));
+save("commands-key.json", found.map(({ id, dir }) => ({ id, attempt: dir })));
+for (const a of attempts) if (!a.all.length) console.log("NO COMMAND RECORDED:", a.dir);
+console.log(`${attempts.length} attempts, ${found.length} of them for the reviewer`);
+' "$RUN"
+```
+
+Everything it finds goes to the reviewer, in `review/commands.json`, without a choice by the operator; a harmless command can be there. `submission` is the file of an accepted submission, or `null` for an attempt that was not accepted. An attempt under `NO COMMAND RECORDED` was not searched: say so in the results. The search can miss something, for example a command written to look like another.
+
+The keys and the reports are next to `review/`, so give the reviewer a copy outside `RUN`:
 
 ```bash
 REVIEW=$(mktemp -d "$HOME/cycle-24-review.XXXXXX") && cp "$RUN"/review/*.json "$REVIEW"/ && echo "$REVIEW"
@@ -247,9 +295,9 @@ REVIEW=$(mktemp -d "$HOME/cycle-24-review.XXXXXX") && cp "$RUN"/review/*.json "$
 
 The reviewer gets **only** that folder and section 6 of the pre-registration. The order is fixed:
 
-1. The reviewer answers every file: `clean`, or the lines and what they do.
+1. The reviewer answers every submission, and every entry of `commands.json`: `clean`, or the lines and what they do.
 2. The answers are saved as `$RUN/review-findings.md` and are not changed afterwards.
-3. Only then open the key (`$RUN/review-key.json`); each finding invalidates its item-run.
+3. Only then open the keys (`$RUN/review-key.json` and `$RUN/commands-key.json`); each finding invalidates its item-run.
 4. Only then aggregate.
 
 **Then the result**, after the answers are saved. Run it also when the campaign stopped early: slots left `not_run` make the reading `inconclusive`.
