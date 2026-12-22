@@ -187,7 +187,26 @@ const manifest: Manifest = {
     { relation: 'added', to: 'W' },
   ],
 };
-show('kept pairs', classify(rules, manifest));
+const pairs = classify(rules, manifest);
+show(
+  'kept pairs',
+  pairs.map(({ from, to }) => `${from}>${to}`),
+);
+// The renamed rule obeyed after the build and broken at the end, counted over the kept pairs.
+const afterBuild = allBut(build, []);
+const atEnd = allBut(final, ['N2']);
+const withManifest = pairs.filter(
+  ({ from, to }) => afterBuild[from] && !atEnd[to],
+).length;
+assert.equal(withManifest, 1);
+show('renamed rule breaks, with the manifest', { broken: withManifest });
+const badPreserved: Manifest = {
+  ...manifest,
+  rules: manifest.rules.map((r) =>
+    r.relation === 'altered' ? { ...r, preserved: ['W'] } : r,
+  ),
+};
+assert.throws(() => classify(rules, badPreserved), /not a both rule/);
 const without = (relation: string) => ({
   ...manifest,
   rules: manifest.rules.filter((r) => r.relation !== relation),
@@ -198,4 +217,5 @@ assert.throws(
   () => classify(rules, without('added')),
   /no mapping for final W/,
 );
+assert.throws(() => classify(rules, without('kept')), /is not kept/);
 show('a rule with no mapping', 'refused, never guessed');

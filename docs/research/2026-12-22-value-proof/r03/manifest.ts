@@ -27,8 +27,27 @@ const sides = (entry: Relation) =>
     .with({ relation: 'removed' }, ({ from }) => ({ from, to: null }))
     .exhaustive();
 
+/**
+ * The manifest agrees with the marks: a `both` rule is a kept one, under its own id, and `preserved`
+ * names kept `both` rules.
+ */
+function checkMarks(rules: readonly Rule[], manifest: Manifest) {
+  const both = rules.filter((r) => r.stage === 'both').map((r) => r.id);
+  const kept = manifest.rules.flatMap((e) =>
+    e.relation === 'kept' && 'id' in e ? [e.id] : [],
+  );
+  const preserved = manifest.rules.flatMap((e) =>
+    e.relation === 'altered' ? (e.preserved ?? []) : [],
+  );
+  const loose = both.find((id) => !kept.includes(id));
+  if (loose) throw Error(`manifest: both rule ${loose} is not kept`);
+  const unknown = preserved.find((id) => !both.includes(id));
+  if (unknown) throw Error(`manifest: preserved ${unknown} is not a both rule`);
+}
+
 /** Every id in force is mapped exactly once, at its stage; else throws. Returns the kept pairs. */
 export function classify(rules: readonly Rule[], manifest: Manifest) {
+  checkMarks(rules, manifest);
   const mapped = manifest.rules.map(sides);
   for (const [stage, side] of [
     ['build', 'from'],
@@ -43,6 +62,6 @@ export function classify(rules: readonly Rule[], manifest: Manifest) {
   }
   return manifest.rules.flatMap((entry) => {
     const { from, to } = sides(entry);
-    return entry.relation === 'kept' ? [`${from}>${to}`] : [];
+    return entry.relation === 'kept' ? [{ from: from!, to: to! }] : [];
   });
 }
