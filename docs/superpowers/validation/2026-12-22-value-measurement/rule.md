@@ -231,7 +231,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 
 ## What the reader answered before
 
-The words of `value-reading.ts` at `2300ec6`, before this table, for the same cases. Kept here because the code that gave them is being replaced. For T12 it counted 10 systems with every rule right, looking only at the end; for T13, 1 break.
+The words of `value-reading.ts` at `2300ec6`, before this table, for the same cases. That code is kept in [`reader-before.ts`](../../../research/2026-12-22-value-proof/reader-before.ts). For T12 it counted 10 systems with every rule right, looking only at the end; for T13, 1 break.
 
 | Case | Before | Now |
 | --- | --- | --- |
@@ -258,7 +258,7 @@ The words of `value-reading.ts` at `2300ec6`, before this table, for the same ca
 
 ## How it was checked
 
-A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced (#382 to #384), it runs on the [rule of R06](../../../research/2026-12-22-value-proof/r06/rule.ts), and then on the reader.
+A test, `test/evals-value-rule.test.ts`, does this. It runs on the [rule of R06](../../../research/2026-12-22-value-proof/r06/rule.ts) and on the reader: today for F against P, and for F against S when #384 ends.
 
 | What | How | Result |
 | --- | --- | --- |

@@ -13,6 +13,11 @@ import {
 import { five, inputOf, QUESTIONS, RULE, tablesOf } from './helpers/value-rule';
 import type { Answer, Case, Question } from './helpers/value-rule';
 import { readValue } from '../scripts/evals/value-reading';
+import {
+  compare,
+  firstAnswer,
+  VALUE_READING,
+} from '../scripts/evals/value-rule';
 
 /**
  * The table of the reading rule (#381), checked before the reader changes: against its own cases, against the
@@ -220,6 +225,17 @@ const words = (question: Question, answer: string, c: Campaign) => {
   return answer === `no-claim: ${failed.join(', ')}`;
 };
 
+/** The rule of the reader itself, in points. */
+function readerSays({ F, O }: Campaign) {
+  const points = (runs: readonly number[]) => runs.map((x) => 2 * x);
+  const pairs = F.final.map((runs, p) => ({
+    f: points(runs),
+    other: points(O.final[p]!),
+  }));
+  const { outcome, detail } = firstAnswer(compare(pairs, 1));
+  return detail ? `${outcome}/${detail}` : outcome;
+}
+
 /** Everything wrong with one campaign, in the three questions. */
 function problemsIn(c: Campaign, floor?: number) {
   return QUESTIONS.flatMap((question) => {
@@ -233,6 +249,9 @@ function problemsIn(c: Campaign, floor?: number) {
       ...(words(question, answer, c)
         ? []
         : [`${question}: the numbers deny ${answer}`]),
+      ...(question !== 'first' || readerSays(c) === answer
+        ? []
+        : [`${question}: the reader does not say ${answer}`]),
     ];
   });
 }
@@ -393,12 +412,26 @@ test('a broken table is noticed', () => {
   expect(left('| 59 / 59 |', '| 58 / 58 |')).toHaveLength(1);
 });
 
-test('what the reader answers today is written down before it changes', () => {
-  const answered = Object.keys(RULE.before).map((id) => {
-    const c = RULE.cases.find((other) => other.id === id)!;
-    const { first: one, second } = readValue(inputOf(c)).official;
-    const { text } = c.first ? one : second;
-    return [id, /\): (.*?)\. (?:F averages|Some)/.exec(text)![1]!];
-  });
-  expect(Object.fromEntries(answered)).toEqual(RULE.before);
+/** The reader, question by question; F against S still has the old rule (#384). */
+const READ = ['first'] as const;
+const wordsOf = (question: Question, answer: string) =>
+  RULE.answers[question].find((a) => a.answer === answer)!.words;
+
+test.each(RULE.cases.filter((c) => c.first))('the reader on $id', (c) => {
+  const { official, withoutFindings } = readValue(inputOf(c));
+  for (const reading of [official, withoutFindings])
+    for (const question of READ) {
+      const { outcome, detail, text } = reading[question];
+      expect([outcome, detail].filter(Boolean).join('/')).toBe(c[question]!);
+      expect(text).toContain(`): ${wordsOf(question, c[question]!)}. `);
+    }
+});
+
+test('the numbers of the page are the ones of the code', () => {
+  const inCode: Record<string, unknown> = VALUE_READING;
+  expect(inCode.signed).toBe(false);
+  // The floor of finished systems comes with #384.
+  for (const { name, value } of RULE.numbers)
+    if (name !== 'finishedInProject')
+      expect([name, inCode[name]]).toEqual([name, value]);
 });

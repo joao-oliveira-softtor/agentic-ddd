@@ -7,6 +7,7 @@ import {
   VALUE_READING,
   type ValueInput,
 } from '../scripts/evals/value-reading';
+import { decimal } from '../scripts/evals/value-words';
 import type { RunRecord, Score } from '../scripts/evals/value-record';
 import { inputOf, RULE } from './helpers/value-rule';
 
@@ -34,7 +35,7 @@ const scoreOf = (total: number, obeyed: number): Score =>
 
 function input(shape: Shape = {}): ValueInput {
   const sizes = shape.rules ?? [100, 100];
-  const records: RunRecord[] = [];
+  const records: ValueInput['records'][number][] = [];
   const scores: ValueInput['scores'][number][] = [];
   for (const arm of ['F', 'P', 'S', 'H'] as const)
     PROJECTS.forEach((project, p) =>
@@ -58,7 +59,7 @@ function input(shape: Shape = {}): ValueInput {
             cutByTime: shape.cut?.includes(arm) ?? false,
           },
         ];
-        const base = { project, run, sessions };
+        const base = { project, run, block: 2 * run - 1 + p, sessions };
         const sonnetShare = shape.share?.[arm] ?? 0.5;
         records.push(
           arm === 'F'
@@ -137,9 +138,7 @@ test('helps: exactly 10 points, where floating point says less', () => {
   // 35/50 - 30/50 is 0.09999999999999998 in floating point.
   const rules: [number, number] = [50, 50];
   expect(first({ rules, F: both(35), P: both(30) })).toBe('helps');
-  expect(first({ F: both(59), P: both(50) })).toBe(
-    'does-not-help/helps-by-less',
-  );
+  expect(first({ F: both(59), P: both(50) })).toBe('small-gain');
 });
 
 test('helps: exactly 10 points over projects of different sizes', () => {
@@ -151,31 +150,18 @@ test('helps: exactly 10 points over projects of different sizes', () => {
   );
 });
 
-test('helps: 37 duels are enough, 36 and a half are not', () => {
-  const shape = (last: number): Shape => ({
-    P: [five(50), [50, 52, 54, 56, 58]],
-    F: [five(80), [100, 100, 51, last, 0]],
-  });
-  expect(read(shape(51)).first).toMatchObject({ outcome: 'helps', wins: 37 });
-  expect(read(shape(50)).first).toMatchObject({
-    outcome: 'inconclusive',
-    detail: 'no-rule-applies',
-    wins: 36.5,
-  });
-});
-
 test('helps: F may tie P in a project but not fall below it', () => {
   const F = (last: number): Obeyed => [five(90), [60, 60, 60, 60, last]];
   expect(first({ F: F(10) })).toBe('helps');
-  expect(first({ F: F(9) })).toBe('inconclusive/no-rule-applies');
+  expect(first({ F: F(9) })).toBe('inconclusive/projects-disagree');
 });
 
-test('inconclusive: the two counts disagree', () => {
+test('inconclusive: a few runs carry the gain', () => {
   const F: Obeyed = [
     [58, 58, 58, 58, 100],
     [58, 58, 58, 58, 100],
   ];
-  expect(first({ F })).toBe('inconclusive/counts-disagree');
+  expect(first({ F })).toBe('inconclusive/few-runs');
 });
 
 test('it harms only when P also averages more', () => {
@@ -183,20 +169,20 @@ test('it harms only when P also averages more', () => {
     [49, 49, 49, 49, last],
     [49, 49, 49, 49, last],
   ];
-  expect(first({ F: F(53) })).toBe('does-not-help/harms');
-  expect(first({ F: F(54) })).toBe('does-not-help/no-gain');
+  expect(first({ F: F(53) })).toBe('harms');
+  expect(first({ F: F(54) })).toBe('no-gain');
 });
 
 test('no gain of 10 points: equal teams', () => {
-  expect(first({})).toBe('does-not-help/no-gain');
+  expect(first({})).toBe('no-gain');
 });
 
 test('P above 85% in one project leaves no room, except for harm', () => {
-  expect(first({ F: both(85), P: both(85) })).toBe('does-not-help/no-gain');
+  expect(first({ F: both(85), P: both(85) })).toBe('no-gain');
   const P: Obeyed = [five(85), [85, 85, 85, 85, 86]];
   expect(first({ F: both(85), P })).toBe('inconclusive/no-room');
   expect(first({ F: both(95), P: both(90) })).toBe('inconclusive/no-room');
-  expect(first({ F: both(80), P: both(90) })).toBe('does-not-help/harms');
+  expect(first({ F: both(80), P: both(90) })).toBe('harms');
 });
 
 test('a missing run of either side gives no answer', () => {
@@ -205,7 +191,7 @@ test('a missing run of either side gives no answer', () => {
   expect(missing('P').first).toMatchObject({
     outcome: 'inconclusive',
     detail: 'missing-run',
-    wins: null,
+    numbers: null,
   });
   expect(missing('P').second.outcome).toBe('better');
   expect(missing('S').second).toMatchObject({
@@ -225,7 +211,7 @@ test('the Sonnet share sentence starts above 15 points, not at them', () => {
   expect(note(0.501, 0.35)).toBe('F');
   expect(note(0.35, 0.501)).toBe('P');
   expect(read({ share: { F: 0.9, P: 0.1 } }).first.text).toContain(
-    'Part of the difference may come from Sonnet writing more of the code in F',
+    'More of the code came from Sonnet in F, by more than 15 points, and part of any difference may come from that.',
   );
 });
 
@@ -237,11 +223,111 @@ test('the printed sentences', () => {
     cost: { F: 0.1, S: 0.2 },
   });
   expect(reading.first.text).toBe(
-    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. F averages 60.00% and P 50.00%; F won 50 of 50 duels.",
+    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. In these two projects together, F averages 60.00% and P 50.00%, +10.00 points (alpha: F averages 60.00% and P 50.00%, +10.00 points; beta: F averages 60.00% and P 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more: 1 of 1,024; for P, 1,024. If the order of the runs was drawn, and the framework never made a run better, a result this good for F would come up with a chance of at most 1 in 1,024. Dead runs, with 10% of the rules or less at the end: F 0, P 0.",
   );
   expect(reading.second.text).toBe(
     'Is it worth it? (F against S, with scripted coordination): better than Sonnet alone, at 50% of its cost. F averages 60.00% and S 50.00%; F won 50 of 50 duels.',
   );
+});
+
+test('the text of the first answer says what is behind it', () => {
+  const text = (shape: Shape, more: Partial<ValueInput> = {}) =>
+    readValue({ ...input(shape), ...more }).official.first.text;
+  const harms = text({ F: both(40) });
+  expect(harms).toContain(': harms. In these');
+  expect(harms).toContain('-10.00 points (alpha');
+  expect(harms).toContain(
+    'the framework never made a run worse, a result this good for P would come up with a chance of at most 1 in 1,024.',
+  );
+  // No winner, no chance.
+  expect(text({})).not.toContain('chance');
+  expect(text({})).toContain(', 0.00 points (alpha');
+  expect(text({ F: [five(100), [10, 11, 60, 60, 60]] })).toContain(
+    'at the end: F 1, P 0.',
+  );
+  expect(readValue(without(input(), 'P')).official.first.text).toBe(
+    "Does the framework help? (F against P, in this repository's layout, not the npm install): inconclusive: some runs are missing. F has 10 of 10 runs and P 9 of 10.",
+  );
+  const attempts = (f: number, p: number) => ({
+    lost: [
+      ...Array.from({ length: f }, () => 'F' as const),
+      ...Array.from({ length: p }, () => 'P' as const),
+      'S' as const,
+      'S' as const,
+      'S' as const,
+    ].map((arm) => ({ project: 'beta', arm, run: 2, costUsd: 1 })),
+  });
+  expect(text({}, attempts(1, 0))).not.toContain('lost 1 attempts');
+  expect(text({}, attempts(0, 2))).toContain(
+    'F lost 0 attempts and P 2, so the chance of a wrong answer may be more than 5%.',
+  );
+  expect(text({}, attempts(2, 0))).toContain('F lost 2 attempts and P 0');
+  const found = readValue({
+    ...input(),
+    findings: [{ project: 'alpha', arm: 'P', run: 1 }],
+  });
+  expect(found.official.first.text).toContain(
+    'Runs with a confirmed finding, counted here with every rule wrong: F 0, P 1.',
+  );
+  expect(found.withoutFindings.first.text).toContain(
+    'Runs with a confirmed finding, counted here as if there were none: F 0, P 1.',
+  );
+});
+
+test('a number is not rounded to the other side of a limit', () => {
+  expect(decimal(1, 3)).toBe('0.33');
+  // 9.996 is less than 10, and 85.004 is more than 85.
+  expect(decimal(9996, 1000, [10])).toBe('9.996');
+  expect(decimal(9996, 1000)).toBe('10.00');
+  expect(decimal(85004, 1000, [0, 85, 100])).toBe('85.004');
+  expect(decimal(-9996, 1000, [0, 10, -10])).toBe('-9.996');
+  expect(decimal(10, 1, [10])).toBe('10.00');
+  expect(decimal(-1, 8)).toBe('-0.13');
+  expect(decimal(1, 1e15, [0])).toBe('0.000000000000');
+  // Projects of 50 and 47 rules, where F gains 9.9957 points.
+  const { first: near } = read({
+    rules: [50, 47],
+    F: [
+      [23, 23, 23, 24, 24],
+      [21, 21, 21, 21, 22],
+    ],
+    P: [five(20), five(15)],
+  });
+  expect(near.outcome).toBe('inconclusive');
+  expect(near.text).toContain('+9.996 points (alpha');
+});
+
+test('the first answer does not depend on the names or the order of the records', () => {
+  const F: Obeyed = [
+    [60, 74, 60, 68, 60],
+    [80, 78, 76, 62, 82],
+  ];
+  const P: Obeyed = [
+    [64, 60, 48, 64, 62],
+    [68, 60, 52, 68, 52],
+  ];
+  const value = input({ F, P });
+  const swaps = { F: 51, other: 983, otherWithHeadStart: 595 };
+  const { numbers, outcome } = readValue(value).official.first;
+  expect(outcome).toBe('helps');
+  expect(numbers!.swaps).toMatchObject(swaps);
+  const reversed = readValue({
+    ...value,
+    records: [...value.records].reverse(),
+    scores: [...value.scores].reverse(),
+  });
+  expect(reversed.official.first).toEqual(readValue(value).official.first);
+  const turned = read({ F: [F[1], F[0]], P: [P[1], P[0]] }).first;
+  expect(turned.numbers!.swaps).toMatchObject(swaps);
+  // The runs of a block go together: in another order of the blocks for one team, it is another count.
+  const moved = read({ F: [[...F[0]].reverse(), F[1]], P }).first;
+  expect(moved.numbers!.swaps.F).not.toBe(51);
+  expect(numbers!.projects[0]).toMatchObject({
+    project: 'alpha',
+    F: { average: 64.4, worst: 60 },
+    other: { average: 59.6, worst: 48 },
+  });
+  expect(numbers!.projects[0]!.F.spread).toBeCloseTo(6.387, 3);
 });
 
 test('better than Sonnet says what is known of the cost', () => {
@@ -294,7 +380,7 @@ test('worth it needs 37 duels with the head start, not 36 and a half', () => {
 
 test('a team that wins no duel has 0, not no count', () => {
   const reading = read({ F: both(20) });
-  expect(reading.first.wins).toBe(0);
+  expect(reading.first.numbers!.duels.won).toBe(0);
   expect(reading.second.wins).toBe(0);
 });
 
@@ -314,88 +400,6 @@ test('a cost measured in part is used only if it cannot change the answer', () =
   expect(second({ ...lost, cut: ['F'] })).toBe('not-worth-it');
   expect(second({ ...lost, cut: ['S'] })).toBe('not-worth-it/but-cheaper');
 });
-
-/** The conditions of section 4, written again from the text, to be checked one against another. */
-function conditions(shape: Required<Pick<Shape, 'F' | 'P'>>) {
-  const wins = (a: Obeyed, b: Obeyed, bonus = 0) =>
-    a.reduce(
-      (n, runs, p) =>
-        n +
-        runs.reduce(
-          (m, x) =>
-            m +
-            b[p]!.reduce(
-              (k, y) => k + (x + bonus > y ? 1 : x + bonus === y ? 0.5 : 0),
-              0,
-            ),
-          0,
-        ),
-      0,
-    );
-  const sum = (runs: number[]) => runs.reduce((a, b) => a + b, 0);
-  const total = (o: Obeyed) => sum(o[0]) + sum(o[1]);
-  const { F, P } = shape;
-  const fWins = wins(F, P) >= 37;
-  const pAhead = wins(P, F, 10) >= 37;
-  const helpsButForHead =
-    fWins &&
-    total(F) - total(P) >= 100 &&
-    sum(F[0]) >= sum(P[0]) &&
-    sum(F[1]) >= sum(P[1]);
-  const harms = !helpsButForHead && wins(P, F) >= 37 && total(P) > total(F);
-  const less = !helpsButForHead && fWins && pAhead;
-  const none = !helpsButForHead && !harms && !less && pAhead;
-  const room = sum(P[0]) <= 425 && sum(P[1]) <= 425;
-  return {
-    helps: helpsButForHead && !pAhead,
-    'inconclusive/counts-disagree': helpsButForHead && pAhead,
-    'does-not-help/harms': harms,
-    'does-not-help/helps-by-less': less && room,
-    'does-not-help/no-gain': none && room,
-    'inconclusive/no-room': (less || none) && !room,
-    'inconclusive/no-rule-applies':
-      !helpsButForHead && !harms && !less && !none,
-  };
-}
-
-const input0 = { F: both(50), P: both(50) };
-
-test('every input falls in exactly one outcome', () => {
-  let seed = 359;
-  const random = (n: number) => {
-    seed = (seed * 48271) % 2147483647;
-    return seed % n;
-  };
-  const seen = new Set<string>();
-  for (let i = 0; i < 1500; i++) {
-    const team = (): Obeyed => {
-      const base = 30 + random(61);
-      const swing = 1 + random(25);
-      const runs = () =>
-        Array.from({ length: 5 }, () =>
-          Math.min(100, Math.max(0, base + random(swing) - (swing >> 1))),
-        );
-      return [runs(), runs()];
-    };
-    // The other team: any, F's less a little, or F's less a little with one run far behind F.
-    const kind = random(3);
-    let F = team();
-    const near = (runs: number[]) =>
-      runs.map((n) => Math.max(0, n - random(kind === 1 ? 14 : 10)));
-    const P: Obeyed = kind === 0 ? team() : [near(F[0]), near(F[1])];
-    if (kind === 2)
-      F = [
-        [...F[0].slice(1), Math.min(100, F[0][0]! + 30 + random(30))],
-        [...F[1].slice(1), Math.min(100, F[1][0]! + 30 + random(30))],
-      ];
-    const holding = Object.entries(conditions({ F, P }))
-      .filter(([, holds]) => holds)
-      .map(([name]) => name);
-    expect(holding).toEqual([first({ F, P })]);
-    seen.add(holding[0]!);
-  }
-  expect([...seen].sort()).toEqual(Object.keys(conditions(input0)).sort());
-}, 30_000);
 
 test('a confirmed finding counts the run as 0%, next to the count without it', () => {
   const value = input({ F: both(60) });
@@ -464,7 +468,11 @@ test('the secondary numbers', () => {
     build: 93,
     final: 92,
   });
-  expect(reading.againstHaiku).toEqual({ wins: 50, of: 50 });
+  expect(reading.againstHaiku).toMatchObject({
+    averages: { F: 91, other: 40 },
+    duels: { won: 50, tied: 0, lost: 0 },
+    swaps: { F: 1 },
+  });
   expect(reading.verifyDone).toEqual({ runs: 9, wrongRules: 80 });
   expect(reading.missingUses).toBe(10);
 });
@@ -646,6 +654,10 @@ test('nothing is counted in silence', () => {
     'run 6 of alpha F is beyond the 5 planned',
   );
   refuse(
+    { records: [{ ...record!, block: 3 }, ...value.records.slice(1)] },
+    'alpha F 1 says block 3, and its place is block 1',
+  );
+  refuse(
     { records: [{ ...record!, sessions: [] }, ...value.records.slice(1)] },
     'alpha F 1 has no build session',
   );
@@ -675,7 +687,7 @@ test('a record the runner could not have written is refused', () => {
     expect(() =>
       readValue({
         ...value,
-        records: [{ ...record!, ...broken } as RunRecord, ...others],
+        records: [{ ...record!, ...broken } as typeof record & {}, ...others],
       }),
     ).toThrow(message);
   for (const stage of ['build', 'change'] as const)
