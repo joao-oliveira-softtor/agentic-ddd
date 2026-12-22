@@ -17,6 +17,7 @@ export default defineConfig({
       './test/auth-resource-server.test.ts',
       './test/boundary-gates.test.ts',
       './test/ci-docker.test.ts',
+      './test/ci-evals-shards.test.ts',
       './test/evals.test.ts',
       './test/executor-roles.test.ts',
       './test/lang-orders.test.ts',

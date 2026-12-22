@@ -5,7 +5,7 @@ Este repositório é o framework `@agentic-ddd` (em `src/`) e o app de exemplo `
 ## Desenvolvimento do framework
 
 - Runtime, testes e build: Bun (`bun test`, `bun run typecheck`, `bun run lint`, `bun run build`).
-- Gate do CI (`.github/workflows/ci.yml`): `typecheck`, `lint`, `bun test --path-ignore-patterns='test/evals-*'`, `agentic verify 0001` (`done`), `build`, `test:package`, `compile --check`, `skills:install --check`; job à parte `bun test test/evals-` (~27 min, não editar o worktree enquanto roda); `bun test` puro inclui esse job, então a linha de base local usa o comando do `ci`.
+- Gate do CI (`.github/workflows/ci.yml`): `typecheck`, `lint`, `bun test --path-ignore-patterns='test/evals-*'`, `agentic verify 0001` (`done`), `build`, `test:package`, `compile --check`, `skills:install --check`; à parte, `bun test test/evals-` (~53 min em série, não editar o worktree enquanto roda), que o CI divide em 3 partes paralelas (`evals-shard`, `--shard`; o check `evals` só fica verde com as três; `test/evals-timings.json` só equilibra as partes); `bun test` puro inclui esse job, então a linha de base local usa o comando do `ci`.
 - CI local em Linux: `bun run ci:docker` roda o gate do `ci` (ou `-- <comando>`, como `crapper`, `dryer` e `mutator`) num container com o Bun do CI, sobre um snapshot da árvore de trabalho; não cobre o job `evals`. Veja o README.
 - Design: `docs/superpowers/specs/2026-10-06-agentic-ddd-v0-design.md`; decisões: `docs/adr/ADR-0001.md`; planos: `docs/superpowers/plans/`.
 - `examples/**` importa o framework só via `@agentic-ddd/*`; `src/core` só importa `zod`.

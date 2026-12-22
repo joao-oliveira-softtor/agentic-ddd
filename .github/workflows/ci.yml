@@ -39,7 +39,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: bun run lint
-      # test/evals-* runs in the evals job, which selects the same files.
+      # test/evals-* runs in the evals-shard job, which selects the same files.
       - run: bun test --path-ignore-patterns='test/evals-*'
       # src/cli/verify.test.ts uses a domain-only fixture; this keeps the
       # end-to-end check of the example with the root verify scope.
@@ -55,7 +55,11 @@ jobs:
       - run: bun run agentic compile --check
       - run: bun run skills:install --check
 
-  evals:
+  evals-shard:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     # ubuntu-latest rejected the bubblewrap uid map; keep the required probe.
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -76,4 +80,16 @@ jobs:
           bwrap --ro-bind / / --unshare-pid --die-with-parent -- python3 -c 'import unittest'
       # Bun path filter, not a shell glob: it matches every test file form Bun
       # discovers (.test, .spec, _test, ts/tsx/js), as the ci job ignore does.
-      - run: bun test test/evals-
+      # --shard splits whatever the filter finds, so a new file needs no edit;
+      # the timings only balance the shards. The number after the slash is the
+      # length of the matrix above (test/ci-evals-shards.test.ts checks both).
+      - run: bun test test/evals- --shard=${{ matrix.shard }}/3 --timings=test/evals-timings.json
+
+  # The check other tools read: green only when every shard passed.
+  evals:
+    needs: evals-shard
+    if: always()
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.evals-shard.result }}" = success
