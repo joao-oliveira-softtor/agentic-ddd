@@ -1,0 +1,10 @@
+20000 campaigns per cell; the standard error of a rate is at most 0.35 points
+
+5. The whole first sentence: 37 duels, and the same rule with p <= 5% over the 1,024 swaps
+                                                  helps        no  inconcl.     helps        no  inconcl.
+   gain -10, swing 12                              0.00     94.84      5.17      0.00     93.95      6.05
+   gain 0, swing 12                                2.37     48.45     49.18      2.33     48.39     49.28
+   gain 5, swing 12                               13.86     18.45     67.69     13.43     18.92     67.65
+   gain 10, swing 12                              42.11      3.82     54.07     40.92      4.61     54.47
+   gain 15, swing 12                              75.88      0.49     23.64     74.39      0.59     25.01
+   gain 20, swing 12                              93.92      0.03      6.05     93.06      0.03      6.91

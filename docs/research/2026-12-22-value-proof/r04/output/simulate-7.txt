@@ -1,0 +1,7 @@
+20000 campaigns per cell; the standard error of a rate is at most 0.35 points
+
+7. True gain that gives 'sw.duel+g' 80% of the time, read between steps of 2
+                                                 points
+   swing 6                                        12.20
+   swing 12                                       16.18
+   swing 18                                       23.55

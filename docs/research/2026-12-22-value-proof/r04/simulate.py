@@ -1,4 +1,4 @@
-"""Simulated campaigns. Run one part at a time: python simulate.py <part, 1 to 7> [campaigns per cell]
+"""Simulated campaigns. Run one part at a time: python simulate.py <part, 1 to 8> [campaigns per cell]
 
 P averages 60 points, the noise is normal, a score is rounded to a whole rule out of 50 (2 points)
 and kept between 0 and 100. Every cell has its own generator, seeded with (378, part, cell).
@@ -74,10 +74,10 @@ def against_rotation(orders, rng):
 
 def after_f(orders, rng):
     """The run right after a run of F loses 10 points: the team itself changes its neighbour."""
-    return np.stack(
-        [np.zeros(orders.shape[:2]), -10 * (orders[:, :, 1] == orders[:, :, 0] + 1)],
-        axis=2,
-    )
+    places = orders_place(orders)
+    # F never follows F inside a block, but it can open a block after an F that closed the last one.
+    after = (places[:, :, :, None] == places[:, :, 0].reshape(-1, 1, 1, 10) + 1).any(3)
+    return -10 * after
 
 
 def campaigns(n, rng, gain, swing, design="independent", effect=None, shared=0.0, collapse=0.0):
@@ -252,13 +252,33 @@ def p_one_project(f, p):
 
 
 def smallest_gain():
-    head("7. True gain that gives 'sw.duel+g' 80% of the time", ["points"])
-    for swing in (6, 12, 18):
-        gains = np.arange(8, 31, 2)
-        rates = [
-            measure(readings(ALL_SWAPS), gain=g, swing=swing)[5] for g in gains
-        ]
+    head("7. True gain that gives 'sw.duel+g' 80% of the time, read between steps of 2", ["points"])
+
+    def outcomes(f, p, swap):
+        return (gates(f, p) & (p_blocks_duels(f, p, swap, ALL_SWAPS) <= ALPHA),)
+
+    for swing, low in ((6, 10), (12, 14), (18, 20)):
+        gains = np.arange(low, low + 7, 2)
+        rates = [measure(outcomes, gain=g, swing=swing)[0] for g in gains]
+        assert rates[0] < 80 < rates[-1]
         line(f"swing {swing}", [np.interp(80, rates, gains)])
+
+
+def collapses():
+    """What costs power when 1 run in 10 falls to zero: the count, or asking F not to collapse more."""
+    head(
+        "8. gain 15, swing 12, 10% collapse; +c: F has no more collapses than P",
+        ["37+g", "37+g+c", "sw.duel+g", "+c", "sw.avg+g", "+c"],
+    )
+
+    def outcomes(f, p, swap):
+        fits = (f == 0).sum(1) <= (p == 0).sum(1)
+        today = first_sentence(f, p)[0]
+        duel = swap_sentence(f, p, swap, ALL_SWAPS)[0]
+        average = gates(f, p) & (p_blocks(f, p, swap, ALL_SWAPS) <= ALPHA)
+        return today, today & fits, duel, duel & fits, average, average & fits
+
+    line("", measure(outcomes, gain=15, swing=12, collapse=0.1))
 
 
 if __name__ == "__main__":
@@ -271,5 +291,6 @@ if __name__ == "__main__":
         5: whole_sentence,
         6: each_project,
         7: smallest_gain,
+        8: collapses,
     }
     PARTS[PART]()

@@ -1,0 +1,5 @@
+20000 campaigns per cell; the standard error of a rate is at most 0.35 points
+
+8. gain 15, swing 12, 10% collapse; +c: F has no more collapses than P
+                                                   37+g    37+g+c sw.duel+g        +c  sw.avg+g        +c
+                                                  49.39     45.31     48.54     44.57     37.30     36.83

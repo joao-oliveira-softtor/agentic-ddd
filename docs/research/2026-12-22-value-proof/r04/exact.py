@@ -169,20 +169,41 @@ def one_project_is_enough():
     print(f"   p over the 1,024 swaps = {100 * p:.3f}%")
 
 
+def by_place(pairs, flips):
+    """The scores of a worst case of part 5, by place, 3 rules (6 points) apart."""
+    return [
+        (15 + 3 * pair[1 - flip], 15 + 3 * pair[flip])
+        for pair, flip in zip(pairs, flips)
+    ]
+
+
+def interleave(a, b):
+    return np.array([row for both in zip(a, b) for row in both])
+
+
 def level_of_the_swap_test():
-    print("\n8. The swap test under a drawn order, teams equal: largest share of draws with p <= 5%")
+    print("\n8. Teams equal: largest share of draws where F looks better, over fixed scores by place")
     rng = np.random.default_rng(3788)
     tables = [rng.integers(0, 51, (BLOCKS, 2)) for _ in range(60)]
     tables += [rng.integers(28, 33, (BLOCKS, 2)) for _ in range(60)]  # many ties
-    worst = np.zeros((BLOCKS, 2), int)  # the scores of part 5, two rules (4 points) apart
-    for block, pair in enumerate(((0, 6), (1, 7), (2, 8), (3, 9), (4, 5))):
-        worst[2 * block] = worst[2 * block + 1] = np.array(pair) * 2 + 20
-    tables.append(worst)
+    steps = by_place(((0, 6), (1, 7), (2, 8), (3, 9), (4, 5)), (0, 0, 0, 0, 0))
+    tables.append(interleave(steps, steps))  # worst of the independent draw
+    tables.append(  # worst of the balanced draw
+        interleave(
+            by_place(((0, 4), (1, 8), (2, 6), (3, 7), (5, 9)), (0, 1, 0, 0, 0)),
+            by_place(((0, 9), (1, 5), (2, 6), (3, 7), (4, 8)), (1, 0, 0, 0, 0)),
+        )
+    )
+    tables.append(  # with ties, found by the reviewer of this note
+        interleave(
+            ((4, 11), (2, 8), (0, 7), (5, 5), (7, 0)),
+            ((10, 3), (8, 0), (10, 3), (9, 1), (5, 5)),
+        )
+    )
     for name, swaps in (("independent", ALL_SWAPS), ("balanced", BALANCED_SWAPS)):
-        rates = [level(t, swaps) for t in tables]
-        print(f"   {name}: {100 * max(r[0] for r in rates):.2f}% over {len(tables)} tables of scores")
+        rates = 100 * np.array([level(t, swaps) for t in tables]).max(axis=0)
         print(
-            f"      on the scores of part 5: 37 duels {100 * rates[-1][1]:.2f}%, today's 'helps' {100 * rates[-1][2]:.2f}%"
+            f"   {name}, {len(tables)} tables: swap test {rates[0]:.2f}%, 37 duels {rates[1]:.2f}%, today's 'helps' {rates[2]:.2f}%"
         )
 
 
