@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { createSkillsExample } from '../scripts/create-skills-example';
 import { readTree, type TreeEntry } from '../scripts/evals/audit';
 import { workspaceCommand } from '../scripts/evals/commands';
@@ -14,6 +14,7 @@ import { inForce, judgeSystem, parseRules } from '../scripts/evals/value-judge';
 import { reply } from '../scripts/evals/value-reply';
 import {
   loadDocuments,
+  PACKAGES,
   prepareStarters,
   readOnlyFiles,
   type Arm,
@@ -125,7 +126,11 @@ describe('smoke', () => {
   );
   test.each([
     ['no createApp', 'export {};', 'createApp'],
-    ['no operation', 'export const createApp = () => ({});', 'app[call]'],
+    [
+      'no operation',
+      'export const createApp = () => ({});',
+      'first[call] is not a function',
+    ],
     ['no answer', answering('undefined'), 'NOT PLAIN DATA'],
     ['another answer', answering('{ ok: false }'), 'NOT AS EXPECTED'],
     ['a promise', answering('Promise.resolve({ ok: true })'), 'NOT PLAIN DATA'],
@@ -138,14 +143,14 @@ describe('smoke', () => {
     },
     CLI_TEST_TIMEOUT_MS,
   );
-  const same: [string, string, unknown][] = [
-    ['a field that is undefined', '{ ok: true, value: undefined }', undefined],
-    ['nested data', '{ ok: true, value: [{ a: null, b: "x", c: 1.5 }] }', 0],
-    ['a date', '{ ok: true, value: new Date(0) }', 0],
-    ['an instance', '{ ok: true, value: new (class { a = 1 })() }', 0],
-    ['an instance inside a list', '{ ok: true, value: [new Map()] }', 0],
-    ['not a number', '{ ok: true, value: NaN }', 0],
-    ['a function', '{ ok: true, value: () => 1 }', 0],
+  const same: [string, string][] = [
+    ['a field that is undefined', '{ ok: true, value: undefined }'],
+    ['nested data', '{ ok: true, value: [{ a: null, b: "x", c: 1.5 }] }'],
+    ['a date', '{ ok: true, value: new Date(0) }'],
+    ['an instance', '{ ok: true, value: new (class { a = 1 })() }'],
+    ['an instance inside a list', '{ ok: true, value: [new Map()] }'],
+    ['not a number', '{ ok: true, value: NaN }'],
+    ['a function', '{ ok: true, value: () => 1 }'],
   ];
   test.each(same)(
     'it takes %s as the judge does',
@@ -156,6 +161,30 @@ describe('smoke', () => {
       const judge = reply(createApp(), { id: '1', call: 'op', input: {} });
       const { said } = await smoke(answering(answer), expecting({ ok: true }));
       expect(said.includes('NOT PLAIN DATA')).toBe('error' in judge);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'it compares what the judge would read: a negative zero is a zero',
+    async () => {
+      const app = answering('{ ok: true, value: { fee: -0 } }');
+      const calls = expecting({ ok: true, value: { fee: 0 } });
+      expect(await smoke(app, calls)).toMatchObject({ code: 0 });
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'a system shared by two calls of createApp fails, as one that reads from the working folder',
+    async () => {
+      const app = await readFile(join(SAMPLE, 'build/src/app.ts'), 'utf8');
+      const inside = '  const inside = new Map<string, number>();\n';
+      const shared = await smoke(inside.trim() + app.replace(inside, ''));
+      expect(shared.said).toContain('SHARED BY TWO SYSTEMS enter');
+      expect(shared.code).toBe(1);
+      const local = await smoke(
+        `import { readFileSync } from 'node:fs';\nreadFileSync('smoke.json');\n${app}`,
+      );
+      expect(local.code).toBe(1);
     },
     CLI_TEST_TIMEOUT_MS,
   );
@@ -285,6 +314,28 @@ describe.skipIf(!sandboxed)('the starters', () => {
     },
     CLI_TEST_TIMEOUT_MS,
   );
+  test('the four have the same packages, and nothing else comes with them', async () => {
+    const list = async (folder: string) =>
+      (await readdir(folder, { recursive: true })).sort();
+    const packages = join(source.frameworkRoot, 'node_modules');
+    const expected = new Set(PACKAGES.map((name) => dirname(name)));
+    expected.delete('.');
+    for (const name of PACKAGES) {
+      expected.add(name);
+      for (const path of await list(join(packages, name)))
+        expected.add(join(name, path));
+    }
+    for (const arm of ARMS)
+      expect(await list(join(projects[arm], 'node_modules'))).toEqual(
+        [...expected].sort(),
+      );
+    // The folder mounted in P, S and H is that one.
+    const mounted = starters.sourceOf('P').frameworkRoot;
+    expect(await readdir(mounted)).toEqual(['node_modules']);
+    expect(await realpath(join(projects.P, 'node_modules'))).toBe(
+      join(mounted, 'node_modules'),
+    );
+  });
   test(
     'the closed area of P, S and H has no file of the framework, and that of F has it',
     async () => {

@@ -72,8 +72,8 @@ export const readOnlyFiles = (
   };
 };
 
-/** The common packages, with what their types need. */
-const PACKAGES = [
+/** The packages of the four projects, with what their types need. */
+export const PACKAGES = [
   'zod',
   'typescript',
   '@types/bun',
@@ -81,6 +81,14 @@ const PACKAGES = [
   '@types/node',
   'undici-types',
 ];
+const copyPackages = async (framework: string, to: string) => {
+  for (const name of PACKAGES)
+    await cp(
+      join(framework, 'node_modules', name),
+      join(to, 'node_modules', name),
+      { recursive: true },
+    );
+};
 export interface Starters {
   /** The source whose `frameworkRoot` is what the arm's projects link to. */
   sourceOf(arm: Arm): PreparedSource;
@@ -94,17 +102,15 @@ export async function prepareStarters(
 ): Promise<Starters> {
   // Outside the folder of the framework, whose name the arms without it would see.
   const root = await mkdtemp(join(tmpdir(), 'project-'));
-  const dependencies = join(root, 'dependencies');
-  for (const name of PACKAGES)
-    await cp(
-      join(source.frameworkRoot, 'node_modules', name),
-      join(dependencies, 'node_modules', name),
-      { recursive: true },
-    );
+  const plain = join(root, 'dependencies');
+  // A project links to one folder only, so F gets its copy inside the framework's.
+  const inFramework = join(source.frameworkRoot, 'dependencies');
+  for (const folder of [plain, inFramework])
+    await copyPackages(source.frameworkRoot, folder);
   const sourceOf = (arm: Arm): PreparedSource => ({
     ...source,
     root,
-    frameworkRoot: arm === 'F' ? source.frameworkRoot : dependencies,
+    frameworkRoot: arm === 'F' ? source.frameworkRoot : plain,
   });
   return {
     sourceOf,
@@ -114,16 +120,15 @@ export async function prepareStarters(
         recursive: true,
       });
       await writeFiles(project, readOnlyFiles(documents, 'build'));
-      const linked = sourceOf(arm).frameworkRoot;
       await symlink(
-        join(linked, 'node_modules'),
+        join(arm === 'F' ? inFramework : plain, 'node_modules'),
         join(project, 'node_modules'),
         'dir',
       );
-      if (arm === 'F') await addFramework(project, linked);
+      if (arm === 'F') await addFramework(project, source.frameworkRoot);
       return project;
     },
-    dispose: () => rm(root, { recursive: true, force: true }),
+    dispose: () => rm(root, { recursive: true }),
   };
 }
 export async function writeFiles(root: string, files: Record<string, string>) {
