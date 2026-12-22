@@ -2,9 +2,7 @@ import { expect, test } from 'bun:test';
 import { sha256 } from '../scripts/evals/isolation';
 import {
   checkFingerprints,
-  duelHalves,
   readValue,
-  VALUE_READING,
   type ValueInput,
 } from '../scripts/evals/value-reading';
 import { decimal } from '../scripts/evals/value-words';
@@ -95,44 +93,10 @@ const without = (value: ValueInput, arm: Arm): ValueInput => {
   };
 };
 const read = (shape: Shape) => readValue(input(shape)).official;
-const answer = (sentence: 'first' | 'second') => (shape: Shape) => {
-  const { outcome, detail } = read(shape)[sentence];
+const first = (shape: Shape) => {
+  const { outcome, detail } = read(shape).first;
   return `${outcome}${detail ? `/${detail}` : ''}`;
 };
-const first = answer('first');
-const second = answer('second');
-
-/** Every way to give F five of the ten places of a project, as F's and the other's scores. */
-function orders() {
-  const all: [number[], number[]][] = [];
-  for (let mask = 0; mask < 1 << 10; mask++) {
-    const places = Array.from({ length: 10 }, (_, i) => i);
-    const f = places.filter((i) => mask & (1 << i));
-    if (f.length === 5) all.push([f, places.filter((i) => !(mask & (1 << i)))]);
-  }
-  return all;
-}
-
-test('37 is the fewest duels of 50 that chance gives at most 1 time in 20', () => {
-  const halves = orders().map(([f, other]) => duelHalves(f, other));
-  expect(halves.length).toBe(252);
-  const share = (needed: number) => {
-    let hits = 0;
-    for (const a of halves)
-      for (const b of halves) if (a + b >= 2 * needed) hits++;
-    return ((100 * hits) / halves.length ** 2).toFixed(2);
-  };
-  expect(share(37)).toBe('4.47');
-  expect(share(36)).toBe('6.12');
-  expect(VALUE_READING.duelsNeeded).toBe(37);
-  expect(VALUE_READING.signed).toBe(false);
-});
-
-test('a duel won counts two halves, a tie one', () => {
-  expect(duelHalves([2], [1])).toBe(2);
-  expect(duelHalves([1], [1])).toBe(1);
-  expect(duelHalves([1], [2])).toBe(0);
-});
 
 test('helps: exactly 10 points, where floating point says less', () => {
   // 35/50 - 30/50 is 0.09999999999999998 in floating point.
@@ -193,14 +157,28 @@ test('a missing run of either side gives no answer', () => {
     detail: 'missing-run',
     numbers: null,
   });
-  expect(missing('P').second.outcome).toBe('better');
-  expect(missing('S').second).toMatchObject({
-    outcome: 'not-shown',
+  expect(missing('P').quality.outcome).toBe('better');
+  const { quality, money } = missing('S');
+  expect(quality).toMatchObject({
+    outcome: 'inconclusive',
     detail: 'missing-run',
+    numbers: null,
   });
+  expect(money).toMatchObject({
+    outcome: 'no-claim',
+    detail: 'missing-run',
+    costs: null,
+  });
+  const present = 'some runs are missing. F has 10 of 10 runs and S 9 of 10.';
+  expect(quality.text).toBe(
+    `Is F better than Sonnet alone? (F against S, with scripted coordination): inconclusive: ${present}`,
+  );
+  expect(money.text).toBe(
+    `Is F cheaper than Sonnet alone? (F against S, with scripted coordination): no claim: ${present}`,
+  );
   expect(missing('S').first.outcome).toBe('helps');
   expect(missing('F').first.detail).toBe('missing-run');
-  expect(missing('F').second.detail).toBe('missing-run');
+  expect(missing('F').money.detail).toBe('missing-run');
   expect(missing('H').againstHaiku).toBeNull();
 });
 
@@ -225,9 +203,226 @@ test('the printed sentences', () => {
   expect(reading.first.text).toBe(
     "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. In these two projects together, F averages 60.00% and P 50.00%, +10.00 points (alpha: F averages 60.00% and P 50.00%, +10.00 points; beta: F averages 60.00% and P 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for P, 1,024; for P with 10 points more in every run, 1,024. If the order of the runs was drawn, and the framework never made a run better, a result this good for F would come up with a chance of at most 1 in 1,024. Dead runs, with 10% of the rules or less at the end: F 0, P 0.",
   );
-  expect(reading.second.text).toBe(
-    'Is it worth it? (F against S, with scripted coordination): better than Sonnet alone, at 50% of its cost. F averages 60.00% and S 50.00%; F won 50 of 50 duels.',
+  expect(reading.quality.text).toBe(
+    'Is F better than Sonnet alone? (F against S, with scripted coordination): better, by 10 points or more on average. F cost 50.00% of S. In these two projects together, F averages 60.00% and S 50.00%, +10.00 points (alpha: F averages 60.00% and S 50.00%, +10.00 points; beta: F averages 60.00% and S 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for S, 1,024; for S with 10 points more in every run, 1,024. Dead runs, with 10% of the rules or less at the end: F 0, S 0.',
   );
+  expect(reading.money.text).toBe(
+    'Is F cheaper than Sonnet alone? (F against S, with scripted coordination): nothing finished to compare. Finished systems: 0 of 10 with F and 0 of 10 with S (alpha: 0 of 5 and 0 of 5; beta: 0 of 5 and 0 of 5). Cost of a run: US$ 0.20 with F and US$ 0.40 with S (alpha: US$ 0.20 and US$ 0.40; beta: US$ 0.20 and US$ 0.40). Cost of a finished system: none with F and none with S (alpha: none and none; beta: none and none). F cost 50.00% of S. Lost attempts, not in these costs: none with F and none with S. This is the equivalent API price, not what a subscription charges, and arithmetic about these runs: no error rate is promised. F averages 60.00% of the rules and S 50.00%. Dead runs, with 10% of the rules or less at the end: F 0, S 0.',
+  );
+});
+
+/** Two teams that finish everything, unless something else is said. */
+const perfect = (shape: Shape) =>
+  read({ F: both(100), S: both(100), ...shape });
+const money = (F: number, S: number, cut: Arm[] = []) =>
+  perfect({ cost: { F, S }, cut }).money;
+
+test('the text about money says only what is known of the cost', () => {
+  expect(money(0.2, 0.3).text).toContain('F cost 66.67% of S.');
+  expect(money(0.2, 0.3, ['F']).text).toContain('F cost at least 66.66% of S.');
+  expect(money(0.2, 0.3, ['F']).text).toContain(
+    'Cost of a run: at least US$ 0.40 with F and US$ 0.60 with S',
+  );
+  expect(money(0.2, 0.3, ['S']).text).toContain('F cost at most 66.67% of S.');
+  expect(money(0.1, 0.3, ['S']).text).toContain('F cost at most 33.34% of S.');
+  expect(money(0.2, 0.3, ['F', 'S']).text).toContain(
+    'Both costs were measured only in part, so they cannot be compared.',
+  );
+  const free = money(0.35, 0).text;
+  expect(free).toContain('The costs cannot be compared.');
+  expect(free).toContain(
+    'Cost of a run: US$ 0.70 with F and not measured with S',
+  );
+  // 80.004% is more than 80%, and it shows.
+  const over = money(0.80004, 1);
+  expect(over).toMatchObject({ outcome: 'no-claim', reasons: ['cost-above'] });
+  expect(over.text).toContain('F cost 80.004% of S.');
+  // A run that costs almost nothing does not look free.
+  expect(money(0.00001, 1).text).toContain('Cost of a run: US$ 0.00002 with F');
+});
+
+test('the costs as data, by project, with the lost attempts apart', () => {
+  const value = input({
+    F: [[100, 100, 90, 90, 90], five(90)],
+    S: both(100),
+    cost: { F: 0.25, S: 0.5 },
+  });
+  const lost = [1, 2].map((run) => ({
+    project: 'beta',
+    arm: 'F' as const,
+    run,
+    costUsd: 1.5,
+  }));
+  const { costs, text } = readValue({ ...value, lost }).official.money;
+  expect(costs!.F).toEqual({
+    finished: 2,
+    inPart: false,
+    perRunUsd: 0.5,
+    perFinishedUsd: 2.5,
+    projects: {
+      alpha: {
+        finished: 2,
+        inPart: false,
+        perRunUsd: 0.5,
+        perFinishedUsd: 1.25,
+      },
+      beta: {
+        finished: 0,
+        inPart: false,
+        perRunUsd: 0.5,
+        perFinishedUsd: null,
+      },
+    },
+    lostAttempts: 2,
+    lostUsd: 3,
+  });
+  expect(costs!.S).toMatchObject({ finished: 10, perFinishedUsd: 1 });
+  expect(text).toContain(
+    'Lost attempts, not in these costs: 2 (measured cost: US$ 3.00) with F and none with S.',
+  );
+  expect(text).toContain(
+    'Cost of a finished system: US$ 2.50 with F and US$ 1.00 with S (alpha: US$ 1.25 and US$ 1.00; beta: none and US$ 1.00).',
+  );
+});
+
+/** The cost of one session of each run, by team and project. */
+const priced = (
+  usd: Partial<Record<Arm, [number, number]>>,
+  shape: Shape = {},
+) => {
+  const value = input({ F: both(100), S: both(100), ...shape });
+  return {
+    ...value,
+    records: value.records.map((r) => ({
+      ...r,
+      sessions: r.sessions.map((s) => ({
+        ...s,
+        costUsd: usd[r.arm]?.[r.project === 'alpha' ? 0 : 1] ?? s.costUsd,
+        cutByTime: s.cutByTime && r.project === 'beta',
+      })),
+    })),
+  };
+};
+
+test('the costs of two projects that are not alike', () => {
+  const value = priced(
+    { F: [0.3333, 0.3333], S: [0.5, 0.8] },
+    { cut: ['F'], S: [five(100), five(50)] },
+  );
+  const { text } = readValue(value).official.money;
+  expect(text).toContain(
+    'Finished systems: 10 of 10 with F and 5 of 10 with S (alpha: 5 of 5 and 5 of 5; beta: 5 of 5 and 0 of 5). Cost of a run: at least US$ 0.66 with F and US$ 1.30 with S (alpha: US$ 0.67 and US$ 1.00; beta: at least US$ 0.66 and US$ 1.60). Cost of a finished system: at least US$ 0.66 with F and US$ 2.60 with S (alpha: US$ 0.67 and US$ 1.00; beta: at least US$ 0.66 and none). F cost at least 51.27% of S.',
+  );
+});
+
+test('a project that cost nothing was not measured', () => {
+  const ofF = readValue(priced({ F: [0.35, 0], S: [0.5, 0.5] })).official.money;
+  expect(ofF).toMatchObject({
+    outcome: 'no-claim',
+    detail: 'cost-in-part',
+    costs: {
+      F: {
+        inPart: true,
+        projects: {
+          alpha: { inPart: false, perRunUsd: 0.7 },
+          beta: { perRunUsd: null, perFinishedUsd: null },
+        },
+      },
+    },
+  });
+  expect(ofF.text).toContain(
+    'Cost of a run: at least US$ 0.35 with F and US$ 1.00 with S (alpha: US$ 0.70 and US$ 1.00; beta: not measured and US$ 1.00).',
+  );
+  expect(ofF.text).toContain('F cost at least 35.00% of S.');
+  // S may have cost more than what was seen: no saving is not shown.
+  const ofS = readValue(priced({ F: [0.35, 0.35], S: [0.5, 0] })).official
+    .money;
+  expect(ofS).toMatchObject({ outcome: 'no-claim', reasons: ['cost-above'] });
+  expect(ofS.text).toContain('F cost at most 140.00% of S.');
+});
+
+test('a share is not rounded to a limit, and nothing is not a cost', () => {
+  expect(money(1.00001, 1).text).toContain('F cost 100.001% of S.');
+  expect(money(0.00001, 5).text).toContain('F cost 0.0002% of S.');
+  expect(money(0, 1).text).toContain('The costs cannot be compared.');
+  const value = input();
+  const lost = [0, 1.5].map((costUsd) => ({
+    project: 'beta',
+    arm: 'S' as const,
+    run: 2,
+    costUsd,
+  }));
+  const text = (some: typeof lost) =>
+    readValue({ ...value, lost: some }).official.money.text;
+  expect(text(lost)).toContain('2 (measured cost: US$ 1.50) with S.');
+  expect(text(lost.slice(0, 1))).toContain('1 (measured cost: none) with S.');
+});
+
+test('better comes with its cost, and does not make F cheaper', () => {
+  const { quality, money } = read({
+    F: both(80),
+    S: both(70),
+    cost: { F: 9, S: 1 },
+  });
+  expect(quality.outcome).toBe('better');
+  expect(quality.text).toContain('on average. F cost 900.00% of S.');
+  expect(money.outcome).toBe('no-saving');
+});
+
+test('the unit of the cost and the way it is split do not change the answer', () => {
+  const shapes: Shape[] = [0.4, 0.4001, 0.5, 0.6].map((F) => ({
+    F: both(100),
+    S: both(100),
+    cost: { F, S: 0.5 },
+  }));
+  const seen = shapes.map((shape) => {
+    const value = input(shape);
+    const costs = (change: (usd: number, i: number) => number) =>
+      readValue({
+        ...value,
+        records: value.records.map((r) => ({
+          ...r,
+          sessions: r.sessions.map((s, i) => ({
+            ...s,
+            costUsd: change(s.costUsd, i),
+          })),
+        })),
+      }).official.money;
+    const answer = ({ outcome, reasons }: ReturnType<typeof costs>) =>
+      [outcome, ...reasons].join(' ');
+    const real = answer(costs((usd) => usd));
+    expect(answer(costs((usd) => usd * 100))).toBe(real);
+    expect(answer(costs((usd) => usd / 1000))).toBe(real);
+    expect(answer(costs((usd, i) => (i ? 0 : 2 * usd)))).toBe(real);
+    return real;
+  });
+  // And a dearer F never becomes cheaper.
+  expect(seen).toEqual([
+    'cheaper',
+    'no-claim cost-above',
+    'no-saving',
+    'no-saving',
+  ]);
+});
+
+test('a finding takes a finished system away from the official answer only', () => {
+  const value = input({
+    F: both(100),
+    S: both(100),
+    cost: { F: 0.35, S: 0.5 },
+  });
+  const { official, withoutFindings } = readValue({
+    ...value,
+    findings: [{ project: 'beta', arm: 'F', run: 2 }],
+  });
+  expect(official.quality.numbers!.averages.F).toBe(90);
+  expect(official.money).toMatchObject({
+    outcome: 'no-claim',
+    reasons: ['fewer-finished', 'far-below'],
+    costs: { F: { finished: 9 }, S: { finished: 10 } },
+  });
+  expect(official.money.text).toContain('every rule wrong: F 1, S 0.');
+  expect(withoutFindings.money.outcome).toBe('cheaper');
 });
 
 test('the text of the first answer says what is behind it', () => {
@@ -435,75 +630,10 @@ test('the first answer does not depend on the names or the order of the records'
   expect(numbers!.projects[0]!.F.spread).toBeCloseTo(6.387, 3);
 });
 
-test('better than Sonnet says what is known of the cost', () => {
-  const text = (cut: Arm[]) =>
-    read({ F: both(60), cost: { F: 0.2, S: 0.3 }, cut }).second.text;
-  expect(text([])).toContain('at 67% of its cost');
-  expect(text(['F'])).toContain('at at least 66% of its cost');
-  expect(text(['S'])).toContain('at at most 67% of its cost');
-  expect(text(['F', 'S'])).toContain('at a cost not fully measured');
-  expect(read({ F: both(60), cost: { S: 0 } }).second.text).toContain(
-    'at a cost not fully measured',
-  );
-});
-
-test('Sonnet wins: cheaper and less than 10 points worse is added at 80%', () => {
-  const cost = (F: number) => ({ F, S: 0.1 });
-  const F = both(55);
-  const S = both(60);
-  expect(second({ F, S, cost: cost(0.08) })).toBe('not-worth-it/but-cheaper');
-  expect(second({ F, S, cost: cost(0.081) })).toBe('not-worth-it');
-  // Exactly 10 points worse ties every duel with the head start.
-  expect(second({ F: both(50), S, cost: cost(0.08) })).toBe('not-worth-it');
-  expect(second({ F: both(51), S, cost: cost(0.08) })).toBe(
-    'not-worth-it/but-cheaper',
-  );
-});
-
-test('worth it, not worth it and not shown by cost', () => {
-  const at = (F: number) => second({ cost: { F, S: 0.1 } });
-  expect(at(0.08)).toBe('worth-it');
-  expect(at(0.081)).toBe('not-shown/no-rule-applies');
-  expect(at(0.099)).toBe('not-shown/no-rule-applies');
-  expect(at(0.1)).toBe('not-worth-it');
-  // As dear as Sonnet, but winning 37 by less than 10 points.
-  expect(second({ F: both(55), cost: { F: 0.2, S: 0.1 } })).toBe(
-    'not-shown/no-rule-applies',
-  );
-});
-
-test('worth it needs 37 duels with the head start, not 36 and a half', () => {
-  const at = (last: number) =>
-    second({
-      S: [five(50), [50, 52, 54, 56, 58]],
-      F: [five(50), [100, 100, 41, last, 0]],
-      cost: { F: 0.08, S: 0.1 },
-    });
-  expect(at(41)).toBe('worth-it');
-  expect(at(40)).not.toBe('worth-it');
-});
-
 test('a team that wins no duel has 0, not no count', () => {
   const reading = read({ F: both(20) });
   expect(reading.first.numbers!.duels.won).toBe(0);
-  expect(reading.second.wins).toBe(0);
-});
-
-test('a cost measured in part is used only if it cannot change the answer', () => {
-  const at = (cut: Arm, F: number) =>
-    second({ cost: { F, S: 0.1 }, cut: [cut] });
-  // F's real cost can only be higher.
-  expect(at('F', 0.05)).toBe('not-shown/cost-measured-in-part');
-  expect(at('F', 0.1)).toBe('not-worth-it');
-  // S's real cost can only be higher, which makes F relatively cheaper.
-  expect(at('S', 0.08)).toBe('worth-it');
-  expect(at('S', 0.081)).toBe('not-shown/cost-measured-in-part');
-  expect(at('S', 0.1)).toBe('not-shown/cost-measured-in-part');
-  expect(second({ cut: ['F', 'S'] })).toBe('not-shown/cost-measured-in-part');
-  // The verdict stands; only the unproven addition is left out.
-  const lost: Shape = { F: both(55), S: both(60), cost: { F: 0.05, S: 0.1 } };
-  expect(second({ ...lost, cut: ['F'] })).toBe('not-worth-it');
-  expect(second({ ...lost, cut: ['S'] })).toBe('not-worth-it/but-cheaper');
+  expect(reading.quality.numbers!.duels.won).toBe(0);
 });
 
 test('a confirmed finding counts the run as 0%, next to the count without it', () => {

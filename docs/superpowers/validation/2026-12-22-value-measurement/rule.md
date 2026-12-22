@@ -36,13 +36,13 @@ Everything is read twice. In the **official** reading, a run with a confirmed fi
 - **X wins** (against Y): count the half duels of X in the real result, adding both projects. Count them again in each of the 1,024 swaps. X wins if **at most 51** of the 1,024 counts are equal to the real one or higher *(proposed, Q5)*. The real one is always among them.
 - **X wins with the head start**: the same, after adding 10 points to **every real score of X, before the swaps**. A score may pass 100.
 - **Finished system**: a run with every rule right after the build **and** every rule right at the end *(proposed, Q1)*. In the official reading, a run with a confirmed finding is never finished.
-- **Cost of a team**: the sum of all the sessions of its ten runs. Each session is rounded to the nearest billionth of a dollar (a half goes up), so the sums are exact. The cost of lost attempts is not in it. The cost was **measured only in part** if that is so for at least one session of the team: the time limit cut it, or the record of its use is not whole. Then the real cost is this or more.
+- **Cost of a team**: the sum of all the sessions of its ten runs. Each session is rounded to the nearest billionth of a dollar (a half goes up), so the sums are exact. The cost of lost attempts is not in it. The cost was **measured only in part** if that is so for at least one session of the team: the time limit cut it, or the record of its use is not whole. It is also so if all the sessions of the team in one of the two projects add up to zero, because that project was not measured. Then the real cost is this or more.
 
 All comparisons are exact, with no rounding before a decision. "At most", "at least" and "or more" include the limit; "less than", "more than" and "below" do not.
 
 ## The numbers
 
-Each will be in one place in the code (`VALUE_READING`, when #384 ends), so that the owner can change it. One more choice has no number: to be cheaper, F finishes **no fewer** systems than S *(proposed, Q4)*.
+Each is in one place in the code (`VALUE_READING` in `scripts/evals/value-rule.ts`), so that the owner can change it. One more choice has no number: to be cheaper, F finishes **no fewer** systems than S *(proposed, Q4)*.
 
 | Number | Value | Where it is used | Origin |
 | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ The words of `value-reading.ts` at `2300ec6`, before this table, for the same ca
 
 ## How it was checked
 
-A test, `test/evals-value-rule.test.ts`, does this. It runs on the [rule of R06](../../../research/2026-12-22-value-proof/r06/rule.ts) and on the reader: today for F against P, and for F against S when #384 ends.
+A test, `test/evals-value-rule.test.ts`, does this. It runs on the [rule of R06](../../../research/2026-12-22-value-proof/r06/rule.ts) and on the reader.
 
 | What | How | Result |
 | --- | --- | --- |

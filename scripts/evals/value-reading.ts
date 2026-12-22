@@ -4,24 +4,38 @@ import { sha256 } from './isolation';
 import {
   countsOf,
   countsOfRun,
+  isFinished,
   rulesRight as obeyed,
   type CountedRun,
 } from './value-counts';
 import { runRecord, score, type RunRecord, type Score } from './value-record';
-import { compare, firstAnswer, VALUE_READING } from './value-rule';
 import {
+  compare,
+  firstAnswer,
+  moneyAnswer,
+  qualityAnswer,
+  VALUE_READING,
+} from './value-rule';
+import {
+  averagesText,
   chanceText,
+  costsOf,
   firstWords,
+  moneyText,
+  moneyWords,
   numbersOf,
   numbersText,
+  qualityWords,
+  shareText,
   type Numbers,
+  type TeamBill,
 } from './value-words';
 
 export { VALUE_READING };
 
 /**
- * The reading of the value measurement: pure, with no effect. The rule is the table `rule.md` (#381); the second
- * sentence still follows section 4 of the #359 design, until #384. Every comparison is between whole numbers.
+ * The reading of the value measurement: pure, with no effect. The rule is the table `rule.md` (#381), and every
+ * comparison is between whole numbers.
  */
 
 type Arm = RunRecord['arm'];
@@ -172,18 +186,6 @@ function joined({ records, scores, rules, findings, lost }: ValueInput): Run[] {
   return runs;
 }
 
-/** Duels of every score of `a` with every score of `b`, in halves: 2 for a win, 1 for a tie. */
-export const duelHalves = (
-  a: readonly number[],
-  b: readonly number[],
-  headStart = 0,
-) =>
-  sum(
-    a.flatMap((x) =>
-      b.map((y) => (x + headStart > y ? 2 : x + headStart === y ? 1 : 0)),
-    ),
-  );
-
 /**
  * One scale for both projects: `points(n)` units are n points in 100, and the score of a system is a
  * whole number of units whatever the number of rules of its project.
@@ -206,154 +208,6 @@ const of = (runs: readonly Run[], arm: Arm, project?: string) =>
       r.record.arm === arm &&
       (project === undefined || r.record.project === project),
   );
-
-/** F against another team; `null` if a run of either is missing. */
-function versus(
-  runs: readonly Run[],
-  other: Arm,
-  rules: ValueInput['rules'],
-  scale: Scale,
-) {
-  const perArm = VALUE_READING.projects * VALUE_READING.runsPerArm;
-  if (of(runs, 'F').length < perArm || of(runs, other).length < perArm)
-    return null;
-  const sides = Object.keys(rules).map((project) => ({
-    f: of(runs, 'F', project).map(scale.units),
-    o: of(runs, other, project).map(scale.units),
-  }));
-  const head = scale.points(VALUE_READING.marginPoints);
-  const needed = 2 * VALUE_READING.duelsNeeded;
-  const halves = (winner: 'f' | 'o', headStart = 0) =>
-    sum(
-      sides.map((s) =>
-        duelHalves(s[winner], s[winner === 'f' ? 'o' : 'f'], headStart),
-      ),
-    );
-  const f = sum(sides.flatMap((s) => s.f));
-  const o = sum(sides.flatMap((s) => s.o));
-  return {
-    wins: halves('f') / 2,
-    of: VALUE_READING.projects * VALUE_READING.runsPerArm ** 2,
-    total: { F: f, other: o },
-    fWins: halves('f') >= needed,
-    otherWins: halves('o') >= needed,
-    fWinsAhead: halves('f', head) >= needed,
-    otherWinsAhead: halves('o', head) >= needed,
-    better:
-      halves('f') >= needed &&
-      f - o >= head * perArm &&
-      sides.every((s) => sum(s.f) >= sum(s.o)),
-    otherAveragesMore: o > f,
-    otherAboveCeiling: sides.some(
-      (s) =>
-        sum(s.o) >
-        scale.points(VALUE_READING.ceilingPoints) * VALUE_READING.runsPerArm,
-    ),
-  };
-}
-type Versus = NonNullable<ReturnType<typeof versus>>;
-
-export type Second =
-  | { outcome: 'better' | 'worth-it'; detail: null }
-  | { outcome: 'not-worth-it'; detail: 'but-cheaper' | null }
-  | {
-      outcome: 'not-shown';
-      detail: 'missing-run' | 'cost-measured-in-part' | 'no-rule-applies';
-    };
-/** F's cost per run next to Sonnet's: at most 80% of it, between, or the same and more. */
-type CostBand = 'cheap' | 'between' | 'dear';
-
-/** The rules of the second sentence, in the order of the text, for one cost of F. */
-function secondAnswer(duels: Versus, cost: CostBand): Second {
-  if (duels.better) return { outcome: 'better', detail: null };
-  const cheapAndClose = cost === 'cheap' && duels.fWinsAhead;
-  if (duels.otherWins)
-    return {
-      outcome: 'not-worth-it',
-      detail: cheapAndClose ? 'but-cheaper' : null,
-    };
-  if (cheapAndClose) return { outcome: 'worth-it', detail: null };
-  if (cost === 'dear' && !duels.fWins)
-    return { outcome: 'not-worth-it', detail: null };
-  return { outcome: 'not-shown', detail: 'no-rule-applies' };
-}
-
-interface Cost {
-  total: number;
-  /** A session was cut by time: the real cost is this or more. */
-  partial: boolean;
-}
-const costOf = (runs: readonly Run[]): Cost => {
-  const sessions = runs.flatMap((r) => r.record.sessions);
-  return {
-    total: sum(sessions.map((s) => billionths(s.costUsd))),
-    partial: sessions.some((s) => s.cutByTime),
-  };
-};
-
-/** The bands the real costs can still fall in. Both teams have the same number of runs. */
-function possibleBands(f: Cost, s: Cost): CostBand[] {
-  const atMost = 100 * f.total <= VALUE_READING.costCeilingPercent * s.total;
-  const possible: Record<CostBand, boolean> = {
-    cheap: s.partial || atMost,
-    between: (f.partial || !atMost) && (s.partial || f.total < s.total),
-    dear: f.partial || (!atMost && f.total >= s.total),
-  };
-  return (['cheap', 'between', 'dear'] as const).filter((b) => possible[b]);
-}
-
-/**
- * The missing part of a cost is used only if it cannot change the outcome; the words after "not
- * worth it" need every possible cost to support them.
- */
-function secondWithCost(duels: Versus | null, f: Cost, s: Cost): Second {
-  if (!duels) return { outcome: 'not-shown', detail: 'missing-run' };
-  const answers = possibleBands(f, s).map((band) => secondAnswer(duels, band));
-  const [one] = answers;
-  if (answers.some((a) => a.outcome !== one!.outcome))
-    return { outcome: 'not-shown', detail: 'cost-measured-in-part' };
-  return answers.find((a) => a.detail === null) ?? one!;
-}
-
-/** "at X% of its cost", with what is known of X. */
-function costShare(f: Cost, s: Cost) {
-  const x = (100 * f.total) / s.total;
-  return match([f.partial, s.partial || s.total === 0] as const)
-    .with([false, false], () => `at ${Math.round(x)}% of its cost`)
-    .with([true, false], () => `at at least ${Math.floor(x)}% of its cost`)
-    .with([false, true], () =>
-      s.total === 0
-        ? 'at a cost not fully measured'
-        : `at at most ${Math.ceil(x)}% of its cost`,
-    )
-    .with([true, true], () => 'at a cost not fully measured')
-    .exhaustive();
-}
-
-const secondWords = (second: Second, f: Cost, s: Cost) =>
-  match(second)
-    .with(
-      { outcome: 'better' },
-      () => `better than Sonnet alone, ${costShare(f, s)}`,
-    )
-    .with({ outcome: 'worth-it' }, () => 'worth it')
-    .with(
-      { outcome: 'not-worth-it', detail: 'but-cheaper' },
-      () => 'not worth it, but cheaper, and less than 10 points worse',
-    )
-    .with({ outcome: 'not-worth-it' }, () => 'not worth it')
-    .with({ outcome: 'not-shown' }, () => 'not shown')
-    .exhaustive();
-
-const counted = (duels: Versus | null, other: Arm, scale: Scale) => {
-  if (!duels) return 'Some runs are missing.';
-  const whole =
-    scale.points(1) * VALUE_READING.projects * VALUE_READING.runsPerArm;
-  // Hundredths of a point, from whole numbers: a half is rounded up.
-  const percent = (units: number) =>
-    (Math.round((100 * units) / whole) / 100).toFixed(2);
-  return `F averages ${percent(duels.total.F)}% and ${other} ${percent(duels.total.other)}%; F won ${duels.wins} of ${duels.of} duels.`;
-};
 
 /** The shares of Sonnet of one team's runs; S and H publish none. */
 const sharesOf = (runs: readonly Run[], arm: Arm) =>
@@ -472,20 +326,74 @@ function firstReading(
   };
 }
 
-/** The second sentence, still by the rule of the design. */
-function secondReading(
+/** What a team spent and finished; lost attempts apart. */
+function billOf(
   runs: readonly Run[],
-  rules: ValueInput['rules'],
-  scale: Scale,
-) {
-  const duels = versus(runs, 'S', rules, scale);
-  const f = costOf(of(runs, 'F'));
-  const s = costOf(of(runs, 'S'));
-  const second = secondWithCost(duels, f, s);
+  arm: Arm,
+  { rules, lost }: Pick<ValueInput, 'rules' | 'lost'>,
+): TeamBill {
+  const spent = (some: readonly Run[]) => {
+    const sessions = some.flatMap((r) => r.record.sessions);
+    return {
+      total: sum(sessions.map((s) => billionths(s.costUsd))),
+      inPart: sessions.some((s) => s.cutByTime),
+    };
+  };
+  const projects = Object.keys(rules).map((project) => {
+    const some = of(runs, arm, project);
+    const finished = some.filter(isFinished).length;
+    return { project, ...spent(some), finished };
+  });
+  const attempts = lost.filter((attempt) => attempt.arm === arm);
+  const all = spent(of(runs, arm));
   return {
-    ...second,
-    wins: duels?.wins ?? null,
-    text: `Is it worth it? (F against S, with scripted coordination): ${secondWords(second, f, s)}. ${counted(duels, 'S', scale)}`,
+    total: all.total,
+    // Five runs that cost nothing were not measured, so the total is only a part.
+    inPart: all.inPart || projects.some((p) => !p.total),
+    finished: projects.map((p) => p.finished),
+    projects,
+    lost: {
+      attempts: attempts.length,
+      total: sum(attempts.map((a) => billionths(a.costUsd))),
+    },
+  };
+}
+
+/** The two questions about F and Sonnet alone. They are separate: neither answer skips the other. */
+function againstSonnet(
+  runs: readonly Run[],
+  input: Pick<ValueInput, 'rules' | 'lost'>,
+  scale: Scale,
+  findingsAre: FindingsAre,
+) {
+  const found = against(runs, 'S', input.rules, scale);
+  const [f, s] = [billOf(runs, 'F', input), billOf(runs, 'S', input)];
+  const comparison = found && found.comparison;
+  const quality = qualityAnswer(comparison);
+  const money = moneyAnswer(f, s, comparison);
+  const present = [presentText(runs, 'S')];
+  const trouble = troubleText(runs, 'S', findingsAre);
+  return {
+    quality: {
+      ...quality,
+      numbers: found && found.numbers,
+      text: said([
+        `Is F better than Sonnet alone? (F against S, with scripted coordination): ${qualityWords(quality)}.`,
+        ...(found
+          ? [shareText(f, s), numbersText(found.numbers, 'S'), trouble]
+          : present),
+      ]),
+    },
+    money: {
+      ...money,
+      costs: found && { F: costsOf(f), S: costsOf(s) },
+      text: said([
+        `Is F cheaper than Sonnet alone? (F against S, with scripted coordination): ${moneyWords(money)}.`,
+        ...(found
+          ? [moneyText(f, s), averagesText(found.numbers), trouble]
+          : present),
+      ]),
+    },
   };
 }
 
@@ -580,7 +488,7 @@ function reading(
   );
   return {
     first: firstReading(runs, { rules, lost }, scale, findingsAre),
-    second: secondReading(runs, rules, scale),
+    ...againstSonnet(runs, { rules, lost }, scale, findingsAre),
     teams: {
       F: team(runs, projects, lost, 'F'),
       P: team(runs, projects, lost, 'P'),
