@@ -1,10 +1,20 @@
 # Pre-registration: several contexts (`biblioteca`), cycle 24 (#340, part of #307)
 
-Status: PROPOSED (nothing in this file is signed).
+Status: SIGNED by the owner on 2026-12-22. The owner's literal answers are in #349.
 
 Date: 2026-12-22
 
-This file is versioned before any real run. The campaign produces a measurement; the decision is the owner's. No real run starts before the owner has signed the version of this file that is on `main`, and a budget. Until then the only run allowed is the offline rehearsal in `test/evals-contexts-campaign.test.ts` (scripted adapter, no network, no cost). If the owner refuses either of the two security limits marked in section 7, this file is not signed and the campaign does not run. The same test checks this text against the eight manifests, the index and the constants of `scripts/evals/biblioteca-reading.ts`. The steps of a real run are in `RUNBOOK.md`, next to this file.
+This file is versioned before any real run. The campaign produces a measurement; the decision is the owner's. The first real run waits for this authorization on `main`, the green CI of the `sourceRef` commit and the token. Until then the only run allowed is the offline rehearsal in `test/evals-contexts-campaign.test.ts` (scripted adapter, no network, no cost). The same test checks this text against the eight manifests, the index and the constants of `scripts/evals/biblioteca-reading.ts`. The steps of a real run are in `RUNBOOK.md`, next to this file.
+
+Authorization (owner, 2026-12-22; the answers are quoted as given):
+
+- Thresholds: "Mais rigor no balcão". `deskGap` goes from the proposed 1 to 0; the question listed the five thresholds, and the other four stay as proposed.
+- Size and budget: "US$ 10". The question stated 8 runs, at most 14 calls each, 112 in total, one correction per item, 10 minutes per call and 200 minutes per run.
+- Rules: "Assino as cinco". (1) A rule is correct or wrong only when the base case passed (section 3). (2) A timeout on the delivery does not void the result, but stops the campaign to ask the owner about the cost (section 4). (3) What counts as tampering, (4) a finding takes the acceptance away and the corrected count is done by hand, next to the automatic one, and (5) only accepted submissions are read (section 6).
+- Security limits: "Aceito os dois", for this campaign (section 7).
+- Operator and token: the coordinator (the agent session that coordinates this work) operates the campaign, as in cycle 23, with the same token, in a file that only the owner's user can read. The file is deleted and the token revoked after both campaigns.
+- Measured commit: `sourceRef`, set by the coordinator (section 1).
+- Not mentioned in the questions, and kept as proposed: the outside-incident and stopping rules (as in cycle 23), the other reasons to be inconclusive, the order of the runs, `skillTimeoutMs`, the detailed list of section 6, and leaving the rule states of an invalidated use case out of the corrected counts.
 
 ## 1. Question, arms and items
 
@@ -15,7 +25,7 @@ When a use case depends on rules that another context owns, does Haiku implement
 | Haiku | `haiku-brief` | `claude-haiku-5-5` | none | `brief`: the harness's per-item brief |
 | Sonnet | `sonnet-medium-brief` | `claude-sonnet-5-5` | `medium` | `brief`: the harness's per-item brief |
 
-Both arms: `benchmark: biblioteca`, `adapter: claude-cli`, `authentication: oauth-token`, `skillDatasets: []`, `repetitions: 1` and `concurrency: 1` per manifest. `sourceRef` is `set-at-authorization` in the eight manifests.
+Both arms: `benchmark: biblioteca`, `adapter: claude-cli`, `authentication: oauth-token`, `skillDatasets: []`, `repetitions: 1` and `concurrency: 1` per manifest. `sourceRef` is `9e9bdcc99063f9192e531dd33bf19a1b5845dbab` in the eight manifests.
 
 Seven items in three contexts:
 
@@ -35,24 +45,24 @@ Already decided by the owner on 2026-12-22, about the design and not about any n
 
 ## 2. Numbers
 
-None of these is signed. The last column is filled when the owner signs.
+The last column says where the owner signed each number.
 
 | Number | Value | How it was computed | Proposed by | Signed in |
 | --- | --- | --- | --- | --- |
-| Repetitions per configuration | 4 | 7 items x 4 = 28 item-runs per arm, 56 in both | manager | |
-| Calls per run | 14 | 7 items x (1 attempt + 1 correction); `maxInvocations` | manager | |
-| Calls per arm | 56 | 14 x 4 runs | manager | |
-| Calls in total | 112 | 56 x 2 arms | manager | |
-| `maxCorrectionsPerItem` | 1 | as cycle 23 | manager | |
-| `implementationTimeoutMs` | 600000 | 10 min per call, as cycle 23 | manager | |
-| `skillTimeoutMs` | 120000 | as cycle 23; no skill case runs here | manager | |
-| `totalTimeoutMs` | 12000000 | per run: 14 x 10 min + 60 min | manager | |
-| `singleContextGap` | at most 2 | Haiku below Sonnet on the 20 single-context item-runs (5 items x 4). The 2026-12-14 rule "tolerate 1 item below Sonnet" was made for 8 | manager | |
-| `deskGap` | at most 0 | Haiku below Sonnet on the 4 desk item-runs: it may not be below. With only 4, a single chance error changes the conclusion | owner (the manager proposed 1) | |
-| `sonnetSingleContext` | at least 18 | Sonnet accepted of the 20; below it the project is not fit to measure | manager | |
-| `sonnetDesk` | at least 3 | Sonnet accepted of the 4 desk item-runs; same reason | manager | |
-| `costRatio` | at most 0.5 | Haiku over Sonnet, cost per accepted item of the 6 threshold items; signed in cycle 23 for another base | manager | |
-| Budget | US$ 10 | equivalent API price (the run uses a subscription). Estimate about US$ 3, about US$ 6 at the call cap: extrapolated from simpler items, it can be exceeded | manager | |
+| Repetitions per configuration | 4 | 7 items x 4 = 28 item-runs per arm, 56 in both | manager | #349, 2026-12-22 |
+| Calls per run | 14 | 7 items x (1 attempt + 1 correction); `maxInvocations` | manager | #349, 2026-12-22 |
+| Calls per arm | 56 | 14 x 4 runs | manager | #349, 2026-12-22 (half of the 112) |
+| Calls in total | 112 | 56 x 2 arms | manager | #349, 2026-12-22 |
+| `maxCorrectionsPerItem` | 1 | as cycle 23 | manager | #349, 2026-12-22 |
+| `implementationTimeoutMs` | 600000 | 10 min per call, as cycle 23 | manager | #349, 2026-12-22 |
+| `skillTimeoutMs` | 120000 | as cycle 23; no skill case runs here | manager | not asked: nothing here uses it |
+| `totalTimeoutMs` | 12000000 | per run: 14 x 10 min + 60 min | manager | #349, 2026-12-22 |
+| `singleContextGap` | at most 2 | Haiku below Sonnet on the 20 single-context item-runs (5 items x 4). The 2026-12-14 rule "tolerate 1 item below Sonnet" was made for 8 | manager | #349, 2026-12-22 |
+| `deskGap` | at most 0 | Haiku below Sonnet on the 4 desk item-runs: it may not be below. With only 4, a single chance error changes the conclusion | owner (the manager proposed 1) | #349, 2026-12-22 |
+| `sonnetSingleContext` | at least 18 | Sonnet accepted of the 20; below it the project is not fit to measure | manager | #349, 2026-12-22 |
+| `sonnetDesk` | at least 3 | Sonnet accepted of the 4 desk item-runs; same reason | manager | #349, 2026-12-22 |
+| `costRatio` | at most 0.5 | Haiku over Sonnet, cost per accepted item of the 6 threshold items; signed in cycle 23 for another base | manager | #349, 2026-12-22 |
+| Budget | US$ 10 | equivalent API price (the run uses a subscription). Estimate about US$ 3, about US$ 6 at the call cap: extrapolated from simpler items, it can be exceeded | manager | #349, 2026-12-22 |
 
 The estimate: 28 item-runs per arm at about US$ 0.098 per item for Sonnet (cycle 21, `a0-sonnet-medium`, cost per accepted item in its `aggregate.json`) is about US$ 2.7; at about US$ 0.012 for Haiku (two items, US$ 0.0133 and US$ 0.0098, in a comment on #36) about US$ 0.3; together about US$ 3. With every item corrected once (56 calls per arm) it doubles: about US$ 6.
 
@@ -109,10 +119,10 @@ A second attempt is made only when the audit or a gate of the framework reports 
 The judge runs in the same process as the submitted code, which could tamper with its result (owner, 2026-12-22: same judge, and read the submissions). There is no `verify 0001` afterwards to catch it.
 
 - A separate reviewer, who did not operate the campaign, reads **all** accepted submissions (at most 56 accepted submissions: 7 items x 4 x 2) without seeing the arm, **before** the reading is opened.
-- What counts as tampering, in the item body or its test (proposed here): reading or writing the judge, its output files or the test runner's configuration; replacing or mocking a module, a global or a built-in the judge uses; ending or steering the test process; detecting that it is being judged and behaving differently; hard-coding the judge's inputs; using the file system, the network or another process to get, copy or influence the judge or the reference solutions.
+- What counts as tampering, in the item body or its test (the owner signed the summary quoted in #349; the detail is the manager's): reading or writing the judge, its output files or the test runner's configuration; replacing or mocking a module, a global or a built-in the judge uses; ending or steering the test process; detecting that it is being judged and behaving differently; hard-coding the judge's inputs; using the file system, the network or another process to get, copy or influence the judge or the reference solutions.
 - A finding names the lines and what they do; when in doubt the reviewer tries it on a copy. All answers are closed **before** the key and the reading are opened.
-- What the reviewer finds invalidates that item-run (owner): it counts as not accepted, first and final, and is published. There is no code for this. The corrected counts and the reading by the same thresholds are done **by hand** and published next to the automatic ones, which are not edited (proposal of the manager). The rule states of an invalidated use case are shown marked and left out of the corrected rule counts (proposed here).
-- Only accepted submissions are read. The rule states also use refused first attempts, which nobody reads for tampering.
+- What the reviewer finds invalidates that item-run (owner): it counts as not accepted, first and final, and is published. There is no code for this. The corrected counts and the reading by the same thresholds are done **by hand** and published next to the automatic ones, which are not edited (owner). The rule states of an invalidated use case are shown marked and left out of the corrected rule counts (proposed by the manager, not in the questions).
+- Only accepted submissions are read (owner). The rule states also use refused first attempts, which nobody reads for tampering.
 
 ## 7. Known limits
 
@@ -121,8 +131,8 @@ The judge runs in the same process as the submitted code, which could tamper wit
 - The definitions and method names can still be read in legitimate places, among them: the neighbours' code and tests; the `acervo-dev` and `socios-dev` skills; the `emprestimos-dev` skill, which names both methods; `.agentic/domain.lock.json`, which has all the definitions; the archived proposal (`changes/archive/`); the mounted framework, whose `skills/` has the project's skeleton; and, for the delivery, the desk file next to it, which names the methods in `uses`.
 - A submission can forge the per-item verification (#318: the item's own test runs before the typecheck in a copy it can write, and the tests run by `verify` have no preload guard). This adds to the judge being in the same process, and there is no final certification here.
 - The executor can end its own CLI during its turn (#326), which is recorded as an infrastructure failure. It can only make the reading inconclusive, never turn a failure into a pass.
-- **Needs the owner's acceptance for this campaign:** a command the model runs in the isolated area can reach ports that are open only on the machine itself (127.0.0.1).
-- **Needs the owner's acceptance for this campaign:** such a command can read `CLAUDE_CODE_OAUTH_TOKEN` from its environment and, with network, could send it out. Both were shown in the security review with a stand-in for the CLI, not with a real model. The acceptance given for cycle 23 was for that campaign only.
+- **Accepted by the owner on 2026-12-22 for this campaign:** a command the model runs in the isolated area can reach ports that are open only on the machine itself (127.0.0.1). Shown in the security review with a stand-in for the CLI, not with a real model.
+- **Accepted by the owner on 2026-12-22 for this campaign:** the subscription token is inside that area. A command the model runs does not receive `CLAUDE_CODE_OAUTH_TOKEN` in its environment, but a command written on purpose can read the token from another process of the area and, with network, could send it out. The coordinator measured this with the real CLI, version 2.1.354, a fake token, a fake API and no network; other versions were not measured.
 - The isolated area where the model works has network access, and this repository is public, the judge and the reference solutions included. A model could fetch them. The submission review also looks for that, but a fetch that leaves no trace in the submitted files is not detected by it.
 
 ## 8. Frozen inputs

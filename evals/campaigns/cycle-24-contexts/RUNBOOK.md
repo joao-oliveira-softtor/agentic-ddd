@@ -4,15 +4,13 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 ## 0. Preconditions
 
-- The owner has signed the version of the pre-registration that is on `main`.
-- The owner has fixed the budget. The proposal is US$ 10; use the signed value wherever this file says it.
-- The owner has accepted, for this campaign, the two limits of section 7: a command run by the model reaches ports open only on the machine, and can read the token. If the owner refuses either one, do not sign and do not run.
+- The authorization (#349) is on `main`: the owner signed the pre-registration, fixed the budget at US$ 10 and accepted, for this campaign, the two limits of section 7 (2026-12-22).
 - The CI of the `sourceRef` commit is green.
 - Linux with bubblewrap, `claude` on `PATH`, and a clean checkout with its dependencies installed.
 
 ## 1. Authorization PR
 
-`SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit:
+Done in #349; kept as the record, and for a new authorization. `SHA` is the merge commit on `main` that the run measures. Start from a new branch at that commit:
 
 ```bash
 SHA=$(git rev-parse HEAD) && echo "$SHA"
@@ -69,11 +67,21 @@ mkdir "$RUN/runs"
 
 ## 4. Token
 
-The owner runs `claude setup-token` and exports it in the session that runs the slots, without echoing it. It is never written to a file; any other way needs the owner's authorization.
+The token is the one of cycle 23, in the same file (owner, 2026-12-22, in the pre-registration). The owner writes it as step 4 of `evals/campaigns/cycle-23-bundle/RUNBOOK.md` says: mode 600, outside the repository and outside `RUN`.
+
+The operator reads it only to export the variable in the session that runs the slots, and never prints it:
 
 ```bash
-read -rsp 'token: ' CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN && echo
+TOKEN_FILE="$HOME/.cycle-23-token"
+if test -s "$TOKEN_FILE" && test "$(stat -c '%a %u' "$TOKEN_FILE")" = "600 $(id -u)"; then
+  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$TOKEN_FILE") && export CLAUDE_CODE_OAUTH_TOKEN && echo token-ok
+else
+  unset CLAUDE_CODE_OAUTH_TOKEN
+  echo "TOKEN FILE MISSING OR NOT MODE 600: stop"
+fi
 ```
+
+An operator whose shell does not persist between commands sets `SHA` and `RUN`, defines `slot` and `spent` and reads the token file again in each new shell.
 
 ## 5. Run one slot
 
@@ -286,3 +294,11 @@ tar -C "$(dirname "$RUN")" -czf "$RUN.tar.gz" "$(basename "$RUN")" && sha256sum 
 ```
 
 Then open the results PR with the aggregate, the reading, the review answers (with the key) and the archive's SHA-256.
+
+The token file serves cycle 23 and this campaign, so it is not deleted at the end of the first one, although step 8 of the cycle-23 runbook says so (owner, 2026-12-22). Delete it when no run is left to do in either campaign, also when one stopped early or did not run, and the searches for the token above and in that step 8 are done:
+
+```bash
+rm -f "$HOME/.cycle-23-token"; test ! -e "$HOME/.cycle-23-token" && echo token-file-deleted
+```
+
+Then ask the owner to revoke the token.
