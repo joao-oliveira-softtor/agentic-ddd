@@ -65,6 +65,10 @@ function checkRules(rules: ValueInput['rules']) {
   const projects = Object.keys(rules);
   if (projects.length !== VALUE_READING.projects)
     throw Error(`value reading: expected ${VALUE_READING.projects} projects`);
+  // JavaScript lists such names by their value, so which project is the first would be lost.
+  const number = projects.find((project) => /^\d+$/.test(project));
+  if (number)
+    throw Error(`value reading: a project cannot be called ${number}`);
   for (const project of projects)
     for (const ids of [rules[project]!.build, rules[project]!.final]) {
       if (!ids.length)

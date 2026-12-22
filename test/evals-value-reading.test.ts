@@ -223,7 +223,7 @@ test('the printed sentences', () => {
     cost: { F: 0.1, S: 0.2 },
   });
   expect(reading.first.text).toBe(
-    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. In these two projects together, F averages 60.00% and P 50.00%, +10.00 points (alpha: F averages 60.00% and P 50.00%, +10.00 points; beta: F averages 60.00% and P 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more: 1 of 1,024; for P, 1,024. If the order of the runs was drawn, and the framework never made a run better, a result this good for F would come up with a chance of at most 1 in 1,024. Dead runs, with 10% of the rules or less at the end: F 0, P 0.",
+    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. In these two projects together, F averages 60.00% and P 50.00%, +10.00 points (alpha: F averages 60.00% and P 50.00%, +10.00 points; beta: F averages 60.00% and P 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for P, 1,024; for P with 10 points more in every run, 1,024. If the order of the runs was drawn, and the framework never made a run better, a result this good for F would come up with a chance of at most 1 in 1,024. Dead runs, with 10% of the rules or less at the end: F 0, P 0.",
   );
   expect(reading.second.text).toBe(
     'Is it worth it? (F against S, with scripted coordination): better than Sonnet alone, at 50% of its cost. F averages 60.00% and S 50.00%; F won 50 of 50 duels.',
@@ -239,12 +239,39 @@ test('the text of the first answer says what is behind it', () => {
   expect(harms).toContain(
     'the framework never made a run worse, a result this good for P would come up with a chance of at most 1 in 1,024.',
   );
+  // The chance is the one of the winner, and not of one of the other counts.
+  const F: Obeyed = [
+    [58, 58, 58, 62, 62],
+    [60, 72, 50, 54, 56],
+  ];
+  const P: Obeyed = [
+    [76, 76, 66, 56, 66],
+    [66, 58, 58, 70, 64],
+  ];
+  expect(text({ F, P })).toContain(
+    'for P would come up with a chance of at most 51 in 1,024.',
+  );
+  const helps = text({
+    F: [
+      [60, 74, 60, 68, 60],
+      [80, 78, 76, 62, 82],
+    ],
+    P: [
+      [64, 60, 48, 64, 62],
+      [68, 60, 52, 68, 52],
+    ],
+  });
+  expect(helps).toContain(
+    'for F would come up with a chance of at most 51 in 1,024.',
+  );
+  expect(text({ F: both(59) })).toContain('chance of at most 1 in 1,024.');
   // No winner, no chance.
   expect(text({})).not.toContain('chance');
   expect(text({})).toContain(', 0.00 points (alpha');
   expect(text({ F: [five(100), [10, 11, 60, 60, 60]] })).toContain(
     'at the end: F 1, P 0.',
   );
+  expect(text({ P: both(10) })).toContain('at the end: F 0, P 10.');
   expect(readValue(without(input(), 'P')).official.first.text).toBe(
     "Does the framework help? (F against P, in this repository's layout, not the npm install): inconclusive: some runs are missing. F has 10 of 10 runs and P 9 of 10.",
   );
@@ -295,6 +322,74 @@ test('a number is not rounded to the other side of a limit', () => {
   });
   expect(near.outcome).toBe('inconclusive');
   expect(near.text).toContain('+9.996 points (alpha');
+  const far = read({
+    rules: [50, 47],
+    F: [five(20), five(15)],
+    P: [
+      [23, 23, 23, 24, 24],
+      [21, 21, 21, 21, 22],
+    ],
+  }).first;
+  expect(far.text).toContain('-9.996 points (alpha');
+  // 17 of 250 rules more in one project, and 16 of 235 less in the other.
+  const level = read({
+    rules: [50, 47],
+    F: [[24, 24, 23, 23, 23], five(20)],
+    P: [five(20), [24, 23, 23, 23, 23]],
+  }).first;
+  expect(level.text).toContain('-0.004 points (alpha');
+  // 4,263 of 5,015 rules is 85.005%.
+  const above = read({
+    rules: [1003, 100],
+    F: [five(852), five(50)],
+    P: [[853, 853, 853, 852, 852], five(50)],
+  }).first;
+  expect(above.detail).toBe('no-room');
+  expect(above.text).toContain('P 85.005%');
+});
+
+test('the numbers of an uneven comparison, with ties', () => {
+  // The counts were worked out by another program.
+  const { outcome, numbers, text } = read({
+    rules: [11, 9],
+    F: [
+      [2, 7, 10, 0, 0],
+      [8, 3, 1, 5, 2],
+    ],
+    P: [
+      [1, 4, 7, 0, 0],
+      [5, 0, 1, 2, 3],
+    ],
+  }).first;
+  expect(outcome).toBe('helps');
+  expect(numbers!.projects.map((p) => p.duels)).toEqual([
+    { won: 12, tied: 5, lost: 8 },
+    { won: 15, tied: 4, lost: 6 },
+  ]);
+  expect(numbers!.averages.F).toBeCloseTo(38.384, 3);
+  expect(numbers!.averages.other).toBeCloseTo(23.131, 3);
+  expect(numbers!.gain).toBeCloseTo(15.253, 3);
+  expect(numbers!.projects[0]!.gain).toBeCloseTo(12.727, 3);
+  expect(numbers!.projects[1]!.gain).toBeCloseTo(17.778, 3);
+  expect(text).toContain(
+    'F won 27, tied 9 and lost 14 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 48 of 1,024; for P, 984; for P with 10 points more in every run, 659.',
+  );
+});
+
+test('a gain of exactly 10 points is 10 in the data', () => {
+  const { outcome, numbers } = read({
+    rules: [30, 10],
+    F: [
+      [11, 12, 11, 11, 11],
+      [5, 3, 4, 6, 5],
+    ],
+    P: [
+      [8, 8, 8, 9, 8],
+      [4, 3, 3, 4, 4],
+    ],
+  }).first;
+  expect(outcome).toBe('helps');
+  expect(numbers!.gain).toBe(10);
 });
 
 test('the first answer does not depend on the names or the order of the records', () => {
@@ -311,6 +406,16 @@ test('the first answer does not depend on the names or the order of the records'
   const { numbers, outcome } = readValue(value).official.first;
   expect(outcome).toBe('helps');
   expect(numbers!.swaps).toMatchObject(swaps);
+  // Only the records of F, so that its runs do not turn together with the ones of P.
+  const ofF = value.records.filter((r) => r.arm === 'F');
+  const turnedF = readValue({
+    ...value,
+    records: [
+      ...value.records.filter((r) => r.arm !== 'F'),
+      ...[...ofF].reverse(),
+    ],
+  });
+  expect(turnedF.official.first).toEqual(readValue(value).official.first);
   const reversed = readValue({
     ...value,
     records: [...value.records].reverse(),
@@ -658,6 +763,10 @@ test('nothing is counted in silence', () => {
     'alpha F 1 says block 3, and its place is block 1',
   );
   refuse(
+    { records: [{ ...record!, block: 2 }, ...value.records.slice(1)] },
+    'alpha F 1 says block 2, and its place is block 1',
+  );
+  refuse(
     { records: [{ ...record!, sessions: [] }, ...value.records.slice(1)] },
     'alpha F 1 has no build session',
   );
@@ -670,6 +779,10 @@ test('nothing is counted in silence', () => {
   refuse({ lost: [{ ...lost, project: 'gamma' }] }, 'not planned: gamma F 1');
   refuse({ lost: [{ ...lost, costUsd: -1 }] }, 'costUsd');
   refuse({ rules: { alpha: value.rules.alpha! } }, '2 projects');
+  refuse(
+    { rules: { alpha: value.rules.alpha!, 10: value.rules.beta! } },
+    'a project cannot be called 10',
+  );
   refuse(
     { rules: { ...value.rules, beta: { build: ['a'], final: [] } } },
     'beta has no rule in force',

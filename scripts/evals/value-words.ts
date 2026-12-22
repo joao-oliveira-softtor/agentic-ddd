@@ -101,7 +101,7 @@ export function numbersOf(
   { swaps }: Comparison,
 ) {
   const team = (runs: readonly number[]) => ({
-    average: sum(runs) / runs.length / point,
+    average: sum(runs) / (runs.length * point),
     worst: Math.min(...runs) / point,
     spread: deviation(runs) / point,
   });
@@ -122,18 +122,19 @@ export function numbersOf(
     project: pair.project,
     F: team(pair.f),
     other: team(pair.other),
-    gain: (sum(pair.f) - sum(pair.other)) / pair.f.length / point,
+    gain: (sum(pair.f) - sum(pair.other)) / (pair.f.length * point),
     duels: duelsOf(pair),
     shown: averages([pair]),
   }));
   const all = (result: 'won' | 'tied' | 'lost') =>
     sum(projects.map((p) => p.duels[result]));
-  const runs = pairs.length * VALUE_READING.runsPerArm;
+  // One division, of whole numbers: a gain of exactly 10 points is 10 in the data too.
+  const whole = pairs.length * VALUE_READING.runsPerArm * point;
   const total = (side: 'f' | 'other') =>
-    sum(pairs.flatMap((pair) => pair[side])) / runs / point;
+    sum(pairs.flatMap((pair) => pair[side]));
   return {
-    averages: { F: total('f'), other: total('other') },
-    gain: total('f') - total('other'),
+    averages: { F: total('f') / whole, other: total('other') / whole },
+    gain: (total('f') - total('other')) / whole,
     duels: { won: all('won'), tied: all('tied'), lost: all('lost') },
     swaps: { ...swaps, of: SWAPS_IN_ALL },
     projects,
@@ -152,7 +153,7 @@ export function numbersText(numbers: Numbers, other: 'P' | 'S') {
     `In these two projects together, ${averages(shown)}`,
     `(${projects.map((p) => `${p.project}: ${averages(p.shown)}`).join('; ')}).`,
     `F won ${duels.won}, tied ${duels.tied} and lost ${duels.lost} of ${duels.won + duels.tied + duels.lost} duels.`,
-    `Ways to swap the two teams inside the blocks that give F as many duels or more: ${thousands(swaps.F)} of ${thousands(swaps.of)}; for ${other}, ${thousands(swaps.other)}.`,
+    `Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: ${thousands(swaps.F)} of ${thousands(swaps.of)}; for ${other}, ${thousands(swaps.other)}; for ${other} with ${marginPoints} points more in every run, ${thousands(swaps.otherWithHeadStart)}.`,
   ].join(' ');
 }
 
