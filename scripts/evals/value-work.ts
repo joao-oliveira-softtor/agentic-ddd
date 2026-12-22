@@ -69,7 +69,7 @@ export function tasksIn(line: string, ids: readonly string[]): string[] {
     .split(/[\s,;`'"*[\]&+#|]+/)
     .filter((w) => !/^(-|and|on|(redo|tasks?|items?):?|)$/i.test(w));
   // The number of a list.
-  if (/^[1-9]\d*[.)]$/.test(words[0] ?? '')) words.shift();
+  if (words.length > 1 && /^[1-9]\d*[.)]$/.test(words[0]!)) words.shift();
   const numbers = words.every((w) => /^\d+[.:]?$/.test(w));
   const names: string[] = [];
   for (const word of words) {
