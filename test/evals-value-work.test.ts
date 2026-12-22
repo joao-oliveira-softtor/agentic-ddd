@@ -65,7 +65,7 @@ describe('what the models write', () => {
     ],
     ['depends: none\ncheck:', [], ''],
     ['Depends on: 01\nno command', ['01-cars'], ''],
-    ['depends: 1\ncheck: a', [], 'a'],
+    ['depends: 1, 2\ncheck: a', ['01-cars', '02-fees'], 'a'],
     ['depends:\ncheck: grep "a: b" x | head', [], 'grep "a: b" x | head'],
     [
       'depends:\n  - 01-cars\n  - "work/02-fees.md"\ncheck: a',
@@ -92,7 +92,9 @@ describe('what the models write', () => {
       ['01-cars', '02-fees'],
       '',
     ],
+    ['depends: 01-cars & 02-fees', ['01-cars', '02-fees'], ''],
     ['check: `a` && `b`', [], 'a && b'],
+    ['check: `a`, `b` must exist', [], 'a'],
     ['check: `a`, with `b` in mind', [], 'a'],
     ['check: ```sh\r\na\r\nb\r\n```\r\n', [], 'a\nb'],
     ['check:\n\nThe rest.', [], ''],
@@ -114,6 +116,8 @@ describe('what the models write', () => {
     ['02: free for 01 hours', ['02-fees']],
     ['01-cars: breaks what 02-fees expects', ['01-cars']],
     ['Tasks 01 and 02', ['01-cars', '02-fees']],
+    ['redo: 01 & 02', ['01-cars', '02-fees']],
+    ['| 02-fees | wrong |', ['02-fees']],
     ['the fees', []],
     ['', []],
   ])('the tasks in the line %j', (line, named) => {
@@ -510,11 +514,14 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       WORK_TIMEOUT_MS,
     );
     test(
-      'a check may print what no command takes in its arguments',
+      'the first command that fails ends a check, which may print what no command takes in its arguments',
       async () => {
         const played = await play('P', [
           act(
-            write('work/01-first.md', `depends:\ncheck: printf 'a\\0b'; false`),
+            write(
+              'work/01-first.md',
+              `depends:\ncheck:\n\`\`\`sh\nprintf 'a\\0b'\nfalse\ntrue\n\`\`\``,
+            ),
           ),
           act('true'),
         ]);

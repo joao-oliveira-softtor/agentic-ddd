@@ -55,7 +55,9 @@ export const readWritten = async (root: string, path: string) => {
 /** `work/01-cars.md` names the task `01-cars`, and so does `01` alone. */
 const taskNamed = (word: string, ids: readonly string[]) => {
   const id = word.replace(/^(\.\/)?work\/|\.md$/g, '');
-  const known = ids.includes(id) ? id : ids.find((i) => i.startsWith(`${id}-`));
+  const known = ids.includes(id)
+    ? id
+    : ids.find((i) => /^\d+$/.test(id) && parseInt(i) === Number(id));
   // A task that is not there is still a name; a number alone may be anything.
   return known ?? (/^\d+-\w/.test(id) ? id : undefined);
 };
@@ -63,8 +65,8 @@ const taskNamed = (word: string, ids: readonly string[]) => {
 export function tasksIn(line: string, ids: readonly string[]): string[] {
   const words = line
     .replaceAll(/\([^)]*\)/g, ' ')
-    .split(/[\s,;`'"*[\]]+/)
-    .filter((w) => !/^(-|and|tasks?|items?|)$/i.test(w));
+    .split(/[\s,;`'"*[\]&+#|]+/)
+    .filter((w) => !/^(-|and|on|(redo|tasks?|items?):?|)$/i.test(w));
   const nameOf = (word = '') => taskNamed(word.replace(/[.:]$/, ''), ids);
   if (/^\d+[.)]$/.test(words[0] ?? '') && nameOf(words[1])) words.shift();
   const end = words.findIndex(
@@ -155,7 +157,7 @@ async function pass(
       : await tasks.attempt(task.id, step);
     if (outcome.finished) ready.add(task.id);
     outcomes.set(task.id, outcome);
-    await log({ id: task.id, ...outcome });
+    await log({ id: task.id, dependsOn: task.dependsOn, ...outcome });
   }
 }
 

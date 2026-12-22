@@ -27,7 +27,7 @@ const DEPENDS =
 const CHECK =
   /^[^\w\n]*check[^\w\n:]*:[ \t*]*(?:\s*```[^`\n]*\n([\s\S]*?)\n\s*```|(\S.*))/im;
 /** Commands in code marks, whatever is said after them. */
-const MARKED = /^`+[^`]+`+(?:\s*(?:&&|and|then|,|;)\s*`+[^`]+`+)*/;
+const MARKED = /^`+[^`]+`+(?:\s*(?:&&|and|then|;)\s*`+[^`]+`+)*/;
 
 /** `ids` are the tasks it may name. */
 export function parseTask(
@@ -87,7 +87,7 @@ async function attempt(
     if (outcome) return outcome;
     const results = [await run.command(`${id}-typecheck`, TYPECHECK)];
     if (check)
-      results.push(await run.command(`${id}-check`, ['sh', '-c', check]));
+      results.push(await run.command(`${id}-check`, ['sh', '-ec', check]));
     const { passed, output } = verdictOf(results);
     if (passed) return { finished: true };
     if (correction)
