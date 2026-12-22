@@ -216,9 +216,11 @@ function checkCampaign({ text, runbook, index, manifests }: CampaignFiles) {
   );
   expect(numbers).toHaveLength(Object.keys(expectedNumbers()).length);
   for (const row of numbers) expect(row[4] !== '').toBe(signed);
-  // A signed text must not still say that nothing is.
+  // A signed text must not still say that something waits for the owner.
   expect(
-    /nothing in this file is signed|None of these is signed/.test(text),
+    /nothing in this file is signed|None of these is signed|Needs the owner's acceptance/.test(
+      text,
+    ),
   ).toBe(!signed);
 
   const arms = rows(text, '## 1. Question').filter((r) => r.length === 5);
@@ -425,12 +427,17 @@ linuxTest(
       const text = files.text
         .replace(/^Status: PROPOSED.*$/m, 'Status: SIGNED by the owner.')
         .replace('None of these is signed. ', '')
+        .replaceAll(
+          "Needs the owner's acceptance for this campaign",
+          'Accepted by the owner on <date>',
+        )
         .replaceAll('| manager | |', '| manager | #340 |');
       checkCampaign({ ...files, text });
       refusesEachDivergence({ ...files, text });
       for (const left of [
         'None of these is signed.',
         'nothing in this file is signed',
+        "Needs the owner's acceptance",
       ])
         expect(() =>
           checkCampaign({ ...files, text: `${text}\n${left}\n` }),

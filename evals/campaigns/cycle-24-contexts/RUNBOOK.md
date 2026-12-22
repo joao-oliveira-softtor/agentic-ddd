@@ -21,7 +21,7 @@ sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
 sed -i "s/\`set-at-authorization\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
 ```
 
-By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts` and every mention of the budget in this runbook.
+By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; only if the owner accepted the two limits of section 7, change both "Needs the owner's acceptance for this campaign" to "Accepted by the owner on <date>"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts`, `test/evals-biblioteca-reading.test.ts`, the sentence of section 4 of the pre-registration on 16 of 20 and 2 of 4, and every mention of the budget in this runbook.
 
 Write the new manifest hashes into the index:
 
@@ -250,7 +250,7 @@ bun run evals:aggregate --campaign "$RUN/index.json" --out "$RUN/aggregate"
 cat "$RUN/aggregate/reading.json"
 ```
 
-`reading.json` has `outcome`, `reasons`, `thresholds`, `cost` and, when there are any, `ignoredIncidents`. The rule states, judge cases, tokens and delivery cost are in `aggregate.json`, under `biblioteca` of each configuration. With a confirmed finding, write the corrected counts and reading by hand next to these (section 6); never edit the generated files.
+`reading.json` has `outcome`, `reasons`, `thresholds`, `cost` and, when there are any, `ignoredIncidents`. The rule states, judge cases, tokens and delivery cost are in `aggregate.json`, under `biblioteca` of each configuration. With a finding, write the corrected counts and reading by hand next to these (section 6); never edit the generated files.
 
 ## 8. Close
 

@@ -66,7 +66,7 @@ An attempt is **accepted** when the framework's gates, the model's own tests and
 - The state of each rule (F1, F2, L1, L2) in each use case, on the **first** attempt.
 - Two comparisons of those states: boundary (F1, F2) against local (L1, L2) within each use case, and desk against delivery. Descriptive only.
 - Input tokens of each accepted attempt (uncached input + cache write + cache read). No threshold.
-- Turns, corrections, timeouts, and cost per accepted item (`evals/pricing.json`, labelled `derived`). `costRatio` compares the `cheap` figure: it prices at the lower tier the CLI's auxiliary calls and also the Haiku output of requests above 100 thousand tokens, which favours Haiku (in one example computed in the review the ratio was 0.07 instead of 0.11). Both figures, `cheap` and `expensive`, of each arm are in `aggregate.json`.
+- Turns, corrections, timeouts, and cost per accepted item (`evals/pricing.json`, labelled `derived`). `costRatio` compares the `cheap` figure: it prices at the lower tier the CLI's auxiliary calls and also the Haiku output of requests above 100 thousand tokens, which favours Haiku (in one example computed in the review, one Haiku call cost US$ 0.07 instead of US$ 0.11). Both figures, `cheap` and `expensive`, of each arm are in `aggregate.json`.
 - The raw result (name and status) of every judge case of every attempt of the two use cases; `null` when the judge did not run or its run was discarded.
 
 **The four rule states.** A rule is **correct** or **wrong** only when the judge's base case that saves the loan passed on that first attempt. **Blocked**: the model answered `blocked`. Otherwise it is **unmeasured**, counted by reason: `baseCaseFailed`, `timeout`, or `judgeDidNotRun`. What this means:
@@ -78,7 +78,7 @@ An attempt is **accepted** when the framework's gates, the model's own tests and
 
 A row whose audit was refused (a change outside the item) keeps its states and is marked `auditClean: false` (`null` for an item never attempted); the attempt stays refused in acceptance. The two descriptive comparisons count those rows too, so they can show `correct` where acceptance counts none.
 
-A judge that was started and then killed at its 120 s limit is counted as `judgeDidNotRun`. A verifier command or the judge that passes its 120 s limit, or is killed from outside after it started, makes the item not accepted, against the model, and does not make the reading inconclusive unless an outside incident was recorded in time.
+A judge that was started and then killed at its 120 s limit is counted as `judgeDidNotRun`. A verifier command or the judge that passes its 120 s limit, or is killed from outside after it started, makes the attempt not accepted, against the model, and does not make the reading inconclusive unless an outside incident was recorded in time. A verifier command that falls this way is a finding of the framework, so a first attempt gets a second one, which can be accepted; the judge alone gives none (section 5).
 
 ## 4. Reading
 
