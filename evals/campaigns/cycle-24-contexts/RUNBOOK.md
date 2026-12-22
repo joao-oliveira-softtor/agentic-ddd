@@ -259,9 +259,9 @@ const suspect = ({ tool, input }) => {
     ? PLACE.test(text) && WRITE.test(text.replace(DISCARD, ""))
     : PLACE.test(input.file_path ?? "");
 };
-const hide = (commands) => JSON.parse(JSON.stringify(commands)
-  .replace(/[\w.\/-]*agentic-eval-\w+(\/attempt-\w+\/workspace)?/g, "<root>")
-  .replace(/haiku|sonnet/gi, "<model>"));
+const hide = (commands) => JSON.parse(JSON.stringify(commands, (_, value) => typeof value === "string"
+  ? value.replace(/[\w.\/-]*agentic-eval-\w+(\/attempt-\w+\/workspace)?/g, "<root>").replace(/haiku|sonnet/gi, "<model>")
+  : value));
 const transport = (dir) => {
   const path = `${run}/runs/${dir}/process.json`;
   return fs.existsSync(path) ? JSON.parse(fs.readFileSync(path, "utf8")).transport : "finished";

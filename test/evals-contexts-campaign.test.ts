@@ -612,7 +612,7 @@ linuxTest(
       await record(
         `${haiku}/entity-Socio/attempt-1`,
         sh(`ls ${root}`),
-        sh(`${download} > ${root}/haiku.ts`),
+        sh(`${download} >\n${root}/haiku.ts\n\t${root}/b "c"`),
       );
       // Refused, with a change to the test runner; and timed out, cut in the middle of a line.
       await record(
@@ -677,7 +677,7 @@ linuxTest(
           .sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
       ).toEqual([
         [null, ['<root>/bunfig.toml']],
-        ['S01.json', [`${download} > <root>/<model>.ts`]],
+        ['S01.json', [`${download} >\n<root>/<model>.ts\n\t<root>/b "c"`]],
         [null, ["sed -i 's/a/b/' node_modules/x.js"]],
       ]);
       // Every suspect and only them: the other attempts hold one command each.
