@@ -119,6 +119,14 @@ const forced = read(['A'], ['A'], { final: ['A'] });
 assert.equal(forced.broken, 1);
 show('readValue with id lists that reuse A', { broken: forced.broken });
 
+// Case T13 of #385: a kept rule and an altered rule fail at the end.
+const t13 = {
+  reused: read(['K', 'A'], ['K', 'A'], { final: ['K', 'A'] }).broken,
+  twoIds: read(['K', 'A'], ['K', 'A2'], { final: ['K', 'A2'] }).broken,
+};
+assert.deepEqual(t13, { reused: 2, twoIds: 1 });
+show('T13 of #385, regressions', t13);
+
 console.log('## C. Every final rule right implies every kept rule right');
 const kept = build.filter((id) => final.includes(id));
 assert.deepEqual(kept, ['K', 'Kb', 'P']);

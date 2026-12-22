@@ -8,7 +8,7 @@ A change request alters some rules. A system fails one rule at the end: did it *
 
 ## Short answer
 
-For one build and one change, no. The judge's marks already separate the two, as long as the author marked `both` exactly what stays the same. The convention is already written in the code; what is left is to confirm it was followed. What is missing is a **denominator** in the report, and a confirmation about how the sealed rules were written.
+For one build and one change, no. The judge's marks already separate the two, as long as the author marked `both` exactly what stays the same. The convention is already written in the code; what is left is to confirm it was followed. What is missing is a **denominator** in the report.
 
 ## Sources
 
@@ -99,6 +99,7 @@ removed rule: {"id":"D","inFinal":false}
 ## B. The same id for an altered rule
 parseRules with A as build and as final: "refused"
 readValue with id lists that reuse A: {"broken":1}
+T13 of #385, regressions: {"reused":2,"twoIds":1}
 ## C. Every final rule right implies every kept rule right
 all pairs of scores: {"pairs":4096,"allFinalRight":64,"ofThoseBuildIncomplete":63,"brokenWithAllFinalRight":0,"incompleteWithoutRegression":1664}
 ## D. The count of broken rules needs its denominator
