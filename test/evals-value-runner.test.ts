@@ -18,10 +18,12 @@ import {
 } from '../scripts/evals/contracts';
 import { loadPricing } from '../scripts/evals/pricing';
 import {
+  confine,
   copyProject,
+  listFiles,
   putBack,
   settle,
-  writableExcept,
+  writableIn,
 } from '../scripts/evals/value-files';
 import { inForce, judgeSystem, parseRules } from '../scripts/evals/value-judge';
 import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
@@ -166,23 +168,68 @@ describe('what a session cost', () => {
 });
 
 describe('the files between sessions', () => {
-  const READ_ONLY = ['docs/requirements.md', 'src/contract.ts'];
-  test('a session may write everything else, and new files next to a read-only one', async () => {
+  test('a session may write its files, and new ones in any folder', async () => {
     const root = await temp('writable');
     await putBack(root, {
       'docs/requirements.md': '',
       'src/contract.ts': '',
-      'src/app.ts': '',
       'src/a/b.ts': '',
       'package.json': '',
+      'node_modules/x/y.ts': '',
     });
-    expect((await writableExcept(root, READ_ONLY)).sort()).toEqual([
+    await mkdir(join(root, 'src/empty'));
+    const mayWrite = (path: string) => path !== 'src/contract.ts';
+    expect((await writableIn(root, mayWrite)).sort()).toEqual([
       'docs/',
+      'docs/requirements.md',
+      'node_modules',
       'package.json',
       'src/',
-      'src/a',
-      'src/app.ts',
+      'src/a/',
+      'src/a/b.ts',
+      'src/empty/',
     ]);
+    expect((await writableIn(root, () => false)).sort()).toEqual([
+      'docs/',
+      'src/',
+      'src/a/',
+      'src/empty/',
+    ]);
+  });
+  test('what a session may not write is as it was: new, changed, gone or of another kind', async () => {
+    const [root, before] = [await temp('confine'), await temp('before')];
+    await putBack(before, {
+      'same.ts': '1',
+      'changed.ts': '1',
+      'gone/a.ts': '1',
+      'folder.ts': '1',
+      'src/mine.ts': '1',
+    });
+    await symlink('same.ts', join(before, 'link'));
+    await putBack(root, {
+      'same.ts': '1',
+      'changed.ts': '2',
+      'folder.ts/x.ts': '2',
+      'new/b.ts': '2',
+      'src/mine.ts': '2',
+      'src/new.ts': '2',
+    });
+    await symlink('changed.ts', join(root, 'link'));
+    await symlink('/nowhere', join(root, 'gone'));
+    await confine(root, before, (path) => path.startsWith('src/'));
+    expect((await listFiles(root)).sort()).toEqual([
+      'changed.ts',
+      'folder.ts',
+      'gone/a.ts',
+      'link',
+      'same.ts',
+      'src/mine.ts',
+      'src/new.ts',
+    ]);
+    const text = (path: string) => readFile(join(root, path), 'utf8');
+    for (const path of ['changed.ts', 'folder.ts', 'gone/a.ts', 'link'])
+      expect(await text(path)).toBe('1');
+    expect(await text('src/mine.ts')).toBe('2');
   });
   test.skipIf(process.platform === 'win32')(
     'putting a file back never follows a link, and replaces whatever is there',

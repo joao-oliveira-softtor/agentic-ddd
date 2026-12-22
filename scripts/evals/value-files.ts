@@ -5,6 +5,8 @@ import {
   lstat,
   mkdir,
   readdir,
+  readFile,
+  readlink,
   rename,
   rm,
   writeFile,
@@ -13,46 +15,47 @@ import { join } from 'node:path';
 
 /**
  * What the harness does to a project between sessions (#364). The models wrote it, so no link inside it
- * is followed.
+ * is followed. A path is relative to the project and uses `/`.
  */
+type MayWrite = (path: string) => boolean;
 
-/** Everything a session may write: all but `readOnly`. `src/` says that the folder takes new files. */
-export async function writableExcept(
-  root: string,
-  readOnly: readonly string[],
-  folder = '',
-): Promise<string[]> {
-  const writable: string[] = [];
+/** Every file, link and folder (`src/`) of a project, but for installed packages. */
+async function walk(root: string, folder = ''): Promise<string[]> {
+  const paths: string[] = [];
   for (const entry of await readdir(join(root, folder), {
     withFileTypes: true,
   })) {
     const path = folder + entry.name;
-    if (readOnly.includes(path)) continue;
-    if (
-      entry.isDirectory() &&
-      readOnly.some((file) => file.startsWith(`${path}/`))
-    )
-      writable.push(
-        `${path}/`,
-        ...(await writableExcept(root, readOnly, `${path}/`)),
-      );
-    else writable.push(path);
+    if (!entry.isDirectory()) paths.push(path);
+    else if (entry.name !== 'node_modules')
+      paths.push(`${path}/`, ...(await walk(root, `${path}/`)));
   }
-  return writable;
+  return paths;
 }
+export const listFiles = async (root: string) =>
+  (await walk(root)).filter((path) => !path.endsWith('/'));
+/** The `writable` of a session: its files, and every folder, where it may create others. */
+export const writableIn = async (root: string, mayWrite: MayWrite) =>
+  [...(await walk(root)), 'node_modules'].filter(
+    (path) => path.endsWith('/') || mayWrite(path),
+  );
 
-/** Writes files the project must have, over whatever a session left at their paths. */
+/** Removes what is at `path`, and leaves real folders above it. */
+export async function clear(root: string, path: string) {
+  const names = path.split('/');
+  for (let depth = 1; depth < names.length; depth++) {
+    const folder = join(root, ...names.slice(0, depth));
+    const stat = await lstat(folder).catch(() => null);
+    if (stat?.isDirectory()) continue;
+    await rm(folder, { force: true });
+    await mkdir(folder);
+  }
+  await rm(join(root, path), { recursive: true, force: true });
+}
+/** Writes files of the harness, over whatever a session left at their paths. */
 export async function putBack(root: string, files: Record<string, string>) {
   for (const [path, text] of Object.entries(files)) {
-    const names = path.split('/');
-    for (let depth = 1; depth < names.length; depth++) {
-      const folder = join(root, ...names.slice(0, depth));
-      const stat = await lstat(folder).catch(() => null);
-      if (stat?.isDirectory()) continue;
-      await rm(folder, { force: true });
-      await mkdir(folder);
-    }
-    await rm(join(root, path), { recursive: true, force: true });
+    await clear(root, path);
     await writeFile(join(root, path), text, { flag: 'wx' });
   }
 }
@@ -77,6 +80,36 @@ export async function settle(folder: string): Promise<void> {
       if ((mode & 0o600) !== 0o600) await chmod(path, mode | 0o600);
     } else if (!entry.isSymbolicLink()) await rm(path);
   }
+}
+
+/** A text that differs whenever two files or links do. */
+async function contentOf(path: string): Promise<string> {
+  const stat = await lstat(path);
+  return stat.isSymbolicLink()
+    ? `link ${await readlink(path)}`
+    : `file ${await readFile(path, 'latin1')}`;
+}
+/** Leaves what a session may not write as it was in `before`, the copy made when it started. */
+export async function confine(
+  root: string,
+  before: string,
+  mayWrite: MayWrite,
+) {
+  const kept = (await listFiles(before)).filter((path) => !mayWrite(path));
+  const found = (await listFiles(root)).filter((path) => !mayWrite(path));
+  for (const path of found)
+    if (!kept.includes(path)) await rm(join(root, path));
+  for (const path of kept)
+    if (
+      !found.includes(path) ||
+      (await contentOf(join(root, path))) !==
+        (await contentOf(join(before, path)))
+    ) {
+      await clear(root, path);
+      await cp(join(before, path), join(root, path), {
+        verbatimSymlinks: true,
+      });
+    }
 }
 
 /** Links are copied as they are: a relative one keeps its text, and none is followed. */
