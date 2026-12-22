@@ -98,26 +98,15 @@ describe('the share', () => {
       ),
     ).toBe(0.5);
   });
-  test('code that moves keeps its author', async () => {
-    const one = body(
-      'one',
-      'const plate = readThePlateOfTheCar()',
-      'return plate',
-    );
-    const two = body(
-      'two',
-      'const fee = theFeeOfTheWholeMonth()',
-      'return fee',
-    );
+  test('Haiku is the author of the lines it repeats from Sonnet', async () => {
+    const guard = 'if (!car.plate) throw new Error("a car needs a plate")';
+    const one = body('one', guard, 'first()');
     expect(
       await share(
-        [
-          'haiku',
-          { 'src/a.ts': one + two, 'src/b.ts': one.replace('one', 'b') },
-        ],
-        ['sonnet', { 'src/a.ts': two, 'src/c.ts': one }],
+        ['sonnet', { 'src/a.ts': one }],
+        ['haiku', { 'src/a.ts': one + body('two', guard, 'second()') }],
       ),
-    ).toBe(0);
+    ).toBe(0.5);
   });
   test('a name that git refuses, and a line only TypeScript sees, change nothing', async () => {
     expect(

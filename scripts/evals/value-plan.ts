@@ -4,10 +4,11 @@ import type { Run } from './value-runner';
 import {
   CHECK_FAILED,
   readWritten,
-  taskNamed,
+  tasksIn,
   unchecked,
   verdictOf,
   type Outcome,
+  type Outcomes,
   type Tasks,
   type WorkStep,
 } from './value-work';
@@ -19,39 +20,48 @@ import {
 const TASK_FILE = /^work\/(\d[^/]*)\.md$/;
 const TYPECHECK = ['bun', 'node_modules/typescript/bin/tsc', '--noEmit'];
 
-/** A `depends:` line, also in a list or in bold, and the list below it. */
+/** A `depends:` line, also in bold or in a list; with nothing in it, the list below it. */
 const DEPENDS =
-  /^[^\w\n]*depends(?: on)?[^\w\n:]*:(.*(?:\n\s*[-*]\s*["'`]?(?:work\/)?\d.*)*)/im;
-/** A `check:` line, or the block of code below it. */
+  /^[^\w\n]*depends(?: on)?[^\w\n:]*:[ \t*]*(?:(\S.*)|((?:\s*\n[ \t]*(?:[-*]|\d+[.)])[ \t].*)+))/im;
+/** A `check:` line, or the block of code after it. */
 const CHECK =
-  /^[^\w\n]*check[^\w\n:]*:[ \t*]*(?:(\S.*)|\n\s*```.*\n([\s\S]*?)\n\s*```)/im;
+  /^[^\w\n]*check[^\w\n:]*:[ \t*]*(?:\s*```[^`\n]*\n([\s\S]*?)\n\s*```|(\S.*))/im;
+/** Commands in code marks, whatever is said after them. */
+const MARKED = /^`+[^`]+`+(?:\s*(?:&&|and|then|,|;)\s*`+[^`]+`+)*/;
 
+/** `ids` are the tasks it may name. */
 export function parseTask(
-  text: string,
+  written: string,
   ids: readonly string[],
 ): {
   dependsOn: string[];
   /** Empty when the file names no command: the check is the typecheck alone. */
   check: string;
 } {
-  const [, line = '', block = ''] = CHECK.exec(text) ?? [];
+  const text = written.replaceAll('\r\n', '\n');
+  const [, inline = '', list = ''] = DEPENDS.exec(text) ?? [];
+  const [, block, line = ''] = CHECK.exec(text) ?? [];
+  const marked = MARKED.exec(line)?.[0].matchAll(/`+([^`]+)`+/g) ?? [];
+  const commands = [...marked].map(([, command]) => command).join(' && ');
   return {
-    dependsOn: (DEPENDS.exec(text)?.[1] ?? '')
-      .split(/[\s,;`'"*()[\]]+/)
-      .filter((name) => /^(\.\/)?(work\/)?\d/.test(name))
-      .map((name) => taskNamed(name, ids) ?? name),
-    check: (/^`([^`]+)`/.exec(line)?.[1] ?? line).trim() || block.trim(),
+    dependsOn: [
+      ...new Set(
+        (inline || list).split('\n').flatMap((named) => tasksIn(named, ids)),
+      ),
+    ],
+    check: (block ?? (commands || line)).trim(),
   };
 }
 
-async function readPlan(root: string) {
+async function readPlan(root: string, outcomes: Outcomes) {
   const ids = (await listFiles(root))
     .flatMap((path) => TASK_FILE.exec(path)?.[1] ?? [])
     .sort();
   return Promise.all(
     ids.map(async (id) => {
       const text = await readWritten(root, `work/${id}.md`);
-      return { id, text, ...parseTask(text, ids) };
+      // A plan may name a task it no longer has.
+      return { id, text, ...parseTask(text, [...ids, ...outcomes.keys()]) };
     }),
   );
 }
@@ -90,7 +100,7 @@ export function planTasks(run: Run, workPrompt: () => string): Tasks {
   let plan: Planned[] = [];
   return {
     async list(outcomes) {
-      plan = await readPlan(run.root);
+      plan = await readPlan(run.root, outcomes);
       return {
         tasks: plan.map(({ id, dependsOn }) => ({
           id,

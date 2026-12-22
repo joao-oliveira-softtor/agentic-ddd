@@ -65,7 +65,7 @@ describe('what the models write', () => {
     ],
     ['depends: none\ncheck:', [], ''],
     ['Depends on: 01\nno command', ['01-cars'], ''],
-    ['depends: 1\ncheck: a', ['1'], 'a'],
+    ['depends: 1\ncheck: a', [], 'a'],
     ['depends:\ncheck: grep "a: b" x | head', [], 'grep "a: b" x | head'],
     [
       'depends:\n  - 01-cars\n  - "work/02-fees.md"\ncheck: a',
@@ -79,6 +79,23 @@ describe('what the models write', () => {
     ],
     ['- depends: 02\n- check:\n\n```sh\na\nb\n```\n', ['02-fees'], 'a\nb'],
     ['depends: 09-none', ['09-none'], ''],
+    ['depends: none (02 needs this)\n\n- 15 minutes are free', [], ''],
+    ['depends: 01-cars (its 3 types), 02', ['01-cars', '02-fees'], ''],
+    ['depends: none\n- 02 is bigger', [], ''],
+    [
+      'depends:\n\n- **01-cars**\n- [02-fees](02-fees.md)\n',
+      ['01-cars', '02-fees'],
+      '',
+    ],
+    [
+      'depends:\n1. 01-cars: the types\n2. ./work/02-fees.md',
+      ['01-cars', '02-fees'],
+      '',
+    ],
+    ['check: `a` && `b`', [], 'a && b'],
+    ['check: `a`, with `b` in mind', [], 'a'],
+    ['check: ```sh\r\na\r\nb\r\n```\r\n', [], 'a\nb'],
+    ['check:\n\nThe rest.', [], ''],
   ])('the task %j', (text, dependsOn, check) => {
     expect(parseTask(text, IDS)).toEqual({ dependsOn, check });
   });
@@ -92,6 +109,11 @@ describe('what the models write', () => {
     ['* method:Visit.leave ', ['method:Visit.leave']],
     ['method:Visit.leave: it forgets the plate', ['method:Visit.leave']],
     ['method:Visit.leaveAll', []],
+    ['Nothing: all 01 tasks are right', []],
+    ['none (01 to 02 are right)', []],
+    ['02: free for 01 hours', ['02-fees']],
+    ['01-cars: breaks what 02-fees expects', ['01-cars']],
+    ['Tasks 01 and 02', ['01-cars', '02-fees']],
     ['the fees', []],
     ['', []],
   ])('the tasks in the line %j', (line, named) => {
@@ -467,7 +489,9 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
               `echo 'More.' >> work/${first}.md; echo 'the rest' > work/redo.txt`,
           ),
           good(second),
-          act(`mv work/${first}.md gone; echo 02 > work/redo.txt`),
+          act(
+            `rm work/${first}.md; echo 02 > work/redo.txt; sed -i 's/^depends.*/depends: 01/' work/${second}.md`,
+          ),
           good(second),
         ]);
         expect(played.requests[1]!.prompt).toContain(`# ${first}\ndepends:`);

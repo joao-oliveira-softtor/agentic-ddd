@@ -53,19 +53,25 @@ export const readWritten = async (root: string, path: string) => {
   return text.replaceAll('\0', '');
 };
 /** `work/01-cars.md` names the task `01-cars`, and so does `01` alone. */
-export const taskNamed = (name: string, ids: readonly string[]) => {
-  const id = name.replace(/^(\.\/)?work\/|\.md$|\.$/g, '');
-  return ids.includes(id) ? id : ids.find((i) => i.startsWith(`${id}-`));
+const taskNamed = (word: string, ids: readonly string[]) => {
+  const id = word.replace(/^(\.\/)?work\/|\.md$/g, '');
+  const known = ids.includes(id) ? id : ids.find((i) => i.startsWith(`${id}-`));
+  // A task that is not there is still a name; a number alone may be anything.
+  return known ?? (/^\d+-\w/.test(id) ? id : undefined);
 };
-/** The tasks a line names, whatever else it says: `1. 01-cars: wrong total`. */
+/** The tasks a line starts with: `1. 01-cars, 02-fees: wrong total of 3 cars` names two. */
 export function tasksIn(line: string, ids: readonly string[]): string[] {
-  const words = line.split(/[\s,;`'"*()[\]]+/).map((w) => w.replace(/:$/, ''));
-  const named = (exact: boolean) =>
-    words
-      .filter((w) => w && (!exact || !/^\d+\.?$/.test(w)))
-      .flatMap((w) => taskNamed(w, ids) ?? []);
-  const whole = named(true);
-  return [...new Set(whole.length ? whole : named(false))];
+  const words = line
+    .replaceAll(/\([^)]*\)/g, ' ')
+    .split(/[\s,;`'"*[\]]+/)
+    .filter((w) => !/^(-|and|tasks?|items?|)$/i.test(w));
+  const nameOf = (word = '') => taskNamed(word.replace(/[.:]$/, ''), ids);
+  if (/^\d+[.)]$/.test(words[0] ?? '') && nameOf(words[1])) words.shift();
+  const end = words.findIndex(
+    (w, i) => !nameOf(w) || words[i - 1]?.endsWith(':'),
+  );
+  const names = words.slice(0, end < 0 ? undefined : end);
+  return [...new Set(names.flatMap((w) => nameOf(w) ?? []))];
 }
 /** The answer of a work session is JSON with a `status`; it counts also with other text around it. */
 export const saysBlocked = ({ finalText }: AdapterResult) =>
@@ -103,7 +109,7 @@ const waits = (ids: readonly string[]): Outcome => ({
 async function listedAgain(run: Run, ids: readonly string[], log: Log) {
   const again: string[] = [];
   for (const line of (await readWritten(run.root, REDO)).split('\n')) {
-    const named = tasksIn(line, ids);
+    const named = tasksIn(line, ids).filter((id) => ids.includes(id));
     again.push(...named);
     if (!named.length && line.trim()) await log({ unknown: line });
   }

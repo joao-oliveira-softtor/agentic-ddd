@@ -101,9 +101,6 @@ export async function sonnetShare(copies: readonly Copy[]): Promise<number> {
         'harness',
         'blame',
         '-w',
-        // Code that moves, in its file or to another, keeps its author.
-        '-M',
-        '-C',
         '--line-porcelain',
         '--',
         file,
@@ -118,6 +115,6 @@ export async function sonnetShare(copies: readonly Copy[]): Promise<number> {
       ? authors.filter((by) => by === 'sonnet').length / authors.length
       : 0;
   } finally {
-    await rm(repo, { recursive: true, force: true });
+    await rm(repo, { recursive: true });
   }
 }
