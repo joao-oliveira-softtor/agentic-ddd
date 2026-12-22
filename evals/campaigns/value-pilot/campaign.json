@@ -13,5 +13,6 @@
     { "name": "p1", "version": "one" },
     { "name": "p2", "version": "one" }
   ],
-  "practice": true
+  "practice": true,
+  "sonnetAlone": false
 }

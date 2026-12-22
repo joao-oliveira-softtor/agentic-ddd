@@ -8,6 +8,8 @@ const TARGET = { from: 40, to: 70 };
 const SWING_LIMIT = 12;
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 const mean = (values: readonly number[]) => sum(values) / values.length;
+/** What the design allows an empty system. */
+const DEAD_AT_MOST = 10;
 /** With n - 1: these runs stand for the ones of the campaign. */
 const deviation = (values: readonly number[]) =>
   values.length < 2
@@ -34,27 +36,42 @@ function teamOf(runs: readonly ScoredRun[]) {
     complete: runs.filter(complete).length,
     completeAfterBuild: runs.filter((r) => obeys(r.build).every(Boolean))
       .length,
+    dead: final.filter((n) => n <= DEAD_AT_MOST).length,
+    cutByTime: runs.flatMap((r) => r.record.sessions).filter((s) => s.cutByTime)
+      .length,
   };
 }
-/** The campaign at the prices of the pilot. S and F did not run: they keep their distance to P in section 7. */
+/** The campaign at the prices of the pilot. A team that did not run keeps its distance to P in section 7. */
 function projectionOf(runs: readonly ScoredRun[]) {
   const of = (arm: string) =>
     runs.filter((r) => r.record.arm === arm).map((r) => r.measuredUsd);
-  const [p, h] = [of('P'), of('H')];
+  const [p, h, s] = [of('P'), of('H'), of('S')];
   if (!p.length || !h.length) return null;
   const at = (pick: (values: readonly number[]) => number) => {
-    const others = (EXPECTED_USD.S + EXPECTED_USD.F) / EXPECTED_USD.P;
-    return BLOCKS * (pick(p) * (1 + others) + pick(h));
+    const f = (pick(p) * EXPECTED_USD.F) / EXPECTED_USD.P;
+    return BLOCKS * (pick(p) + f + (s.length ? pick(s) : f) + pick(h));
   };
   return {
+    sonnetAloneMeasured: s.length > 0,
     usd: at(mean),
     fromUsd: at((values) => Math.min(...values)),
     toUsd: at((values) => Math.max(...values)),
   };
 }
 
-export function pilotReport({ runs, rules, missing, lost }: Dataset) {
+export function pilotReport({
+  runs,
+  rules,
+  missing,
+  lost,
+  lossesByTeam,
+}: Dataset) {
   const measured = runs.filter((r) => r.record.project !== SAMPLE_PROJECT);
+  const planned = new Set(
+    [...runs.map((r) => r.record), ...missing.map((m) => m.slot)].map(
+      (r) => r.arm,
+    ),
+  );
   const projects = Object.keys(rules).filter((p) => p !== SAMPLE_PROJECT);
   const steps = runs.flatMap(({ record }) =>
     record.sessions.map((s) => ({
@@ -75,6 +92,8 @@ export function pilotReport({ runs, rules, missing, lost }: Dataset) {
             rules: final.length,
             P: arm('P'),
             H: arm('H'),
+            /** Only if the owner asked for it. */
+            S: planned.has('S') ? arm('S') : null,
             /** Listed, never edited. */
             missedByEveryRun: own.length
               ? final.filter((id) => own.every((r) => !r.final[id]))
@@ -101,7 +120,8 @@ export function pilotReport({ runs, rules, missing, lost }: Dataset) {
       };
     }),
     spentUsd: sum([...runs, ...lost].map((r) => r.measuredUsd)),
-    lost: lost.length,
+    countedUsd: sum([...runs, ...lost].map((r) => r.countedUsd)),
+    lossesByTeam,
     missing: missing.map(
       ({ slot }) => `${slot.project} ${slot.arm} ${slot.run}`,
     ),
@@ -133,7 +153,7 @@ export function pilotText(report: Report): string {
   const { projection } = report;
   return `# Pilot
 
-A score is the share of the rules in force that a system obeys, in percent. "Complete" is a system with every rule right after the build and at the end.
+A score is the share of the rules in force that a system obeys, in percent. "Complete" is a system with every rule right after the build and at the end. "Dead" is one with ${DEAD_AT_MOST}% or less at the end.
 
 ${table(
   [
@@ -144,18 +164,25 @@ ${table(
     'Average at the end',
     'Swing',
     'Complete',
+    'Dead',
+    'Sessions cut by time',
   ],
   projects.flatMap(([name, project]) =>
-    (['P', 'H'] as const).map((arm) => {
+    (['P', 'H', 'S'] as const).flatMap((arm) => {
       const team = project[arm];
+      if (!team) return [];
       return [
-        name,
-        arm,
-        list(team.build),
-        list(team.final),
-        points(team.average),
-        points(team.swing),
-        `${team.complete} of ${team.runs}`,
+        [
+          name,
+          arm,
+          list(team.build),
+          list(team.final),
+          points(team.average),
+          points(team.swing),
+          `${team.complete} of ${team.runs}`,
+          String(team.dead),
+          String(team.cutByTime),
+        ],
       ];
     }),
   ),
@@ -171,7 +198,19 @@ ${projects
 
 ## Cost and time
 
-Spent: ${usd(report.spentUsd)}, with ${report.lost} lost runs inside. Missing: ${report.missing.join(', ') || 'none'}.
+Spent: ${usd(report.spentUsd)} measured, and ${usd(report.countedUsd)} as the budget counts it: a session that left no measure is only there. Missing: ${report.missing.join(', ') || 'none'}.
+
+The attempts that were lost or cut by the budget are inside that total and in no cost below:
+
+${table(
+  ['Team', 'Lost runs', 'Measured', 'As the budget counts it'],
+  Object.entries(report.lossesByTeam).map(([arm, l]) => [
+    arm,
+    String(l.runs),
+    usd(l.measuredUsd),
+    usd(l.countedUsd),
+  ]),
+)}
 
 ${table(
   ['Run', 'Cost', 'Hours of sessions', 'Week of the subscription used'],
@@ -199,7 +238,7 @@ The week used counts everything the subscription did, not only the pilot.
 
 ${
   projection
-    ? `About ${usd(projection.usd)} for the 40 runs; from ${usd(projection.fromUsd)}, if every run cost as the cheapest of its team, to ${usd(projection.toUsd)}, as the dearest. P and H are measured. S and F did not run on these projects: they are P times ${(EXPECTED_USD.S / EXPECTED_USD.P).toFixed(2)}, the distance the design expected.`
+    ? `About ${usd(projection.usd)} for the 40 runs; from ${usd(projection.fromUsd)}, if every run cost as the cheapest of its team, to ${usd(projection.toUsd)}, as the dearest. ${projection.sonnetAloneMeasured ? 'P, S and H are measured. F' : 'P and H are measured. Each of S and F'} did not run on these projects, and counts as P times ${(EXPECTED_USD.F / EXPECTED_USD.P).toFixed(2)}, the distance the design expected.`
     : 'No projection: it needs a run of P and one of H.'
 }
 `;

@@ -48,16 +48,21 @@ const USAGE = `bun run evals:value <command>
 export interface Tools {
   repository: string;
   means: (cli: string, token: string) => Promise<Means>;
+  /** The SHA-256 of the sealed files, by path. */
+  sealed: () => Promise<Means['sealed']>;
 }
+const sealed = async () =>
+  (await readJson(
+    join(REPOSITORY, 'evals/value-sealed/fingerprints.json'),
+  )) as Means['sealed'];
 const TOOLS: Tools = {
   repository: REPOSITORY,
   means: async (cli, token) => ({
     adapter: cliAdapter(cli, token),
     prompts: PROVISIONAL_PROMPTS,
-    sealed: (await readJson(
-      join(REPOSITORY, 'evals/value-sealed/fingerprints.json'),
-    )) as Record<string, string>,
+    sealed: await sealed(),
   }),
+  sealed,
 };
 
 export function statusText(state: State): string {
@@ -254,7 +259,7 @@ export async function main(
       const campaign = await folder();
       const { signal } = new AbortController();
       const say = (line: string) => console.log(line);
-      await judge(campaign, await loadCampaign(campaign), signal, say);
+      await judge(campaign, await loadCampaign(campaign), tools, signal, say);
       return 0;
     })
     .with('export', async () => {
@@ -271,7 +276,12 @@ export async function main(
     .with('read', async () => {
       const campaign = await folder();
       const findings = pathOf(flags.findings);
-      const path = await read(campaign, await loadCampaign(campaign), findings);
+      const path = await read(
+        campaign,
+        await loadCampaign(campaign),
+        tools.sealed,
+        findings,
+      );
       console.log(`Written in ${path}`);
       return 0;
     })

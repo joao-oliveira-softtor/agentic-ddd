@@ -20,6 +20,7 @@ import {
   closedPath,
   datasetOf,
   endCampaign,
+  fixFindings,
   judgeCampaign,
   parseFindings,
   readDataset,
@@ -221,6 +222,7 @@ describe.skipIf(process.platform !== 'linux')('the judge', () => {
 
 describe.skipIf(process.platform !== 'linux')('the reading', () => {
   const complete = { complete: true, missing: [], costInPart: [] };
+  const none = { runs: 0, measuredUsd: 0, countedUsd: 0 };
   test('of forty runs, with every comparison valid', async () => {
     const { data } = await read();
     expect(data.runs.map(({ number, block }) => [number, block])).toEqual(
@@ -232,7 +234,7 @@ describe.skipIf(process.platform !== 'linux')('the reading', () => {
       harness: 'h',
       missing: [],
       lost: [],
-      lossesByTeam: { F: 0, P: 0, S: 0, H: 0 },
+      lossesByTeam: { F: none, P: none, S: none, H: none },
       rules: {
         p1: { build: ['A', 'B', 'C', 'D'], final: ['A', 'B', 'C', 'D'] },
         p2: {
@@ -277,13 +279,21 @@ describe.skipIf(process.platform !== 'linux')('the reading', () => {
   test('a missing run takes away only its comparison, and a loss is published', async () => {
     const { data } = await read(lostRun('p2 S 3'));
     expect(data.runs).toHaveLength(39);
-    expect(data.lossesByTeam).toEqual({ F: 0, P: 0, S: 2, H: 0 });
+    // Two attempts of two dollars, in no cost of a finished run.
+    const losses = { runs: 2, measuredUsd: 4, countedUsd: 4 };
+    expect(data.lossesByTeam).toEqual({
+      F: none,
+      P: none,
+      S: losses,
+      H: none,
+    });
+    expect(data.runs.map((r) => r.measuredUsd)).toEqual(Array(39).fill(2));
     expect(data.lost).toMatchObject([
       { cause: 'service error: 529', measuredUsd: 2, slot: { arm: 'S' } },
       { cause: 'service error: 529', measuredUsd: 2, slot: { run: 3 } },
     ]);
     const { validity, reading, lossesByTeam } = readDataset(data, []);
-    expect(lossesByTeam.S).toBe(2);
+    expect(lossesByTeam.S).toEqual(losses);
     expect(validity).toEqual({
       'F against P': complete,
       'F against S': { complete: false, missing: ['p2 S 3'], costInPart: [] },
@@ -363,10 +373,17 @@ describe.skipIf(process.platform !== 'linux')('the reading', () => {
     expect(() => parseFindings([{ ...other, system: 'S03' }], key)).toThrow(
       'no system S03',
     );
-    const { data } = await read();
-    const { reading } = readDataset(data, found);
+    const { data, judging } = await read();
+    const { reading, findings } = readDataset(data, found);
+    expect(findings).toEqual(found);
     expect(reading.official.teams.F.projects.p1!.final).toBe(80);
     expect(reading.withoutFindings.teams.F.projects.p1!.final).toBe(100);
+    // Who saw the result cannot come back with other findings.
+    await fixFindings(judging, [finding]);
+    await fixFindings(judging, [finding]);
+    expect(await fixFindings(judging, []).catch(String)).toContain(
+      'already read with other findings',
+    );
   });
 });
 
@@ -470,7 +487,7 @@ describe.skipIf(process.platform !== 'linux')('the export', () => {
 });
 
 describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
-  const schedule = pilotSchedule(['p1', 'p2'], true);
+  const schedule = pilotSchedule(['p1', 'p2'], true, false);
   test('has the scores, the swing, the complete systems, the costs and the projection', async () => {
     const wrongOf = ({ project, arm, run }: Slot) =>
       arm === 'H'
@@ -498,6 +515,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     const report = pilotReport(await c.dataset('pilot'));
     const { p1, p2 } = report.projects;
     expect(Object.keys(report.projects)).toEqual(['p1', 'p2']);
+    expect(p1!.S).toBeNull();
     expect(p1).toMatchObject({
       rules: 4,
       P: {
@@ -507,6 +525,8 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
         average: 50,
         complete: 0,
         completeAfterBuild: 0,
+        dead: 0,
+        cutByTime: 2,
       },
       H: { runs: 1, final: [25], swing: null },
       missedByEveryRun: ['A'],
@@ -517,7 +537,13 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     expect(p2!.missedByEveryRun).toEqual([]);
     // P cost 2, 3, 4 and 5 on each project, and H 1. The lost one had cost 2.
     expect(report.spentUsd).toBe(4 + 28 + 2 + 2);
-    expect(report.lost).toBe(1);
+    // The run cut by time counts twice for the budget.
+    expect(report.countedUsd).toBe(36 + 3);
+    expect(report.lossesByTeam.P).toEqual({
+      runs: 1,
+      measuredUsd: 2,
+      countedUsd: 2,
+    });
     const others = 1 + (3.1 + 3.1) / 2.8;
     expect(report.projection!.usd).toBeCloseTo(10 * (3.5 * others + 1), 9);
     expect(report.projection!.fromUsd).toBeCloseTo(10 * (2 * others + 1), 9);
@@ -530,15 +556,17 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     });
     const text = pilotText(report);
     for (const line of [
-      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 |',
+      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 | 2 |',
       '- p1: P averages 50.0%, inside the target of 40% to 70%; it swings by 20.4 points, more than the 12 of the design.',
       '- p1: of its 4 rules, every run missed 1 (A).',
       '- p2: of its 6 rules, every run missed 0.',
-      'Spent: US$ 36.00, with 1 lost runs inside. Missing: none.',
+      'Spent: US$ 36.00 measured, and US$ 39.00 as the budget counts it',
+      'Missing: none.',
+      '| P | 1 | US$ 2.00 | US$ 2.00 |',
+      'Each of S and F did not run on these projects, and counts as P times 1.11, the distance',
       '| 5. p1 P 2 | at least US$ 3.00 | 0.03 | - |',
       '| 6. p2 P 2 | US$ 3.00 | 0.03 | 42% |',
       '| H change prepare (haiku) | 2 | US$ 0.75 | 1.0 |',
-      'they are P times 1.11, the distance',
       'About US$ 122.50 for the 40 runs; from US$ 74.29',
     ])
       expect(text).toContain(line);
@@ -554,6 +582,28 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     expect(target(70, 12.1)).toContain('inside the target');
     expect(target(70, 12.1)).toContain('more than the 12');
     expect(target(39.9, 0)).toContain('outside the target');
+  });
+  test('with Sonnet alone, it has its scores and enters the projection', async () => {
+    const slots = pilotSchedule(['p1', 'p2'], false, true);
+    const wrong = { P: '', S: 'B', H: 'A B C D E NEW', F: '' };
+    const c = await played(
+      ({ arm }) => ({
+        files: { 'src/app.ts': `wrong: ${wrong[arm]}\n` },
+        costs: arm === 'S' ? [2, 3] : [1, 1],
+      }),
+      slots,
+    );
+    await c.all();
+    await judgeCampaign(c.judging);
+    const report = pilotReport(await c.dataset('pilot'));
+    const { p1 } = report.projects;
+    expect(p1!.S).toMatchObject({ final: [75, 75], swing: 0, dead: 0 });
+    expect(p1!.H.dead).toBe(1);
+    const f = (2 * 3.1) / 2.8;
+    expect(report.projection!.usd).toBeCloseTo(10 * (2 + f + 5 + 2), 9);
+    const text = pilotText(report);
+    expect(text).toContain('| p1 | S | 75.0, 75.0 | 75.0, 75.0 | 75.0 | 0.0 |');
+    expect(text).toContain('P, S and H are measured. F did not run');
   });
   test('two runs are enough for a swing', async () => {
     const c = await played(system, schedule);

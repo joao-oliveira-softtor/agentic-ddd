@@ -75,6 +75,8 @@ const journalEvent = z.discriminatedUnion('event', [
   /** No run after this. */
   z.strictObject({ event: z.literal('ended'), at, reason: z.string().min(1) }),
   z.strictObject({ event: z.literal('judged'), at, files: z.string() }),
+  /** The first reading of a campaign, and the hash of the findings it used: no other can be used after it. */
+  z.strictObject({ event: z.literal('read'), at, findings: z.string() }),
 ]);
 export type JournalEvent = z.infer<typeof journalEvent>;
 type Lost = Extract<JournalEvent, { event: 'lost' }>;
@@ -117,6 +119,7 @@ export interface State {
   unanswered?: Place;
   ended?: string;
   judged?: string;
+  findings?: string;
 }
 /** A run that never began a session cost nothing, and a stop of ours is not a failure. */
 const isLoss = ({ cause, sessions }: Lost) =>
@@ -183,6 +186,9 @@ export function stateOf(
       })
       .with({ event: 'judged' }, (e) => {
         state.judged = e.files;
+      })
+      .with({ event: 'read' }, (e) => {
+        state.findings = e.findings;
       })
       .exhaustive();
   return state;

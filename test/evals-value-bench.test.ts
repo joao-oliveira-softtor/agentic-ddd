@@ -128,8 +128,27 @@ test.skipIf(!sandboxed)(
       // The owner stops it there, and what it left is judged and read by the real judge.
       expect(await command('judge').catch(String)).toContain('runs to do');
       expect(await command('end', tools, '--reason', 'enough')).toBe(0);
+      const cases = join(place.sealed, 'p1/one/cases.json');
+      const sealedCases = await readFile(cases, 'utf8');
+      const change = () => writeFile(cases, `${sealedCases} `);
+      await change();
+      expect(await command('judge').catch(String)).toContain('1 changed');
+      await writeFile(cases, sealedCases);
+      const elsewhere = { ...tools, repository: 'elsewhere' };
+      expect(await command('judge', elsewhere).catch(String)).toContain(
+        'another checkout',
+      );
       expect(await command('judge')).toBe(0);
+      await change();
+      expect(await command('read').catch(String)).toContain('1 changed');
+      await writeFile(cases, sealedCases);
       const out = join(folder, '../exported');
+      const env = join(runFolder(folder, 1, 1), 'env.txt');
+      await writeFile(env, TOKEN);
+      expect(
+        await command('export', tools, '--out', out).catch(String),
+      ).toContain(`the token is in:\n${env}`);
+      await rm(env);
       expect(await command('export', tools, '--out', out)).toBe(0);
       expect(said.at(-1)).toBe(`2 systems in ${out}`);
       const commands = await readFile(join(out, 'S01/commands.json'), 'utf8');

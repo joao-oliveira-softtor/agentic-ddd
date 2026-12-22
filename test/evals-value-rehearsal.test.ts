@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   loadCampaign,
@@ -15,7 +15,7 @@ import {
   runFolder,
   stateOf,
 } from '../scripts/evals/value-campaign';
-import type { readDataset } from '../scripts/evals/value-closed';
+import { closedPath, type readDataset } from '../scripts/evals/value-closed';
 import { readJson, writeJson } from '../scripts/evals/value-evidence';
 import { exportFor, judge, leftIn, read } from '../scripts/evals/value-finish';
 import { judgeSystem } from '../scripts/evals/value-judge';
@@ -43,7 +43,7 @@ test.skipIf(!sandboxed)(
   'forty runs go from the first command to the reading, through every kind of stop',
   async () => {
     const { folder, place, config: pilot, tools } = await realBench();
-    const { practice: _, projects: __, ...common } = pilot;
+    const { practice: _, projects: __, sonnetAlone: ___, ...common } = pilot;
     const config: CampaignConfig = {
       ...common,
       kind: 'campaign',
@@ -129,6 +129,7 @@ test.skipIf(!sandboxed)(
       judge(
         folder,
         campaign,
+        tools,
         new AbortController().signal,
         (line) => said.push(line),
         (input) =>
@@ -148,17 +149,24 @@ test.skipIf(!sandboxed)(
     // The operator was told of status and cost only.
     expect(said.join('\n')).not.toMatch(/R\d|true|false|%/);
 
+    const { sealed } = tools;
     const findings = join(folder, '../findings.json');
     await writeJson(findings, []);
-    expect(await read(folder, campaign, undefined).catch(String)).toContain(
-      'needs the findings',
-    );
-    const path = await read(folder, campaign, findings);
+    expect(
+      await read(folder, campaign, sealed, undefined).catch(String),
+    ).toContain('needs the findings');
+    await writeJson(findings, [{ system: 'S01' }]);
+    expect(
+      await read(folder, campaign, sealed, findings).catch(String),
+    ).toContain('confirmed');
+    expect(await readdir(closedPath(folder))).not.toContain('dataset.json');
+    await writeJson(findings, []);
+    const path = await read(folder, campaign, sealed, findings);
     const bytes = await readFile(path, 'utf8');
     const { validity, reading, lossesByTeam } = (await readJson(
       path,
     )) as ReturnType<typeof readDataset>;
-    expect(lossesByTeam).toEqual({ F: 0, P: 0, S: 2, H: 0 });
+    expect(lossesByTeam.S).toEqual({ runs: 2, measuredUsd: 4, countedUsd: 4 });
     const valid = { complete: true, missing: [], costInPart: [] };
     expect(validity).toEqual({
       'F against P': valid,
@@ -174,7 +182,7 @@ test.skipIf(!sandboxed)(
     // The four teams of the first block obeyed every rule, by the real judge.
     expect(reading.official.teams.H.everyRuleRight).toBe(1);
     // Again, with nothing run: the same bytes.
-    await read(folder, campaign, findings);
+    await read(folder, campaign, sealed, findings);
     expect(await readFile(path, 'utf8')).toBe(bytes);
     expect(await leftIn(folder, campaign, out)).toEqual([]);
   },

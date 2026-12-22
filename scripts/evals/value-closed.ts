@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { windowsAfter, readBill, type Windows } from './value-bill';
@@ -21,6 +21,7 @@ import {
   changedPaths,
   hashOf,
   hashTree,
+  readIfThere,
   readJson,
   writeJson,
 } from './value-evidence';
@@ -143,7 +144,7 @@ export const judgeCampaign = (c: Judging) =>
     const places = finishedIn(state);
     for (const [i, place] of places.entries()) {
       const path = join(scoresPath(folder), `${twoDigits(place.number)}.json`);
-      const done = await readFile(path).catch(() => null);
+      const done = await readIfThere(path);
       if (!done) await writeJson(path, await judgeRun(c, place));
       say(`judged ${i + 1} of ${places.length}`);
     }
@@ -158,8 +159,15 @@ export interface ScoredRun {
   build: Score;
   final: Score;
   measuredUsd: number;
+  countedUsd: number;
   /** The limits of the subscription when it ended. */
   windows?: Windows;
+}
+/** `runs` counts the losses of section 6; the cost is of every attempt that has no system. */
+export interface Losses {
+  runs: number;
+  measuredUsd: number;
+  countedUsd: number;
 }
 export interface Dataset {
   kind: 'pilot' | 'campaign';
@@ -169,10 +177,27 @@ export interface Dataset {
   runs: ScoredRun[];
   /** Runs of the order that have no system. */
   missing: { number: number; slot: Slot }[];
-  lost: { number: number; slot: Slot; cause: string; measuredUsd: number }[];
-  lossesByTeam: Record<Slot['arm'], number>;
+  lost: {
+    number: number;
+    slot: Slot;
+    cause: string;
+    measuredUsd: number;
+    countedUsd: number;
+  }[];
+  /** Kept apart: no cost of a finished run has them inside. */
+  lossesByTeam: Record<Slot['arm'], Losses>;
   /** Ids of the rules in force at each stage, by project. */
   rules: Record<string, { build: string[]; final: string[] }>;
+}
+function lossesIn(state: State, arm: Slot['arm']): Losses {
+  const lost = state.places
+    .filter((p) => p.slot.arm === arm)
+    .flatMap((p) => p.lost);
+  return {
+    runs: lossesOf(state, arm),
+    measuredUsd: lost.reduce((usd, e) => usd + e.measuredUsd, 0),
+    countedUsd: lost.reduce((usd, e) => usd + e.countedUsd, 0),
+  };
 }
 const scores = z.strictObject({ build: score, final: score });
 
@@ -201,6 +226,7 @@ export async function datasetOf(
         await readJson(join(scoresPath(folder), `${twoDigits(number)}.json`)),
       ),
       measuredUsd: finished!.measuredUsd,
+      countedUsd: finished!.countedUsd,
       windows: last ? await windowsAfter(outDir, last) : undefined,
     });
   }
@@ -221,18 +247,19 @@ export async function datasetOf(
       finished ? [] : [{ number, slot }],
     ),
     lost: state.places.flatMap(({ number, slot, lost }) =>
-      lost.map(({ cause, measuredUsd }) => ({
+      lost.map(({ cause, measuredUsd, countedUsd }) => ({
         number,
         slot,
         cause,
         measuredUsd,
+        countedUsd,
       })),
     ),
     lossesByTeam: {
-      F: lossesOf(state, 'F'),
-      P: lossesOf(state, 'P'),
-      S: lossesOf(state, 'S'),
-      H: lossesOf(state, 'H'),
+      F: lossesIn(state, 'F'),
+      P: lossesIn(state, 'P'),
+      S: lossesIn(state, 'S'),
+      H: lossesIn(state, 'H'),
     },
   };
 }
@@ -264,6 +291,16 @@ export function parseFindings(value: unknown, key: ReadersKey): RunId[] {
   const confirmed = findingList.parse(value).filter((f) => f.confirmed);
   return [...new Set(confirmed.map((f) => f.system))].map((s) => key[s]!);
 }
+
+/** Who saw the result cannot change the findings: the first reading fixes them. */
+export const fixFindings = (c: Recorded, findings: unknown) =>
+  alone(c.folder, async () => {
+    const { findings: used } = await stateIn(c);
+    if (used === undefined)
+      await note(c.folder, { event: 'read', findings: hashOf(findings) });
+    else if (used !== hashOf(findings))
+      throw Error('value campaign: it was already read with other findings');
+  });
 
 const idOf = ({ project, arm, run }: Omit<Slot, 'block'>) =>
   `${project} ${arm} ${run}`;
@@ -301,6 +338,7 @@ export function readDataset(dataset: Dataset, findings: readonly RunId[]) {
   return {
     validity: validityOf(sorted),
     lossesByTeam: dataset.lossesByTeam,
+    findings,
     reading: readValue({
       records: runs.map((r) => r.record),
       scores: runs.map(({ record: { project, arm, run }, build, final }) => ({

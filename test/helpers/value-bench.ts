@@ -99,6 +99,7 @@ export async function realBench(prompts = SCRIPTS): Promise<RealBench> {
     cases,
     rules.filter(({ id }) => id !== 'R2'),
   );
+  const signed = await hashTree(sealed);
   const place = {
     repository,
     sealed,
@@ -143,8 +144,9 @@ export async function realBench(prompts = SCRIPTS): Promise<RealBench> {
       means: async (cli, token): Promise<Means> => ({
         adapter: cliAdapter(cli, token),
         prompts,
-        sealed: await hashTree(sealed),
+        sealed: signed,
       }),
+      sealed: () => Promise.resolve(signed),
     },
   };
 }
