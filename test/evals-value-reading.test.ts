@@ -51,6 +51,7 @@ function input(shape: Shape = {}): ValueInput {
           session,
           {
             ...session,
+            stage: 'change' as const,
             step: 'prepare' as const,
             model: 'sonnet' as const,
             cutByTime: shape.cut?.includes(arm) ?? false,
@@ -234,10 +235,10 @@ test('the printed sentences', () => {
     cost: { F: 0.1, S: 0.2 },
   });
   expect(reading.first.text).toBe(
-    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. F averages 60.0% and P 50.0%; F won 50 of 50 duels.",
+    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. F averages 60.00% and P 50.00%; F won 50 of 50 duels.",
   );
   expect(reading.second.text).toBe(
-    'Is it worth it? (F against S, with scripted coordination): better than Sonnet alone, at 50% of its cost. F averages 60.0% and S 50.0%; F won 50 of 50 duels.',
+    'Is it worth it? (F against S, with scripted coordination): better than Sonnet alone, at 50% of its cost. F averages 60.00% and S 50.00%; F won 50 of 50 duels.',
   );
 });
 
@@ -501,7 +502,7 @@ test('nothing is counted in silence', () => {
   );
   refuse(
     { records: [{ ...record!, sessions: [] }, ...value.records.slice(1)] },
-    'alpha F 1 has no session',
+    'alpha F 1 has no build session',
   );
   refuse(
     { records: [{ ...record!, project: 'gamma' }, ...value.records.slice(1)] },
@@ -516,6 +517,59 @@ test('nothing is counted in silence', () => {
     { rules: { ...value.rules, beta: { build: ['a', 'a'], final: ['a'] } } },
     'beta lists a rule twice',
   );
+});
+
+test('a record the runner could not have written is refused', () => {
+  const value = input();
+  const [record, ...others] = value.records;
+  const refuse = (broken: object, message: string) =>
+    expect(() =>
+      readValue({
+        ...value,
+        records: [{ ...record!, ...broken } as RunRecord, ...others],
+      }),
+    ).toThrow(message);
+  for (const stage of ['build', 'change'] as const)
+    refuse(
+      { sessions: record!.sessions.filter((s) => s.stage !== stage) },
+      `alpha F 1 has no ${stage} session`,
+    );
+  refuse({ run: 0 }, 'run');
+  refuse(
+    { sessions: record!.sessions.map((s) => ({ ...s, costUsd: -1 })) },
+    'costUsd',
+  );
+  const [one, ...rest] = value.scores;
+  const final = { ...one!.final, R0: 'false' } as unknown as Score;
+  expect(() =>
+    readValue({ ...value, scores: [{ ...one!, final }, ...rest] }),
+  ).toThrow('R0');
+});
+
+test('exactly 15 points of Sonnet share, in shares that do not end', () => {
+  const value = input();
+  let p = 0;
+  const records = value.records.map((r) =>
+    r.arm === 'F'
+      ? { ...r, sonnetShare: 2 / 3 }
+      : r.arm === 'P'
+        ? { ...r, sonnetShare: p++ === 0 ? 2 / 3 : 1 / 2 }
+        : r,
+  );
+  const reading = readValue({ ...value, records }).official;
+  expect(reading.first.moreSonnet).toBeNull();
+  expect(reading.teams.F.sonnetShare).toBeCloseTo(2 / 3, 12);
+  expect(reading.teams.S.sonnetShare).toBeNull();
+});
+
+test('an average is rounded half up from the whole count', () => {
+  // Exactly 56.625 in 100.
+  const rules: [number, number] = [50, 80];
+  const F: Obeyed = [
+    [28, 28, 28, 28, 28],
+    [46, 46, 46, 46, 45],
+  ];
+  expect(read({ rules, F }).first.text).toContain('F averages 56.63%');
 });
 
 test('sealed files match the fingerprints of the pre-registration', () => {

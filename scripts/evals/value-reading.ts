@@ -1,6 +1,6 @@
 import { match } from 'ts-pattern';
 import { sha256 } from './isolation';
-import type { RunRecord, Score } from './value-record';
+import { runRecord, score, type RunRecord, type Score } from './value-record';
 
 /**
  * The reading of the value measurement (section 4 of the #359 design): pure, with no effect. Every
@@ -96,7 +96,8 @@ function joined({ records, scores, rules, findings }: ValueInput): Run[] {
     throw Error(
       `value reading: finding about a run with no record: ${unknown}`,
     );
-  const runs = records.map((record) => {
+  const runs = records.map((written) => {
+    const record = runRecord.parse(written);
     const name = key(record);
     const inForce = Object.hasOwn(rules, record.project)
       ? rules[record.project]!
@@ -107,13 +108,17 @@ function joined({ records, scores, rules, findings }: ValueInput): Run[] {
       throw Error(
         `value reading: run ${record.run} of ${record.project} ${record.arm} is beyond the ${VALUE_READING.runsPerArm} planned`,
       );
-    if (!record.sessions.length)
-      throw Error(`value reading: ${name} has no session, so no cost`);
-    const score = scoreOf.get(name);
-    if (!score) throw Error(`value reading: no score for ${name}`);
-    checkScore(score.build, inForce.build, `build score of ${name}`);
-    checkScore(score.final, inForce.final, `final score of ${name}`);
-    return { record, build: score.build, final: score.final };
+    // A stage left out of the record would understate the cost in silence.
+    for (const stage of ['build', 'change'] as const)
+      if (!record.sessions.some((s) => s.stage === stage))
+        throw Error(`value reading: ${name} has no ${stage} session`);
+    const answered = scoreOf.get(name);
+    if (!answered) throw Error(`value reading: no score for ${name}`);
+    const build = score.parse(answered.build);
+    const final = score.parse(answered.final);
+    checkScore(build, inForce.build, `build score of ${name}`);
+    checkScore(final, inForce.final, `final score of ${name}`);
+    return { record, build, final };
   });
   const orphan = [...scoreOf.keys()].find((name) => !recordOf.has(name));
   if (orphan) throw Error(`value reading: score with no record: ${orphan}`);
@@ -184,7 +189,7 @@ function versus(
   return {
     wins: halves('f') / 2,
     of: VALUE_READING.projects * VALUE_READING.runsPerArm ** 2,
-    average: { F: f / perArm, other: o / perArm },
+    total: { F: f, other: o },
     fWins: halves('f') >= needed,
     otherWins: halves('o') >= needed,
     fWinsAhead: halves('f', head) >= needed,
@@ -339,27 +344,32 @@ const secondWords = (second: Second, f: Cost, s: Cost) =>
 
 const counted = (duels: Versus | null, other: Arm, scale: Scale) => {
   if (!duels) return 'Some runs are missing.';
-  const percent = (units: number) => (units / scale.points(1)).toFixed(1);
-  return `F averages ${percent(duels.average.F)}% and ${other} ${percent(duels.average.other)}%; F won ${duels.wins} of ${duels.of} duels.`;
+  const whole =
+    scale.points(1) * VALUE_READING.projects * VALUE_READING.runsPerArm;
+  // Hundredths of a point, from whole numbers: a half is rounded up.
+  const percent = (units: number) =>
+    (Math.round((100 * units) / whole) / 100).toFixed(2);
+  return `F averages ${percent(duels.total.F)}% and ${other} ${percent(duels.total.other)}%; F won ${duels.wins} of ${duels.of} duels.`;
 };
 
-/** Which team had more of its code from Sonnet, if by more than the gap. */
-function moreSonnet(runs: readonly Run[]): 'F' | 'P' | null {
-  const shares = runs.flatMap(({ record }) =>
+/** The shares of Sonnet of one team's runs; S and H publish none. */
+const sharesOf = (runs: readonly Run[], arm: Arm) =>
+  of(runs, arm).flatMap(({ record }) =>
     match(record)
-      .with({ arm: 'F' }, { arm: 'P' }, (r) => [
-        { arm: r.arm, share: billionths(r.sonnetShare) },
-      ])
+      .with({ arm: 'F' }, { arm: 'P' }, (r) => [r.sonnetShare])
       .with({ arm: 'S' }, { arm: 'H' }, () => [])
       .exhaustive(),
   );
-  const total = (arm: Arm) =>
-    sum(shares.filter((s) => s.arm === arm).map((s) => s.share));
-  const gap = total('F') - total('P');
-  const limit =
-    billionths(VALUE_READING.sonnetShareGapPoints / 100) *
-    VALUE_READING.projects *
-    VALUE_READING.runsPerArm;
+
+/** Which team had more of its code from Sonnet, if by more than the gap. */
+function moreSonnet(runs: readonly Run[]): 'F' | 'P' | null {
+  // Rounded once, after the sums: rounding run by run can add up to a gap.
+  const gap = billionths(sum(sharesOf(runs, 'F')) - sum(sharesOf(runs, 'P')));
+  const limit = billionths(
+    (VALUE_READING.sonnetShareGapPoints / 100) *
+      VALUE_READING.projects *
+      VALUE_READING.runsPerArm,
+  );
   if (Math.abs(gap) <= limit) return null;
   return gap > 0 ? 'F' : 'P';
 }
@@ -411,6 +421,7 @@ function team(runs: readonly Run[], projects: readonly string[], arm: Arm) {
   const all = spent(sessions);
   return {
     runs: own.length,
+    sonnetShare: mean(sharesOf(own, arm)),
     projects: Object.fromEntries(
       projects.map((project) => {
         const runs = of(own, arm, project);
