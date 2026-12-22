@@ -23,6 +23,7 @@ import {
   settle,
   writableIn,
 } from './value-files';
+import { frameworkItems } from './value-items';
 import { planTasks } from './value-plan';
 import type { Prompts, StagePrompts } from './value-prompts';
 import { runRecord, type RunRecord } from './value-record';
@@ -295,15 +296,37 @@ function workOf({ arm, prompts }: RunInput, run: OpenRun): Work {
         measures: async () => ({ sonnetShare: await sonnetShare(run.copies) }),
       };
     })
+    .with('F', () => {
+      const outcomes: Outcomes = new Map();
+      const items = frameworkItems(run, () => prompts.F[run.stage].work);
+      return {
+        async stage(stage: Stage) {
+          await plannedStage(run, prompts.F[stage], items, outcomes);
+          await items.verifyChanges();
+        },
+        measures: async () => ({
+          sonnetShare: await sonnetShare(run.copies),
+          verifyDone: items.verifyDone,
+          missingUses: items.missingUses,
+        }),
+      };
+    })
     .exhaustive();
 }
+
+const NO_MEASURES: Record<keyof Prompts, object> = {
+  S: {},
+  H: {},
+  P: { sonnetShare: 0 },
+  F: { sonnetShare: 0, verifyDone: false, missingUses: 0 },
+};
 
 export async function runProject(input: RunInput): Promise<RunResult> {
   const { arm, project, run: number, documents, starters, outDir } = input;
   const recordOf = (sessions: Session[], measures: object) =>
     runRecord.parse({ arm, project, run: number, sessions, ...measures });
   // What is wrong with the run is known before it is paid for.
-  recordOf([], arm === 'P' ? { sonnetShare: 0 } : {});
+  recordOf([], NO_MEASURES[arm]);
   // Never over the evidence of another run.
   await mkdir(outDir);
   const workspace = await createAttemptWorkspace(
