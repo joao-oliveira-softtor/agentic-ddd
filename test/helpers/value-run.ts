@@ -13,7 +13,7 @@ import {
   type Usage,
 } from '../../scripts/evals/contracts';
 import { loadPricing } from '../../scripts/evals/pricing';
-import { PROVISIONAL_PROMPTS } from '../../scripts/evals/value-prompts';
+import { PROMPTS } from '../../scripts/evals/value-prompts';
 import {
   runProject,
   type RunInput,
@@ -101,7 +101,7 @@ export async function openStand(): Promise<Stand> {
         documents,
         starters,
         adapter,
-        prompts: PROVISIONAL_PROMPTS,
+        prompts: PROMPTS,
         pricing,
         outsideFailure: () => Promise.resolve(null),
         signal: new AbortController().signal,
