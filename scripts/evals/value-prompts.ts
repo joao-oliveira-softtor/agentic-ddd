@@ -99,7 +99,7 @@ const CODE = `How to write the code:
 const LEAVE =
   'Declare shapes, types and field validation; leave the other rules to Haiku.';
 const redo = (unit: string, name: string) =>
-  `A finished ${unit} runs again only if \`work/redo.txt\` names it, even when its file was altered. Write there one full name per line, such as \`${name}\`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished ${unit} runs again without being listed.`;
+  `A finished ${unit} runs again only if \`work/redo.txt\` names it, even when its file was altered. Write there one full name per line, such as \`${name}\`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished ${unit}, or one whose check no longer passes, runs again without being listed.`;
 const REDO_TASK = redo('task', '01-name');
 const REDO_ITEM = redo('item', 'method:Name.action');
 
@@ -372,7 +372,7 @@ The existing tests may share the mistakes of the code. Passing tests do not prov
 - Haiku receives the whole text of the task file, which may have at most 100 KiB. It can read the project, and can write only under \`src/\`, except \`src/contract.ts\`. It remembers nothing of earlier attempts.
 - Tasks run in the order of their names, but never before those in their \`depends:\` line (full names separated by commas, or \`none\`). If one stays unfinished, whatever depends on it does not run. A name that no file has, or two tasks that wait for each other, never run.
 - After each session a script runs the typecheck of the **whole project**, then the command in the \`check:\` line of the task, at the root of a copy of the project, without network, for at most 2 minutes. The script runs the tasks: do not start Haiku yourself.
-- \`work/results.md\` says how each task ended. "Finished" means only that its check passed at that moment: a later task may have broken it.
+- \`work/results.md\` says how each task ended. "Finished" means only that its check passes.
 - Haiku's sessions come after you in this same stage. Leave them time.
 
 ## What to do
@@ -553,7 +553,7 @@ The existing tests may share the mistakes of the code, or still state an old rul
 - Haiku receives the whole text of the task file, which may have at most 100 KiB. It can read the project, and can write only under \`src/\`, except \`src/contract.ts\`. It remembers nothing of earlier attempts.
 - Tasks run in the order of their names, but never before those in their \`depends:\` line (full names separated by commas, or \`none\`). If one stays unfinished, whatever depends on it does not run. A name that no file has, or two tasks that wait for each other, never run.
 - After each session a script runs the typecheck of the **whole project**, then the command in the \`check:\` line of the task, at the root of a copy of the project, without network, for at most 2 minutes. The script runs the tasks: do not start Haiku yourself.
-- \`work/results.md\` says how each task ended. "Finished" means only that its check passed when it ran: another task may have broken it since.
+- \`work/results.md\` says how each task ended. "Finished" means only that its check passes.
 - Haiku's sessions come after you in this same stage. Leave them time.
 
 ## What to do

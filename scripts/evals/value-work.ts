@@ -16,6 +16,8 @@ export interface Task {
   dependsOn: readonly string[];
   /** Nothing is left to do in it, unless the list to redo names it. */
   finished: boolean;
+  /** What the check of a task that was finished says now, when it fails. */
+  broken?: string;
 }
 export type Outcome =
   | { finished: true }
@@ -31,8 +33,11 @@ export interface TaskList {
   problem?: string;
 }
 export interface Tasks {
-  /** Read again before each pass, because the second look may change them. */
-  list(outcomes: Outcomes): Promise<TaskList>;
+  /**
+   * Read again before each pass, because the second look may change them, and later work may break a
+   * finished one. With `only`, no other finished task has to be checked again.
+   */
+  list(outcomes: Outcomes, only?: string): Promise<TaskList>;
   /** A session, its check and, if that fails, one correction. */
   attempt(id: string, step: WorkStep): Promise<Outcome>;
 }
@@ -143,6 +148,14 @@ async function pass(
     log,
   );
   let pending = all.filter((t) => !t.finished || again.includes(t.id));
+  // It was finished, and nobody lists it: only its check says that it must run.
+  const isBroken = (id: string) =>
+    outcomes.get(id)?.finished === true && !again.includes(id);
+  /** Whether the repair of another task was enough. */
+  const passesAgain = async (id: string) => {
+    const now = await tasks.list(outcomes, id);
+    return !now.problem && now.tasks.some((t) => t.id === id && t.finished);
+  };
   const isPending = (id: string) => pending.some((t) => t.id === id);
   // A finished task counts also when the plan no longer has it.
   const ready = new Set(
@@ -157,21 +170,31 @@ async function pass(
       pending.find((t) => !t.dependsOn.some(isPending)) ?? pending[0]!;
     pending = pending.filter((t) => t !== task);
     const missing = task.dependsOn.filter((id) => !ready.has(id));
-    const outcome = missing.length
+    const broken = isBroken(task.id);
+    const outcome: Outcome = missing.length
       ? waits(missing)
-      : await tasks.attempt(task.id, step);
+      : broken && (await passesAgain(task.id))
+        ? { finished: true }
+        : await tasks.attempt(task.id, step);
     if (outcome.finished) ready.add(task.id);
-    outcomes.set(task.id, outcome);
+    // One that broke and waits is judged again by its check in the next pass.
+    if (!broken || !missing.length) outcomes.set(task.id, outcome);
     await log({ id: task.id, dependsOn: task.dependsOn, ...outcome });
   }
 }
 
-function resultLines({ id, finished }: Task, outcome: Outcome | undefined) {
+function resultLines(
+  { id, finished, broken }: Task,
+  outcome: Outcome | undefined,
+) {
   if (finished) return [`## ${id}: finished`, ''];
   const { why, detail = '' } =
     outcome?.finished === false
       ? outcome
-      : { why: 'it was finished, and work done after it broke it' };
+      : {
+          why: 'it was finished, and work done after it broke it',
+          detail: broken,
+        };
   return [`## ${id}: unfinished (${why})`, '', clip(detail), ''];
 }
 

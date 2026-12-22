@@ -98,20 +98,48 @@ async function attempt(
   }
 }
 
+/** What Bun prints when a test file, or something it imports, does not load. */
+const NOT_LOADED = 'Unhandled error between tests';
+
+/**
+ * The checks of finished tasks, again, as `status` does in F: later work may have broken them. Without the
+ * typecheck, which would give one error of type to every task. A check that is cut by time or does not load
+ * says nothing of its task, and the last result stays; F does the same.
+ */
+async function checkAgain(run: Run, tasks: readonly Planned[]) {
+  const broken = new Map<string, string>();
+  let problem: string | undefined;
+  for (const { id, check } of tasks) {
+    if (!check) continue;
+    const result = await run.command(`${id}-again`, ['sh', '-ec', check]);
+    const { passed, output } = verdictOf([result]);
+    if (passed || result.transport !== 'finished') continue;
+    if (output.includes(NOT_LOADED)) problem ??= `${id}:\n${output}`;
+    else broken.set(id, output);
+  }
+  return { broken, problem };
+}
+
 export function planTasks(run: Run, workPrompt: () => string): Tasks {
   let plan: Planned[] = [];
   return {
-    async list(outcomes) {
+    async list(outcomes, only) {
       plan = await readPlan(run.root, outcomes);
+      const wasFinished = (id: string) => outcomes.get(id)?.finished === true;
+      const { broken, problem } = await checkAgain(
+        run,
+        plan.filter(({ id }) => wasFinished(id) && (!only || id === only)),
+      );
       return {
         tasks: plan.map(({ id, dependsOn }) => ({
           id,
           dependsOn,
-          finished: outcomes.get(id)?.finished === true,
+          finished: wasFinished(id) && !broken.has(id),
+          broken: broken.get(id),
         })),
-        ...(plan.length
-          ? {}
-          : { problem: 'There is no file with a name like work/01-name.md.' }),
+        problem: plan.length
+          ? problem
+          : 'There is no file with a name like work/01-name.md.',
       };
     },
     attempt: (id, step) =>
