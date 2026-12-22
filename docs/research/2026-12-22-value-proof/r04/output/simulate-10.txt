@@ -1,0 +1,6 @@
+20000 campaigns per cell; the standard error of a rate is at most 0.35 points
+
+10. gain 0, one team swings 18 and the other 6
+                                                   37+g sw.duel+g   sw.duel
+   F 18, P 6                                       2.88      2.82      5.20
+   F 6, P 18                                       2.85      2.74      4.98

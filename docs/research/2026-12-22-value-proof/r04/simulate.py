@@ -1,4 +1,4 @@
-"""Simulated campaigns. Run one part at a time: python simulate.py <part, 1 to 8> [campaigns per cell]
+"""Simulated campaigns. Run one part at a time: python simulate.py <part, 1 to 10> [campaigns per cell]
 
 P averages 60 points, the noise is normal, a score is rounded to a whole rule out of 50 (2 points)
 and kept between 0 and 100. Every cell has its own generator, seeded with (378, part, cell).
@@ -281,6 +281,44 @@ def collapses():
     line("", measure(outcomes, gain=15, swing=12, collapse=0.1))
 
 
+def lost_runs():
+    """Teams equal, but 3 runs in 10 fall in a bad moment (-25). A run lost there is done again, at a normal one."""
+    head(
+        "9. gain 0, swing 12: bad moments, and how many of those runs are lost and repeated",
+        ["37+g", "sw.duel+g", "sw.duel"],
+    )
+
+    def lost(of_f, of_p):
+        def effect(orders, rng):
+            bad = rng.random((len(orders), 10, 2)) < 0.3
+            repeated = rng.random(bad.shape) < np.array([of_f, of_p])
+            return -25 * (bad & ~repeated)
+
+        return effect
+
+    def outcomes(f, p, swap):
+        duel = p_blocks_duels(f, p, swap, ALL_SWAPS) <= ALPHA
+        return first_sentence(f, p)[0], gates(f, p) & duel, duel
+
+    for of_f, of_p in ((0.2, 0.2), (0.6, 0.6), (0.6, 0.2)):
+        line(
+            f"F {of_f:.0%}, P {of_p:.0%}",
+            measure(outcomes, gain=0, swing=12, effect=lost(of_f, of_p)),
+        )
+
+
+def spread():
+    """Same average, different swing: the count of duels sees more than averages (Hart, 2001)."""
+    head("10. gain 0, one team swings 18 and the other 6", ["37+g", "sw.duel+g", "sw.duel"])
+
+    def outcomes(f, p, swap):
+        duel = p_blocks_duels(f, p, swap, ALL_SWAPS) <= ALPHA
+        return first_sentence(f, p)[0], gates(f, p) & duel, duel
+
+    for name, swing in (("F 18, P 6", (18, 6)), ("F 6, P 18", (6, 18))):
+        line(name, measure(outcomes, gain=0, swing=np.array(swing)))
+
+
 if __name__ == "__main__":
     print(f"{N} campaigns per cell; the standard error of a rate is at most {50 / np.sqrt(N):.2f} points")
     PARTS = {
@@ -292,5 +330,7 @@ if __name__ == "__main__":
         6: each_project,
         7: smallest_gain,
         8: collapses,
+        9: lost_runs,
+        10: spread,
     }
     PARTS[PART]()
