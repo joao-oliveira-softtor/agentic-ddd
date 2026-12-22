@@ -6,7 +6,7 @@ Part of #359. Revision read: `cb765da`. Sources read on 2026-12-22. Each importa
 
 Which of finite enumeration in TypeScript, Z3 and Lean can prove which kind of property, at what price?
 
-- **Default: enumeration in TypeScript**, because it runs the real code and adds nothing to install. Alone, it showed that the property of the reader is false and found the cause of #283. It proves only the cases it lists.
+- **Default: enumeration in TypeScript**, because it runs the real code and adds nothing to install. Alone, it showed that the property of the reader is false and exactly when #283 happens. It proves only the cases it lists.
 - **Z3, outside the CI, when numbers have no small limit.** It found how wrong the reader can be: "worth it" with F almost 25 points below S. The plain enumeration used here stopped at 21.
 - **Lean: not now.** It proved what we asked, for lists and histories of any length, but the two properties of the framework that mattered were settled by enumeration in seconds.
 
@@ -105,7 +105,7 @@ cvc5, a second solver, agrees with all of them except `c3`, where its 60 s ran o
 
 **The corrected version.** Both uses of the count also need F to average less than 10 points below S. "Worth it" then becomes "not shown", and "not worth it" loses the words "but cheaper, and less than 10 points worse".
 
-- It holds by the added condition alone, so the proof is trivial (`corrected_holds`, `c6`). I say so because "proved" could sound like more.
+- It holds by the added condition alone, so the proof is trivial (`corrected_holds` and `c6`, for "worth it"; the other use holds the same way). I say so because "proved" could sound like more.
 - For "worth it", it is the smallest correction: any other rule that is stricter than today's and has the property says "worth it" only where this one does (Lean `corrected_is_the_weakest`).
 - It does not kill the answer: "worth it" with F below S is still possible (`c7`).
 - Over `readValue`, in 4,000 seeded cases, it changes 19 of the 438 "worth it" and 6 of the 309 "but cheaper".
@@ -122,7 +122,7 @@ Real functions of `src/compiler`, by `framework.ts` and `roundtrip.ts`. "True" a
 | 2 | A change in the text reaches the code | **False**: rename and retype a field of a `value`; the gate sees nothing, and `generate` says "nothing to generate" | the same | none |
 | 3 | An item is `done` only with everything it depends on `done`; the waves list each pending item once, after its dependencies | **True** in all 543 graphs of 4 entities, with every set of finished items (8,688 projects); for any size, hypothesis | enumeration of small graphs | none: runs `evaluateStatus` and `waves` |
 | 4 | `done` means some test passed | **False** for an item with nothing to cover: `done` with 0 tests | enumeration | none |
-| 5 | `done` speaks of the current rule | **False** for `status` and `next`: "at most 3" becomes "at most 5", same ID, still `done`. While an open proposal covers the rule it goes back to `implemented`; `verify --item` compares the hash (by reading) | enumeration | none |
+| 5 | `done` speaks of the current rule | **False** for `status` and `next`: "at most 3" becomes "at most 5", same ID, still `done`. An open proposal that covers the rule takes it back to `implemented`, until a test covers the criterion of the proposal; `verify --item` compares the hash (by reading) | enumeration | none |
 | 6 | `verify` `done` means the rule is checked | **False** (#274). Executed here: the decision of the gate. Given "every test still passes with the body removed", it says `done` with a warning. That result was given by hand, not measured | mutation. It is a test and cannot be a proof | does not apply |
 | 7 | That check is silent only if a test failed without the rule, or the kind of rule is out of its reach (#317) | **True** for the 13 outcomes; that each outcome is classified right is not covered | enumeration, kept complete by the type checker | small: the decision only, not the run |
 | 8 | A body calls only what its `uses` lists | **False** (#355; not executed again) | static analysis of the calls | medium: a call through a variable or `any` escapes |
@@ -145,7 +145,7 @@ Row 2 needs care: ADR-0012 (D4) already says that parameters and value fields ar
 
 ## Limits
 
-- Z3's `unsat` has no certificate here. cvc5 confirmed `a5`, `b1`, `b2`, `c1b`, `c5`, `c6`, `e2` and `e4`. It could not decide `a1`, which Lean proves, nor `c3`, which the reviewer's enumeration confirms.
+- Z3's `unsat` has no certificate here. cvc5 confirmed `a5`, `b1`, `b2`, `c1b`, `c5`, `c6`, `e2` and `e4`. It could not decide `a1`, which Lean proves, nor `c3`. In this repository `c3` rests on Z3 alone; the reviewer's enumeration, not included, agrees.
 - The proofs are about models written by hand. A wrong copy of rule 3 would prove something else; the replay and the 4,000 cases lower that risk and do not remove it.
 - Lean's `grind` and `omega` build proofs that the kernel checks. `#print axioms` shows only `propext`, `Classical.choice` and `Quot.sound`.
 - Everything ran on one Linux machine. Bun was 1.5.0, and the CI uses 1.4.4. The scripts are not in the CI.
