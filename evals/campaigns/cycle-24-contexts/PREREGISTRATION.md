@@ -65,7 +65,7 @@ An attempt is **accepted** when the framework's gates, the model's own tests and
 - Two comparisons of those states: boundary (F1, F2) against local (L1, L2) within each use case, and desk against delivery. Descriptive only.
 - Input tokens of each accepted attempt (uncached input + cache write + cache read). No threshold.
 - Turns, corrections, timeouts, and cost per accepted item (`evals/pricing.json`, labelled `derived`). The cost compared is the `cheap` figure: it prices the CLI's auxiliary calls at the lower price tier.
-- The raw result (name and status) of every judge case of every attempt of the two use cases.
+- The raw result (name and status) of every judge case of every attempt of the two use cases; `null` when the judge did not run or its run was discarded.
 
 **The four rule states.** A rule is **correct** or **wrong** only when the judge's base case that saves the loan passed on that first attempt. **Blocked**: the model answered `blocked`. Otherwise it is **unmeasured**, counted by reason: `baseCaseFailed`, `timeout`, or `judgeDidNotRun`. What this means:
 
@@ -74,7 +74,7 @@ An attempt is **accepted** when the framework's gates, the model's own tests and
 - Unmeasured means neither correct nor wrong. Read the raw judge cases next to it.
 - `blocked` is counted apart. On the delivery, obeying the brief ("Compose only the dependencies listed in `uses`/`Dependencies`") is not a mistake.
 
-A row whose audit was refused (a change outside the item) keeps its states and is marked `auditClean: false`; the attempt stays refused in acceptance. The two descriptive comparisons count those rows too, so they can show `correct` where acceptance counts none.
+A row whose audit was refused (a change outside the item) keeps its states and is marked `auditClean: false` (`null` for an item never attempted); the attempt stays refused in acceptance. The two descriptive comparisons count those rows too, so they can show `correct` where acceptance counts none.
 
 A judge that was started and then killed at its 120 s limit is counted as `judgeDidNotRun`.
 
