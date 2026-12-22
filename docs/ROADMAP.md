@@ -79,9 +79,13 @@ A #69 (servidor MCP remoto) e o épico #70 não entram nesta versão e seguem ab
 
 [Release](releases/0.8.2.md) e [changelog](../CHANGELOG.md). Corrige o processo que ignora `SIGHUP`, `SIGINT` ou `SIGTERM` (como sob `nohup`) e passava a morrer por esse sinal com um comando do `verify` ou do bundle rodando ([#287](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/287)). Medido só no Linux; o macOS não foi medido.
 
-## Na `main`, sem versão — Operator como caixa de ferramentas
+## v0.9.0 — Provar
 
-Frente [#294](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/294) ([#295](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/295) e [#296](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/296)), ainda sem versão, tag ou publicação no npm. Com `useCaseTools: true` em `AgenticHttpModule.forRoot`, o Runtime MCP lista uma ferramenta `<operator>__<use_case>` por caso de uso, ao lado da ferramenta que recebe mensagem, que não muda ([ADR-0015](adr/ADR-0015.md)). O modelo do chat escolhe o caso de uso; a aplicação confere a permissão do token por operator, a lista de operators permitidos, a aprovação e o prazo `timeoutMs` de cada chamada. `bun run orders:mcp` serve o Runtime MCP de `examples/orders` em loopback, com um emissor de token local que só existe enquanto o script roda ([demo](mcp-remote-demo.md#orders-over-the-runtime-mcp-ordersmcp)).
+[Release](releases/0.9.0.md) e [changelog](../CHANGELOG.md). Entrega o aviso do `verify <NNNN>` quando nenhum teste de uma regra falha com o corpo dela removido ([#274](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/274), [ADR-0016](adr/ADR-0016.md)), o `AbortSignal` no `LlmPort` ([#208](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/208)), as ferramentas por caso de uso (abaixo) e duas medições com modelos reais: no [ciclo 23](superpowers/validation/2026-12-22-cycle-23/RESULT.md) a leitura foi `no-change` (Haiku com o pacote compilado: 0 de 8 itens aceitos; a falta de dados no pacote é a [#351](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/351), para depois da 0.9.0) e no [ciclo 24](superpowers/validation/2026-12-22-cycle-24/RESULT.md) foi `implements`, item a item, com os vizinhos prontos, num projeto pequeno com três contextos. Os limites conhecidos estão nas [notas](releases/0.9.0.md).
+
+### Operator como caixa de ferramentas
+
+Frente [#294](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/294) ([#295](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/295) e [#296](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/296)). Com `useCaseTools: true` em `AgenticHttpModule.forRoot`, o Runtime MCP lista uma ferramenta `<operator>__<use_case>` por caso de uso, ao lado da ferramenta que recebe mensagem, que não muda ([ADR-0015](adr/ADR-0015.md)). O modelo do chat escolhe o caso de uso; a aplicação confere a permissão do token por operator, a lista de operators permitidos, a aprovação e o prazo `timeoutMs` de cada chamada. `bun run orders:mcp` serve o Runtime MCP de `examples/orders` em loopback, com um emissor de token local que só existe enquanto o script roda ([demo](mcp-remote-demo.md#orders-over-the-runtime-mcp-ordersmcp)).
 
 Prova do chat na `main` em 2026-12-10: o Claude Code criou e confirmou um pedido pelas ferramentas por caso de uso, e o cancelamento foi recusado pela porta de aprovação padrão. A prova não mostra um login real, só que o servidor aceita o token com a permissão e recusa o que não a tem.
 
@@ -136,9 +140,9 @@ As etapas 1 a 6 estão entregues (a 2 no [ADR-0010](adr/ADR-0010.md), a 3 no [AD
 
 A régua, decidida em 2026-12-09, é provar antes de ampliar.
 
-1. Medir se um modelo barato (Haiku) implementa a partir das specs: primeiro num contexto ([#207](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/207); o pré-registro aguarda a aprovação do dono para os limites e o orçamento), depois num projeto complexo de benchmark, que ainda não tem issue.
-2. `verify` conferir que o teste checa a regra, e não só que a declara ([#274](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/274)).
-3. Concluir a PR [#211](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/211).
+1. **Feito na 0.9.0.** Medir se um modelo barato (Haiku) implementa a partir das specs ([#207](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/207)): com o pacote compilado de um contexto, 0 de 8 itens aceitos (`no-change`, [ciclo 23](superpowers/validation/2026-12-22-cycle-23/RESULT.md)); item a item num projeto com três contextos, com os vizinhos prontos, `implements` ([ciclo 24](superpowers/validation/2026-12-22-cycle-24/RESULT.md)).
+2. **Feito na 0.9.0, como aviso.** `verify` conferir que o teste checa a regra, e não só que a declara ([#274](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/274)): o `verify <NNNN>` avisa sem mudar o status; transformar em gate é a [#317](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/317).
+3. **Feito na 0.9.0.** Concluir a PR [#211](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/211): o `LlmPort` recebe o `AbortSignal` do prazo do run.
 
 Depois: ligar contextos e pôr o grafo no pacote, e medir de novo para ver o que o grafo acrescenta; as falhas da linguagem; o operator como skill e como agente. Mais tarde: o operator com LLM próprio (os Planos 7 e 8, [#7](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/7) e [#8](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/8), e [#10](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/10)), que deixam de ser a próxima frente.
 

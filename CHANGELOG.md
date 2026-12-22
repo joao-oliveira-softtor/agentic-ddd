@@ -2,12 +2,17 @@
 
 ## [Não lançado]
 
+## [0.9.0] — 2026-12-22
+
 - **`verify <NNNN>` warns when no covering test fails with the rule's body removed (#274, ADR-0016):** for each rule of the proposal (`invariant:`, `method:`, `usecase:`), `verify` runs the covering tests again with the rule's body emptied in memory and warns in G4 when they all still pass (`verify.rule-not-exercised`). When it could not check a rule, it warns and says what was not checked: `verify.rule-mutant-not-applied` (no covering test loaded the rule's code in the test process), `verify.rule-body-not-found`, `verify.rule-exercise-unsupported` (`verify.test` is not a direct `bun test`, its covering tests cannot be run alone, or the rules are operators or value objects, with no body: one warning per run lists their ids) and `verify.rule-not-checked` (timeout, crash, no result, time budget spent, failing base run or an error of the check). The status of `verify` does not change: a project that was `done` stays `done`, and nothing fails. The check has a total budget of 10 s for all the mutant runs of one `verify`; the rules it did not reach warn. `verify --item` does not change. A gate that fails on it is a separate decision.
 - `LlmPort.complete` takes an optional `AbortSignal` as its second parameter, and the run aborts it when the run deadline is reached, so a provider call no longer keeps going after a `timeout`. Adapters that ignore the signal keep working, and a deadline that wins over a rejecting call still ends the run as `timeout`, not `provider_error`. The approval shares that deadline: an `ApprovalPort` that rejects once the deadline is reached now also ends the run as `timeout` instead of `approval_error` (#208).
 - The `declared Order: four waves…` test in `src/cli/declaration-first.test.ts` has a 300 s timeout instead of 120 s: it timed out on a slow `ci` runner where it takes 16% to 18% of the suite (#305).
 - **The Runtime MCP can expose each operator use-case as its own tool (#295, ADR-0015):** `useCaseTools: true` in `AgenticHttpModule.forRoot` lists a tool `<operator>__<use_case>` per use-case, with the same allowlist and the same `operator:run:<name>[:<module>]` permission as the message tool. The limit is the operator's `limits.timeoutMs` per call (`maxSteps` does not apply); a timeout answers "outcome unknown", so check before retrying. A tool name outside `^[A-Za-z0-9_-]{1,128}$`, a name collision or a non-object input stops the app at startup with `config.mcp-tool-invalid`, and fails the request with the generic error afterwards. In the loop too, only a literal `true` from the `ApprovalPort` approves and the run trace records that boolean; a port that returns a boolean, as its type says, sees no change. Otherwise nothing changes with the option off.
 - `bun run orders:mcp` serves the orders Runtime MCP with the use-case tools on and a local token issuer, for a chat client such as Claude Code (#296).
 - Seven CLI tests that could exceed bun's default 5 s limit on the Windows CI job, inside the `verify 0001` step, have the 30 s `CLI_TEST_TIMEOUT_MS` their neighbours already have: three in `src/cli/coordination.test.ts` and four in `src/cli/verify.test.ts` (#289).
+- Two pre-registered measurements with real models, with their limits in the result files: a Compiled bundle given to Haiku read `no-change`, 0 of 8 items accepted ([cycle 23](docs/superpowers/validation/2026-12-22-cycle-23/RESULT.md), #351); item by item in a project with three contexts, with the neighbours ready, Haiku read `implements` ([cycle 24](docs/superpowers/validation/2026-12-22-cycle-24/RESULT.md), #355).
+
+See [docs/releases/0.9.0.md](docs/releases/0.9.0.md).
 
 ## [0.8.2] — 2026-12-10
 
@@ -313,3 +318,4 @@ Veja [demonstração e validação](docs/releases/0.1.0.md) e [roadmap](docs/ROA
 [0.8.0]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.0
 [0.8.1]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.1
 [0.8.2]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.8.2
+[0.9.0]: https://github.com/joao-oliveira-softtor/agentic-ddd/releases/tag/v0.9.0
