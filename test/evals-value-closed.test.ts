@@ -478,11 +478,19 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
         : project === 'p1'
           ? ['A', 'A B', 'A B', 'A B C'][run - 1]
           : ['', 'NEW', '', 'A'][run - 1];
+    const window = (utilization: number) => ({ utilization, resetsAt: 1 });
+    const week = JSON.stringify({
+      type: 'rate_limit_event',
+      rate_limit_info: {
+        unifiedWindows: { five_hour: window(0.9), seven_day: window(0.42) },
+      },
+    });
     const runs: Runs = (slot, number, attempt) => ({
       files: { 'src/app.ts': `wrong: ${wrongOf(slot)}\n` },
       costs: slot.arm === 'H' ? [0.25, 0.75] : [1, slot.run],
       outside: number === 4 && attempt === 1 ? 'service error: 500' : undefined,
       cut: number === 5,
+      log: number === 6 ? week : undefined,
     });
     const c = await played(runs, schedule);
     expect(await c.all()).toBe('complete');
@@ -528,10 +536,32 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
       '- p2: of its 6 rules, every run missed 0.',
       'Spent: US$ 36.00, with 1 lost runs inside. Missing: none.',
       '| 5. p1 P 2 | at least US$ 3.00 | 0.03 | - |',
+      '| 6. p2 P 2 | US$ 3.00 | 0.03 | 42% |',
+      '| H change prepare (haiku) | 2 | US$ 0.75 | 1.0 |',
+      'they are P times 1.11, the distance',
       'About US$ 122.50 for the 40 runs; from US$ 74.29',
     ])
       expect(text).toContain(line);
     expect(text).toMatch(/p2: P averages 91\.7%, outside the target/);
+    // The limits themselves are inside.
+    const target = (average: number, swing: number) =>
+      pilotText({
+        ...report,
+        projects: { p1: { ...p1!, P: { ...p1!.P, average, swing } } },
+      });
+    expect(target(40, 12)).toContain('inside the target');
+    expect(target(40, 12)).toContain('within the 12');
+    expect(target(70, 12.1)).toContain('inside the target');
+    expect(target(70, 12.1)).toContain('more than the 12');
+    expect(target(39.9, 0)).toContain('outside the target');
+  });
+  test('two runs are enough for a swing', async () => {
+    const c = await played(system, schedule);
+    await c.conduct(system, { stopping: () => c.played.length > 4 });
+    await endCampaign(c.judging, 'enough');
+    await judgeCampaign(c.judging);
+    const { projects } = pilotReport(await c.dataset('pilot'));
+    expect([projects.p1!.P.swing, projects.p2!.P.swing]).toEqual([0, null]);
   });
   test('says what it cannot say', async () => {
     const c = await played(system, schedule);
