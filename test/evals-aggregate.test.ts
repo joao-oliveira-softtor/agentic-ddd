@@ -1176,3 +1176,126 @@ test('an index without incidents gives an aggregate without the field', async ()
   const f = await campaign(1);
   expect(await aggregateCampaign(f.path)).not.toHaveProperty('incidents');
 });
+
+test('biblioteca: the aggregate gains its block and reading.json; other benchmarks do not', async () => {
+  const f = await campaign();
+  const plain = await aggregateCampaign(f.path);
+  expect(plain.configurations[0]).not.toHaveProperty('biblioteca');
+  expect(plain.groups[0]).not.toHaveProperty('biblioteca');
+  const manifest = {
+    ...(await Bun.file(join(f.root, 'manifest.json')).json()),
+    benchmark: 'biblioteca',
+  };
+  await writeFile(join(f.root, 'manifest.json'), JSON.stringify(manifest));
+  const manifestHash = sha256(await readFile(join(f.root, 'manifest.json')));
+  for (const slot of f.index.runs) slot.manifest.sha256 = manifestHash;
+  for (const repetition of [1, 2, 3])
+    await mutate(
+      f,
+      (r) => {
+        r.manifest = manifest;
+        r.manifestSha256 = sha256(stableStringify(manifest));
+        r.benchmarks[0]!.items = TUTORIALS.biblioteca.items.map((i) => ({
+          item: i.id,
+          specHash: 'a'.repeat(64),
+          state: 'not_run',
+          reason: null,
+          attempts: [],
+        }));
+      },
+      repetition,
+    );
+  const aggregate = await aggregateCampaign(f.path);
+  for (const summary of [aggregate.configurations[0]!, aggregate.groups[0]!])
+    expect(summary.biblioteca?.rules).toHaveLength(6);
+  const out = join(f.root, 'aggregate');
+  const log = spyOn(console, 'log');
+  try {
+    expect(await main(['--campaign', f.path, '--out', out])).toBe(0);
+    expect(log.mock.calls).toEqual([
+      ['Leitura da biblioteca: inconclusive (reading.json)'],
+    ]);
+  } finally {
+    log.mockRestore();
+  }
+  expect(await Bun.file(join(out, 'reading.json')).json()).toMatchObject({
+    outcome: 'inconclusive',
+  });
+  // One accepted attempt: acceptance, tokens and price reach the block from the report.
+  const historical = (await Bun.file(
+    join(
+      import.meta.dir,
+      '../docs/superpowers/validation/2026-10-09-plan6/reference/report.json',
+    ),
+  ).json()) as EvalReport;
+  const byModel = {
+    'claude-sonnet-5-5': {
+      uncachedInputTokens: 0,
+      cacheWriteInputTokens: 0,
+      cacheReadInputTokens: 1_000_000,
+      outputTokens: 100_000,
+    },
+  };
+  const withAttempt = async (usage: Partial<Usage>, auditOk = true) => {
+    await mutate(f, (r) => {
+      const item = r.benchmarks[0]!.items.find(
+        (i) => i.item === 'entity:Socio',
+      )!;
+      const attempt = structuredClone(
+        historical.benchmarks[0]!.items[0]!.attempts[0]!,
+      );
+      attempt.handoff = {
+        ...attempt.handoff,
+        item: item.item,
+        specHash: item.specHash!,
+        criteria: [],
+      };
+      attempt.verification!.itemReport = {
+        ...attempt.verification!.itemReport!,
+        item: item.item,
+      };
+      attempt.execution.usage = { ...attempt.execution.usage, ...usage };
+      attempt.audit = { ...attempt.audit!, ok: auditOk };
+      item.attempts = [attempt];
+    });
+    return (await aggregateCampaign(f.path)).configurations[0]!.biblioteca!;
+  };
+  const priced = await withAttempt({ byModel });
+  expect(priced.acceptance.singleContext).toEqual({ first: 1, final: 1 });
+  expect(
+    priced.inputTokens.find((i) => i.item === 'entity:Socio')!.accepted,
+  ).toEqual([{ run: 'run-1', tokens: 174492 }]);
+  expect(priced.thresholdCost.perAcceptedItem!.cheap).toBeCloseTo(1.1);
+  // Both bands and the mark, nothing else of the derived cost.
+  expect(Object.keys(priced.thresholdCost.cost!)).toEqual([
+    'expensive',
+    'cheap',
+    'lowerBound',
+  ]);
+  // A refused audit stays refused: the row mark changes no acceptance.
+  const refused = await withAttempt({ byModel }, false);
+  expect(refused.acceptance.singleContext).toEqual({ first: 0, final: 0 });
+  // Only a lower bound is no cost per item.
+  const bounded = await withAttempt({
+    byModel,
+    requests: { status: 'unreconciled', items: [], residual: {} },
+  });
+  expect(bounded.thresholdCost.perAcceptedItem).toBeNull();
+  // No usage to price: no cost, never zero.
+  expect((await withAttempt({})).thresholdCost.cost).toBeNull();
+});
+
+test('an index that mixes biblioteca with another benchmark is refused', async () => {
+  const f = await campaign(2);
+  const manifest = {
+    ...(await Bun.file(join(f.root, 'manifest.json')).json()),
+    benchmark: 'biblioteca',
+  };
+  await writeFile(join(f.root, 'other.json'), JSON.stringify(manifest));
+  f.index.runs[2]!.manifest = {
+    path: 'other.json',
+    sha256: sha256(await readFile(join(f.root, 'other.json'))),
+  };
+  await writeFile(f.path, JSON.stringify(f.index));
+  await rejectsIndex(f.path, 'mixes biblioteca');
+});

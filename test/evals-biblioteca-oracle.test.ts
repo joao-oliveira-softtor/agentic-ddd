@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SOLUTIONS } from '../scripts/evals/solutions/biblioteca';
+import { bibliotecaMetrics } from '../scripts/evals/biblioteca-reading';
+import type { ItemAttempt } from '../scripts/evals/contracts';
 import { collaborators, TUTORIALS } from '../scripts/evals/tutorials';
 import { oracleHarness, ROOT } from './helpers/oracle';
 
@@ -175,6 +177,72 @@ for (const name of PAIR)
       },
       TIMEOUT,
     );
+
+/** How the reading states the four rules of `id` for a finished attempt the judge saw like this. */
+function read(id: string, result: { failed: string[]; passed: string[] }) {
+  const cases = [
+    ...result.passed.map((name) => ({ name, status: 'passed' })),
+    ...result.failed.map((name) => ({ name, status: 'failed' })),
+  ];
+  const attempt = {
+    number: 1,
+    execution: { transport: 'finished', exitCode: 0, finalText: '' },
+    verification: { referenceTests: { exitCode: 1, cases } },
+  } as unknown as ItemAttempt;
+  const useCases = PAIR.map((name) => ({
+    item: `usecase:${name}`,
+    specHash: 'h',
+    state: 'failed' as const,
+    reason: null,
+    attempts: `usecase:${name}` === id ? [attempt] : [],
+  }));
+  const others = items
+    .filter((i) => !i.id.startsWith('usecase:'))
+    .map((i) => ({ ...useCases[0]!, item: i.id, attempts: [] }));
+  const row = bibliotecaMetrics(
+    [{ id: 'r', items: [...useCases, ...others], accepted: () => false }],
+    () => null,
+  ).rules.find((r) => r.useCase === id)!;
+  return [row.F1, row.F2, row.L1, row.L2];
+}
+
+/**
+ * Bodies that refuse by accident or never save: [what it does, excerpt, replacement, a case that
+ * still passes and would be read as an answer].
+ */
+const BROKEN: [string, string, string, string][] = [
+  [
+    'calls a method that does not exist',
+    EXPIRED,
+    'socio.estaImpedido(input.data)',
+    'base:emprestar_para_entrega falha com',
+  ],
+  [
+    'tests a method without calling it',
+    '!exemplar.podeSair()',
+    'exemplar.podeSair',
+    'F2 ',
+  ],
+  ['breaks only when saving', SAVE, SAVE.replace('.save(', '.salvar('), 'F2 '],
+];
+
+for (const [what, from, to, passes] of BROKEN)
+  test(
+    `a delivery body that ${what} measures no rule: the case that saves failed`,
+    async () => {
+      const id = 'usecase:emprestar_para_entrega';
+      const solution = SOLUTIONS[id]!;
+      const body = solution.bodies![0]!.replace(from, () => to);
+      expect(body).not.toBe(solution.bodies![0]);
+      const root = await workspace({ [id]: { ...solution, bodies: [body] } });
+      const result = await oracle(root, id);
+      expect(result.passed.some((n) => n.startsWith(passes))).toBe(true);
+      expect(read(id, result)).toEqual(
+        Array(4).fill({ state: 'unmeasured', reason: 'baseCaseFailed' }),
+      );
+    },
+    TIMEOUT,
+  );
 
 for (const [slip, body] of [
   ['the month', 'data.slice(0, 7) > this.cadastroValidoAte.slice(0, 7)'],

@@ -24,6 +24,7 @@ import { oracleGreen } from './reference';
 import { verifierInfraError } from './process';
 import type { PromptMode } from './implementation-prompt';
 import { BUNDLE_ARMS, classifyBundle } from './bundle-reading';
+import { bibliotecaMetrics, classifyBiblioteca } from './biblioteca-reading';
 import {
   deriveCost,
   loadPricing,
@@ -667,11 +668,45 @@ export function controlMetrics(executed: Executed[]) {
   });
   return { items };
 }
+/** Só `biblioteca`: o que a leitura da campanha precisa de cada execução. */
+function bibliotecaBlock(
+  executed: Executed[],
+  planned: Slot[],
+  pricing: Pricing,
+  benchmarks: ReadonlyMap<string, string>,
+) {
+  // Pelos manifestos planejados: uma campanha sem execução também é lida (inconclusiva).
+  if (!planned.some((r) => benchmarks.get(r.id) === 'biblioteca')) return {};
+  const biblioteca = bibliotecaMetrics(
+    executed.map(({ slot, report }) => {
+      const b = report.benchmarks.find(
+        (b) => b.configuration === slot.configuration,
+      )!;
+      return {
+        id: slot.id,
+        items: b.items,
+        accepted: (a) => accepted(a, modeOf(report, b)),
+      };
+    }),
+    (usage) => {
+      const cost = priced(costOf(usage, pricing));
+      return (
+        cost && {
+          expensive: cost.expensive,
+          cheap: cost.cheap,
+          lowerBound: cost.lowerBound,
+        }
+      );
+    },
+  );
+  return { biblioteca };
+}
 function summarize(
   executed: Executed[],
   planned: Slot[],
   pricing: Pricing,
   itemCounts: ReadonlyMap<string, number>,
+  benchmarks: ReadonlyMap<string, string>,
 ) {
   const plannedItems = planned.reduce((n, r) => n + itemCounts.get(r.id)!, 0);
   let correctCases = 0,
@@ -823,6 +858,7 @@ function summarize(
     ...(executed.some((r) => r.report.manifest.benchmark === 'matriculas')
       ? { matriculas: controlMetrics(executed) }
       : {}),
+    ...bibliotecaBlock(executed, planned, pricing, benchmarks),
   };
 }
 function grouping({ slot, report }: Executed) {
@@ -923,6 +959,12 @@ async function checkIncident(
     startedAfter: accepted ? later.map((r) => r.slot.id) : [],
   };
 }
+/** A leitura da `biblioteca` é de um benchmark só: misturado, ela leria execuções que não têm os itens. */
+function refuseMixed(benchmarks: ReadonlyMap<string, string>) {
+  const kinds = new Set(benchmarks.values());
+  if (kinds.has('biblioteca') && kinds.size > 1)
+    throw Error('Campaign index mixes biblioteca with another benchmark');
+}
 export async function aggregateCampaign(path: string) {
   const indexBytes = await bytes(resolve(path));
   const index = campaignSchema.parse(JSON.parse(indexBytes.toString()));
@@ -930,6 +972,7 @@ export async function aggregateCampaign(path: string) {
   const root = dirname(resolve(path));
   const executed: Executed[] = [];
   const itemCounts = new Map<string, number>();
+  const benchmarks = new Map<string, string>();
   const reportIds = new Set<string>();
   for (const slot of index.runs) {
     const manifest = manifestSchema.parse(
@@ -938,6 +981,7 @@ export async function aggregateCampaign(path: string) {
     if (!manifest.configurations.some((c) => c.id === slot.configuration))
       throw Error('Configuration absent from planned manifest');
     itemCounts.set(slot.id, planItems(manifest).length);
+    benchmarks.set(slot.id, manifest.benchmark);
     if (slot.result.status === 'not_run') continue;
     const report = inputReportSchema.parse(
       JSON.parse((await checkedFile(root, slot.result.report)).toString()),
@@ -953,6 +997,7 @@ export async function aggregateCampaign(path: string) {
     await verifyArtifacts(resolve(root, slot.result.report.path), report);
     executed.push({ slot, report });
   }
+  refuseMixed(benchmarks);
   const groups = new Map<
     string,
     { key: ReturnType<typeof grouping>; runs: Executed[] }
@@ -977,6 +1022,7 @@ export async function aggregateCampaign(path: string) {
           index.runs.filter((r) => r.configuration === configuration),
           pricing,
           itemCounts,
+          benchmarks,
         ),
         notRun: index.runs
           .filter(
@@ -1000,6 +1046,7 @@ export async function aggregateCampaign(path: string) {
           g.runs.map((r) => r.slot),
           pricing,
           itemCounts,
+          benchmarks,
         ),
         runs: g.runs.map((r) => ({
           id: r.slot.id,
@@ -1088,7 +1135,12 @@ function bundleReading(report: CampaignReport) {
     : null;
 }
 async function writeAggregate(out: string, report: CampaignReport) {
-  const reading = bundleReading(report);
+  const bundle = bundleReading(report);
+  const reading =
+    bundle ??
+    (report.configurations.some((c) => c.biblioteca)
+      ? classifyBiblioteca(report)
+      : null);
   const files = [
     ['aggregate.json', JSON.stringify(report, null, 2) + '\n'],
     ['aggregate.md', renderAggregate(report)],
@@ -1113,7 +1165,9 @@ async function writeAggregate(out: string, report: CampaignReport) {
     ) + '\n',
   );
   if (reading)
-    console.log(`Leitura do bundle: ${reading.outcome} (reading.json)`);
+    console.log(
+      `Leitura ${bundle ? 'do bundle' : 'da biblioteca'}: ${reading.outcome} (reading.json)`,
+    );
 }
 export async function main(argv: readonly string[]) {
   try {
