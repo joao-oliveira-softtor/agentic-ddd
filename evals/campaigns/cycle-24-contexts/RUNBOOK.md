@@ -6,7 +6,7 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 - The owner has signed the version of the pre-registration that is on `main`.
 - The owner has fixed the budget. The proposal is US$ 10; use the signed value wherever this file says it.
-- The owner has accepted, for this campaign, the two limits of section 7: a command run by the model reaches ports open only on the machine, and can read the token.
+- The owner has accepted, for this campaign, the two limits of section 7: a command run by the model reaches ports open only on the machine, and can read the token. If the owner refuses either one, do not sign and do not run.
 - The CI of the `sourceRef` commit is green.
 - Linux with bubblewrap, `claude` on `PATH`, and a clean checkout with its dependencies installed.
 
@@ -21,7 +21,7 @@ sed -i "s/\"set-at-authorization\"/\"$SHA\"/" $C/manifests/*.json
 sed -i "s/\`set-at-authorization\` in the eight manifests/\`$SHA\` in the eight manifests/" $C/PREREGISTRATION.md
 ```
 
-By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; only if the owner accepted the two limits of section 7, change both "Needs the owner's acceptance for this campaign" to "Accepted by the owner on <date>"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts`, `test/evals-biblioteca-reading.test.ts`, the sentence of section 4 of the pre-registration on 16 of 20 and 2 of 4, and every mention of the budget in this runbook.
+By hand, in the pre-registration: the line `Status: PROPOSED ...` becomes `Status: SIGNED by the owner on <date>`, saying where the signature is; take out "None of these is signed"; only if the owner accepted the two limits of section 7, change both "Needs the owner's acceptance for this campaign" to "Accepted by the owner on <date>"; fill the `Signed in` column of every row. No test changes when no value changes. A changed value also changes the table, the manifests, `scripts/evals/biblioteca-reading.ts`, `test/evals-contexts-campaign.test.ts`, `test/evals-biblioteca-reading.test.ts`, the sentence of section 4 of the pre-registration on 16 of 20 and 2 of 4, and every mention of the budget in this runbook. A changed number of repetitions or of model calls also changes `index.json`, the estimate and the counts of runs and submissions in the pre-registration (sections 2, 6 and 7), and the `slot` lines and "at most 14" in this runbook; the test does not check the estimate or the counts written in sentences.
 
 Write the new manifest hashes into the index:
 

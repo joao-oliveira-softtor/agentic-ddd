@@ -4,7 +4,7 @@ Status: PROPOSED (nothing in this file is signed).
 
 Date: 2026-12-22
 
-This file is versioned before any real run. The campaign produces a measurement; the decision is the owner's. No real run starts before the owner has signed the version of this file that is on `main`, and a budget. Until then the only run allowed is the offline rehearsal in `test/evals-contexts-campaign.test.ts` (scripted adapter, no network, no cost). The same test checks this text against the eight manifests, the index and the constants of `scripts/evals/biblioteca-reading.ts`. The steps of a real run are in `RUNBOOK.md`, next to this file.
+This file is versioned before any real run. The campaign produces a measurement; the decision is the owner's. No real run starts before the owner has signed the version of this file that is on `main`, and a budget. If the owner refuses either of the two security limits marked in section 7, this file is not signed and the campaign does not run. Until then the only run allowed is the offline rehearsal in `test/evals-contexts-campaign.test.ts` (scripted adapter, no network, no cost). The same test checks this text against the eight manifests, the index and the constants of `scripts/evals/biblioteca-reading.ts`. The steps of a real run are in `RUNBOOK.md`, next to this file.
 
 ## 1. Question, arms and items
 
