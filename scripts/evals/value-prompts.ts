@@ -732,7 +732,7 @@ The existing tests may share the mistakes of the code. Passing tests do not prov
    - **In any other rule:** correct what reaches Haiku for the item that owns the code: its declarations and its criteria, with a new proposal. Its tests, or a comment in its file, may also help. Write what is wrong now in the criteria of the new proposal, which Haiku reads before all older criteria: the file and function, the call that shows it, what it returns, what it must return, and the rule in the exact words of the requirements. Say that the rest of the code is right and must stay. Put its ID in \`work/redo.txt\`.
    - **If an item is too big, or a rule has no good place:** declare a new item. It runs without being listed.
 8. **See that each defect left to Haiku has a test,** with \`covers\` naming an ID of the item. It must fail now, because of the defect: without a failing test, Haiku may see a passing check and do nothing.
-9. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same.
+9. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
 
 Every test title names what it covers with \`covers\`, as the skill says. Haiku can also write in the test files. Tests may call only operations of the item and of those it depends on: test a rule that needs several items in the last of them. Check each expected value twice: a wrong test makes Haiku write a wrong rule. List only items with a real defect, because each new run can also break something. Where the words allow two readings and the code follows a reasonable one consistently, leave it.
 
@@ -744,7 +744,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic st
 - Every test or check that fails now, and \`bun run smoke\` if it fails, does so only because of items that will run.
 - Every number in \`docs/review.md\` says "ok" or "fixed", or its defect is written in the criteria of a new proposal, for an item that will run.
 - Read each item that will run as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- \`bun run agentic compile\` reports no error and has run after your last edit of a declaration or a proposal, \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.
+- \`bun run agentic compile\` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.
 - No declaration contradicts another, the tests or the requirements.`,
   },
   change: {
@@ -792,7 +792,7 @@ ${WATCH}
    - Do not list an item that has nothing to correct, or that only calls something altered and needs nothing new itself: each new run can also break something.
 7. **Check the areas together.** Write tests in which a rule of one area acts on an operation of another. Put each in the tests of the last item it needs.
 8. **Go through the source.** Read both documents a last time, sentence by sentence, with the code and the declarations open: each rule in force is already obeyed by the code, or is in an item that will run, and has a test. Every sentence of \`docs/change.md\` must lead to something you wrote or to an item that will run. Add whatever is missing.
-9. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same.
+9. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
 
 ## What each item that runs must hold
 
@@ -825,7 +825,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic st
 - Every test or check that fails now, and \`bun run smoke\` if it fails, does so only for what an item that will run must write.
 - Every rule in \`docs/rules.md\` has its test noted.
 - Read each item that will run as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- No old rule remains in any declaration, except where it is named to say that it must disappear. \`bun run agentic compile\` reports no error and has run after your last edit of a declaration or a proposal, \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.`,
+- No old rule remains in any declaration, except where it is named to say that it must disappear. \`bun run agentic compile\` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.`,
     work: `You bring one part of a TypeScript system to its new rules. The system was built from \`docs/requirements.md\`, and \`docs/change.md\` alters some of its rules and adds others. Your item is in the brief at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not. Where this text and the role in the brief disagree, the role holds.
 
 ${CHANGE.work}
@@ -893,7 +893,7 @@ The existing tests may share the mistakes of the code, or still state an old rul
    - **In any other rule:** correct what reaches Haiku for the item that owns the code: its declarations and its criteria, with a new proposal. Its tests, or a comment in its file, may also help. Remove any older comment that says what to do. Write what is wrong now in the criteria of the new proposal, which Haiku reads before all older criteria: the file and function, the call that shows it, what it returns, what it must return, and the rule in force in the exact words of the documents. Say that the rest of the code is right and must stay. Remove any old rule from the declarations. Put its ID in \`work/redo.txt\`.
    - **If an item is too big, or a rule has no good place:** declare a new item. It runs without being listed.
 9. **See that each defect left to Haiku has a test,** with \`covers\` naming an ID of the item. It must fail now, because of the defect: without a failing test, Haiku may see a passing check and do nothing.
-10. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same.
+10. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
 
 Every test title names what it covers with \`covers\`, as the skill says. Haiku can also write in the test files. Tests may call only operations of the item and of those it depends on: test a rule that needs several items in the last of them. Check each expected value twice: a wrong test makes Haiku write a wrong rule. List only items with a real defect, because each new run can also break something. Where the words allow two readings and the code follows a reasonable one consistently, leave it.
 
@@ -905,7 +905,7 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic st
 - Every test or check that fails now, and \`bun run smoke\` if it fails, does so only because of items that will run.
 - Every number in \`docs/review-2.md\` says "ok" or "fixed", or its defect is written in the criteria of a new proposal, for an item that will run.
 - Read each item that will run as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- \`bun run agentic compile\` reports no error and has run after your last edit of a declaration or a proposal, \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.
+- \`bun run agentic compile\` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.
 - No declaration contradicts another, the tests or the rules in force.`,
   },
 };

@@ -1534,7 +1534,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "`bun run agentic status` reports no error" (Before you finish). K must see by eye that "Every name in `depends:` exists, there are no circles".
 - **Weight:** small to medium, because a wrong name in K makes a task wait for ever.
 - **Edit:** tell K to write and run a short script that checks names and circles.
-- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
+- **Answer:** Stays, and it favours the framework. The text only names a command that the framework has. P's Sonnet may write such a script, but its text does not ask for it.
 
 **13. M > K, `text`.** K's build prepare does not ask it to run each `check:`.
 - **What:** its finish says only "Run `bun run typecheck`, `bun test` and `bun run smoke`". K's later Sonnet texts add "the check of every task". M's check command is ready-made.
@@ -1618,13 +1618,13 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "Read each item as Haiku will receive it (`bun run agentic packet <ID>`…)" (Before you finish). K rereads its own file and the files it names.
 - **Weight:** small, because K's file already is the handoff.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
+- **Answer:** Stays: the command belongs to the framework. P has the same sentence for its own file, which is all that its Haiku receives.
 
 **27. K > M, `text`.** M has more set-up duties.
 - **What:** "`agentic.config.ts` has `modules: []`: fill in the modules", plus the proposal, `covers`, compile and status.
 - **Weight:** small to medium, because each is a possible error unrelated to the rules.
 - **Edit:** comes with the mechanics. Filling in the configuration beforehand would remove one.
-- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
+- **Answer:** Stays, and it goes against the framework: the duties are its own, and the text only names them.
 
 #### Build, work
 
@@ -1792,7 +1792,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "Keep the names and signatures already there, unless the task says otherwise" (work, step 2). M's role says to keep them.
 - **Weight:** small, because Sonnet can change M's signatures beforehand.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
+- **Answer:** Stays, and it goes against the framework: the role of its Haiku says to keep the signatures.
 
 **55. K > M, `text`.** K has more advice for organising the change.
 - **What:** "Each code file keeps one owner", "with numbers after the existing ones", and the same-file dependency rule (prepare, step 6). M gets only "declare new items".
@@ -1866,7 +1866,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "You are done only when every rule has its code and its tests noted, and… all pass". K's and M's Sonnet may finish with tests failing for pending work.
 - **Weight:** small, because the difference follows from the division of work.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
+- **Answer:** Stays. In P and F the code is written after Sonnet's session, so their texts cannot ask that everything pass at its end.
 
 **67. L, N > K, M, `text`.** L and N review old rules more fully in the change.
 - **What:** "For every rule… those marked *as before* included, find the lines… and a test that proves it" (step 8). K and M have "Compare the rules marked *as before* with the code too" (step 4).
@@ -1914,7 +1914,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "Read your list against the task files too" (M: "the declarations"). L and N compare only with `docs/rules.md`.
 - **Weight:** small, because it can reveal a rule lost after the first list.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
+- **Answer:** Stays. S and H have no task files or declarations to compare with. In the texts of the others the sentence is about those files.
 
 **75. K, M > L, N, `text`.** K and M are told to reuse good tests.
 - **What:** "unless they are already there and right" (second look). L and N write cases for every rule in a new `src/review.test.ts`.

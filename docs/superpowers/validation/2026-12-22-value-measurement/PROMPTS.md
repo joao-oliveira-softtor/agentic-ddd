@@ -27,7 +27,7 @@ Authors, reader and coordinator are the same model, `claude-opus-5-6`. Each auth
 
 ## Differences that stay
 
-They come from the framework, from the script that runs the teams, or from the two ways of working. No text compensates them.
+They come from the framework, from the script that runs the teams, or from the two ways of working.
 
 **They favour F**
 
@@ -35,7 +35,7 @@ They come from the framework, from the script that runs the teams, or from the t
 2. Its Sonnet reads a skill with nine references and three sample skeletons. P has one sample of a task file in its text.
 3. Its check demands a passing test for each declared obligation, and runs the tests of everything the item depends on. In P the check is the command that Sonnet wrote.
 4. Its brief is put together by the framework, and `status` finds errors in the declarations. P's Sonnet writes everything and checks names and circles by reading.
-5. Its Haiku cannot damage other files, may correct a wrong test, and is told by its role to stop after two corrections without progress, which saves money.
+5. Its Haiku cannot alter the code of other files (it can alter any test), may correct a wrong test, and is told by its role to stop after two corrections without progress, which saves money.
 
 **They go against F**
 
@@ -49,6 +49,8 @@ They come from the framework, from the script that runs the teams, or from the t
 **Between the pairs**
 
 12. In P and F each task or item starts in a new session, and a failure costs one task. S and H keep the whole project in one session, with nothing lost in a handover, and their second look corrects the code directly.
+13. For P and F the script checks each piece, gives one correction with the message of the failure, and runs what is unfinished again after the second look. They can also use more of the time of each stage: S and H have two sessions of at most 60 minutes. **This weighs on the comparison of F with S.**
+14. In P and F it is Sonnet that reads the requirements, plans, tests and reviews. In H it is Haiku. In S it is Sonnet that writes all the code, and in P and F most of the rules are written by Haiku.
 
 One small hint remains in F: in the second look of the building stage, its text says that the newest criteria hold and what happens to a rule that is altered. By then two proposals can cover one item. No text of the building stage says that the requirements will change.
 
@@ -59,6 +61,7 @@ Nothing in the texts of F warns of these. The design says that none is fixed fir
 - The documented `UseCase.execute` returns a promise, and the contract of the projects is synchronous: an operation that returns a promise fails. Sonnet has to notice it alone, from the sentence on promises that all the teams get.
 - A `uses` that Sonnet forgets makes Haiku return the item (#355).
 - The role of Haiku asks to keep the number of lines of the body.
+- A correction that alters no declaration leaves its proposal open, and `compile` refuses a second open one: the proposal of the change stage can meet one left by the building. The texts of F do not warn of it; the error message says it.
 
 ## Limits
 
@@ -1071,7 +1074,7 @@ The existing tests may share the mistakes of the code. Passing tests do not prov
    - **In any other rule:** correct what reaches Haiku for the item that owns the code: its declarations and its criteria, with a new proposal. Its tests, or a comment in its file, may also help. Write what is wrong now in the criteria of the new proposal, which Haiku reads before all older criteria: the file and function, the call that shows it, what it returns, what it must return, and the rule in the exact words of the requirements. Say that the rest of the code is right and must stay. Put its ID in `work/redo.txt`.
    - **If an item is too big, or a rule has no good place:** declare a new item. It runs without being listed.
 8. **See that each defect left to Haiku has a test,** with `covers` naming an ID of the item. It must fail now, because of the defect: without a failing test, Haiku may see a passing check and do nothing.
-9. **Run `bun run agentic compile`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same.
+9. **Run `bun run agentic compile`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
 
 Every test title names what it covers with `covers`, as the skill says. Haiku can also write in the test files. Tests may call only operations of the item and of those it depends on: test a rule that needs several items in the last of them. Check each expected value twice: a wrong test makes Haiku write a wrong rule. List only items with a real defect, because each new run can also break something. Where the words allow two readings and the code follows a reasonable one consistently, leave it.
 
@@ -1083,7 +1086,7 @@ Run `bun run typecheck`, `bun test`, `bun run smoke`, `bun run agentic status` a
 - Every test or check that fails now, and `bun run smoke` if it fails, does so only because of items that will run.
 - Every number in `docs/review.md` says "ok" or "fixed", or its defect is written in the criteria of a new proposal, for an item that will run.
 - Read each item that will run as Haiku will receive it (`bun run agentic packet <ID>`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- `bun run agentic compile` reports no error and has run after your last edit of a declaration or a proposal, `bun run agentic status` reports no error, every ID in `work/redo.txt` exists, and there are no circles.
+- `bun run agentic compile` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. `bun run agentic status` reports no error, every ID in `work/redo.txt` exists, and there are no circles.
 - No declaration contradicts another, the tests or the requirements.
 ````
 
@@ -1159,7 +1162,7 @@ Watch list: where rules are most often lost.
    - Do not list an item that has nothing to correct, or that only calls something altered and needs nothing new itself: each new run can also break something.
 7. **Check the areas together.** Write tests in which a rule of one area acts on an operation of another. Put each in the tests of the last item it needs.
 8. **Go through the source.** Read both documents a last time, sentence by sentence, with the code and the declarations open: each rule in force is already obeyed by the code, or is in an item that will run, and has a test. Every sentence of `docs/change.md` must lead to something you wrote or to an item that will run. Add whatever is missing.
-9. **Run `bun run agentic compile`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same.
+9. **Run `bun run agentic compile`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
 
 ## What each item that runs must hold
 
@@ -1192,7 +1195,7 @@ Run `bun run typecheck`, `bun test`, `bun run smoke`, `bun run agentic status` a
 - Every test or check that fails now, and `bun run smoke` if it fails, does so only for what an item that will run must write.
 - Every rule in `docs/rules.md` has its test noted.
 - Read each item that will run as Haiku will receive it (`bun run agentic packet <ID>`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- No old rule remains in any declaration, except where it is named to say that it must disappear. `bun run agentic compile` reports no error and has run after your last edit of a declaration or a proposal, `bun run agentic status` reports no error, every ID in `work/redo.txt` exists, and there are no circles.
+- No old rule remains in any declaration, except where it is named to say that it must disappear. `bun run agentic compile` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. `bun run agentic status` reports no error, every ID in `work/redo.txt` exists, and there are no circles.
 ````
 
 ### `F change work`
@@ -1318,7 +1321,7 @@ The existing tests may share the mistakes of the code, or still state an old rul
    - **In any other rule:** correct what reaches Haiku for the item that owns the code: its declarations and its criteria, with a new proposal. Its tests, or a comment in its file, may also help. Remove any older comment that says what to do. Write what is wrong now in the criteria of the new proposal, which Haiku reads before all older criteria: the file and function, the call that shows it, what it returns, what it must return, and the rule in force in the exact words of the documents. Say that the rest of the code is right and must stay. Remove any old rule from the declarations. Put its ID in `work/redo.txt`.
    - **If an item is too big, or a rule has no good place:** declare a new item. It runs without being listed.
 9. **See that each defect left to Haiku has a test,** with `covers` naming an ID of the item. It must fail now, because of the defect: without a failing test, Haiku may see a passing check and do nothing.
-10. **Run `bun run agentic compile`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same.
+10. **Run `bun run agentic compile`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
 
 Every test title names what it covers with `covers`, as the skill says. Haiku can also write in the test files. Tests may call only operations of the item and of those it depends on: test a rule that needs several items in the last of them. Check each expected value twice: a wrong test makes Haiku write a wrong rule. List only items with a real defect, because each new run can also break something. Where the words allow two readings and the code follows a reasonable one consistently, leave it.
 
@@ -1330,6 +1333,6 @@ Run `bun run typecheck`, `bun test`, `bun run smoke`, `bun run agentic status` a
 - Every test or check that fails now, and `bun run smoke` if it fails, does so only because of items that will run.
 - Every number in `docs/review-2.md` says "ok" or "fixed", or its defect is written in the criteria of a new proposal, for an item that will run.
 - Read each item that will run as Haiku will receive it (`bun run agentic packet <ID>`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- `bun run agentic compile` reports no error and has run after your last edit of a declaration or a proposal, `bun run agentic status` reports no error, every ID in `work/redo.txt` exists, and there are no circles.
+- `bun run agentic compile` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. `bun run agentic status` reports no error, every ID in `work/redo.txt` exists, and there are no circles.
 - No declaration contradicts another, the tests or the rules in force.
 ````
