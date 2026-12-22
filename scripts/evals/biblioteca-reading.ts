@@ -130,10 +130,17 @@ function ruleState(
   return judged(attempt, useCase, rule);
 }
 
-/**
- * Every judge case of every attempt of the pair: names and statuses only. A submitted body runs in
- * the judge's process, so a name the judge does not have is left out.
- */
+/** Names and statuses of one judge run; a discarded run has none, so no pass of it is ever read. */
+function casesOf(attempt: ItemAttempt, useCase: UseCase) {
+  const judge = attempt.verification?.referenceTests;
+  if (!judge || judge.collectionError) return null;
+  // A submitted body runs in the judge's process: a name the judge does not have is left out.
+  return judge.cases
+    .filter((c) => judgeNames(useCase).includes(c.name))
+    .map(({ name, status }) => ({ name, status }));
+}
+
+/** Every judge case of every attempt of the pair. */
 const judgeCases = (runs: readonly BibliotecaRun[]) =>
   runs.flatMap((run) =>
     USE_CASES.flatMap((useCase) =>
@@ -141,10 +148,7 @@ const judgeCases = (runs: readonly BibliotecaRun[]) =>
         run: run.id,
         useCase,
         attempt: a.number,
-        cases:
-          a.verification?.referenceTests?.cases
-            .filter((c) => judgeNames(useCase).includes(c.name))
-            .map(({ name, status }) => ({ name, status })) ?? null,
+        cases: casesOf(a, useCase),
       })),
     ),
   );
@@ -177,8 +181,8 @@ function ruleStates(runs: readonly BibliotecaRun[]) {
       return {
         run: run.id,
         useCase,
-        // A refused audit (a file outside the item) keeps the states and is marked.
-        auditClean: first?.audit?.ok !== false,
+        // A refused audit (a file outside the item) keeps the states and is marked; `null`: no audit.
+        auditClean: first?.audit?.ok ?? null,
         ...(Object.fromEntries(
           RULES.map((rule) => [rule, ruleState(first, useCase, rule)]),
         ) as Record<Rule, RuleState>),
@@ -236,21 +240,17 @@ function acceptance(runs: readonly BibliotecaRun[], ids: readonly string[]) {
   };
 }
 
-/** Cost of every attempt of these items; nothing executed is no cost, not zero. */
-const costOfItems = (
+/** Cost of every attempt of these items; no attempt is no cost, not zero. */
+function costOfItems(
   runs: readonly BibliotecaRun[],
   ids: readonly string[],
   price: Price,
-) =>
-  runs.length
-    ? price(
-        runs.flatMap((run) =>
-          ids.flatMap((item) =>
-            attemptsOf(run, item).map((a) => a.execution.usage),
-          ),
-        ),
-      )
-    : null;
+) {
+  const usage = runs.flatMap((run) =>
+    ids.flatMap((item) => attemptsOf(run, item).map((a) => a.execution.usage)),
+  );
+  return usage.length ? price(usage) : null;
+}
 
 /** Cost of the 6 threshold items over the ones that ended accepted. */
 function thresholdCost(runs: readonly BibliotecaRun[], price: Price) {
