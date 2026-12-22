@@ -4,8 +4,9 @@ The rules are those of `PREREGISTRATION.md`, next to this file; if the two disag
 
 ## 0. Preconditions
 
-- The owner has signed the version of the pre-registration that is on `main` ("No real run starts before the owner signs the version that is on `main` when the run is authorized").
-- The owner has fixed the money budget (the pre-registration says "amount TBD by owner").
+- The owner has signed the version of the pre-registration that is on `main` ("No real run starts before the owner signs the version that is on `main` when the run is authorized"). For 0.3.4, look for the owner's signature on #341.
+- The owner has fixed the money budget: US$ 5 (owner, 2026-12-22).
+- The CI of the `sourceRef` commit is green (owner, 2026-12-22).
 - Linux with bubblewrap, `claude` on `PATH`, and a clean checkout with its dependencies installed.
 
 ## 1. Authorization PR
@@ -74,11 +75,28 @@ mkdir "$RUN/runs"
 
 ## 4. Token
 
-The owner runs `claude setup-token`. Paste the token into the shell session that runs the slots; never write it to a file.
+The owner runs `claude setup-token` and, for this campaign (exception of 2026-12-22 in the pre-registration), writes the token to one file with mode 600, outside the repository and outside `RUN`. The owner does this in a terminal of their own:
 
 ```bash
-read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
+TOKEN_FILE="$HOME/.cycle-23-token"
+( umask 077; set -C; read -rsp 'token: ' T && printf '%s' "$T" > "$TOKEN_FILE" ); stat -c '%a %s bytes' "$TOKEN_FILE"
 ```
+
+It must say `600` and more than 0 bytes. The command does not overwrite a file: if it is empty, delete it and repeat.
+
+The operator reads it only to export the variable in the session that runs the slots, and never prints it:
+
+```bash
+TOKEN_FILE="$HOME/.cycle-23-token"
+if test -s "$TOKEN_FILE" && test "$(stat -c '%a %u' "$TOKEN_FILE")" = "600 $(id -u)"; then
+  CLAUDE_CODE_OAUTH_TOKEN=$(cat "$TOKEN_FILE") && export CLAUDE_CODE_OAUTH_TOKEN && echo token-ok
+else
+  unset CLAUDE_CODE_OAUTH_TOKEN
+  echo "TOKEN FILE MISSING OR NOT MODE 600: stop"
+fi
+```
+
+An operator whose shell does not persist between commands sets `SHA` and `RUN`, defines `slot` and reads the token file again in each new shell.
 
 ## 5. Run one slot
 
@@ -127,7 +145,7 @@ Do not paste the four calls at once. After each one check:
 - `invocations` is at most 10 (`maxInvocations` of the manifest).
 - `sourceCommit` is `$SHA`.
 - `adapters` shows the CLI version; `authSource` is `none` (the subscription token, not an API key). If it is `unavailable` or the list is empty, stop and tell the owner.
-- `tokens` and `reportedUSD` (the cost the CLI reports, API-equivalent) are what this run used. Add them up over the runs and stop when the owner's budget is used up: "The campaign stops at budget exhaustion or an authentication mismatch". If `attemptsNotFullyMeasured` is not 0, the totals are only a floor.
+- `tokens` and `reportedUSD` (the cost the CLI reports, API-equivalent) are what this run used. Add `reportedUSD` up over the runs: above US$ 5 (owner, 2026-12-22), stop and ask the owner before the next slot: "The campaign stops at budget exhaustion or an authentication mismatch". If `reportedUSD` is not a number, or `attemptsNotFullyMeasured` is not 0 (the totals are only a floor), the budget cannot be checked: stop and ask the owner too (manager, 2026-12-22).
 
 A new run needs a new, separate authorization; the request carries the arm and the reason only, never the results of other arms.
 
@@ -220,7 +238,13 @@ else
 fi
 ```
 
-`grep exit=1` means nothing was found. `0` means the listed files hold the token. `2` means something could not be read, so the search is incomplete. On `0` or `2`, stop here: do not archive or publish the folder.
+`grep exit=1` means nothing was found. `0` means the listed files hold the token. `2` means something could not be read, so the search is incomplete. On `0` or `2`, do not archive or publish the folder.
+
+Whatever the search found, and also when the campaign stopped early, delete the token file once no slot is left to run:
+
+```bash
+rm -f "$HOME/.cycle-23-token"; test ! -e "$HOME/.cycle-23-token" && echo token-file-deleted
+```
 
 Only after `grep exit=1`, unset the token and archive:
 
