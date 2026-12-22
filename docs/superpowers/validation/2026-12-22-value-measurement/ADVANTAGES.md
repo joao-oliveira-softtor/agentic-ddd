@@ -2,7 +2,7 @@
 
 A separate session read the four sets of texts side by side, with the letters K (P), L (S), M (F) and N (H), and listed every advantage it saw, for any side. It did this three times, on the texts as they stood each time. Its words are copied whole. The line **Answer** below each item is ours, and speaks of the texts as published in [PROMPTS.md](PROMPTS.md).
 
-An answer "Stays" is a difference that is still there. The ones that favour the framework all come from its own mechanics, which is what is being measured; the page of the prompts lists them.
+An answer "Stays" is a difference that is still there. Those that favour the framework are gathered in "Differences that stay", in the page of the prompts. One of them, that a broken item of F runs again by itself, is a choice of our script.
 
 ## First reading
 
@@ -150,7 +150,7 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** M contains an unresolved question about its own tool: "run `verify --item` on an entity you completed… If they do, leave those tests to Haiku".
 - **Weight:** medium. It costs work and may hand test writing to the weaker model.
 - **Edit:** find out how the tool behaves and state it as a fact.
-- **Answer:** Fixed. We ran the command: failing tests of other items do not fail the check of an item. The text states the fact.
+- **Answer:** Fixed. We ran the command, and the text states the fact: failing tests of the items that it does not depend on do not fail the check of an item. A dependency that is no longer done does.
 
 **24. K over M** · text
 - **What:** K makes failures readable: "Begin the name of each test with the number and the words of its rule".
@@ -162,7 +162,7 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** K runs dependency tests in each check: "so that breaking them is noticed".
 - **Weight:** small. It catches some regressions automatically.
 - **Edit:** comes with the mechanics for M, whose check is fixed.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays, and both have it: the check of F also runs the tests of everything the item depends on, by itself. In P it is there only if Sonnet writes it, as its text advises and its sample shows. The reader did not know this of F.
 
 **26. M over K** · text
 - **What:** K's example contradicts that advice. It shows `depends: 01-name, 02-name`, but the check runs only `./checks/03-name.test.ts`.
@@ -326,7 +326,7 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** K's build texts give no sign of later versions. M's mention criteria where "the one that comes first in the brief is the newest and wins".
 - **Weight:** small and doubtful. It could be read as a hint that rules evolve, which would favour M instead.
 - **Edit:** move the line to the second-look or change stage, if the mechanics allow.
-- **Answer:** Fixed. The text of F for building no longer speaks of older and newer criteria.
+- **Answer:** Fixed in the first text of the building stage. The second look still has it, because by then two proposals can cover the same item; it speaks of corrections, but it may work as a small hint.
 
 ##### Build second look
 
@@ -514,55 +514,55 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** M's status detects items that later work broke. In K, "Nothing says when a finished task was broken by a later one".
 - **Weight:** medium. K's text compensates by rerunning every check, but nothing does so after redo.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays, and it favours the framework. F reads its `status` again before each round of work, so an item that no longer passes runs again by itself. For P, our script keeps the last result, and does not run the checks of finished tasks again: this is a choice of the script, not of the texts. P is told so, and its Sonnet runs every check and lists what to redo.
 
 **83. M over K** · mechanics
 - **What:** M's check demands a test for every declared obligation. K's check is only as good as Sonnet's command.
 - **Weight:** medium. Coverage is enforced, not requested.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **84. K over M** · mechanics
 - **What:** M's Haiku may have to write tests as well as code.
 - **Weight:** small. It uses up a 10-minute session and adds a reason to fail.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **85. M over K** · mechanics
 - **What:** The toolkit builds the brief with file, declaration, contracts and obligations. K's Sonnet must write everything.
 - **Weight:** medium. Less is forgotten by accident.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **86. K over M** · mechanics
 - **What:** K has one current text per task. M's old criteria remain and may contradict new ones.
 - **Weight:** medium in the change stage. The newest-first rule only mitigates it.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **87. K over M** · mechanics
 - **What:** One malformed proposal or domain syntax error stops all of M's items. K shares only the type-error risk.
 - **Weight:** medium. It is rare but catastrophic.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **88. K over M** · mechanics
 - **What:** K chooses the number and size of tasks and can group operations. M's items are derived from declarations.
 - **Weight:** medium on cost. Fewer sessions means less repeated reading.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **89. K over M** · text + mechanics
 - **What:** M's bodies have fixed space: "keep the total number of lines", "Helpers go inside the body". K's Haiku can structure files freely.
 - **Weight:** medium. It is an unusual constraint for a weak model.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **90. M over K** · mechanics
 - **What:** M's Haiku can alter only its item's file and tests. K's can alter anything under `src/` except the contract.
 - **Weight:** small. K relies on the instruction "Write only the files that the task gives you."
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 #### 2. L against N
 
@@ -570,13 +570,13 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** L uses Sonnet with reasoning effort, and N uses Haiku without it.
 - **Weight:** large on obedience.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **92. N over L** · mechanics
 - **What:** N's model is cheaper.
 - **Weight:** large on cost.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 ##### Build prepare
 
@@ -830,19 +830,19 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** One session holds requirements, design and code. K and M lose information at each handoff.
 - **Weight:** large.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **134. L and N over K and M** · text + mechanics
 - **What:** Their reviewers fix rules directly and retest freely. K's and M's Sonnet must "leave the other rules to Haiku", who gets one correction.
 - **Weight:** large. The stronger model may see a defect and be unable to fix it.
 - **Edit:** comes with the ordered division of work.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **135. L and N over K and M** · mechanics
 - **What:** In K and M the last code is written in redo, after the last review.
 - **Weight:** large. Regressions there remain.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **136. L and N over K and M** · mechanics
 - **What:** K and M fit four steps into each stage, two of them sequences of short sessions. In the change stage, two 60-minute Sonnet sessions alone exceed the 90 minutes.
@@ -854,25 +854,25 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** The script checks each piece and forces one correction. L and N verify themselves.
 - **Weight:** medium.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **138. K and M over L and N** · mechanics
 - **What:** Each Haiku session has a narrow focus of a few rules.
 - **Weight:** medium. It helps chiefly against N, which gives the whole system to Haiku.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **139. K and M over N** · mechanics
 - **What:** Sonnet reads, plans, tests and reviews for them. N has Haiku throughout.
 - **Weight:** large on obedience.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **140. L and N over K and M** · mechanics
 - **What:** K and M pay for plans, tests, briefs and repeated reading as well as code.
 - **Weight:** medium on cost. N is probably the cheapest, while K against L depends on how much Sonnet writes.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **141. M over L and N** · text
 - **What:** "missing versus null" and "totals after a cancellation or reversal" appear only in M, as does the reminder about "repeated calls".
@@ -934,13 +934,13 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** M must also write a proposal, IDs, declarations and wiring in the framework's form, and compile them. K writes free prose.
 - **Weight:** medium, because it takes effort away from the rules in the same 60 minutes.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **6. K over M** · `mechanics`
 - **What:** K chooses the number and size of its tasks. M's items are derived from its declarations.
 - **Weight:** medium, because many small items mean more sessions, more cost and more risk in the 90-minute change stage.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **7. K over M** · `text`
 - **What:** K is told what a good unit is: "A task is one operation, or a few that belong together" (build prepare, 2). M has only "Aim at about four to eight rules in an item".
@@ -976,19 +976,19 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** K's sample check runs earlier tests too: `check: bun test ./checks/01-name.test.ts ./checks/02-name.test.ts ./checks/03-name.test.ts`. This teaches regression checks by example.
 - **Weight:** medium, because Haiku gets a correction when it breaks a dependency. In M, "Failing tests of other items do not fail it."
 - **Edit:** show only the task's own test in K's example.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays, and both have it: the check of F also runs, by itself, the tests of everything the item depends on.
 
 **13. M over K** · `mechanics`
 - **What:** the reverse side of 12. An M item cannot fail because of another item's bad test, but a K task with cumulative checks can.
 - **Weight:** small, because a dependency must already have passed its own check.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **14. M over K** · `mechanics`
 - **What:** M's check fails "if an ID the item must cover has no passing test". In K, a rule with no test passes unnoticed.
 - **Weight:** large, because it is an automatic guard against forgotten tests, for every rule that has an ID.
 - **Edit:** comes with the mechanics. K could be told to list the test of each rule number in `docs/rules.md`.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **15. M over K** · `mechanics`
 - **What:** M has a tool that validates its plan: "`bun run agentic status` reports no error". K must check names and circles by eye.
@@ -1000,7 +1000,7 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** one malformed proposal or a syntax error in a domain file "stops every item". K has only the type-error risk, which M shares.
 - **Weight:** medium, because it is rare but would stop everything.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **17. M over K** · `text`
 - **What:** M is warned about traps in its tool: "With no test file at all in the project, `status` reports an error of collection" and "`agentic.config.ts` has `modules: []`: fill in the modules" (build prepare).
@@ -1030,25 +1030,25 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** the protection itself. K's Haiku cannot change the tests that judge it, and M's Haiku can.
 - **Weight:** medium to large, because a weak model under a failing check may bend the test.
 - **Edit:** comes with the mechanics, or undo M's changes to existing tests.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **22. M over K** · `mechanics`
 - **What:** the reverse side of 21. M's Haiku can repair a wrong test or add a missing one, but K's cannot.
 - **Weight:** small to medium, because it can save an item that would otherwise stay unfinished.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **23. M over K** · `mechanics`
 - **What:** M's Sonnet can preview most of the brief: "Read each item as Haiku will receive it (`bun run agentic packet <ID>`...)".
 - **Weight:** small, because K's Sonnet can simply reread its own task file.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **24. K over M** · `mechanics`
 - **What:** K's Haiku gets one text by one author. M's gets a role, a packet and criteria from several sources, besides the prompt.
 - **Weight:** small to medium, because repetition and conflict between parts confuse a weak model.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **25. K over M** · `text`
 - **What:** M mentions only the role "`references/executor-domain.md` (for the domain layer)" and says nothing of items in other layers.
@@ -1116,13 +1116,13 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** M's Haiku cannot damage another domain file, because the script undoes it. K's can write almost anywhere under `src/`.
 - **Weight:** small to medium, because it prevents silent damage to finished work.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **36. K over M** · `mechanics`
 - **What:** the reverse side of 35. K's Haiku is able to repair a small fault in shared code, though its text discourages it. M's cannot.
 - **Weight:** small, because it needs Haiku to go against its text.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **37. K over M** · `text`
 - **What:** K has a full paragraph for wrong tests: "If a test plainly contradicts the words of a rule... Write the code as the rule says, then answer `{"status":"blocked"}`, naming the test and the rule" (both work texts). M has none.
@@ -1178,7 +1178,7 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** M's archived criteria keep reaching Haiku with old rules or old defects in them. K rewrites its file, so that "No old rule remains in any task file".
 - **Weight:** medium, because the survival of old rules is a named danger of the change stage.
 - **Edit:** comes with the mechanics, or send only criteria still in force.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **46. K over M** · `text`
 - **What:** K has one fixed place for a defect: 'Just under `depends:` and `check:`, write a section "What is wrong now"'. M offers "its declarations and criteria, with a new proposal, its tests, or a comment in its file".
@@ -1196,13 +1196,13 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** M is taught a way around its own tool: use "a comment in its file" to pass on what a declaration cannot hold.
 - **Weight:** small, because it only makes up for a limit that K does not have.
 - **Edit:** comes with the mechanics.
-- **Answer:** Reduced: a comment in the file is now only something that "may also help".
+- **Answer:** Reduced in the second looks, where a comment "may also help". In both prepare texts it is still one of the four places that reach Haiku. In P the task file takes any text.
 
 **49. M over K** · `mechanics`
 - **What:** an M item broken by later work becomes unfinished again and reruns by itself. In K, `work/results.md` still says "finished".
 - **Weight:** medium, because K's Sonnet must find the break and list it.
 - **Edit:** comes with the mechanics, or have the script rerun K's checks before the second look.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays, and it favours the framework. F reads its `status` again before each round of work, so an item that no longer passes runs again by itself. For P, our script keeps the last result, and does not run the checks of finished tasks again: this is a choice of the script, not of the texts. P is told so, and its Sonnet runs every check and lists what to redo.
 
 **50. K over M** · `text`
 - **What:** K is warned of this: "a later task may have broken it" (second look). M says only that the "check passes".
@@ -1214,13 +1214,13 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** M sees the state of all items with `bun run agentic status`. K must run "the check of every task" one by one.
 - **Weight:** small, because it costs some calls and invites skipping.
 - **Edit:** comes with the mechanics, or tell K that `bun test` runs all the tests.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **52. K over M** · `mechanics`
 - **What:** each M correction to a declaration needs a proposal and `bun run agentic compile`. K edits a text file.
 - **Weight:** small to medium, because it adds a way to fail at the last chance to correct.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **53. M over K** · `text`
 - **What:** M's change texts give an extra warning: "A rule that is altered and keeps its ID leaves its item finished."
@@ -1234,25 +1234,25 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** the second look of L/N corrects code directly. K/M must "leave the other rules to Haiku", even for a one-line mistake.
 - **Weight:** large, because every defect found must pass through another text and a weaker model.
 - **Edit:** let Sonnet correct rules in the second look, or "comes with the mechanics".
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **55. L/N over K/M** · `mechanics`
 - **What:** the last session of L/N can run everything and fix it. In K/M, Haiku's redo is last and nobody checks the whole.
 - **Weight:** medium to large, because late breakage stays.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **56. L/N over K/M** · `mechanics`
 - **What:** no handover. The model that reads the requirements writes the code, and nothing is lost through task texts.
 - **Weight:** large for rules that cross areas.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **57. L/N over K/M** · `mechanics`
 - **What:** no unfinished tasks or blocked chains. In K/M, one failure stops everything that depends on it.
 - **Weight:** medium, because a failure near the base can cost many rules.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **58. L/N over K/M** · `text`
 - **What:** "Expect to find some" (both second looks). K/M have no such expectation.
@@ -1402,13 +1402,13 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** the script checks each piece and gives Haiku a correction with the output of the failure. L/N must police themselves.
 - **Weight:** medium for N and small for L, because a weaker model more often stops too early.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **83. K/M over L/N** · `mechanics`
 - **What:** each piece of code gets a fresh, short session on a few rules. L/N hold about 50 rules in one long session.
 - **Weight:** medium for N and small for L, because long work weakens Haiku's attention more.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **84. K/M over L/N** · `text`
 - **What:** a test of clarity: "as someone who knows nothing else. Could they write the code exactly?" L/N have no equivalent check on their rule list.
@@ -1426,19 +1426,19 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** Sonnet reads, plans and reviews in L, K and M. In N, Haiku does it all.
 - **Weight:** large, because the first reading and the review decide which rules are noticed.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **87. L over K/M** · `mechanics`
 - **What:** Sonnet writes all of L's code. In K/M, Haiku writes most of the rules.
 - **Weight:** large, because the stronger model handles the hard interactions.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **88. N over L and K/M; K/M possibly over L** · `mechanics`
 - **What:** price. N uses only the cheaper model. K/M move the code to it, but pay for planning, handover and many sessions.
 - **Weight:** large for N on cost, and uncertain between K/M and L.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **89. L/N over K/M** · `mechanics`
 - **What:** L/N have two sessions per stage. K/M have two long ones and many short ones in the same 180 or 90 minutes.
@@ -1474,13 +1474,13 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "First read `.claude/skills/agentic-ddd/SKILL.md` and the references" (opening). K has no comparable teaching on dividing and declaring a domain.
 - **Weight:** medium, because it teaches a design method and shows examples.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **3. K > M, `mechanics`.** M pays for reading the skill in every Sonnet session.
 - **What:** the same sentence opens all four of M's Sonnet texts.
 - **Weight:** medium for cost and small for obedience, because it uses tokens and minutes four times.
 - **Edit:** comes with the mechanics. Naming the exact references for each step would reduce it.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **4. M > K, `text`.** Only M is told not to run the workers.
 - **What:** "The script runs the items: do not start executors yourself" (opening). K is not told this.
@@ -1510,13 +1510,13 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** M's items are "those the toolkit derives from the declarations", yet its text asks for a size it only partly controls.
 - **Weight:** medium, because many small items mean more sessions, cost and time.
 - **Edit:** comes with the mechanics. M could be told how to merge or split items.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **9. K > M, `mechanics`.** K controls the running order through file names.
 - **What:** "Tasks run in the order of their names", against M's "in the order of that list".
 - **Weight:** small, because dependencies settle most of the order in both.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **10. K > M, `text`.** M compiles last.
 - **What:** "**9. Run `bun run agentic compile`.** It archives the proposal" comes after all the other work. K's task files are usable as soon as each is saved.
@@ -1528,13 +1528,13 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "A syntax error in one domain file, or one malformed proposal, stops every item." K shares only the typecheck danger.
 - **Weight:** medium, because it is rare but total.
 - **Edit:** comes with the mechanics. The warning is already there.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **12. M > K, `text`.** M's plan has a machine check before the end.
 - **What:** "`bun run agentic status` reports no error" (Before you finish). K must see by eye that "Every name in `depends:` exists, there are no circles".
 - **Weight:** small to medium, because a wrong name in K makes a task wait for ever.
 - **Edit:** tell K to write and run a short script that checks names and circles.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **13. M > K, `text`.** K's build prepare does not ask it to run each `check:`.
 - **What:** its finish says only "Run `bun run typecheck`, `bun test` and `bun run smoke`". K's later Sonnet texts add "the check of every task". M's check command is ready-made.
@@ -1546,37 +1546,37 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** `verify --item <ID>` against "`check:` takes one shell command".
 - **Weight:** small to medium, because K's check can be too weak or wrong.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **15. M > K, `mechanics`.** The toolkit enforces test coverage.
 - **What:** verify fails "if an ID the item must cover has no passing test". K relies on "so that a rule with no test shows".
 - **Weight:** medium, because a declared rule cannot silently go untested.
 - **Edit:** comes with the mechanics. K could check by script that each rule number appears in a test name.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **16. K > M, `text`.** K's sample check also runs the tests of earlier tasks.
 - **What:** "`check: bun test ./checks/01-name.test.ts ./checks/02-name.test.ts ./checks/03-name.test.ts`" (form). In M, "Failing tests of other items do not fail it."
 - **Weight:** medium, because a break in a dependency is caught at once.
 - **Edit:** remove 01 and 02 from K's form. M's side comes with the mechanics.
-- **Answer:** Stays: it is how the author of P chose to protect finished work, and the item itself says it has a price (number 17).
+- **Answer:** Stays, and both have it: the check of F also runs, by itself, the tests of everything the item depends on. Without the sample, P would have less than F.
 
 **17. M > K, `text`.** The same example can also hurt K.
 - **What:** a wrong or failing test of task 01 can fail task 03, whose Haiku is told to write only its own files.
 - **Weight:** small to medium, because one wrong test can spread to several tasks.
 - **Edit:** the same as in 16, or tell K when to include dependency tests.
-- **Answer:** Stays, as number 16.
+- **Answer:** Stays, and both have it, as number 16: a wrong test of a dependency also fails the item in F.
 
 **18. K > M, `mechanics`.** K's tests are protected.
 - **What:** "in `checks/`, outside `src/`, so that Haiku cannot alter them", against "Haiku can also write in these files" (The tests).
 - **Weight:** medium to large, because M's Haiku can weaken the test that judges it.
 - **Edit:** comes with the mechanics. See 31 for the missing warning.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **19. M > K, `mechanics`.** M's Haiku can repair a wrong test or add one to its check.
 - **What:** it can write "any `*.test.ts`". K's Haiku cannot touch `checks/`.
 - **Weight:** small to medium, because one wrong test does not have to block the item.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **20. K > M, `text`.** K has a stricter rule on black-box tests.
 - **What:** "Call only the operations of `createApp()`" against M's "Call the operations through `createApp()`" (The tests, and both second looks).
@@ -1612,19 +1612,19 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "at most 100 KiB" for the task file against "more than about 20,000 tokens" for M's whole brief.
 - **Weight:** small, because either should be enough for four to eight rules.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **26. M > K, `text`.** M can view the handoff as the toolkit makes it.
 - **What:** "Read each item as Haiku will receive it (`bun run agentic packet <ID>`…)" (Before you finish). K rereads its own file and the files it names.
 - **Weight:** small, because K's file already is the handoff.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **27. K > M, `text`.** M has more set-up duties.
 - **What:** "`agentic.config.ts` has `modules: []`: fill in the modules", plus the proposal, `covers`, compile and status.
 - **Weight:** small to medium, because each is a possible error unrelated to the rules.
 - **Edit:** comes with the mechanics. Filling in the configuration beforehand would remove one.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 #### Build, work
 
@@ -1644,7 +1644,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** the role limits domain items to "the packet, the item's file and the tests".
 - **Weight:** small for cost, because each session is shorter and more focused.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **31. K > M, `text`.** M's Haiku is not warned against changing tests to pass.
 - **What:** M's work texts say "Do not write special cases that only satisfy the tests", but not "do not alter an expected value". K's cannot alter Sonnet's tests.
@@ -1674,7 +1674,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "stop after two corrections without progress".
 - **Weight:** small, because it cuts fruitless loops.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **36. K > M, `mechanics`.** M's Haiku gets two sets of orders.
 - **What:** the text plus the executor role, with no sentence saying which holds if they disagree. K's has the text and one task.
@@ -1686,13 +1686,13 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** it can add helpers, imports and types anywhere under `src/`. M's may change only the inside of a body.
 - **Weight:** medium, because some rules are awkward without a helper.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **38. M > K, `mechanics`.** M's work is better isolated.
 - **What:** M's Haiku can write only the item's file and tests. K's can write almost anything under `src/`, limited only by "Write only the files that the task gives you".
 - **Weight:** small to medium, because K's Haiku can damage another task's code or the validation.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **39. M > K, `mechanics`.** The role asks M's Haiku for tests.
 - **What:** "cover each obligation, and test invalid cases too". K's text never asks its Haiku to write tests.
@@ -1724,7 +1724,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** for M, "'Finished' means only that its check passes". For K, "a later task may have broken it".
 - **Weight:** medium to large, because M's broken items rerun without anyone noticing them, even after the last Sonnet session.
 - **Edit:** comes with the mechanics. K's instruction to run every check compensates only while Sonnet is present.
-- **Answer:** Stays: it comes with the framework, and it is one of the five known differences below. P is warned that a finished task may be broken, and runs every check in the second look.
+- **Answer:** Stays, and it favours the framework. F reads its `status` again before each round of work, so an item that no longer passes runs again by itself. For P, our script keeps the last result, and does not run the checks of finished tasks again: this is a choice of the script, not of the texts. P is told so, and its Sonnet runs every check and lists what to redo.
 
 **44. K > M, `text`.** K has one fixed place for a defect.
 - **What:** "Just under `depends:` and `check:`, write a section 'What is wrong now'" (step 7). M chooses among "its declarations and criteria, with a new proposal, its tests, or a comment in its file".
@@ -1736,7 +1736,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** K edits a text file. M needs a new proposal, coherent declarations, `covers` and compile.
 - **Weight:** medium, because this is the last session able to correct the plan.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **46. K > M, `text`.** K is warned about two tasks on one file.
 - **What:** "Two tasks that write the same file must depend one on the other" (step 7). M has no equivalent.
@@ -1774,13 +1774,13 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** its brief holds the criteria of archived proposals, "the newest first". K's file is rewritten "so that it states only rules in force".
 - **Weight:** medium, because old and new criteria appear together, although step 4 says "the newest holds".
 - **Edit:** comes with the mechanics. M could be told to restate in the new proposal every criterion still in force.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **52. K > M, `mechanics`.** M's brief grows with each proposal.
 - **What:** archived criteria pile up under the limit of about 20,000 tokens.
 - **Weight:** small, because few items will come near it.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **53. K > M, `text`.** K's Haiku has a source order for doubts.
 - **What:** "look in `docs/change.md` first, then in `docs/requirements.md`. Where they differ, `docs/change.md` holds" (work, step 6). M's has only the order of its criteria.
@@ -1792,7 +1792,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "Keep the names and signatures already there, unless the task says otherwise" (work, step 2). M's role says to keep them.
 - **Weight:** small, because Sonnet can change M's signatures beforehand.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **55. K > M, `text`.** K has more advice for organising the change.
 - **What:** "Each code file keeps one owner", "with numbers after the existing ones", and the same-file dependency rule (prepare, step 6). M gets only "declare new items".
@@ -1824,19 +1824,19 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "find the rules it breaks or lacks, and fix them", against "leave the other rules to Haiku".
 - **Weight:** large, because the one who finds the defect repairs and tests it at once.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **60. L, N > K, M, `mechanics`.** Nothing is lost between planner and writer.
 - **What:** K and M are warned that a rule not handed over "is lost". In L and N the writer has the full requirements.
 - **Weight:** large, because every omission in a handoff can become a broken rule.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **61. L, N > K, M, `mechanics`.** The writer has the whole system in view.
 - **What:** one session writes all three areas. K and M divide them among short sessions.
 - **Weight:** medium to large, because rules that cross areas are easier to place.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **62. L, N > K, M, `text`.** The writer of the code has the watch list.
 - **What:** K's and M's Haiku gets only "How to write the code", which omits "The same call twice", "Absent or null", "Counts and sums", "Totals after undoing", "Lists" and "Long sentences".
@@ -1848,7 +1848,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** they lack "Use the types and functions that exist" and "Leave no 'not implemented'", for example.
 - **Weight:** small, and mostly for N, because the watch list covers most of the rest.
 - **Edit:** add the block to L's and N's prepare texts.
-- **Answer:** Fixed: S and H now have the points that they lacked, inside their steps.
+- **Answer:** Fixed in part: S and H now have the points about the code, inside their steps. "Use the types and functions that exist" is not there: it is for who receives code that another session wrote.
 
 **64. L, N > K, M, `text`.** Each rule is traced to its code.
 - **What:** "find the lines that carry it out, and write the file, the function and the test name beside the rule" (build, step 6). K's and M's Sonnet records only the task or item and the test when preparing.
@@ -1866,7 +1866,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "You are done only when every rule has its code and its tests noted, and… all pass". K's and M's Sonnet may finish with tests failing for pending work.
 - **Weight:** small, because the difference follows from the division of work.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **67. L, N > K, M, `text`.** L and N review old rules more fully in the change.
 - **What:** "For every rule… those marked *as before* included, find the lines… and a test that proves it" (step 8). K and M have "Compare the rules marked *as before* with the code too" (step 4).
@@ -1914,7 +1914,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** "Read your list against the task files too" (M: "the declarations"). L and N compare only with `docs/rules.md`.
 - **Weight:** small, because it can reveal a rule lost after the first list.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **75. K, M > L, N, `text`.** K and M are told to reuse good tests.
 - **What:** "unless they are already there and right" (second look). L and N write cases for every rule in a new `src/review.test.ts`.
@@ -1944,49 +1944,49 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** each task or item can get a session and a correction, then both again after the second look. L and N have two sessions in all.
 - **Weight:** medium, because local failures get several fresh starts.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **80. L, N > K, M, `mechanics`.** The strongest reviewer acts last.
 - **What:** in L and N the review's own fixes are tested in the same session. In K and M, Haiku's redo comes last and "nobody corrects anything after that".
 - **Weight:** medium, because a redo can break something unseen, more so in K (see 43).
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **81. K, M > L, N, `mechanics`.** K and M can use more of the stage's time.
 - **What:** they can fill up to 180 and 90 minutes. L and N have two sessions of at most 60.
 - **Weight:** small to medium, because it matters only if L or N runs out of time.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **82. L, N > K, M, `mechanics`.** L and N have fewer process failures.
 - **What:** they have no names, dependencies, redo list, blocked answers or unfinished chains. In K and M, "whatever depends on it does not run".
 - **Weight:** medium, because one failure can remove several operations.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **83. K, M > L, `mechanics`.** The cheaper model writes the bodies.
 - **What:** Haiku does the work sessions in K and M. Sonnet does everything in L.
 - **Weight:** medium for cost, although plans, tests and repeated reading take back part of the saving.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **84. N > L, K, M, `mechanics`.** N uses only the cheap model.
 - **What:** both of N's sessions are Haiku.
 - **Weight:** large for cost, because no Sonnet session is paid for.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **85. K, M > N, `mechanics`.** Sonnet plans, validates and reviews for K and M.
 - **What:** "Field validation is wholly yours", along with the rule list, tests and second look. In N, Haiku does them all.
 - **Weight:** large, because reading rules and finding omissions need the stronger model.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **86. L > N, `mechanics`.** L has the stronger model on the same text.
 - **What:** Sonnet with medium effort against Haiku with no reasoning effort.
 - **Weight:** large, because the text asks for long, careful work across the whole system.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 **87. L > N, `text`.** The shared text suits a strong model better.
 - **What:** "Build the whole system… in this session" and then seven dense steps, nine in the change. K's and M's Haiku gets short tasks with ready rules.
@@ -1998,7 +1998,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** Sonnet writes all of L's code, while Haiku writes the rule bodies in K and M.
 - **Weight:** medium to large, because interacting rules are the hardest part of the code.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays. It comes with how the two ways of working are built, which the design fixed before any text was written.
+- **Answer:** Stays. It comes with how the two ways of working are built, and not from the texts.
 
 ### Overall
 

@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseTask } from '../scripts/evals/value-plan';
 import { PROMPTS } from '../scripts/evals/value-prompts';
+import { LIMITS } from '../scripts/evals/value-runner';
 
 const PUBLISHED =
   'docs/superpowers/validation/2026-12-22-value-measurement/PROMPTS.md';
 const ARMS = ['S', 'H', 'P', 'F'] as const;
 const STAGES = ['build', 'change'] as const;
+const minutes = (ms: number) => ms / 60_000;
 
 /** Every text, named as in the published document: `P build work`. */
 const texts = Object.fromEntries(
@@ -70,12 +72,23 @@ describe('the texts of the four arms (#359)', () => {
       );
       expect(first).toContain('`bun run smoke`');
       expect(first).toContain('`createApp()` gives a new system');
-      expect(first).toContain('at most 60 minutes');
       expect(first).toContain(
-        `this stage at most ${stage === 'build' ? 180 : 90}`,
+        `at most ${minutes(LIMITS.longSessionMs)} minutes`,
+      );
+      expect(first).toContain(
+        `this stage at most ${minutes(LIMITS.stageMs[stage])},`,
       );
     }
-    expect(saying('This session has at most 10 minutes')).toEqual(HAIKU_WORK);
+    expect(
+      saying(
+        `This session has at most ${minutes(LIMITS.workSessionMs)} minutes`,
+      ),
+    ).toEqual(HAIKU_WORK);
+    expect(
+      saying(
+        `without network, for at most ${minutes(LIMITS.commandMs)} minutes`,
+      ),
+    ).toEqual(SONNET_PLANS);
   });
 
   test('the advice is the same for all who get it', () => {
@@ -127,7 +140,7 @@ describe('the texts of the four arms (#359)', () => {
       inF.filter((name) => name !== 'F build prepare'),
     );
     expect(names.filter((n) => /agentic/.test(texts[n]!))).toEqual(inF);
-    // Its limits are named, and no text teaches a way around them.
+    // The ways around its limits that the first texts had did not come back.
     expect(
       names.filter((n) => /`uses`|use-case|lines/.test(texts[n]!)),
     ).toEqual(
@@ -135,7 +148,7 @@ describe('the texts of the four arms (#359)', () => {
     );
   });
 
-  test('nothing hints at a project, nor in the build that rules will change', () => {
+  test('no word of the public sample, and no build text says the word "change"', () => {
     const all = Object.values(texts).join('\n');
     expect(all).not.toMatch(/provisional/i);
     expect(all).not.toMatch(/\b(cars?|parking|plates?|garage|vehicles?)\b/i);
