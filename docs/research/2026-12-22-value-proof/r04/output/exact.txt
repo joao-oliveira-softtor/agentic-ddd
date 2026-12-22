@@ -1,0 +1,66 @@
+1. Null of the 37 duels: every order of the 10 runs of a project equally likely, no ties
+   36+ of 50: 3,889 of 63,504 = 6.124%
+   37+ of 50: 2,840 of 63,504 = 4.472%
+   38+ of 50: 2,022 of 63,504 = 3.184%
+   standard deviation of the count: 6.77 duels; of 50 independent fair duels: 3.54
+   37+ of 50 independent fair duels would be 0.047%
+
+2. The rotation: blocks where F runs before P, for each base line (step of one place)
+   FPSH: project A 5 of 5, project B 2 of 5, total 7 of 10
+   PSHF: project A 2 of 5, project B 5 of 5, total 7 of 10
+   SHFP: project A 5 of 5, project B 3 of 5, total 8 of 10
+   HFPS: project A 3 of 5, project B 5 of 5, total 8 of 10
+   FPHS: project A 5 of 5, project B 2 of 5, total 7 of 10
+   PHSF: project A 2 of 5, project B 5 of 5, total 7 of 10
+   HSFP: project A 5 of 5, project B 3 of 5, total 8 of 10
+   SFPH: project A 3 of 5, project B 5 of 5, total 8 of 10
+   FSPH: project A 3 of 5, project B 2 of 5, total 5 of 10
+   SPHF: project A 2 of 5, project B 2 of 5, total 4 of 10
+   PHFS: project A 2 of 5, project B 3 of 5, total 5 of 10
+   HFSP: project A 3 of 5, project B 3 of 5, total 6 of 10
+   FSHP: project A 3 of 5, project B 0 of 5, total 3 of 10
+   SHPF: project A 0 of 5, project B 2 of 5, total 2 of 10
+   HPFS: project A 2 of 5, project B 0 of 5, total 2 of 10
+   PFSH: project A 0 of 5, project B 3 of 5, total 3 of 10
+   FHPS: project A 3 of 5, project B 2 of 5, total 5 of 10
+   HPSF: project A 2 of 5, project B 2 of 5, total 4 of 10
+   PSFH: project A 2 of 5, project B 3 of 5, total 5 of 10
+   SFHP: project A 3 of 5, project B 3 of 5, total 6 of 10
+   FHSP: project A 3 of 5, project B 0 of 5, total 3 of 10
+   HSPF: project A 0 of 5, project B 2 of 5, total 2 of 10
+   SPFH: project A 2 of 5, project B 0 of 5, total 2 of 10
+   PFHS: project A 0 of 5, project B 3 of 5, total 3 of 10
+   FPSH: P runs right after F, inside the block, in 7 of 10
+
+3. Smallest p and largest p at or below 5%
+   independent draw: 1,024 equal chances, smallest p 0.0977%, largest usable 51/1,024 = 4.980%
+   balanced draw: 200 equal chances, smallest p 0.5000%, largest usable 10/200 = 5.000%
+   by project: 63,504 equal chances, smallest p 0.0016%, largest usable 3,175/63,504 = 5.000%
+   one project, 5 blocks: 32 equal chances, smallest p 3.1250%, largest usable 1/32 = 3.125%
+   one project, 252 orders: 252 equal chances, smallest p 0.3968%, largest usable 12/252 = 4.762%
+   two projects as the unit: 4 equal chances, smallest p 25.0000%, largest usable none
+
+4. No difference between the teams; whoever runs first in a block scores 1, the other 0
+   independent: 37 duels in 5.47% of the draws; F first in 8+ blocks in 5.47%
+   balanced: 37 duels in 0.00% of the draws; F first in 8+ blocks in 0.00%
+
+5. The 37 duels under a drawn order: the worst scores by place, no ties, teams equal
+   6330 different profiles of a project
+   independent: at most 120 of 1024 = 11.72%
+      reached by ((((0, 6), (1, 7), (2, 8), (3, 9), (4, 5)), (0, 0, 0, 0, 0)), (((0, 6), (1, 7), (2, 8), (3, 9), (4, 5)), (0, 0, 0, 0, 0)))
+   balanced: at most 48 of 200 = 24.00%
+      reached by ((((0, 4), (1, 8), (2, 6), (3, 7), (5, 9)), (0, 1, 0, 0, 0)), (((0, 9), (1, 5), (2, 6), (3, 7), (4, 8)), (1, 0, 0, 0, 0)))
+
+6. A balanced draw read with the 1,024 swaps: the largest error found
+   11.0% of the draws give p <= 5% (a search, so the true maximum is this or more)
+   first minus second place, by block, in rules: [17, -23, -22, -21, 11, 17, -22, -21, 13, 15]
+
+7. A gain in one project only: A +10 rules in each block, B equal
+   p over the 1,024 swaps = 3.125%
+
+8. Teams equal: largest share of draws where F looks better, over fixed scores by place
+   independent, 123 tables: swap test 4.98%, 37 duels 14.45%, today's 'helps' 10.55%
+   balanced, 123 tables: swap test 5.00%, 37 duels 24.00%, today's 'helps' 24.00%
+
+9. No draw: differences F - P symmetric around zero, blocks independent (found by the reviewer)
+   the 1,024 swaps, counting duels, find F better in 79 of 1,024 = 7.71%

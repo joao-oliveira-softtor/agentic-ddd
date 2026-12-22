@@ -1,0 +1,7 @@
+20000 campaigns per cell; the standard error of a rate is at most 0.35 points
+
+9. gain 0, swing 12: bad moments, and how many of those runs are lost and repeated
+                                                   37+g sw.duel+g   sw.duel
+   F 20%, P 20%                                    3.69      3.79      4.60
+   F 60%, P 60%                                    2.94      2.97      4.25
+   F 60%, P 20%                                    7.51      7.50      8.92

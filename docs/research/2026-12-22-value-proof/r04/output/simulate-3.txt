@@ -1,0 +1,36 @@
+20000 campaigns per cell; the standard error of a rate is at most 0.35 points
+
+3. Order of the campaign: gain 0, swing 12
+                                                     37   sw.duel    sw.avg      proj      37+g sw.duel+g  sw.avg+g    proj+g    g only
+   nothing
+     rotation                                      4.06      4.55      4.50      4.50      2.38      2.31      2.60      2.77      3.19
+     independent                                   4.10      4.53      4.61      4.70      2.48      2.40      2.70      2.97      3.31
+     balanced                                      4.13      4.71      4.59      4.83      2.41      2.21      2.41      2.88      3.23
+   drift: 20 points lost along the campaign
+     rotation                                      2.54      4.15      4.32      2.86      1.70      2.05      2.46      2.18      3.20
+     independent                                   2.69      4.31      4.28      2.91      1.71      2.09      2.31      2.19      3.02
+     balanced                                      2.83      4.68      4.71      3.23      1.90      2.25      2.46      2.38      3.29
+   drop of 20 points at a random moment
+     rotation                                      2.04      4.37      4.35      2.08      1.37      2.10      2.40      1.69      3.26
+     independent                                   2.15      4.38      4.41      2.32      1.58      2.34      2.71      1.97      3.64
+     balanced                                      2.28      4.50      4.55      2.49      1.68      2.23      2.54      1.96      3.58
+   first place of a block: +10
+     rotation                                      2.93      3.16      3.18      3.49      1.74      1.65      1.93      2.18      2.69
+     independent                                   4.17      4.55      4.47      4.76      2.77      2.70      2.96      3.46      4.32
+     balanced                                      3.80      4.53      4.63      4.32      2.46      2.37      2.66      3.01      3.64
+   each place of a block: -5
+     rotation                                      1.60      1.70      1.80      1.88      0.95      0.90      1.10      1.31      1.79
+     independent                                   4.51      4.59      4.54      5.00      3.29      3.04      3.37      3.96      5.22
+     balanced                                      2.83      4.46      4.55      3.26      1.90      2.14      2.40      2.41      3.25
+   wave of +-10, as long as the rotation
+     rotation                                     12.86     17.56     17.99     13.83     10.32     11.83     13.10     11.93     16.36
+     independent                                   2.67      4.45      4.50      2.80      1.85      2.27      2.66      2.25      3.52
+     balanced                                      2.70      4.31      4.46      2.62      1.85      2.13      2.53      2.12      3.60
+   -10 where the rotation puts P
+     rotation                                     48.33     47.81     51.02     54.37     42.71     41.38     44.25     47.24     50.02
+     independent                                   4.26      4.29      4.23      4.75      2.81      2.52      2.84      3.33      4.08
+     balanced                                      4.30      4.83      4.67      4.88      2.93      2.75      2.93      3.44      4.23
+   -10 for the run right after F
+     rotation                                     26.92     27.51     29.20     31.23     21.91     21.25     23.24     25.52     28.27
+     independent                                   9.12      9.84     10.04     10.51      6.42      6.23      6.89      7.70      8.97
+     balanced                                      9.07      9.79     10.26     10.55      6.57      6.13      6.71      7.75      9.01
