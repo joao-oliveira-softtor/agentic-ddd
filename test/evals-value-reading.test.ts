@@ -8,6 +8,7 @@ import {
   type ValueInput,
 } from '../scripts/evals/value-reading';
 import type { RunRecord, Score } from '../scripts/evals/value-record';
+import { inputOf, RULE } from './helpers/value-rule';
 
 type Arm = RunRecord['arm'];
 /** Rules obeyed by each of the five runs, one list per project. */
@@ -80,6 +81,7 @@ function input(shape: Shape = {}): ValueInput {
       ]),
     ),
     findings: [],
+    lost: [],
   };
 }
 const without = (value: ValueInput, arm: Arm): ValueInput => {
@@ -440,8 +442,13 @@ test('the secondary numbers', () => {
   const reading = readValue({ ...value, records, scores }).official;
   expect(reading.teams.F).toMatchObject({
     runs: 10,
-    everyRuleRight: 1,
-    obeyedAfterBuildBrokenAtEnd: 5,
+    completeAfterBuild: 1,
+    completeAtEnd: 1,
+    finished: 1,
+    keptRules: 1000,
+    keptCouldBreak: 915,
+    keptBroken: 5,
+    keptRightAtEnd: 910,
     costPerRunUsd: 0.4,
     msPerRun: 4000,
     cutByTime: false,
@@ -450,8 +457,10 @@ test('the secondary numbers', () => {
       'prepare:sonnet': { costUsd: 0.3, ms: 3000 },
     },
   });
-  expect(reading.teams.F.projects.alpha).toEqual({
+  expect(reading.teams.F.projects.alpha).toMatchObject({
     runs: 5,
+    finished: 1,
+    keptBroken: 5,
     build: 93,
     final: 92,
   });
@@ -460,21 +469,130 @@ test('the secondary numbers', () => {
   expect(reading.missingUses).toBe(10);
 });
 
-test('a rule that changed is not counted as broken', () => {
-  const value = input({ rules: [100, 100] });
-  const rules = {
-    ...value.rules,
-    alpha: { build: ['old', ...ids(99)], final: ids(100) },
-  };
+/** The first run of F with these two scores. */
+const firstRun = (
+  rules: ValueInput['rules'][string],
+  build: Score,
+  final: Score,
+) => {
+  const value = input();
   const scores = value.scores.map((s) =>
-    s.project === 'alpha'
-      ? { ...s, build: { old: true, ...scoreOf(99, 50) } }
-      : s,
+    s.project === 'alpha' ? { ...s, build, final } : s,
   );
+  const { official } = readValue({
+    ...value,
+    rules: { ...value.rules, alpha: rules },
+    scores,
+  });
+  return official.teams.F.eachRun[0]!;
+};
+
+test('T13: a kept rule that breaks is one break, and an altered one is not', () => {
+  const rules = { build: ['K', 'A'], final: ['K', 'A2'] };
+  const built = { K: true, A: true };
+  expect(firstRun(rules, built, { K: false, A2: false })).toEqual({
+    project: 'alpha',
+    run: 1,
+    completeAfterBuild: true,
+    completeAtEnd: false,
+    finished: false,
+    finding: false,
+    dead: true,
+    keptRules: 1,
+    keptCouldBreak: 1,
+    keptBroken: 1,
+    keptRightAtEnd: 0,
+    newOrAlteredWrong: 1,
+  });
+  expect(firstRun(rules, built, { K: true, A2: false })).toMatchObject({
+    dead: false,
+    keptBroken: 0,
+    keptRightAtEnd: 1,
+    newOrAlteredWrong: 1,
+  });
+  // Wrong from the start: nothing broke, and it is not right at the end either.
   expect(
-    readValue({ ...value, rules, scores }).official.teams.F
-      .obeyedAfterBuildBrokenAtEnd,
-  ).toBe(0);
+    firstRun(rules, { K: false, A: true }, { K: false, A2: true }),
+  ).toMatchObject({
+    keptCouldBreak: 0,
+    keptBroken: 0,
+    keptRightAtEnd: 0,
+    newOrAlteredWrong: 0,
+  });
+});
+
+test('T12: a system is finished when both stages are complete', () => {
+  const { F } = readValue(inputOf(RULE.cases.find((c) => c.id === 'T12')!))
+    .official.teams;
+  const counts = { completeAfterBuild: 8, completeAtEnd: 10, finished: 8 };
+  expect(F).toMatchObject(counts);
+  expect(F.projects.alpha).toMatchObject({ runs: 5, finished: 4 });
+  // Complete after the build only.
+  const last = readValue(input({ F: [[100, 100, 99, 100, 100], five(100)] }));
+  expect(last.official.teams.F.finished).toBe(9);
+  const half = input({ F: both(100) });
+  const scores = half.scores.map((s) =>
+    s.arm === 'F' && s.run === 1 ? { ...s, final: scoreOf(100, 99) } : s,
+  );
+  expect(readValue({ ...half, scores }).official.teams.F).toMatchObject({
+    completeAfterBuild: 10,
+    completeAtEnd: 8,
+    finished: 8,
+  });
+});
+
+test('a finding, a dead run, a missing run and a lost attempt are told apart', () => {
+  const value = without(
+    input({ F: [[10, 11, 100, 100, 100], five(100)] }),
+    'F',
+  );
+  const lost = (run: number, arm: Arm) => ({
+    project: 'beta',
+    arm,
+    run,
+    costUsd: 1,
+  });
+  const { official, withoutFindings } = readValue({
+    ...value,
+    findings: [{ project: 'alpha', arm: 'F', run: 3 }],
+    lost: [lost(5, 'F'), lost(5, 'F'), lost(1, 'P')],
+  });
+  const same = { runs: 9, missing: 1, lostAttempts: 2, finding: 1, dead: 1 };
+  expect(official.teams.F).toMatchObject({ ...same, finished: 6 });
+  expect(withoutFindings.teams.F).toMatchObject({ ...same, finished: 7 });
+  expect(official.teams.F.projects.alpha).toMatchObject({
+    runs: 5,
+    missing: 0,
+    lostAttempts: 0,
+    finding: 1,
+    dead: 1,
+  });
+  expect(official.teams.P).toMatchObject({ missing: 0, lostAttempts: 1 });
+  // The run with the finding counts as nothing right, so it could not break a rule.
+  expect(official.teams.F.keptCouldBreak).toBe(621);
+  expect(withoutFindings.teams.F.keptCouldBreak).toBe(721);
+});
+
+test('with a run missing there is no average', () => {
+  const { F, P } = readValue(without(input(), 'F')).official.teams;
+  expect(F.projects.beta).toMatchObject({ runs: 4, build: null, final: null });
+  expect(F.projects.alpha).toMatchObject({ build: 50, final: 50 });
+  expect([F.sonnetShare, F.costPerRunUsd, F.msPerRun]).toEqual([
+    null,
+    null,
+    null,
+  ]);
+  expect(P).toMatchObject({ sonnetShare: 0.5, msPerRun: 2000 });
+});
+
+test('the words about the kept rules', () => {
+  const text = (F: Obeyed) => read({ F }).teams.F.preservation;
+  expect(text([five(90), five(90)])).toBe(
+    'Counting every run: of 900 kept rules right after the build, 0 broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all 1000 kept rules, 900 were right at the end.',
+  );
+  expect(text(both(0))).toBe(
+    'Preservation was not tested: no kept rule counted as right after the build.',
+  );
 });
 
 test('nothing is counted in silence', () => {
@@ -508,6 +626,10 @@ test('nothing is counted in silence', () => {
     { records: [{ ...record!, project: 'gamma' }, ...value.records.slice(1)] },
     'unknown project: gamma',
   );
+  const lost = { project: 'alpha', arm: 'F', run: 1, costUsd: 1 } as const;
+  refuse({ lost: [{ ...lost, run: 6 }] }, 'a run not planned: alpha F 6');
+  refuse({ lost: [{ ...lost, project: 'gamma' }] }, 'not planned: gamma F 1');
+  refuse({ lost: [{ ...lost, costUsd: -1 }] }, 'costUsd');
   refuse({ rules: { alpha: value.rules.alpha! } }, '2 projects');
   refuse(
     { rules: { ...value.rules, beta: { build: ['a'], final: [] } } },
