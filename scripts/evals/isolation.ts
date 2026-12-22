@@ -274,7 +274,7 @@ export async function ownerWritable(dir: string): Promise<void> {
  * Cleanup only, so it never decides a result: owner rwx back on every folder (a read-only one left by
  * the executor or a verifier child would make rm throw), then rm; a failure is logged, not thrown.
  */
-async function removeCopy(path: string): Promise<void> {
+export async function removeCopy(path: string): Promise<void> {
   await ownerWritable(path).catch(() => {});
   // shortcut: a tree rm cannot remove (deeper than PATH_MAX, with a read-only folder at the bottom) stays in the temporary folder on disk; remove it by hand if that ever piles up.
   await rm(path, { recursive: true, force: true }).catch((error: unknown) =>

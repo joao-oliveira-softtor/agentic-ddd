@@ -4,10 +4,13 @@ import {
   mkdir,
   readdir,
   readFile,
+  readlink,
   symlink,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import { createClaudeAdapter } from '../scripts/evals/adapters/claude';
+import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 import {
   available,
   emptyUsage,
@@ -153,10 +156,12 @@ describe('what a session cost', () => {
   test('no measure at all is a part, never a free session', async () => {
     expect(await cost({})).toEqual({ costUsd: 0, partial: true });
   });
-  test('a model without a price stops the run', async () => {
-    await expect(cost({ usage: usage('other', 1) })).rejects.toThrow(
-      'value runner: model_without_price:other',
-    );
+  test('a model without a price is a problem, not a free session', async () => {
+    expect(await cost({ usage: usage('other', 1) })).toEqual({
+      costUsd: 0,
+      partial: true,
+      problem: 'model_without_price:other',
+    });
   });
 });
 
@@ -206,7 +211,7 @@ describe('the files between sessions', () => {
       const root = await temp('settle');
       await putBack(root, { 'a/b/c.ts': 'c', 'run.sh': 'x' });
       Bun.spawnSync(['mkfifo', join(root, 'a/pipe')]);
-      await symlink('/nowhere', join(root, 'a/link'));
+      await symlink('b/c.ts', join(root, 'a/link'));
       await chmod(join(root, 'run.sh'), 0o500);
       await chmod(join(root, 'a/b/c.ts'), 0);
       await chmod(join(root, 'a/b'), 0);
@@ -215,6 +220,7 @@ describe('the files between sessions', () => {
       await copyProject(root, copy);
       expect((await readdir(join(copy, 'a'))).sort()).toEqual(['b', 'link']);
       expect(await readFile(join(copy, 'a/b/c.ts'), 'utf8')).toBe('c');
+      expect(await readlink(join(copy, 'a/link'))).toBe('b/c.ts');
       expect(Bun.spawnSync(['test', '-x', join(copy, 'run.sh')]).exitCode).toBe(
         0,
       );
@@ -459,8 +465,11 @@ describe.skipIf(!sandboxed)('a run', () => {
       const lines = (await readFile(join(outDir, 'sessions.jsonl'), 'utf8'))
         .trim()
         .split('\n');
+      const started = expect.any(String);
       expect(lines.map((line) => JSON.parse(line))).toMatchObject([
+        { id: '001-build-prepare', model: 'sonnet', started },
         { id: '001-build-prepare', transport: 'finished', costUsd: 0.003 },
+        { id: '002-build-second-look', step: 'second-look', started },
         {
           id: '002-build-second-look',
           transport: 'infra_error',
@@ -483,6 +492,107 @@ describe.skipIf(!sandboxed)('a run', () => {
     },
     CLI_TEST_TIMEOUT_MS,
   );
+  test('a session is on the bill before it starts, for a harness that does not come back', async () => {
+    const outDir = join(await temp('out'), 'run');
+    const bill = () => readFile(join(outDir, 'sessions.jsonl'), 'utf8');
+    let before = '';
+    const adapter = {
+      ...createScriptedAdapter([]),
+      run: async () => {
+        before = await bill();
+        throw Error('lost');
+      },
+    };
+    await expect(run([], { adapter, outDir })).rejects.toThrow('lost');
+    expect(before).toContain('"id":"001-build-prepare"');
+    expect(await bill()).toBe(before);
+  });
+  test(
+    'a model without a price stops the run, after its session is on the bill',
+    async () => {
+      const outDir = join(await temp('out'), 'run');
+      await expect(
+        run([act('echo 1 > made.ts', { usage: usage('other', 1) })], {
+          outDir,
+        }),
+      ).rejects.toThrow('001-build-prepare: model_without_price:other');
+      const [, line] = (await readFile(join(outDir, 'sessions.jsonl'), 'utf8'))
+        .trim()
+        .split('\n');
+      expect(JSON.parse(line!)).toMatchObject({
+        cutByTime: true,
+        problem: 'model_without_price:other',
+      });
+      expect(
+        await readdir(join(outDir, 'sessions/001-build-prepare/project')),
+      ).toContain('made.ts');
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'no file a session leaves stops the run',
+    async () => {
+      const played = await run([
+        act(
+          `mkdir -p closed; echo 1 > closed/a; chmod 0 closed; touch "$(printf 'a\\377b')"; mkfifo pipe; echo end`,
+        ),
+        act('cat closed/a; ls'),
+      ]);
+      expect(await played.said('build-prepare')).toBe('end\n');
+      const after = await played.said('build-second-look');
+      expect(after).toStartWith('1\n');
+      expect(after).not.toContain('b\n');
+      expect(after).not.toContain('pipe');
+      expect(recordOf(played).sessions).toHaveLength(4);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test(
+    'with the adapter of the campaign: a long output, and a home that nobody can remove',
+    async () => {
+      const executable = join(await temp('cli'), 'claude');
+      const end = JSON.stringify({
+        type: 'result',
+        subtype: 'success',
+        is_error: false,
+        result: 'done',
+        modelUsage: {
+          [HAIKU]: {
+            inputTokens: 1000,
+            outputTokens: 100,
+            cacheReadInputTokens: 0,
+            cacheCreationInputTokens: 0,
+          },
+        },
+      });
+      await writeFile(
+        executable,
+        `#!/bin/sh
+if [ "$1" = '--version' ]; then echo 1; exit 0; fi
+mkdir "$HOME/kept"; echo 1 > "$HOME/kept/a"; chmod 0555 "$HOME/kept"
+echo '{"type":"system","subtype":"init","session_id":"s","model":"${HAIKU}"}'
+printf '{"type":"user","text":"'; head -c 9000000 /dev/zero | tr '\\0' x; echo '"}'
+echo '${end}'
+`,
+        { mode: 0o700 },
+      );
+      const adapter = createClaudeAdapter(
+        { id: 'h', adapter: 'claude-cli', model: HAIKU, parameters: {} },
+        {
+          executable,
+          credentials: { ANTHROPIC_API_KEY: 'offline-key-of-a-test' },
+        },
+      );
+      const played = await run([], { arm: 'H', adapter });
+      expect(recordOf(played).sessions).toMatchObject(
+        Array(4).fill({ model: 'haiku', cutByTime: false }),
+      );
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+  test('a run that could not have a record is refused before it starts', async () => {
+    await expect(run([], { run: 0 })).rejects.toThrow('Too small');
+  });
   test('a run never writes over another', async () => {
     const outDir = await temp('out');
     await expect(run([], { outDir })).rejects.toThrow('EEXIST');

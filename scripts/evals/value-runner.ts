@@ -46,6 +46,7 @@ export interface RunInput {
   run: number;
   documents: ProjectDocuments;
   starters: Starters;
+  /** Configured without a reasoning effort: it would reach Haiku, which has none. */
   adapter: EvalAdapter;
   prompts: Prompts;
   pricing: Pricing;
@@ -84,6 +85,10 @@ export async function runProject(input: RunInput): Promise<RunResult> {
   const { arm, project, run, documents, starters, adapter, outDir } = input;
   const limits = input.limits ?? LIMITS;
   const sessions: Session[] = [];
+  const recordOf = (sessions: Session[]) =>
+    runRecord.parse({ arm, project, run, sessions });
+  // What is wrong with the run is known before it is paid for.
+  recordOf([]);
   // Never over the evidence of another run.
   await mkdir(outDir);
   const workspace = await createAttemptWorkspace(
@@ -106,6 +111,13 @@ export async function runProject(input: RunInput): Promise<RunResult> {
         if (timeoutMs <= 0) return null;
         const id = `${String(sessions.length + 1).padStart(3, '0')}-${stage}-${step}`;
         const evidenceDir = join(outDir, 'sessions', id);
+        const log = (event: object) =>
+          appendFile(
+            join(outDir, 'sessions.jsonl'),
+            JSON.stringify({ id, stage, step, model, ...event }) + '\n',
+          );
+        // Before the money is spent: a session with this line alone was lost with the harness.
+        await log({ started: new Date().toISOString() });
         const result = await adapter.run(
           {
             id,
@@ -120,26 +132,23 @@ export async function runProject(input: RunInput): Promise<RunResult> {
           },
           { signal: input.signal },
         );
-        const { costUsd, partial } = await sessionCost(result, input.pricing);
+        const { problem, ...cost } = await sessionCost(result, input.pricing);
         const measured: Session = {
           stage,
           step,
           model,
-          costUsd,
+          costUsd: cost.costUsd,
           durationMs: result.durationMs,
-          cutByTime: partial || result.transport === 'timeout',
+          cutByTime: cost.partial || result.transport === 'timeout',
         };
         sessions.push(measured);
         // At once, so that a run that stops here still tells what it spent.
-        await appendFile(
-          join(outDir, 'sessions.jsonl'),
-          JSON.stringify({ id, transport: result.transport, ...measured }) +
-            '\n',
-        );
+        await log({ transport: result.transport, ...measured, problem });
         await settle(root);
         await putBack(root, given);
         await copyProject(root, join(evidenceDir, 'project'));
         input.signal.throwIfAborted();
+        if (problem) throw Error(`value runner: ${id}: ${problem}`);
         const cause = await input.outsideFailure(result);
         if (cause) throw new OutsideFailure(cause);
         return result;
@@ -162,7 +171,7 @@ export async function runProject(input: RunInput): Promise<RunResult> {
   } finally {
     await disposeWorkspace(workspace);
   }
-  const record = runRecord.parse({ arm, project, run, sessions });
+  const record = recordOf(sessions);
   await writeFile(
     join(outDir, 'record.json'),
     JSON.stringify(record, null, 2) + '\n',

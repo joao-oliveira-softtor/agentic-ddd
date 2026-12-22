@@ -55,9 +55,17 @@ export async function putBack(root: string, files: Record<string, string>) {
   }
 }
 
-/** Makes the tree one that can be read, copied and removed: only folders, files and links, all of ours. */
+/**
+ * Makes the tree one that can be read, copied and removed: only folders, files and links, all of ours,
+ * with names that are text.
+ */
 export async function settle(folder: string): Promise<void> {
   await chmod(folder, 0o755);
+  for (const name of await readdir(folder, { encoding: 'buffer' }))
+    if (!name.equals(Buffer.from(name.toString())))
+      await rm(Buffer.concat([Buffer.from(`${folder}/`), name]), {
+        recursive: true,
+      });
   for (const entry of await readdir(folder, { withFileTypes: true })) {
     const path = join(folder, entry.name);
     if (entry.isDirectory()) await settle(path);

@@ -37,6 +37,8 @@ interface Cost {
   costUsd: number;
   /** Whether something the session spent was not measured. */
   partial: boolean;
+  /** What to fix before any other session is paid for. */
+  problem?: string;
 }
 /** Where the price of a request is uncertain, the dearer one: it only weighs on the arms with Haiku. */
 function costOf(usage: Usage, pricing: Pricing): Cost {
@@ -47,9 +49,7 @@ function costOf(usage: Usage, pricing: Pricing): Cost {
     }))
     .with(
       { reason: P.string.startsWith('model_without_price') },
-      ({ reason }) => {
-        throw Error(`value runner: ${reason}`);
-      },
+      ({ reason }) => ({ costUsd: 0, partial: true, problem: reason }),
     )
     .otherwise(() =>
       // The totals and the requests disagree: what the requests show was spent.
