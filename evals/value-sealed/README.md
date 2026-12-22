@@ -4,7 +4,7 @@ The two projects that the four arms will build, and the judge that will score th
 
 - **Measured commit of the framework:** `f7d24d1e2d7283091f6a0c614b772d43ef4f0392`, fixed before the first author started. The judge that ran the checks is the one of that commit.
 - **Fingerprints:** [`fingerprints.json`](fingerprints.json) has the SHA-256 of the 80 sealed files, by path. `checkFingerprints` (`scripts/evals/value-reading.ts`) reads this format.
-- **Records:** the prompts, the sessions of the authors, every earlier version of the documents and the scripts of the checks are kept with the projects. The SHA-256 of the list with the fingerprint of each of them is `8ce98bad16cc83fde17ee461429b307d8376acb908e4a92fa04e246b1e73b5ca`.
+- **Records:** the prompts, the sessions of the authors, every earlier version of the documents and the scripts of the checks are kept with the projects. The SHA-256 of the list with the fingerprint of each of them is `59482a22f06d15c03563ea84a1df86822ae0594c71e47490f54757e3fef0c9c1`.
 
 Each project, `p1` and `p2`, has four versions: `core`, `one` (the core and the pack that can come out), `two` (the core and the spare pack) and `both`. The pilot starts with `one`. Each version is a folder laid out as `evals/value-sample`, with its own `cases.json` and `broken.json`.
 
@@ -29,15 +29,17 @@ Every author was a separate session of the CLI (`claude-opus-5-6`, which is not 
 
 | Author | Received | Wrote |
 | --- | --- | --- |
-| A | the size, the form of the answers, the subjects to avoid | requirements, contract, change request, sample calls |
+| A | what the next paragraph lists | requirements, contract, change request, sample calls |
 | Reviewer | A's documents | the sentences that two careful readers could read in two ways |
-| B | A's documents, the case format in words | the judge: 364 cases in p1 and 324 in p2 |
+| B | A's documents, the case format in words, and the mistakes of steps 5 to 7 below | the judge: 366 cases in p1 and 328 in p2 |
 | C | A's documents | the reference, for the eight combinations of version and stage |
 | D | A's documents and the reference | one broken system per rule: 79 in p1 and 76 in p2 |
 
-**Isolation.** The first plan, agents of the coordinating session, would have given each author this repository's instructions. The sessions ran with no user settings, no memory, no skill and no connected server. Of the operator's files they could reach only their own folder and the CLI's configuration folder, with its instructions, settings, memories, skills and history hidden. Before A started, a session with the same settings was asked to list everything it had received: no instruction, memory, project or repository of ours was there. It did receive the operator's e-mail address and the CLI's own standard text.
+**What A was told.** The design says only the size and the subjects to avoid. A also received: a broad kind of business, different for each project; the form of the contract and of the files; the four versions and the share of rules that change; the advice to leave no sentence with two readings; and a target of difficulty. That target asked for rules that "a competent programmer who reads quickly" would get about half wrong in a first version, because of how they meet and not because the text is vague, and it listed ingredients such as exceptions, values that depend on a date and rules that need two areas. It named no model, arm or framework.
 
-After the work, all the tool calls of the sessions were searched. Reads and writes stayed in the author's folder, with one exception: one author looked for its own memory folder, which was empty. No call went to the web. No text returned to an author names the framework. The CLI itself needs the network, so this comes from the records and not from a closed network.
+**Isolation.** The first plan, agents of the coordinating session, would have given each author this repository's instructions. The sessions ran with no user settings, no memory, no skill and no connected server. Of the operator's files they could reach only their own folder and the CLI's configuration folder, with its instructions, settings, memories, skills and history hidden. One file of that folder stayed readable, because the CLI needs it, and it holds the paths of the operator's projects. No session opened it. Before A started, a session with the same settings was asked to list everything it had received: no instruction, memory, project or repository of ours was there. It did receive the operator's e-mail address and the CLI's own standard text.
+
+After the work, all the tool calls of the sessions were searched. Reads and writes stayed in the author's folder, with one exception: one author looked for its own memory folder, which was empty. No call went to the web. No text returned to an author describes the framework. Half of its name appears in the path of the CLI's configuration folder, which the authors could see. The CLI itself needs the network, so this comes from the records and not from a closed network.
 
 ## The judge is ready: each condition
 
@@ -64,12 +66,17 @@ The authors made every edit. The agent that ran the task made none, and no arm h
 3. **B started again** in both projects: the subscription's usage limit cut the first two sessions. Their partial files were not used.
 4. **Judge against reference:** no disagreement in either project, at the first run.
 5. **Broken systems to B, one round:** in p1 the cases missed 2 of the 79 mistakes, and 5 mistakes made more than 2 other rules fail. In p2 none was missed and 2 cost too much. B changed the cases, and then every condition held.
+6. **Review of this page to B, p2 only:** a reviewer tried a mistake that D had not chosen, a wrong limit in one rule, and it made up to 7 other rules fail. B changed the cases again, and that mistake now costs only its own rule.
+7. **Every limit on the wrong side, to B:** after that review, each comparison of the final reference was turned to the wrong side of its limit, one at a time, in the version `both`: 52 mistakes in p1 and 94 in p2. Where such a mistake went against a numbered rule and no case noticed it, B added or changed a case: 2 rules in p1 and 5 in p2.
 
-In step 5 B read the description of those mistakes in words, written by D. That is more than "only A's documents", which is what the design says. B saw no code.
+Every condition above was checked again on the final files.
+
+In steps 5, 6 and 7 B read the description of those mistakes in words, written by D or by the agent that ran the task. That is more than "only A's documents", which is what the design says. B saw no code.
 
 ## What this does not show
 
 - Whether the difficulty is right. Only the pilot can tell.
 - That no sentence is ambiguous. B and C read the text alone and agreed in every case, but all the authors are the same model and may share a blind spot.
-- That the judge notices every mistake. It notices one chosen mistake per rule.
+- That the judge notices every mistake, or that every mistake costs at most 3 rules. Of the 146 wrong limits, 103 cost 1 to 3 rules and 14 cost more: a mistake in something basic, such as what day it is, can cost most of the rules (56 of 66 in the worst case). The other 29 are not noticed: 7 are limits that the text gives outside the numbered rules, and by our reading the rest change nothing or belong to rules that are no longer in force at the end.
+- That each case marked as one where the rule does not act is really one: B wrote and marked them, and no script tests it.
 - The agent that ran this task saw the content while checking it. The one that coordinates the arms, their prompts and the campaign did not receive it.
