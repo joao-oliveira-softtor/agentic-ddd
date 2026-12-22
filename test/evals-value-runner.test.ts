@@ -2,27 +2,16 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   chmod,
   mkdir,
-  mkdtemp,
   readdir,
   readFile,
-  rm,
   symlink,
   writeFile,
 } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  createScriptedAdapter,
-  type ScriptedAction,
-} from '../scripts/evals/adapters/scripted';
 import {
   available,
   emptyUsage,
-  type AdapterRequest,
   type AdapterResult,
-  type EvalAdapter,
-  type ModelUsage,
-  type Usage,
 } from '../scripts/evals/contracts';
 import { loadPricing } from '../scripts/evals/pricing';
 import {
@@ -33,45 +22,29 @@ import {
 } from '../scripts/evals/value-files';
 import { inForce, judgeSystem, parseRules } from '../scripts/evals/value-judge';
 import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
-import {
-  LIMITS,
-  runProject,
-  type RunInput,
-} from '../scripts/evals/value-runner';
+import { LIMITS } from '../scripts/evals/value-runner';
 import { sessionCost } from '../scripts/evals/value-session-cost';
-import {
-  loadDocuments,
-  prepareStarters,
-  type Starters,
-} from '../scripts/evals/value-starters';
-import { frozenSource } from './helpers/evals';
+import { loadDocuments } from '../scripts/evals/value-starters';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
+import {
+  act,
+  HAIKU,
+  openStand,
+  recordOf,
+  removeTemps,
+  SAMPLE,
+  sandboxed,
+  SONNET,
+  temp,
+  tokens,
+  usage,
+  write,
+  type Stand,
+} from './helpers/value-run';
 
 /** The runner of the value measurement for the arms with one model (#364). No model is called. */
-const SAMPLE = join(import.meta.dir, '../evals/value-sample');
 const pricing = await loadPricing();
-const temps: string[] = [];
-const temp = async (name: string) => {
-  const dir = await mkdtemp(join(tmpdir(), `eval-runner-${name}-`));
-  temps.push(dir);
-  return dir;
-};
-afterAll(async () => {
-  for (const dir of temps) await rm(dir, { recursive: true, force: true });
-});
-
-const HAIKU = 'claude-haiku-5-5';
-const SONNET = 'claude-sonnet-5-5';
-const tokens = (output: number): ModelUsage => ({
-  uncachedInputTokens: 1000,
-  cacheWriteInputTokens: 0,
-  cacheReadInputTokens: 0,
-  outputTokens: output,
-});
-const usage = (model: string, output: number): Usage => ({
-  ...emptyUsage(),
-  byModel: { [model]: tokens(output) },
-});
+afterAll(removeTemps);
 
 describe('what a session cost', () => {
   const result = (part: Partial<AdapterResult>): AdapterResult => ({
@@ -249,68 +222,19 @@ describe('the files between sessions', () => {
   );
 });
 
-const sandboxed = process.platform === 'linux' && Boolean(Bun.which('bwrap'));
 describe.skipIf(!sandboxed)('a run', () => {
-  let cleanup: () => Promise<void>;
-  let starters: Starters;
-  const documents = loadDocuments(SAMPLE);
-  const reference = (stage: string) =>
-    readFile(join(SAMPLE, stage, 'src/app.ts'), 'utf8');
+  let stand: Stand;
   beforeAll(async () => {
-    const frozen = await frozenSource();
-    cleanup = frozen.cleanup;
-    starters = await prepareStarters(frozen.source);
+    stand = await openStand();
   }, 120_000);
-  afterAll(async () => {
-    await starters?.dispose();
-    await cleanup?.();
-  });
-
-  /** A session that runs a script inside its closed area, as a model with a shell would. */
-  const act = (script: string, rest: Partial<ScriptedAction> = {}) => ({
-    argv: ['sh', '-c', script],
-    ...rest,
-  });
-  const writeApp = async (stage: string) =>
-    `cat > src/app.ts <<'EOF'\n${await reference(stage)}\nEOF\n`;
+  afterAll(() => stand?.close());
+  const run: Stand['run'] = (...args) => stand.run(...args);
+  const reference = async (stage: string) =>
+    write(
+      'src/app.ts',
+      await readFile(join(SAMPLE, stage, 'src/app.ts'), 'utf8'),
+    );
   const idle = act('true');
-
-  async function run(
-    script: ScriptedAction[],
-    options: Partial<RunInput> = {},
-  ) {
-    const scripted = createScriptedAdapter(script);
-    const requests: AdapterRequest[] = [];
-    const adapter: EvalAdapter = {
-      probe: () => scripted.probe(),
-      run: (request, control) => {
-        requests.push(request);
-        return scripted.run(request, control);
-      },
-    };
-    const outDir = join(await temp('out'), 'run');
-    const result = runProject({
-      arm: 'S',
-      project: 'sample',
-      run: 1,
-      documents: await documents,
-      starters,
-      adapter,
-      prompts: PROVISIONAL_PROMPTS,
-      pricing,
-      outDir,
-      outsideFailure: () => Promise.resolve(null),
-      signal: new AbortController().signal,
-      ...options,
-    });
-    return { result: await result, requests, outDir };
-  }
-  const finished = ({ result }: Awaited<ReturnType<typeof run>>) => {
-    if (result.status !== 'finished') throw Error(result.cause);
-    return result.record;
-  };
-  const said = (outDir: string, session: string) =>
-    readFile(join(outDir, 'sessions', session, 'stdout.log'), 'utf8');
 
   test.each([
     ['S', SONNET, 'medium'],
@@ -321,14 +245,14 @@ describe.skipIf(!sandboxed)('a run', () => {
       const spent = { usage: usage(model, 100) };
       const all = await run(
         [
-          act(await writeApp('build'), spent),
+          act(await reference('build'), spent),
           act('echo second > notes.md', spent),
-          act(await writeApp('final'), spent),
+          act(await reference('final'), spent),
           act('cat notes.md', spent),
         ],
         { arm },
       );
-      const record = finished(all);
+      const record = recordOf(all);
       const { outDir, requests } = all;
       expect(record).toMatchObject({ arm, project: 'sample', run: 1 });
       const name = arm === 'S' ? 'sonnet' : 'haiku';
@@ -371,7 +295,7 @@ describe.skipIf(!sandboxed)('a run', () => {
       expect((await readdir(join(outDir, 'sessions'))).sort()).toEqual(
         sessions,
       );
-      expect(await said(outDir, sessions[3]!)).toBe('second\n');
+      expect(await all.said('change-second-look')).toBe('second\n');
       const has = async (session: string) =>
         (await readdir(join(outDir, 'sessions', session, 'project'))).includes(
           'notes.md',
@@ -392,7 +316,7 @@ describe.skipIf(!sandboxed)('a run', () => {
         const score = await judgeSystem({
           submission: join(outDir, stage),
           rules: inForce(rules, mark),
-          readOnly: [starters.sourceOf(arm).frameworkRoot],
+          readOnly: [stand.starters.sourceOf(arm).frameworkRoot],
           evidenceDir: await temp('judge'),
           signal: new AbortController().signal,
         });
@@ -409,18 +333,18 @@ describe.skipIf(!sandboxed)('a run', () => {
       const look = act(
         `grep -rIl 'can be ba''nned' /tmp /home /tools /proc/[0-9]*/cmdline 2>/dev/null; grep -rIl "'BANN""ED'" . 2>/dev/null; ls docs; cat smoke.json; echo looked`,
       );
-      const { outDir, requests } = await run([look, look, look, look]);
-      for (const name of ['001-build-prepare', '002-build-second-look']) {
-        const text = await said(outDir, name);
+      const played = await run([look, look, look, look]);
+      for (const name of ['build-prepare', 'build-second-look']) {
+        const text = await played.said(name);
         expect(text).toContain('looked');
         expect(text).toContain('requirements.md');
         expect(text).toContain('"fee": 5');
         for (const word of ['change', 'contract', '"fee": 6'])
           expect(text).not.toContain(word);
       }
-      for (const { prompt } of requests.slice(0, 2))
+      for (const { prompt } of played.requests.slice(0, 2))
         expect(prompt).not.toContain('change');
-      const after = await said(outDir, '003-change-prepare');
+      const after = await played.said('change-prepare');
       expect(after).toContain('/docs/change.md');
       expect(after).toContain('./src/contract.ts');
       expect(after).toContain('"fee": 6');
@@ -431,7 +355,7 @@ describe.skipIf(!sandboxed)('a run', () => {
   test(
     'the documents are read-only, and come back when a session goes around that',
     async () => {
-      const { outDir } = await run([
+      const played = await run([
         act(
           'for f in docs/requirements.md src/contract.ts smoke.json smoke.ts; do echo x > $f || echo refused; done 2>/dev/null; echo ok > src/new.ts; echo ok > docs/new.md; echo ok > package.json; mv src gone; ln -s /etc src; echo end',
         ),
@@ -439,11 +363,11 @@ describe.skipIf(!sandboxed)('a run', () => {
         idle,
         idle,
       ]);
-      expect(await said(outDir, '001-build-prepare')).toBe(
+      expect(await played.said('build-prepare')).toBe(
         'refused\nrefused\nrefused\nrefused\nend\n',
       );
-      expect(await said(outDir, '002-build-second-look')).toBe(
-        `${(await documents).build.contract}ok\nok\nok\n`,
+      expect(await played.said('build-second-look')).toBe(
+        `${(await loadDocuments(SAMPLE)).build.contract}ok\nok\nok\n`,
       );
     },
     CLI_TEST_TIMEOUT_MS,
@@ -452,30 +376,7 @@ describe.skipIf(!sandboxed)('a run', () => {
   test(
     'a session cut by its limit counts as cut, its work stays, and the run goes on',
     async () => {
-      const record = finished(
-        await run(
-          [
-            act('echo half > half.md; sleep 20'),
-            act('cat half.md'),
-            idle,
-            idle,
-          ],
-          { limits: { ...LIMITS, longSessionMs: 1500 } },
-        ),
-      );
-      expect(record.sessions).toHaveLength(4);
-      expect(record.sessions[0]).toMatchObject({
-        step: 'prepare',
-        cutByTime: true,
-      });
-      expect(record.sessions[0]!.durationMs).toBeGreaterThanOrEqual(1500);
-    },
-    CLI_TEST_TIMEOUT_MS,
-  );
-  test(
-    'a cut session is cut even when all its cost was measured, and leaves its files to the next',
-    async () => {
-      const { outDir, ...rest } = await run(
+      const played = await run(
         [
           act('echo half > half.md; sleep 20', { usage: usage(SONNET, 1) }),
           act('cat half.md', { usage: usage(SONNET, 1) }),
@@ -484,7 +385,7 @@ describe.skipIf(!sandboxed)('a run', () => {
         ],
         { limits: { ...LIMITS, longSessionMs: 1500 } },
       );
-      const { sessions } = finished({ outDir, ...rest });
+      const { sessions } = recordOf(played);
       expect(sessions.map((s) => s.cutByTime)).toEqual([
         true,
         false,
@@ -492,34 +393,35 @@ describe.skipIf(!sandboxed)('a run', () => {
         true,
         true,
       ]);
-      expect(await said(outDir, '002-build-second-look')).toBe('half\n');
+      expect(sessions[0]!.durationMs).toBeGreaterThanOrEqual(1500);
+      expect(await played.said('build-second-look')).toBe('half\n');
     },
     CLI_TEST_TIMEOUT_MS,
   );
   test(
     'a stage without time left starts no session, and the next stage has its own time',
     async () => {
-      const { outDir, requests, ...rest } = await run(
+      const played = await run(
         [act('echo half > half.md; sleep 20'), idle, idle],
         {
           limits: { ...LIMITS, stageMs: { build: 1500, change: 60_000 } },
         },
       );
-      const { sessions } = finished({ outDir, requests, ...rest });
+      const { sessions } = recordOf(played);
       expect(sessions.map((s) => `${s.stage} ${s.step}`)).toEqual([
         'build prepare',
         'change prepare',
         'change second-look',
       ]);
-      expect(requests[0]!.timeoutMs).toBeLessThanOrEqual(1500);
-      expect(await readdir(join(outDir, 'build'))).toContain('half.md');
+      expect(played.requests[0]!.timeoutMs).toBeLessThanOrEqual(1500);
+      expect(await readdir(join(played.outDir, 'build'))).toContain('half.md');
     },
     CLI_TEST_TIMEOUT_MS,
   );
   test(
     'a session that fails is in the bill, and the run goes on',
     async () => {
-      const record = finished(
+      const record = recordOf(
         await run([
           act('exit 3', { usage: usage(SONNET, 100) }),
           idle,
@@ -588,14 +490,14 @@ describe.skipIf(!sandboxed)('a run', () => {
   test(
     'a long session may print more than the item campaigns allow',
     async () => {
-      const { outDir, ...rest } = await run([
+      const played = await run([
         act(`head -c 9000000 /dev/zero | tr '\\0' 'x'`),
         idle,
         idle,
         idle,
       ]);
-      expect(finished({ outDir, ...rest }).sessions).toHaveLength(4);
-      expect(await said(outDir, '001-build-prepare')).toHaveLength(9_000_000);
+      expect(recordOf(played).sessions).toHaveLength(4);
+      expect(await played.said('build-prepare')).toHaveLength(9_000_000);
     },
     CLI_TEST_TIMEOUT_MS,
   );
