@@ -190,6 +190,16 @@ export async function prepareSource(
 /** B0 (`bundle`) masks the authored skill folder of the framework; the other modes mask nothing. */
 export const skillMask = (source: PreparedSource, bundle: boolean) =>
   bundle ? [join(source.frameworkRoot, 'skills')] : undefined;
+/** A link no attempt copy carries: it points outside the copy, or nowhere. */
+export class UnsafeWorkspaceLink extends Error {
+  constructor(
+    path: string,
+    /** The link's path inside the tree. */
+    readonly entry: string,
+  ) {
+    super(`Unsafe workspace link: ${path}`);
+  }
+}
 /** Each masked path becomes an empty tmpfs over the framework bind. */
 const tmpfs = (paths: readonly string[] = []) =>
   paths.flatMap((path) => ['--tmpfs', path]);
@@ -207,12 +217,14 @@ export async function createAttemptWorkspace(
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const path = join(directory, entry.name);
       if (entry.isSymbolicLink()) {
-        const target = await realpath(path);
+        // A dangling or looping link has no target.
+        const target = await realpath(path).catch(() => null);
         if (
-          !within(allowedRoot, target) &&
-          !within(source.frameworkRoot, target)
+          target === null ||
+          (!within(allowedRoot, target) &&
+            !within(source.frameworkRoot, target))
         )
-          throw Error(`Unsafe workspace link: ${path}`);
+          throw new UnsafeWorkspaceLink(path, relative(allowedRoot, path));
       } else if (entry.isDirectory()) await check(path, allowedRoot);
     }
   }

@@ -7,6 +7,7 @@ import {
   readFile,
   readdir,
   rm,
+  symlink,
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -24,7 +25,11 @@ import {
   wantsRetry,
   withoutAgentFiles,
 } from '../scripts/evals/implementation';
-import type { ItemAttempt, PreparedSource } from '../scripts/evals/contracts';
+import type {
+  EvalAdapter,
+  ItemAttempt,
+  PreparedSource,
+} from '../scripts/evals/contracts';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 import { completeItem } from './helpers/tasks-solution';
 import { evalManifest, frozenSource } from './helpers/evals';
@@ -1049,3 +1054,87 @@ test('a verifier command over the output limit is a rejected attempt with a corr
   expect(first.reason).toBe('independent_verification_failed');
   expect(item.state).toBe('accepted');
 }, 120000);
+
+// Matriculas measures every attempt, so a link the executor leaves reaches the verifier's copy (#331).
+const matriculas = async (
+  name: string,
+  plant: Record<string, (root: string) => Promise<void>>,
+) => {
+  const { completeItem: complete } =
+    await import('../scripts/evals/solutions/matriculas');
+  const tries = new Map<string, number>();
+  const stop = new AbortController();
+  const planted: string[] = [];
+  const adapter: EvalAdapter = {
+    probe: () => createScriptedAdapter([]).probe(),
+    run(request, options) {
+      const attempt = (tries.get(request.id) ?? 0) + 1;
+      tries.set(request.id, attempt);
+      if (attempt === 1) planted.push(request.id);
+      const kind = Object.keys(plant)[planted.indexOf(request.id)];
+      if (!kind) stop.abort();
+      return createScriptedAdapter([
+        {
+          finalText: '{"status":"done","summary":"offline fixture"}',
+          before: async (r) => {
+            await complete(r.cwd, r.id);
+            if (attempt === 1 && kind) await plant[kind]!(r.cwd);
+          },
+        },
+      ]).run(request, options);
+    },
+  };
+  const result = (
+    await evaluateImplementation(
+      { ...evalManifest, benchmark: 'matriculas' },
+      fixture.source,
+      new Map([['scripted', adapter]]),
+      { outDir: join(out, name), real: false, signal: stop.signal },
+    )
+  )[0]!;
+  return planted.map((id) => result.items.find((i) => i.item === id)!);
+};
+const linkTo = (target: (root: string) => string) => (root: string) =>
+  symlink(target(root), join(root, 'app/test/left-behind'));
+
+test('a link left in the submitted tree fails the attempt and the next one runs', async () => {
+  const items = await matriculas('submitted-links', {
+    file: linkTo(() => '/etc/hostname'),
+    folder: linkTo(() => '/usr/share'),
+    dangling: linkTo(() => '/nonexistent-eval-target'),
+    // Inside the submitted tree, so it only points outside once copied.
+    absolute: linkTo((root) => join(root, 'app')),
+  });
+  for (const item of items.slice(0, 4)) {
+    const [first, second] = item.attempts;
+    expect(first!.reason).toBe('submission_boundary_violation');
+    expect(first!.audit!.findings.join('\n')).toContain(
+      'Unsafe submission tree: link app/test/left-behind',
+    );
+    expect(first!.accepted).toBe(false);
+    expect(first!.verification).toBeNull();
+    expect(second!.accepted).toBe(true);
+    expect(item.state).toBe('accepted');
+  }
+}, 600000);
+
+test('a failure to copy the submitted tree is still an infrastructure error', async () => {
+  const original = fsPromises.cp;
+  const spy = spyOn(fsPromises, 'cp').mockImplementation(((
+    from: string,
+    ...rest: [string, object]
+  ) =>
+    from.endsWith('/workspace')
+      ? Promise.reject(Error('EIO: injected copy failure'))
+      : original(from, ...rest)) as never);
+  try {
+    const items = await matriculas('copy-failure', {
+      none: async () => {},
+    });
+    expect(items[0]!.attempts).toHaveLength(1);
+    expect(items[0]!.attempts[0]!.reason).toContain('EIO');
+    expect(items[0]!.state).toBe('infra_error');
+  } finally {
+    spy.mockRestore();
+  }
+}, 300000);
