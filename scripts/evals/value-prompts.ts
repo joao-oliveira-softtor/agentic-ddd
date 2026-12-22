@@ -16,7 +16,7 @@ export type Prompts = Record<
   Extract<Arm, 'S' | 'H'>,
   Record<Stage, StagePrompts>
 > &
-  Record<Extract<Arm, 'P'>, Record<Stage, WorkPrompts>>;
+  Record<Extract<Arm, 'P' | 'F'>, Record<Stage, WorkPrompts>>;
 
 /**
  * PROVISIONAL: enough to exercise the runner, and never to be measured. The final texts are task 7 of
@@ -50,4 +50,25 @@ const plan: Record<Stage, WorkPrompts> = {
       'PROVISIONAL. Compare the system with docs/change.md, fix the plan and list in work/redo.txt what to redo.',
   },
 };
-export const PROVISIONAL_PROMPTS: Prompts = { S: alone, H: alone, P: plan };
+const items: Record<Stage, WorkPrompts> = {
+  build: {
+    prepare:
+      'PROVISIONAL. Read .claude/skills/agentic-ddd/SKILL.md. Write the proposal, the declarations and the wiring of docs/requirements.md, and compile.',
+    work: 'PROVISIONAL. Do this item.',
+    secondLook:
+      'PROVISIONAL. Compare the system with docs/requirements.md, fix the declarations, compile and list in work/redo.txt the items to redo.',
+  },
+  change: {
+    prepare:
+      'PROVISIONAL. Write the proposal and the declarations of docs/change.md, compile and list in work/redo.txt the items to redo.',
+    work: 'PROVISIONAL. Do this item.',
+    secondLook:
+      'PROVISIONAL. Compare the system with docs/change.md, fix the declarations, compile and list in work/redo.txt the items to redo.',
+  },
+};
+export const PROVISIONAL_PROMPTS: Prompts = {
+  S: alone,
+  H: alone,
+  P: plan,
+  F: items,
+};

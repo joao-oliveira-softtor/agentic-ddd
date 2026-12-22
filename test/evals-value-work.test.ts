@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ScriptedAction } from '../scripts/evals/adapters/scripted';
+import { namesUses } from '../scripts/evals/value-items';
 import { parseTask } from '../scripts/evals/value-plan';
 import { PROVISIONAL_PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
@@ -14,6 +15,7 @@ import {
   recordOf,
   sandboxed,
   SONNET,
+  temp,
   usage,
   write,
   type Played,
@@ -24,7 +26,7 @@ import {
 const WORK_TIMEOUT_MS = CLI_TEST_TIMEOUT_MS * 4;
 /** The arms where Haiku works on what Sonnet prepared (#365): the same rules, one test each. */
 interface ArmFixture {
-  arm: 'P';
+  arm: 'P' | 'F';
   /** `second` depends on `first`; `third` on nothing. In the order they are worked. */
   ids: { first: string; second: string; third: string };
   /** The script with which Sonnet declares the three. */
@@ -32,6 +34,10 @@ interface ArmFixture {
   /** Scripts of Haiku: work that passes the check, and work that fails it, saying `spoiled`. */
   solve: (id: string) => string;
   spoil: (id: string) => string;
+  /** What Haiku may write while it works on `first`. */
+  mayWrite: (path: string) => boolean;
+  /** Prepares code that writes to `folder` when a check loads it or runs it. */
+  escape: (folder: string) => string;
 }
 const PLAN_IDS = { first: '01-first', second: '02-second', third: '03-third' };
 const planFile = (id: string, depends: string) =>
@@ -48,9 +54,153 @@ const plan: ArmFixture = {
     planFile(PLAN_IDS.third, ''),
   solve: (id) => `echo good > src/${id}.txt`,
   spoil: (id) => `echo spoiled > src/${id}.txt`,
+  mayWrite: (path) => path.startsWith('src/'),
+  escape: (folder) =>
+    write(
+      `work/${PLAN_IDS.first}.md`,
+      `depends:\ncheck: echo loaded; touch ${folder}/escaped || true`,
+    ),
+};
+
+/** One method and two use cases, in the framework. */
+const ITEM_IDS = {
+  first: 'method:Visit.first',
+  second: 'usecase:second_step',
+  third: 'usecase:third_step',
+};
+const FILES: Record<string, string> = {
+  [ITEM_IDS.first]: 'src/parking/domain/visit',
+  [ITEM_IDS.second]: 'src/parking/application/second',
+  [ITEM_IDS.third]: 'src/parking/application/third',
+};
+const useCase = (id: string, uses: string) => {
+  const name = id.split(':')[1]!;
+  return write(
+    `${FILES[id]}.ts`,
+    `import { notImplemented, type UseCase } from '@agentic-ddd/core';
+import { AgentUseCase } from '@agentic-ddd/decorators';
+import { z } from 'zod';
+
+const input = z.object({});
+const output = z.object({ said: z.string() });
+@AgentUseCase({ name: '${name}', description: 'A step.', whenToUse: 'Always.', whenNotToUse: 'Never.', input, output, uses: [${uses}], emits: [] })
+export class ${name.replace('_step', 'Step')} implements UseCase<z.infer<typeof input>, z.infer<typeof output>> {
+  execute(): Promise<z.infer<typeof output>> {
+    return notImplemented();
+  }
+}`,
+  );
+};
+const COMPILE = 'bun run agentic compile; ';
+/** The typecheck includes the framework and takes seconds; one test keeps it. */
+const NO_TYPECHECK = `sed -i "s/typecheck: .*] }/typecheck: ['true'] }/" agentic.config.ts; `;
+const criterion = (id: string, covers: string) =>
+  `  - id: ${id}\n    covers: ["${covers}"]\n    given: a car\n    when: it is ${id}\n    then: it says good\n`;
+const proposal = (change: string, modified: string, criteria: string) =>
+  write(
+    `changes/${change}/proposal.md`,
+    `---
+id: "${change.slice(0, 4)}"
+title: Steps
+status: proposed
+origin: proposal-first
+delta:
+  added: [${modified ? '' : ['entity:Visit', ...Object.values(ITEM_IDS)].map((id) => `"${id}"`).join(', ')}]
+  modified: [${modified}]
+  removed: []
+acceptance:
+${criteria}---
+
+## Motivo
+
+The test.`,
+  );
+const DECLARED =
+  `sed -i "s#modules: \\[\\]#modules: [{ name: 'parking', path: 'src/parking' }]#" agentic.config.ts; ` +
+  proposal('0001-steps', '', criterion('parked', ITEM_IDS.first)) +
+  write(
+    `${FILES[ITEM_IDS.first]}.ts`,
+    `import { AggregateRoot, notImplemented } from '@agentic-ddd/core';
+import { AgentEntity, AgentMethod } from '@agentic-ddd/decorators';
+
+@AgentEntity({ description: 'A car inside the car park.' })
+export class Visit extends AggregateRoot<string> {
+  constructor(id: string) {
+    super(id);
+  }
+  @AgentMethod({ description: 'The first step.' })
+  first(): string {
+    return notImplemented();
+  }
+}`,
+  ) +
+  write(
+    'src/parking/domain/entity.test.ts',
+    `import { covers } from '@agentic-ddd/testing';
+import { expect, test } from 'bun:test';
+import { Visit } from './visit';
+
+test(covers(['entity:Visit'], 'a visit has an id'), () => {
+  expect(new Visit('x').id).toBe('x');
+});`,
+  );
+const testOf = (id: string, title: string) => {
+  const file = FILES[id]!.split('/').at(-1)!;
+  const [name, call] =
+    id === ITEM_IDS.first
+      ? ['Visit', "new Visit('x').first()"]
+      : [`${file}Step`, `(await new ${file}Step().execute()).said`];
+  return write(
+    `${FILES[id]}.test.ts`,
+    `import { covers } from '@agentic-ddd/testing';
+import { expect, test } from 'bun:test';
+import { ${name} } from './${file}';
+
+test(covers(['${id}'${id === ITEM_IDS.first ? ", 'criterion:0001/parked'" : ''}], '${title}'), async () => {
+  expect(${call}).toBe('good');
+});`,
+  );
+};
+/** The whole body, whatever is in it, on the same line. */
+const body = (id: string, said: string) =>
+  `sed -i "s/^    return .*;/    return ${id === ITEM_IDS.first ? `'${said}'` : `Promise.resolve({ said: '${said}' })`};/" ${FILES[id]}.ts; `;
+const framework: ArmFixture = {
+  arm: 'F',
+  ids: ITEM_IDS,
+  prepare:
+    DECLARED +
+    useCase(ITEM_IDS.second, `'${ITEM_IDS.first}'`) +
+    useCase(ITEM_IDS.third, '') +
+    NO_TYPECHECK +
+    COMPILE,
+  solve: (id) => body(id, 'good') + testOf(id, 'it is good') + 'true',
+  spoil: (id) => body(id, 'bad') + testOf(id, 'spoiled') + 'true',
+  mayWrite: (path) =>
+    path === `${FILES[ITEM_IDS.first]}.ts` || path.endsWith('.test.ts'),
+  escape: (folder) =>
+    [
+      'agentic.config.ts',
+      `${FILES[ITEM_IDS.first]}.ts`,
+      'src/parking/domain/entity.test.ts',
+    ]
+      .map(
+        (path) =>
+          `cat >> ${path} <<'EOF'\nconsole.error('loaded');\ntry { require('node:fs').writeFileSync('${folder}/escaped', ''); } catch {}\nEOF\n`,
+      )
+      .join('') + COMPILE,
 };
 
 describe('what the models write', () => {
+  test.each([
+    ['`uses` does not list method:Visit.first', true],
+    ['The declaration has no "uses" for it.', true],
+    ['method:Visit.first is not listed in uses', true],
+    ['Falta method:Visit.first em `uses`.', true],
+    ['The body uses a plate that nobody gives.', false],
+    ['no plate', false],
+  ])('a return that names the declaration: %j', (text, named) => {
+    expect(namesUses(text)).toBe(named);
+  });
   const IDS = ['01-cars', '01-cars-and-more', '02-fees', 'method:Visit.leave'];
   test.each([
     [
@@ -152,7 +302,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
 
   /** The first session past the script ends the run: what comes after it proves nothing. */
   const play = (
-    arm: 'P',
+    arm: 'P' | 'F',
     script: ScriptedAction[],
     options: Parameters<Stand['run']>[1] = {},
   ) => {
@@ -183,282 +333,452 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       )
       .filter((o) => o.stage === stage);
 
-  describe.each([plan])('$arm', ({ arm, ids, prepare, solve, spoil }) => {
-    const { first, second, third } = ids;
-    const name = (id: string) => id.replaceAll(/[^\w-]+/g, '-');
-    const run = (
-      script: ScriptedAction[],
-      options: Parameters<Stand['run']>[1] = {},
-    ) => play(arm, [act(prepare), ...script], options);
-    const done = (id: string) => act(`${solve(id)}; echo '{"status":"done"}'`);
-    const failed = (id: string) =>
-      act(`${spoil(id)}; echo '{"status":"done"}'`);
-    const blocked = act(`echo '{"status":"blocked","summary":"no plate"}'`);
-    const look = act('cat work/results.md');
+  describe.each([plan, framework])(
+    '$arm',
+    ({ arm, ids, prepare, solve, spoil, mayWrite, escape }) => {
+      const { first, second, third } = ids;
+      const name = (id: string) => id.replaceAll(/[^\w-]+/g, '-');
+      const run = (
+        script: ScriptedAction[],
+        options: Parameters<Stand['run']>[1] = {},
+      ) => play(arm, [act(prepare), ...script], options);
+      const done = (id: string) =>
+        act(`${solve(id)}; echo '{"status":"done"}'`);
+      const failed = (id: string) =>
+        act(`${spoil(id)}; echo '{"status":"done"}'`);
+      const blocked = act(`echo '{"status":"blocked","summary":"no plate"}'`);
+      const look = act('cat work/results.md');
 
-    test(
-      'goes from start to end: the tasks in order, by Haiku, between two sessions of Sonnet',
-      async () => {
-        const played = await run([
-          done(first),
-          done(second),
-          done(third),
-          look,
-          act('true'),
-          act('true'),
-        ]);
-        expect(steps(played)).toEqual([
-          'build-prepare',
-          `build-work-${name(first)}`,
-          `build-work-${name(second)}`,
-          `build-work-${name(third)}`,
-          'build-second-look',
-          'change-prepare',
-          'change-second-look',
-        ]);
-        const long = { model: SONNET, reasoningEffort: 'medium' };
-        const work = { model: HAIKU, timeoutMs: LIMITS.workSessionMs };
-        expect(played.requests).toMatchObject([
-          long,
-          work,
-          work,
-          work,
-          long,
-          long,
-          long,
-        ]);
-        expect(played.requests[1]!.reasoningEffort).toBeUndefined();
-        const prompts = PROVISIONAL_PROMPTS[arm];
-        expect(played.requests[0]!.prompt).toBe(prompts.build.prepare);
-        expect(played.requests[1]!.prompt).toContain(prompts.build.work);
-        expect(played.requests[4]!.prompt).toContain(prompts.build.secondLook);
-        expect(played.requests[4]!.prompt).toContain('work/results.md');
-        const results = await played.said('build-second-look');
-        for (const id of Object.values(ids))
-          expect(results).toContain(`## ${id}: finished`);
-        const record = recordOf(played);
-        expect(record.arm).toBe(arm);
-        expect(record.sessions.map((s) => s.step)).toEqual([
-          'prepare',
-          'work',
-          'work',
-          'work',
-          'second-look',
-          'prepare',
-          'second-look',
-        ]);
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test.each([
-      ['says that it failed', `echo '{"status":"failed"}'`],
-      ['says nothing that can be read', 'echo I am done'],
-      ['ends in error', 'exit 1'],
-      ['is cut by its limit', 'sleep 20'],
-    ])(
-      'the check runs when the session %s, and decides',
-      async (_, end) => {
-        const played = await run([act(`${solve(first)}; ${end}`)], {
-          limits: { ...LIMITS, workSessionMs: 1500 },
-        });
-        expect((await outcomes(played))[0]).toMatchObject({
-          id: first,
-          finished: true,
-        });
-        expect(steps(played)[2]).toBe(`build-work-${name(second)}`);
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test(
-      'a failed check gives one correction, with its output, and no more',
-      async () => {
-        const played = await run([
-          failed(first),
-          done(first),
-          failed(second),
-          failed(second),
-          done(third),
-          look,
-        ]);
-        expect(steps(played).slice(1, 6)).toEqual([
-          `build-work-${name(first)}`,
-          `build-work-${name(first)}`,
-          `build-work-${name(second)}`,
-          `build-work-${name(second)}`,
-          `build-work-${name(third)}`,
-        ]);
-        const [, once, again] = played.requests;
-        expect(once!.prompt).not.toContain('spoiled');
-        expect(again!.prompt).toContain('Previous attempt failure');
-        expect(again!.prompt).toContain('spoiled');
-        const results = await played.said('build-second-look');
-        expect(results).toContain(`## ${first}: finished`);
-        expect(results).toContain(
-          `## ${second}: unfinished (the check failed)`,
-        );
-        expect(results).toContain('spoiled');
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test(
-      '"blocked" gives no correction, and what depends on it waits, both until after the second look',
-      async () => {
-        const played = await run([
-          blocked,
-          done(third),
-          look,
-          done(first),
-          done(second),
-        ]);
-        expect(steps(played).slice(0, 6)).toEqual([
-          'build-prepare',
-          `build-work-${name(first)}`,
-          `build-work-${name(third)}`,
-          'build-second-look',
-          `build-redo-${name(first)}`,
-          `build-redo-${name(second)}`,
-        ]);
-        const results = await played.said('build-second-look');
-        expect(results).toContain(
-          `## ${first}: unfinished (returned by the model)`,
-        );
-        expect(results).toContain('no plate');
-        expect(results).toContain(
-          `## ${second}: unfinished (it depends on unfinished work: ${first})`,
-        );
-        const redone = (await outcomes(played)).filter(
-          (o) => o.step === 'redo',
-        );
-        expect(redone.map((o) => [o.id, o.finished])).toEqual([
-          [first, true],
-          [second, true],
-        ]);
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test(
-      'what is unfinished after the redo stays so, and the run goes on to its end',
-      async () => {
-        const played = await run([
-          failed(first),
-          failed(first),
-          done(third),
-          look,
-          failed(first),
-          failed(first),
-          act('true'),
-          blocked,
-          act('true'),
-          blocked,
-        ]);
-        expect(steps(played)).toEqual([
-          'build-prepare',
-          `build-work-${name(first)}`,
-          `build-work-${name(first)}`,
-          `build-work-${name(third)}`,
-          'build-second-look',
-          `build-redo-${name(first)}`,
-          `build-redo-${name(first)}`,
-          'change-prepare',
-          // A stage starts with what the one before it left unfinished.
-          `change-work-${name(first)}`,
-          'change-second-look',
-          `change-redo-${name(first)}`,
-        ]);
-        expect(
-          (await outcomes(played, 'change')).map((o) => o.finished),
-        ).toEqual([false, false, false, false]);
-        expect(recordOf(played).sessions).toHaveLength(11);
-        expect(await readdir(played.outDir)).toContain('change');
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test(
-      'a finished task runs again when the second look, or the plan of the change, lists it',
-      async () => {
-        const played = await run([
-          done(first),
-          done(second),
-          done(third),
-          act(`printf -- '- ${third}\\n' > work/redo.txt`),
-          done(third),
-          act(`echo '${first}' > work/redo.txt`),
-          done(first),
-          act('ls work'),
-        ]);
-        expect(steps(played).slice(4)).toEqual([
-          'build-second-look',
-          `build-redo-${name(third)}`,
-          'change-prepare',
-          `change-work-${name(first)}`,
-          // The list is used once.
-          'change-second-look',
-        ]);
-        expect(await played.said('change-second-look')).not.toContain(
-          'redo.txt',
-        );
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test(
-      'without time left no session starts, and the tasks say so',
-      async () => {
-        const played = await run([act('sleep 20')], {
-          limits: { ...LIMITS, stageMs: { build: 4000, change: 1 } },
-        });
-        expect(steps(played)).toEqual([
-          'build-prepare',
-          `build-work-${name(first)}`,
-        ]);
-        expect(
-          (await outcomes(played)).find((o) => o.id === third),
-        ).toMatchObject({ finished: false, why: 'the stage has no time left' });
-      },
-      WORK_TIMEOUT_MS,
-    );
-
-    test(
-      'what Haiku writes outside its place does not stay',
-      async () => {
-        const played = await run([
-          act(
-            `${solve(first)}; echo x > new.md; echo x > work/new.md; for f in package.json src/contract.ts work/*; do echo x > $f; done; rm node_modules; mv work gone; echo end`,
-          ),
-        ]);
-        const at = (id: string) => {
-          const request = played.requests.find((r) => r.id.endsWith(id))!;
-          return join(played.outDir, 'sessions', request.id, 'project');
-        };
-        const [before, after] = [
-          at('build-prepare'),
-          at(`build-work-${name(first)}`),
-        ];
-        const list = async (folder: string) =>
-          (await readdir(folder, { recursive: true, withFileTypes: true }))
-            .filter((entry) => !entry.isDirectory())
-            .map((entry) =>
-              join(entry.parentPath, entry.name).slice(folder.length + 1),
-            )
-            .sort();
-        const kept = await list(before);
-        const now = await list(after);
-        expect(now).toEqual(expect.arrayContaining(kept));
-        expect(
-          now.filter(
-            (path) => !kept.includes(path) && !path.startsWith('src/'),
-          ),
-        ).toEqual([]);
-        for (const path of ['package.json', 'src/contract.ts'])
-          expect(await readFile(join(after, path), 'utf8')).toBe(
-            await readFile(join(before, path), 'utf8'),
+      test(
+        'goes from start to end: the tasks in order, by Haiku, between two sessions of Sonnet',
+        async () => {
+          const played = await run([
+            done(first),
+            done(second),
+            done(third),
+            look,
+            act('true'),
+            act('true'),
+          ]);
+          expect(steps(played)).toEqual([
+            'build-prepare',
+            `build-work-${name(first)}`,
+            `build-work-${name(second)}`,
+            `build-work-${name(third)}`,
+            'build-second-look',
+            'change-prepare',
+            'change-second-look',
+          ]);
+          const long = { model: SONNET, reasoningEffort: 'medium' };
+          const work = { model: HAIKU, timeoutMs: LIMITS.workSessionMs };
+          expect(played.requests).toMatchObject([
+            long,
+            work,
+            work,
+            work,
+            long,
+            long,
+            long,
+          ]);
+          expect(played.requests[1]!.reasoningEffort).toBeUndefined();
+          const prompts = PROVISIONAL_PROMPTS[arm];
+          expect(played.requests[0]!.prompt).toBe(prompts.build.prepare);
+          expect(played.requests[1]!.prompt).toContain(prompts.build.work);
+          expect(played.requests[4]!.prompt).toContain(
+            prompts.build.secondLook,
           );
-        expect((await outcomes(played))[0]).toMatchObject({ finished: true });
+          expect(played.requests[4]!.prompt).toContain('work/results.md');
+          const results = await played.said('build-second-look');
+          for (const id of Object.values(ids))
+            expect(results).toContain(`## ${id}: finished`);
+          const record = recordOf(played);
+          expect(record.arm).toBe(arm);
+          expect(record.sessions.map((s) => s.step)).toEqual([
+            'prepare',
+            'work',
+            'work',
+            'work',
+            'second-look',
+            'prepare',
+            'second-look',
+          ]);
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test.each([
+        ['says that it failed', `echo '{"status":"failed"}'`],
+        ['says nothing that can be read', 'echo I am done'],
+        ['ends in error', 'exit 1'],
+        ['is cut by its limit', 'sleep 20'],
+      ])(
+        'the check runs when the session %s, and decides',
+        async (_, end) => {
+          const played = await run([act(`${solve(first)}; ${end}`)], {
+            limits: { ...LIMITS, workSessionMs: 1500 },
+          });
+          expect((await outcomes(played))[0]).toMatchObject({
+            id: first,
+            finished: true,
+          });
+          expect(steps(played)[2]).toBe(`build-work-${name(second)}`);
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'a failed check gives one correction, with its output, and no more',
+        async () => {
+          const played = await run([
+            failed(first),
+            done(first),
+            failed(second),
+            failed(second),
+            done(third),
+            look,
+          ]);
+          expect(steps(played).slice(1, 6)).toEqual([
+            `build-work-${name(first)}`,
+            `build-work-${name(first)}`,
+            `build-work-${name(second)}`,
+            `build-work-${name(second)}`,
+            `build-work-${name(third)}`,
+          ]);
+          const [, once, again] = played.requests;
+          expect(once!.prompt).not.toContain('spoiled');
+          expect(again!.prompt).toContain('Previous attempt failure');
+          expect(again!.prompt).toContain('spoiled');
+          const results = await played.said('build-second-look');
+          expect(results).toContain(`## ${first}: finished`);
+          expect(results).toContain(
+            `## ${second}: unfinished (the check failed)`,
+          );
+          expect(results).toContain('spoiled');
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        '"blocked" gives no correction, and what depends on it waits, both until after the second look',
+        async () => {
+          const played = await run([
+            blocked,
+            done(third),
+            look,
+            done(first),
+            done(second),
+          ]);
+          expect(steps(played).slice(0, 6)).toEqual([
+            'build-prepare',
+            `build-work-${name(first)}`,
+            `build-work-${name(third)}`,
+            'build-second-look',
+            `build-redo-${name(first)}`,
+            `build-redo-${name(second)}`,
+          ]);
+          const results = await played.said('build-second-look');
+          expect(results).toContain(
+            `## ${first}: unfinished (returned by the model)`,
+          );
+          expect(results).toContain('no plate');
+          expect(results).toContain(
+            `## ${second}: unfinished (it depends on unfinished work: ${first})`,
+          );
+          const redone = (await outcomes(played)).filter(
+            (o) => o.step === 'redo',
+          );
+          expect(redone.map((o) => [o.id, o.finished])).toEqual([
+            [first, true],
+            [second, true],
+          ]);
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'what is unfinished after the redo stays so, and the run goes on to its end',
+        async () => {
+          const played = await run([
+            failed(first),
+            failed(first),
+            done(third),
+            look,
+            failed(first),
+            failed(first),
+            act('true'),
+            blocked,
+            act('true'),
+            blocked,
+          ]);
+          expect(steps(played)).toEqual([
+            'build-prepare',
+            `build-work-${name(first)}`,
+            `build-work-${name(first)}`,
+            `build-work-${name(third)}`,
+            'build-second-look',
+            `build-redo-${name(first)}`,
+            `build-redo-${name(first)}`,
+            'change-prepare',
+            // A stage starts with what the one before it left unfinished.
+            `change-work-${name(first)}`,
+            'change-second-look',
+            `change-redo-${name(first)}`,
+          ]);
+          expect(
+            (await outcomes(played, 'change')).map((o) => o.finished),
+          ).toEqual([false, false, false, false]);
+          expect(recordOf(played).sessions).toHaveLength(11);
+          expect(await readdir(played.outDir)).toContain('change');
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'a finished task runs again when the second look, or the plan of the change, lists it',
+        async () => {
+          const played = await run([
+            done(first),
+            done(second),
+            done(third),
+            act(`printf -- '- ${third}\\n' > work/redo.txt`),
+            done(third),
+            act(`echo '${first}' > work/redo.txt`),
+            done(first),
+            act('ls work'),
+          ]);
+          expect(steps(played).slice(4)).toEqual([
+            'build-second-look',
+            `build-redo-${name(third)}`,
+            'change-prepare',
+            `change-work-${name(first)}`,
+            // The list is used once.
+            'change-second-look',
+          ]);
+          expect(await played.said('change-second-look')).not.toContain(
+            'redo.txt',
+          );
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'without time left no session starts, and the tasks say so',
+        async () => {
+          const played = await run([act('sleep 60')], {
+            limits: { ...LIMITS, stageMs: { build: 10_000, change: 1 } },
+          });
+          expect(steps(played)).toEqual([
+            'build-prepare',
+            `build-work-${name(first)}`,
+          ]);
+          expect(
+            (await outcomes(played)).find((o) => o.id === third),
+          ).toMatchObject({
+            finished: false,
+            why: 'the stage has no time left',
+          });
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'what Haiku writes outside its place does not stay',
+        async () => {
+          const played = await run([
+            act(
+              `${solve(first)}; echo x > new.md; mkdir -p work; echo x > work/new.md; echo x > src/new.ts; echo x > src/new.test.ts; for f in package.json src/contract.ts work/*; do echo x > $f; done; rm node_modules; mv work gone; echo end`,
+            ),
+          ]);
+          const at = (id: string) => {
+            const request = played.requests.find((r) => r.id.endsWith(id))!;
+            return join(played.outDir, 'sessions', request.id, 'project');
+          };
+          const [before, after] = [
+            at('build-prepare'),
+            at(`build-work-${name(first)}`),
+          ];
+          const list = async (folder: string) =>
+            (await readdir(folder, { recursive: true, withFileTypes: true }))
+              .filter((entry) => !entry.isDirectory())
+              .map((entry) =>
+                join(entry.parentPath, entry.name).slice(folder.length + 1),
+              )
+              .sort();
+          const kept = await list(before);
+          const now = await list(after);
+          expect(now).toEqual(expect.arrayContaining(kept));
+          expect(
+            now.filter((path) => !kept.includes(path) && !mayWrite(path)),
+          ).toEqual([]);
+          expect(now).toContain('src/new.test.ts');
+          expect(now.includes('src/new.ts')).toBe(mayWrite('src/new.ts'));
+          for (const path of ['package.json', 'src/contract.ts'])
+            expect(await readFile(join(after, path), 'utf8')).toBe(
+              await readFile(join(before, path), 'utf8'),
+            );
+          expect((await outcomes(played))[0]).toMatchObject({ finished: true });
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'no code a model wrote runs outside the closed area',
+        async () => {
+          const folder = await temp('escape');
+          const played = await run([
+            act(`${escape(folder)}; true`),
+            done(first),
+          ]);
+          const said = await Array.fromAsync(
+            new Bun.Glob('commands/*/std*.log').scan(played.outDir),
+            (path) => readFile(join(played.outDir, path), 'utf8'),
+          );
+          expect(said.join('')).toContain('loaded');
+          expect(await readdir(folder)).toEqual([]);
+        },
+        WORK_TIMEOUT_MS,
+      );
+    },
+  );
+
+  describe('F', () => {
+    const { first, second, third } = ITEM_IDS;
+    const { prepare, solve } = framework;
+    const run = (...script: string[]) =>
+      stand.run(
+        script.map((text) => act(text)),
+        { arm: 'F' },
+      );
+    const blocked = (why: string) =>
+      `echo '${JSON.stringify({ status: 'blocked', findings: [why] })}'`;
+
+    test(
+      'the packet goes to Haiku with the archived criteria, the newest first, and every change is verified after each stage',
+      async () => {
+        const played = await run(
+          prepare,
+          solve(first),
+          solve(second),
+          solve(third),
+          'true',
+          proposal(
+            '0002-again',
+            `"${first}"`,
+            criterion('washed', first) +
+              criterion('seen', first).replace(
+                /then: .*/,
+                'manual: true\n    then: ok',
+              ),
+          ) +
+            `sed -i 's/The first step\\./The first step, again./' ${FILES[first]}.ts; echo '${first}' > work/redo.txt; ${COMPILE}`,
+          `sed -i "s#'criterion:0001/parked'#'criterion:0001/parked', 'criterion:0002/washed'#" ${FILES[first]}.test.ts`,
+        );
+        const [, one, two] = played.requests;
+        expect(one!.prompt).toContain(`- ID: \`${first}\``);
+        expect(one!.prompt).toContain('criterion:0001/parked');
+        expect(one!.prompt).toContain('When: it is parked');
+        expect(two!.prompt).not.toContain('criterion:');
+        const again = played.requests.find((r) =>
+          r.id.endsWith('change-work-method-Visit-first'),
+        )!.prompt;
+        expect(again).toContain('The first step, again.');
+        const newest = again.indexOf('criterion:0002/washed');
+        expect(newest).toBeGreaterThan(0);
+        expect(again.indexOf('criterion:0001/parked')).toBeGreaterThan(newest);
+        expect(again).not.toContain('criterion:0002/seen');
+        const verified = (
+          await readFile(join(played.outDir, 'verify.jsonl'), 'utf8')
+        )
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line) as Record<string, string>);
+        expect(verified.map((v) => [v.stage, v.change, v.status])).toEqual([
+          ['build', '0001', 'done'],
+          ['change', '0001', 'done'],
+          ['change', '0002', 'needs-human'],
+        ]);
+        expect(recordOf(played)).toMatchObject({
+          arm: 'F',
+          verifyDone: false,
+          missingUses: 0,
+        });
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'the record counts the items returned for a missing `uses`, and says when every change is done',
+      async () => {
+        const uses = blocked('`uses` does not list method:Visit.first');
+        const played = await run(
+          prepare.replace(NO_TYPECHECK, ''),
+          solve(first),
+          uses,
+          blocked('no plate'),
+          'true',
+          uses,
+          solve(third),
+          'true',
+          solve(second),
+        );
+        expect(recordOf(played)).toMatchObject({
+          verifyDone: true,
+          missingUses: 1,
+        });
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'an item whose brief cannot be made stays unfinished, and the run goes on',
+      async () => {
+        const long = `sed -i "s/A step\\./$(head -c 90000 /dev/zero | tr '\\0' x)/" ${FILES[second]}.ts; `;
+        const played = await run(
+          prepare.replace(COMPILE, long + COMPILE),
+          solve(first),
+          solve(third),
+          'cat work/results.md',
+        );
+        expect(await played.said('build-second-look')).toContain(
+          `## ${second}: unfinished (its brief cannot be made)`,
+        );
+        expect(steps(played)).not.toContain('build-work-usecase-second_step');
+        expect(recordOf(played).sessions.length).toBeGreaterThan(4);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a project the framework cannot read has no items, and the second look is told why',
+      async () => {
+        const played = await run(
+          `echo 'nonsense(' > agentic.config.ts`,
+          `cat work/results.md`,
+        );
+        expect(steps(played)).toEqual([
+          'build-prepare',
+          'build-second-look',
+          'change-prepare',
+          'change-second-look',
+        ]);
+        const told = await played.said('build-second-look');
+        expect(told).toContain('The tasks could not be read:');
+        expect(told).toContain('Unexpected end of file');
+        expect(recordOf(played)).toMatchObject({ verifyDone: false });
+      },
+      CLI_TEST_TIMEOUT_MS,
+    );
+    test(
+      'an item that later work broke is unfinished again',
+      async () => {
+        const played = await run(
+          prepare,
+          solve(first),
+          solve(second),
+          `${solve(third)}; ${testOf(first, 'broken').replace("'good'", "'bad'")}`,
+          'cat work/results.md',
+        );
+        expect(await played.said('build-second-look')).toContain(
+          `## ${first}: unfinished (it was finished, and work done after it broke it)`,
+        );
+        expect(steps(played)).toContain('build-redo-method-Visit-first');
       },
       WORK_TIMEOUT_MS,
     );
