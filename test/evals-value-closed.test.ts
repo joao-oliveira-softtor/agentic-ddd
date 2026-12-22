@@ -1,5 +1,14 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  readdir,
+  readFile,
+  readlink,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   note,
@@ -124,7 +133,11 @@ describe.skipIf(process.platform !== 'linux')('the judge', () => {
     await c.all();
     let left = 7;
     const judged: string[] = [];
-    const judge: Judging['judge'] = (input) => {
+    const judge: Judging['judge'] = async (input) => {
+      // What a judge that was stopped had written is not there any more.
+      await mkdir(join(input.evidenceDir, 'R1'), { recursive: true });
+      expect(await readdir(input.evidenceDir)).toEqual(['R1']);
+      await writeFile(join(input.evidenceDir, `seen-${left}`), '');
       if (left-- === 0) throw Error('stopped');
       judged.push(input.submission);
       return fakeJudge(input);
@@ -241,7 +254,10 @@ describe.skipIf(process.platform !== 'linux')('the reading', () => {
     expect(reading.official.teams.P.projects.p2!.final).toBeCloseTo(200 / 3, 9);
   });
   test('in any order of the records it is the same, byte by byte', async () => {
-    const { data, dataset } = await read();
+    const { data, dataset } = await read((slot) => ({
+      ...system(slot),
+      cut: slot.arm === 'H',
+    }));
     const expected = JSON.stringify(readDataset(data, []));
     expect(JSON.stringify(readDataset(await dataset(), []))).toBe(expected);
     // A fixed shuffle: 7 and 40 have no common divisor.
@@ -355,6 +371,15 @@ describe.skipIf(process.platform !== 'linux')('the reading', () => {
 });
 
 describe.skipIf(process.platform !== 'linux')('the export', () => {
+  const linksApart = async (root: string) => {
+    const files: string[] = [];
+    const links: string[] = [];
+    for (const path of Object.keys(await hashTree(root)))
+      if (path.endsWith('link.ts'))
+        links.push(await readlink(join(root, path)));
+      else files.push(path);
+    return { files, links };
+  };
   const call = (id: string, command: string) => ({
     type: 'assistant',
     message: {
@@ -374,6 +399,8 @@ describe.skipIf(process.platform !== 'linux')('the export', () => {
           call('1', 'cat /of-work/project-1/attempt-2/workspace/a.ts'),
           call('1', 'cat /of-work/project-1/attempt-2/workspace/a.ts'),
           call('2', 'echo claude-Haiku-5-5'),
+          { type: 'assistant' },
+          { type: 'assistant', message: { content: [null] } },
         ]
           .map((e) => JSON.stringify(e))
           .join('\n'),
@@ -384,11 +411,14 @@ describe.skipIf(process.platform !== 'linux')('the export', () => {
     const change = join(runFolder(c.folder, 1, 1), 'change');
     // A project links to its packages, which are nobody's submission.
     await symlink('/nowhere', join(change, 'node_modules'));
+    await symlink('app.ts', join(change, 'src/link.ts'));
     const state = stateOf(slots.slice(0, 8), await readJournal(c.folder));
     const out = join(c.folder, '../', `out-${Date.now()}`);
     try {
       expect(await exportSystems(c.folder, state, out, ['/of-work'])).toBe(8);
-      const files = Object.keys(await hashTree(out));
+      const { files, links } = await linksApart(out);
+      // As it was written: a full path would tell the run.
+      expect(links).toEqual(['app.ts']);
       const names = Array.from({ length: 8 }, (_, i) => `S0${i + 1}`);
       expect(files).toEqual(
         names.flatMap((name) => [
