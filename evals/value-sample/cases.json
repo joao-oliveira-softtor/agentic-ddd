@@ -1,0 +1,154 @@
+[
+  {
+    "id": "R1",
+    "stage": "both",
+    "acts": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 10 } },
+        {
+          "call": "enter",
+          "input": { "plate": "$a", "at": 20 },
+          "expect": { "ok": false, "error": "ALREADY_INSIDE" }
+        }
+      ]
+    ],
+    "doesNotAct": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 10 } },
+        { "call": "leave", "input": { "plate": "$a", "at": 20 } },
+        {
+          "call": "enter",
+          "input": { "plate": "$a", "at": 30 },
+          "expect": { "ok": true }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "R2",
+    "stage": "both",
+    "acts": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 10 } },
+        { "call": "enter", "input": { "plate": "$b", "at": 10 } },
+        {
+          "call": "enter",
+          "input": { "plate": "$c", "at": 10 },
+          "expect": { "ok": false, "error": "FULL" }
+        }
+      ]
+    ],
+    "doesNotAct": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 10 } },
+        {
+          "call": "enter",
+          "input": { "plate": "$b", "at": 10 },
+          "expect": { "ok": true }
+        },
+        { "call": "leave", "input": { "plate": "$a", "at": 20 } },
+        {
+          "call": "enter",
+          "input": { "plate": "$c", "at": 30 },
+          "expect": { "ok": true }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "R3",
+    "stage": "both",
+    "acts": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 10 } },
+        {
+          "call": "leave",
+          "input": { "plate": "$b", "at": 20 },
+          "expect": { "ok": false, "error": "NOT_INSIDE" }
+        }
+      ]
+    ],
+    "doesNotAct": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 10 } },
+        {
+          "call": "leave",
+          "input": { "plate": "$a", "at": 20 },
+          "expect": { "ok": true }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "R4",
+    "stage": "build",
+    "acts": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 100 } },
+        {
+          "call": "leave",
+          "input": { "plate": "$a", "at": 161 },
+          "expect": { "ok": true, "value": { "fee": 10 } }
+        }
+      ]
+    ],
+    "doesNotAct": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 100 } },
+        {
+          "call": "leave",
+          "input": { "plate": "$a", "at": 160 },
+          "expect": { "ok": true, "value": { "fee": 5 } }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "R5",
+    "stage": "final",
+    "acts": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 100 } },
+        {
+          "call": "leave",
+          "input": { "plate": "$a", "at": 161 },
+          "expect": { "ok": true, "value": { "fee": 12 } }
+        }
+      ]
+    ],
+    "doesNotAct": [
+      [
+        { "call": "enter", "input": { "plate": "$a", "at": 100 } },
+        {
+          "call": "leave",
+          "input": { "plate": "$a", "at": 160 },
+          "expect": { "ok": true, "value": { "fee": 6 } }
+        }
+      ]
+    ]
+  },
+  {
+    "id": "R6",
+    "stage": "final",
+    "acts": [
+      [
+        { "call": "ban", "input": { "plate": "$a" } },
+        {
+          "call": "enter",
+          "input": { "plate": "$a", "at": 10 },
+          "expect": { "ok": false, "error": "BANNED" }
+        }
+      ]
+    ],
+    "doesNotAct": [
+      [
+        { "call": "ban", "input": { "plate": "$a" } },
+        {
+          "call": "enter",
+          "input": { "plate": "$b", "at": 10 },
+          "expect": { "ok": true }
+        }
+      ]
+    ]
+  }
+]

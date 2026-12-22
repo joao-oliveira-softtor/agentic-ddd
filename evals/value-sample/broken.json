@@ -1,0 +1,7 @@
+{
+  "R1": ["inside.has(plate)", "false"],
+  "R2": ["inside.size >= 2", "inside.size >= 3"],
+  "R3": ["since === undefined", "false"],
+  "R5": ["* 6", "* 5"],
+  "R6": ["banned.has(plate)", "false"]
+}
