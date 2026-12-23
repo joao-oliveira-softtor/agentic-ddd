@@ -339,6 +339,11 @@ test('a project that cost nothing was not measured', () => {
     'Cost of a run: at least US$ 0.35 with F and US$ 1.00 with S (alpha: US$ 0.70 and US$ 1.00; beta: not measured and US$ 1.00).',
   );
   expect(ofF.text).toContain('F cost at least 35.00% of S.');
+  // The first project counts as much as the second.
+  const inAlpha = readValue(priced({ F: [0, 0.35], S: [0.5, 0.5] })).official;
+  expect(inAlpha.money.detail).toBe('cost-in-part');
+  expect(inAlpha.teams.F.costPerRunUsd).toBeNull();
+  expect(inAlpha.teams.S.costPerRunUsd).toBe(1);
   // S may have cost more than what was seen: no saving is not shown.
   const ofS = readValue(priced({ F: [0.35, 0.35], S: [0.5, 0] })).official
     .money;
@@ -361,6 +366,8 @@ test('a share is not rounded to a limit, and nothing is not a cost', () => {
     readValue({ ...value, lost: some }).official.money.text;
   expect(text(lost)).toContain('2 (measured cost: US$ 1.50) with S.');
   expect(text(lost.slice(0, 1))).toContain('1 (measured cost: none) with S.');
+  const tiny = [{ ...lost[0]!, costUsd: 0.001 }];
+  expect(text(tiny)).toContain('1 (measured cost: US$ 0.001) with S.');
 });
 
 test('better comes with its cost, and does not make F cheaper', () => {

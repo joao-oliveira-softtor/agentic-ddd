@@ -433,9 +433,17 @@ function averagesOf(own: readonly Run[], arm: Arm) {
     ms: sum(list.map((s) => s.durationMs)) / own.length,
   });
   const all = spent(sessions);
+  const costIn = (project: string) =>
+    sum(
+      of(own, arm, project).flatMap((r) =>
+        r.record.sessions.map((s) => billionths(s.costUsd)),
+      ),
+    );
+  // A project that cost nothing was not measured, and an average with it would be too low.
+  const measured = own.every((r) => costIn(r.record.project) > 0);
   return {
     sonnetShare: mean(sharesOf(own, arm)),
-    costPerRunUsd: all.costUsd,
+    costPerRunUsd: measured ? all.costUsd : null,
     msPerRun: all.ms,
     /** Per run, by step and model. */
     sessions: Object.fromEntries(
