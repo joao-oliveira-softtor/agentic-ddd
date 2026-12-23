@@ -17,6 +17,7 @@ import {
   untrackedDrift,
 } from './generate';
 import { isSkeleton } from './remove';
+import { sameCode } from './signature';
 import type { IR } from '../../contracts/ir';
 
 const module = { name: 'shop', path: 'shop', text: 'shop.agentic' };
@@ -503,6 +504,16 @@ describe('generateModule over code, regions', () => {
         "gone from the code: by = 'x'",
       ],
       [
+        "static open(id: string, by = 'x'): Cart { return f(id, by); }",
+        'id: string',
+        "gone from the code: by = 'x'; the body still uses by, fix it",
+      ],
+      [
+        'static open(/* key */ id: string): Cart { return new Cart(); }',
+        '',
+        'gone from the code: /* key */ id: string',
+      ],
+      [
         'static open(...ids: string[]): Cart { return f(ids); }',
         'ids: string[]',
         'gone from the code: ...ids: string[]',
@@ -518,10 +529,15 @@ describe('generateModule over code, regions', () => {
       ]);
     });
 
-    test('a member of the same name is not a use of the parameter', () => {
-      const hand = 'open(id: string): Cart { return this.id; }';
-      const r = rewritten(`static ${hand}`, 'key: string');
-      expect(r.hints).toEqual([]);
+    test.each([
+      ['this.id', false],
+      ['{ id: 1 }', false],
+      ['id.trim()', true],
+      ['{ x: id }', true],
+      ['{ id }', true],
+    ])('%s in the body uses the parameter id: %p', (body, uses) => {
+      const hand = `static open(id: string): Cart { return ${body}; }`;
+      expect(rewritten(hand, 'key: string').hints).toHaveLength(uses ? 1 : 0);
     });
 
     test('a decorator between those of the framework does not stop the comparison', () => {
@@ -744,7 +760,7 @@ describe('generateModule over code, regions', () => {
       [
         'a type of a type',
         (c) =>
-          c.replace(PROPS, `type Raw = { ${FIELDS} };\ntype MoneyProps = Raw;\n\n`),
+          c.replace(PROPS, `type Other = { x: 1 };\ntype Raw = { ${FIELDS} };\ntype MoneyProps = Raw;\n\n`),
       ],
     ];
     const ADDED = SHOP_MONEY.replace(NOTE, `${NOTE}  code: string\n`);
@@ -816,6 +832,26 @@ describe('generateModule over code, regions', () => {
       expect(hints).toEqual([
         'hint: valueobject:Money fields changed; gone from the code: Readonly<Base>',
       ]);
+    });
+
+    test('fields imported through an index are found by their export; one with no type takes the one of the text', () => {
+      const files = withFile(
+        code,
+        MONEY,
+        (c) => `import { type MoneyProps } from './index';\n${c.replace(PROPS, '')}`,
+      )
+        .set('shop/domain/a.ts', 'interface MoneyProps { other: string }\n')
+        .set('shop/domain/z.ts', 'export interface MoneyProps { amount; note?; }\n');
+      expect(settle(SHOP_MONEY, files).after.get('shop/domain/z.ts')).toBe(
+        'export interface MoneyProps { amount: number; note?: string; }\n',
+      );
+    });
+
+    test('types that name each other end in a list of fields', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace(PROPS, 'type Raw = MoneyProps;\ntype MoneyProps = Raw;\n\n'),
+      );
+      expect(settle(SHOP_MONEY, files).out).toContain('readonly amount: number;');
     });
 
     test('a type two values share is not changed for one of them', () => {
@@ -1470,6 +1506,16 @@ describe('generateModule, removal', () => {
       expect(refused(() => run(SHOP_MONEY, code.files, ir, allow))).toContain(
         'entity:Extra',
       );
+  });
+});
+
+describe('sameCode', () => {
+  test.each([
+    ["f({ a: 'x' })", 'f({\n  a: "x",\n});', true],
+    ['[a, b]', '[a b]', false],
+    ["'x'", 'x', false],
+  ])('%s and %s: %p', (a, b, same) => {
+    expect(sameCode(a, b)).toBe(same);
   });
 });
 
