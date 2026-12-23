@@ -103,7 +103,9 @@ function authoring(
 ): string {
   if (textModules === 'all') return text;
   if (!textModules) return code;
-  return `In a module with \`text\`, ${lowerFirst(text)} In a module without \`text\`, ${lowerFirst(code)}`;
+  // A text that starts in lower case continues a sentence.
+  const start = text === lowerFirst(text) ? 'in' : 'In';
+  return `${start} a module with \`text\`, ${lowerFirst(text)} In a module without \`text\`, ${lowerFirst(code)}`;
 }
 
 export function fillMarkers(

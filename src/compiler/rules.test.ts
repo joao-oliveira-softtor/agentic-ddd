@@ -80,6 +80,9 @@ describe('CORE_RULES', () => {
       for (const line of [...TEXT, ...CODE]) expect(some).toContain(line);
       expect(some).toContain('In a module with `text`, entities');
       expect(some).toContain('In a module without `text`, entities');
+      expect(some).toContain(
+        'Business rule change: in a module with `text`, edit',
+      );
       expect(some).not.toContain('{{');
     });
 
