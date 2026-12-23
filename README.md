@@ -8,18 +8,40 @@ Framework open-source sobre **NestJS + DDD** em que:
 
 - **use-cases são tools** que um agente de IA pode chamar;
 - **operators** (agentes de IA declarativos) substituem os controllers;
-- um **compilador** lê entidades, use-cases e operators decorados e gera **skills** (padrão [Agent Skills](https://agentskills.io/specification)) e um **`AGENTS.md`**: skills de _runtime_ para o operator executar o domínio e skills de _dev_ para agentes de código (Claude Code, Codex, Copilot…) manterem o projeto.
+- o domínio é escrito em texto, em arquivos `.agentic`, e o **`generate`** escreve o código decorado a partir dele;
+- um **compilador** lê esse código e gera **skills** (padrão [Agent Skills](https://agentskills.io/specification)) e um **`AGENTS.md`**: skills de _runtime_ para o operator executar o domínio e skills de _dev_ para agentes de código (Claude Code, Codex, Copilot…) manterem o projeto.
 
-O código decorado é a única fonte de verdade: descrição, regra e implementação não divergem, e o CI falha se a documentação gerada estiver desatualizada.
+O `.agentic` é a fonte de verdade: o `compile` falha se o código gerado disser algo diferente do texto, e o CI falha se a documentação gerada estiver desatualizada. Só num módulo sem `text` no `agentic.config.ts` a fonte é o código decorado, escrito à mão.
 
 ## Como funciona
 
 ```
+arquivo .agentic
+        │  (generate escreve o código decorado e guarda os corpos)
+        ▼
 @AgentEntity / @AgentValueObject / @AgentPort / @AgentAdapter / @Invariant / @AgentMethod / @AgentEvent / @AgentUseCase / @Operator
         │  (decorators registram metadados + arquivo:linha)
         ▼
    registry ──▶ IR canônica ──▶ validação ──▶ renderers ──▶ .agents/skills/  .agentic/runtime/  AGENTS.md
 ```
+
+No `.agentic`:
+
+```
+entity Order "Pedido de compra de um cliente." {
+  states pending | confirmed | cancelled
+
+  rule ao-menos-um-item "Um pedido precisa ter ao menos um item."
+    example given "um pedido sem itens" when "ele é criado" then "a criação é rejeitada"
+
+  confirm() "Confirma um pedido pendente." {
+    pending -> confirmed
+    emits OrderConfirmed
+  }
+}
+```
+
+O código gerado (ou escrito à mão, num módulo sem `text`):
 
 ```ts
 @AgentEntity({
@@ -194,12 +216,20 @@ Por padrão a rota espera o use-case o tempo que for. Com `useCaseTimeoutMs` nas
 Toda mudança de regra de negócio fica registrada em `changes/`, e o compilador mantém um snapshot do domínio em `.agentic/domain.lock.json`.
 
 ```bash
-# proposal-first (regra nova): escreva changes/NNNN-<slug>/proposal.md (delta, critérios de aceite, ## Motivo)
+# módulo com `text`: edite o .agentic e então:
+bun run agentic generate                         # escreve o código do que mudou
+bun run agentic compile --draft-change <slug>    # gera a proposta com o delta e os critérios
+# preencha o ## Motivo na proposta e então:
+bun run agentic compile                          # aplica e arquiva
+# implemente os itens pendentes com testes covers(...) e então:
+bun run agentic verify NNNN                      # gates G1–G7 em JSON: done | needs-human | failed
+
+# módulo sem `text`, proposal-first (regra nova): escreva changes/NNNN-<slug>/proposal.md (delta, critérios de aceite, ## Motivo)
 # implemente com testes covers(...) e então:
 bun run agentic compile                          # aplica e arquiva a proposta quando o código bate com o delta
 bun run agentic verify NNNN                      # gates G1–G7 em JSON: done | needs-human | failed
 
-# code-first (o código já mudou):
+# módulo sem `text`, code-first (o código já mudou):
 bun run agentic compile --draft-change <slug>    # gera o rascunho com o delta preenchido
 # preencha o ## Motivo (e os critérios de aceite) no rascunho e então:
 bun run agentic compile                          # aplica e arquiva
