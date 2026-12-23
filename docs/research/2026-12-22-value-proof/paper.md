@@ -315,7 +315,7 @@ The count of broken rules is a minimum. If the change request alters part of a r
 
 ### 5.5 H3: new mistakes found while rebuilding the formula
 
-The new formula is in open drafts: [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405), [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407), [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) and [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409). These are five of the wrong or misleading sentences that they record, all from 22 December 2026 (UTC). The reviews found smaller ones too.
+The new formula was built in [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405), [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407), [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) and [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409). The first five lines are wrong or misleading sentences that they record, all from 22 December 2026 (UTC); the sixth is from the second implementation. The reviews found smaller ones too.
 
 | Mistake in the new formula or its words | Record | First found by |
 | --- | --- | --- |
@@ -324,10 +324,11 @@ The new formula is in open drafts: [#405](https://github.com/joao-oliveira-softt
 | "450 of 900 rules broke" as a fact, where the judge saw 500 of 1,000 | [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407) | a review; how is not recorded |
 | A count of 48 exchanges, without saying that a tie is worth half. Counting only the duels won, it is 112 | [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) | a review that counted again (commit `dd9d6a8`) |
 | "Cheaper" when a whole project of F has cost zero, that is, not measured | [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409) | a review; how is not recorded |
+| The written table did not say which way a number after "at least" is rounded. The program was right: it rounds down | [#411](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/411) | a second implementation, written from the table alone, on campaigns drawn by lot |
 
-**This does not decide H3 yet.** #405 says that no solver was used, and the other three mention none. So far, H3 has gained no support.
+**This does not decide H3 yet.** #405 and #411 say that no solver was used, and the other three mention none. So far, H3 has gained no support.
 
-**The protocol of section 1 has not been followed yet.** The two mistakes of #405 were recorded before it was published. The other three are in drafts opened after it, but they were written down only once corrected, and mostly without how they were found.
+**The protocol of section 1 has not been followed yet.** The two mistakes of #405 were recorded before it was published. The next three are in drafts opened after it, but they were written down only once corrected, and mostly without how they were found. The sixth was written down when it was found, before the table was corrected.
 
 ### 5.6 The texts, one for each ending (proposed)
 
@@ -371,7 +372,7 @@ If H1 is contradicted in any of the three ways, that is the first sentence of th
 6. **An unreliable framework can look like a good one.** If F is often good and sometimes a disaster, with the same average as P, *helps* came out wrongly in 15.3% of simulated campaigns, in the worst shape we tried. It can be higher. Five runs cannot show this.
 7. **Lost runs can help F.** A run lost to an outside failure is repeated, and F has more sessions that can fail. In a simulation where that saved bad runs of F more often, *helps* was wrong in 7.5% of campaigns, not 3.8% (R04). The money spent on a lost run is not in the total either.
 8. **Failing early can look cheap.** A run of F that dies at once costs little, and lowers the total. R06 has a case where two dead runs turn *no claim* into *cheaper*.
-9. **Some steps help only F.** A finished task of F that later work broke runs again by itself. At this commit, one of P does not. That was a choice of our script. We plan to repeat the checks of P too, but no pull request does it yet. The [list of what stays different](../../superpowers/validation/2026-12-22-value-measurement/PROMPTS.md#differences-that-stay) has other differences, in both directions.
+9. **Some steps help only F.** A finished task of F that later work broke runs again by itself. In P the script also repeats the check of each finished task, since [#410](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/410), but that check is a command that the plan of P wrote, and may see less than the tests of F. The [list of what stays different](../../superpowers/validation/2026-12-22-value-measurement/PROMPTS.md#differences-that-stay) has other differences, in both directions.
 10. **Whoever wrote part of the texts knew the hypothesis.** The coordinator wrote some sentences that the teams receive, and answered the reader's list of advantages.
 11. **Sonnet may write more of the code in F than in P.** Then part of a gain would come from Sonnet. We publish both shares, and a warning if they differ by more than 15 points (proposed).
 12. **We do not fix the framework first, but our script helps it.** For example, it sends F the acceptance criteria that the framework leaves out of its own package. It also asks Sonnet, in F and in P, to list what must be redone, and that hides mistake 11. The other known faults stay, and they count against F.
