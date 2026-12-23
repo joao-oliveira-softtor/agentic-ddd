@@ -93,6 +93,7 @@ describe('CORE_RULES', () => {
       expect(textModulesOf([])).toBe(false);
       expect(textModulesOf([{}])).toBe(false);
       expect(textModulesOf([text, {}])).toBe(true);
+      expect(textModulesOf([text])).toBe('all');
       expect(textModulesOf([text, text])).toBe('all');
     });
   });
