@@ -13,10 +13,13 @@ export type TokenKind = 'name' | 'text' | 'sign' | 'number' | 'end';
 export interface Token extends Position {
   readonly kind: TokenKind;
   readonly value: string;
+  /** Where the token is in `src`, end excluded. */
+  readonly start: number;
+  readonly end: number;
 }
 
 export type TokenizeResult =
-  { ok: true; tokens: Token[] } | { ok: false; error: LangError };
+  { ok: true; tokens: Token[]; src: string } | { ok: false; error: LangError };
 
 // \p{M}: a mark continues a name (ẹ́ is e + two marks) but never starts one.
 // Set subtraction (v flag), not a lookahead: Bun's regex engine drops a match that ends before an excluded character
@@ -103,6 +106,7 @@ function readWord(
   return sign === undefined ? undefined : { kind: 'sign', value: sign };
 }
 
+/** `src` is the text the tokens point into: the source in NFC, without its BOM. */
 export function tokenize(source: string): TokenizeResult {
   const src = source.normalize('NFC').replace(/^\uFEFF/, '');
   const tokens: Token[] = [];
@@ -122,17 +126,25 @@ export function tokenize(source: string): TokenizeResult {
       if ('message' in text) {
         return fail(text.message, { line, column: text.at - lineStart + 1 });
       }
-      tokens.push({ kind: 'text', value: text.value, ...here });
+      tokens.push({
+        kind: 'text',
+        value: text.value,
+        ...here,
+        start: i,
+        end: text.end,
+      });
       i = text.end;
     } else {
       const word = readWord(src, i);
       if (word === undefined) {
         return fail(`unknown character ${shown(charAt(src, i))}`, here);
       }
-      tokens.push({ ...word, ...here });
-      i += word.value.length;
+      const end = i + word.value.length;
+      tokens.push({ ...word, ...here, start: i, end });
+      i = end;
     }
   }
-  tokens.push({ kind: 'end', value: '', line, column: i - lineStart + 1 });
-  return { ok: true, tokens };
+  const column = i - lineStart + 1;
+  tokens.push({ kind: 'end', value: '', line, column, start: i, end: i });
+  return { ok: true, tokens, src };
 }

@@ -7,11 +7,11 @@ import { EMPTY_IR } from '../../compiler/diff';
 import { workItems } from '../../compiler/graph';
 import {
   checkLang,
+  type CheckResult,
   textBrief,
   textPacket,
   textWaves,
 } from '../../compiler/lang/index';
-import type { IR } from '../../contracts/ir';
 import { AgenticError, formatCoded } from '../../contracts/codes';
 import { parseArgs } from '../args';
 import { USAGE } from '../usage';
@@ -22,8 +22,7 @@ const VALUES = ['--packet', '--brief'] as const;
 function render(
   option: string | undefined,
   item: string | undefined,
-  ir: IR,
-  delta: Parameters<typeof neutralModel>[0],
+  { ir, delta, written }: Extract<CheckResult, { ok: true }>,
 ): string {
   switch (option) {
     case '--ir':
@@ -35,9 +34,9 @@ function render(
         .map((w, i) => `${i + 1}. ${w.join(', ')}\n`)
         .join('');
     case '--packet':
-      return textPacket(ir, item ?? '');
+      return textPacket(ir, item ?? '', written);
     case '--brief':
-      return textBrief(ir, item ?? '', delta);
+      return textBrief(ir, item ?? '', written);
     default:
       return `${JSON.stringify(neutralModel(delta, [], EMPTY_IR), null, 2)}\n`;
   }
@@ -120,7 +119,7 @@ export async function specCommand(args: readonly string[]): Promise<number> {
       console.error(`${file}:${e.line}:${e.column}: ${formatCoded(e)}`);
     return 1;
   }
-  const text = tryRender(file, option, item, result.ir, result.delta);
+  const text = tryRender(file, option, item, result);
   if (text === undefined) return 1;
   // Return only after the write finishes: the caller exits right after, which cuts a large piped output.
   await new Promise<void>((resolve) =>

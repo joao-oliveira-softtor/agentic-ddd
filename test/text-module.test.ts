@@ -32,12 +32,15 @@ const EXAMPLE =
 // The example an author learns the language from, taken through the whole path of a text module.
 describe('the reference example of the business language', () => {
   let dir: string;
+  // Errors and warnings; `generate` prints its warnings among the other lines.
   const run = async (command: string, ...rest: string[]) => {
     const err: string[] = [];
-    spyOn(console, 'log').mockImplementation(() => {});
-    spyOn(console, 'error').mockImplementation(
-      (...a) => void err.push(a.join(' ')),
-    );
+    const say = (...a: unknown[]) => void err.push(a.join(' '));
+    spyOn(console, 'log').mockImplementation((...a) => {
+      if (/^warning/.test(String(a[0]))) say(...a);
+    });
+    spyOn(console, 'warn').mockImplementation(say);
+    spyOn(console, 'error').mockImplementation(say);
     try {
       const code = await main([command, ...rest]);
       return { code, err: err.join('\n') };

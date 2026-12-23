@@ -628,6 +628,8 @@ async function analyzeTree(run: {
     join(dir, '.bundle-base-lock.json'),
   );
   await replaceFile(baseLock, base.lockText);
+  // Nor may the analysis child read the module text through a link the compile child planted.
+  await textFile(base);
   // The child writes its result to a file: its stdout is shared with every module it imports.
   const out = join(dir, '.bundle-analysis.json');
   await runCandidateCli(

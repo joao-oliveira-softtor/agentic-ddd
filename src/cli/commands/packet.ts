@@ -16,6 +16,7 @@ export async function packetCommand(args: readonly string[]): Promise<number> {
     await packet({
       configPath: parsed.values.get('--config') ?? 'agentic.config.ts',
       item: parsed.positionals[0]!,
+      onWarning: (warning) => console.warn(`warning: ${warning}`),
     }),
   );
   return 0;

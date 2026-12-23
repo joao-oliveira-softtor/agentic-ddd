@@ -474,6 +474,9 @@ describe('generateModule over code, regions', () => {
       // the text has no word for these: no difference
       ['id: string | null', 'id: string', 'id: string | null'],
       ['id: string | undefined', 'id?: string', 'id: string | undefined'],
+      ['id?: string | null', 'id?: string', 'id?: string | null'],
+      // but a `?` the text dropped goes
+      ['id?: string | null', 'id: string', 'id: string | null'],
       ['id: readonly string[]', 'id: string[]', 'id: readonly string[]'],
       ['id: ReadonlyArray<Money>', 'id: Money[]', 'id: ReadonlyArray<Money>'],
       ['id: Array<string[]>', 'id: string[][]', 'id: Array<string[]>'],
@@ -507,6 +510,7 @@ describe('generateModule over code, regions', () => {
       ['{ a }: Money', '`{ a }: Money` is not `name: type`'],
       ["id: string = 'x'", "`id: string = 'x'` is not `name: type`"],
       ['id', '`id` is not `name: type`'],
+      ['this: Cart, id: string', '`this: Cart` is not `name: type`'],
       ['...id: string[]', '`...id: string[]` is not `name: type`'],
       ['@In() id: string', '`@In() id: string` is not `name: type`'],
       ['id: string /* key */', 'its parameters have a comment'],
@@ -689,9 +693,6 @@ describe('generateModule over code, regions', () => {
       ['async total(): Promise<number>', ': number', undefined],
       ['async total(): Promise<number>', ': string', 'async total(): Promise<string>'],
       ['public total(): number', ': string', 'public total(): string'],
-      ['total()', ': number', 'total(): number'],
-      ['async total()', ': number', 'async total(): Promise<number>'],
-      ['total()', '', undefined],
       ['async total(): Promise<void>', '', undefined],
       ['total(): number', '', 'total(): void'],
       ['total(): number | null', ': number', undefined],
@@ -711,7 +712,6 @@ describe('generateModule over code, regions', () => {
 
     test.each([
       ['find(id: string): Cart;', 'find(id: string): Money;'],
-      ['find(id: string);', 'find(id: string): Promise<Money>;'],
       [
         'find(id: string): Promise<Cart | null>;',
         'find(id: string): Promise<Money | null>;',
@@ -724,6 +724,24 @@ describe('generateModule over code, regions', () => {
       if (hand.includes('Cart'))
         expect(driftOf(code, text(': Cart', ': number'), files)).toEqual([]);
       expect(contentOf(over(code, next, files), CARTS)).toContain(want);
+    });
+
+    test.each(['total()', 'async total()'])('%s has no return type: not compared, not touched, and said', (hand) => {
+      const files = withFile(code, CART, (c) =>
+        c.replace('total(): number', hand),
+      );
+      const said =
+        'return of method Cart.total is not compared with the text: it has no type; check it by hand';
+      for (const returns of [': number', ': string', '']) {
+        const next = text(': Cart', returns);
+        expect(untracked(code, next, files)).toEqual({
+          drift: [],
+          warnings: [said],
+        });
+        const r = over(code, next, files);
+        expect(r.write).toEqual([]);
+        expect(r.hints).toEqual([`warning: ${said}`]);
+      }
     });
 
     test('a return that leaves the text leaves no null behind', () => {
@@ -801,6 +819,19 @@ describe('generateModule over code, regions', () => {
       expect(over(same, text, new Map(files).set(MONEY, out)).write).toEqual(
         [],
       );
+    });
+
+    test('a nullable field made required loses its `?`, and one made optional needs none', () => {
+      const required = SHOP_MONEY.replace(NOTE, '  note: string\n');
+      const files = withFile(code, MONEY, (c) =>
+        c.replace('note?: string;', 'note?: string | null;'),
+      );
+      expect(driftOf(code, required, files)).toEqual([
+        'valueobject:Money fields',
+      ]);
+      const { after } = settle(code, required, files);
+      expect(after.get(MONEY)).toContain('readonly note: string | null;');
+      expect(driftOf(code, SHOP_MONEY, after)).toEqual([]);
     });
 
     test('the same fields without semicolons write nothing', () => {
@@ -900,6 +931,54 @@ describe('generateModule over code, regions', () => {
       // naming it is no reason to stop
       files.set('shop/domain/coin.ts', "export { type MoneyProps } from './money';\n");
       expect(untracked(code, ADDED, files).warnings).toEqual([]);
+    });
+
+    test.each([
+      ['type Rest = { a: string } & MoneyProps', 1],
+      ['type Keys = { [K in keyof MoneyProps]: K }', 1],
+      ['interface Coin extends MoneyProps {}', 1],
+      ['function f() { type P = MoneyProps; }', 1],
+      ['// extends the idea of MoneyProps', 0],
+      ['const s = "type X = MoneyProps"', 0],
+      ['export type Cur = "BRL"\nexport const f = (p: MoneyProps) => p', 0],
+      ['type Box = { props: MoneyProps }', 0],
+      ['class Coin implements MoneyProps {}', 0],
+      ['type MoneyProps = { other: string }', 0],
+    ])('%s in another file: built on the interface %d times', (line, times) => {
+      const files = new Map(code.files).set('shop/domain/coin.ts', `${line}\n`);
+      expect(untracked(code, ADDED, files).warnings).toHaveLength(times);
+    });
+
+    test('a member with no name stays, and the fields still follow', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace('note?: string;', 'note?: string;\n  [key: string]: unknown;'),
+      );
+      const { after, hints } = settle(code, ADDED, files);
+      expect(after.get(MONEY)).toContain('[key: string]: unknown;');
+      expect(after.get(MONEY)).toContain('readonly code: string;');
+      expect(hints).toEqual([]);
+    });
+
+    test.each([
+      'amount(): number',
+      'get amount(): number',
+      "'amount'(): number",
+      "['amount']: number",
+    ])('a member by hand with the name of a field (%s): not compared, not touched, and said', (member) => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace('readonly amount: number', member),
+      );
+      expect(files.get(MONEY)).toContain(member);
+      const said = `fields of value Money are not compared with the text: \`${member};\` is not \`name: type\`; check them by hand`;
+      for (const text of [SHOP_MONEY, ADDED]) {
+        expect(untracked(code, text, files)).toEqual({
+          drift: [],
+          warnings: [said],
+        });
+        const r = over(code, text, files);
+        expect(r.write.map((w) => w.path)).not.toContain(MONEY);
+        expect(r.hints).toEqual([`warning: ${said}`]);
+      }
     });
 
     test('a description that changes keeps fields written by hand', () => {

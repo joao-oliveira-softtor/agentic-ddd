@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { semanticDiff } from '../diff';
 import { additionObligations, itemSpecification } from '../item-spec';
 import { parseLock } from '../lock';
-import { renderPacket } from '../packet';
+import { writtenItem } from '../lang/written';
+import { renderPacket, writtenOf } from '../packet';
 import { collectStatus, stateContext } from '../project-state';
 import { selectChange, waves } from '../state';
 
@@ -48,6 +49,10 @@ export async function analyzeCandidate(
   });
   const order = waves({ ...report, items: selected }).waves;
   const additions = additionObligations(ir, context.lock, context.proposals);
+  const written = await writtenOf(
+    context,
+    new Set(selected.map((i) => i.module)),
+  );
   return {
     waves: order,
     items: order.flat().map((id) => {
@@ -61,6 +66,7 @@ export async function analyzeCandidate(
           item,
           itemSpecification(ir, item, context.proposals, additions),
           configPath,
+          writtenItem(written, id),
         ),
       };
     }),
