@@ -19,6 +19,15 @@ import {
   type RegionKey,
 } from '../delta/splice';
 import { checkLang, type CheckResult } from './check';
+import {
+  followFields,
+  followMethod,
+  identifiersOf,
+  isMemberName,
+  METHOD_PARTS,
+  sameCode,
+  type Change,
+} from './signature';
 import { isSkeleton, onlyImports, removalsOf } from './remove';
 import type { LangError } from './tokens';
 
@@ -66,18 +75,25 @@ export async function loadModuleText(
   return checked;
 }
 
-/** The .ts files of the module folder, by path relative to the root. */
+const unreadable = (path: string) => (): never => {
+  throw new AgenticError('lang.file-unreadable', `${path}: cannot be read`);
+};
+
+/** The .ts files of the module folder, by path relative to the root; one that cannot be read is refused, never taken as empty. */
 export async function moduleFiles(
   root: string,
   modulePath: string,
 ): Promise<Map<string, string>> {
   const names = await readdir(resolve(root, modulePath), {
     recursive: true,
-  }).catch(() => []);
+  }).catch(unreadable(modulePath));
   const files = new Map<string, string>();
   for (const name of names.filter((n) => n.endsWith('.ts'))) {
     const path = posix.join(modulePath, name.split('\\').join('/'));
-    files.set(path, await readFile(join(root, path), 'utf8').catch(() => ''));
+    files.set(
+      path,
+      await readFile(join(root, path), 'utf8').catch(unreadable(path)),
+    );
   }
   return files;
 }
@@ -187,36 +203,6 @@ function analyze(path: string, content: string): Rendered {
   };
 }
 
-// --- Comparing regions ---
-
-/** The tokens of a region: layout, quotes, semicolons and trailing commas (what prettier changes) are not part of them. */
-function tokens(text: string): string[] {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    true,
-    ts.LanguageVariant.Standard,
-    text,
-  );
-  const out: string[] = [];
-  for (
-    let k = scanner.scan();
-    k !== ts.SyntaxKind.EndOfFileToken;
-    k = scanner.scan()
-  )
-    out.push(
-      k === ts.SyntaxKind.StringLiteral
-        ? JSON.stringify(scanner.getTokenValue())
-        : scanner.getTokenText(),
-    );
-  return out.filter(
-    (t, i) => t !== ';' && (t !== ',' || !CLOSERS.has(out[i + 1] ?? '')),
-  );
-}
-const CLOSERS = new Set([')', '}', ']']);
-
-const sameCode = (a: string, b: string): boolean =>
-  tokens(a).join(' ') === tokens(b).join(' ');
-
 // --- What an element owns ---
 
 const isRule = (id: string): boolean => id.startsWith('invariant:');
@@ -238,7 +224,7 @@ export function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
     case 'entity':
       return own(name, `class:${name}:extends`);
     case 'valueobject':
-      return own(name, `class:${name}:extends`, `interface:${name}Props`);
+      return own(name);
     case 'event':
       return own(
         name,
@@ -259,13 +245,7 @@ export function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
       return own(operatorClass(name));
     case 'method': {
       const [cls, method] = name.split('.') as [string, string];
-      return {
-        cls,
-        keys: [
-          `method:${cls}.${method}:decorators`,
-          `method:${cls}.${method}:signature`,
-        ],
-      };
+      return { cls, keys: [`method:${cls}.${method}:decorators`] };
     }
     default:
       throw new Error(`Unhandled element: ${id}`);
@@ -282,9 +262,7 @@ function changesOf(
   const plain = diff.filter((d) => !isRule(d.id));
   const added = plain.filter((d) => d.kind === 'added').map((d) => d.id);
   const modified = new Map(
-    plain
-      .filter((d) => d.kind === 'modified')
-      .map((d) => [d.id, signatureMoved(d.id, text, code)]),
+    plain.filter((d) => d.kind === 'modified').map((d) => [d.id, true]),
   );
   for (const rule of diff.filter((d) => isRule(d.id)))
     for (const owner of ruleOwners(rule, text, code))
@@ -292,13 +270,6 @@ function changesOf(
         modified.set(owner, false);
   return { added, modified };
 }
-
-const staticOf = (ir: IR, id: string): boolean | undefined =>
-  ir.entities.flatMap((e) => e.methods).find((m) => m.id === id)?.static;
-
-/** The IR carries one signature fact, `static`: a method keeps its hand-written signature unless it flips. */
-const signatureMoved = (id: string, text: IR, code: IR): boolean =>
-  !hasKind(id, 'method') || staticOf(text, id) !== staticOf(code, id);
 
 const ownerIn = (ir: IR, rule: DiffItem): string =>
   ir.entities.flatMap((e) => e.invariants).find((i) => i.id === rule.id)?.on ??
@@ -383,26 +354,6 @@ const importedNames = (c: ts.ImportClause | undefined): string[] => {
 const usesNames = (st: ts.Statement): boolean =>
   !ts.isImportDeclaration(st) &&
   !(ts.isExportDeclaration(st) && st.moduleSpecifier);
-
-/** A member name (`x.Name`, `A.Name`, a key, a method name) is not a reference to a name in scope. */
-const NAMED_MEMBERS: readonly ((n: ts.Node) => boolean)[] = [
-  ts.isPropertyAssignment,
-  ts.isPropertyDeclaration,
-  ts.isPropertySignature,
-  ts.isMethodDeclaration,
-  ts.isMethodSignature,
-  ts.isGetAccessorDeclaration,
-  ts.isSetAccessorDeclaration,
-];
-
-const isMemberName = (id: ts.Identifier): boolean => {
-  const p = id.parent;
-  return (
-    (ts.isPropertyAccessExpression(p) && p.name === id) ||
-    (ts.isQualifiedName(p) && p.right === id) ||
-    (NAMED_MEMBERS.some((is) => is(p)) && (p as ts.NamedDeclaration).name === id)
-  );
-};
 
 /** A node under which a name is only a type (the extends of a class is a value, so it does not count). */
 const isTypePosition = (n: ts.Node): boolean =>
@@ -791,127 +742,82 @@ const renameHints = (
     (pair) => `hint: to keep the body, run generate --rename ${pair}`,
   );
 
-// --- What the IR does not carry: the fields of a value and the parameters of a method ---
+// --- What the IR does not carry (see signature.ts) ---
 
-function methodOf(content: string, id: string): ts.MethodDeclaration {
-  const [cls, name] = id.split('.') as [string, string];
-  const file = ts.createSourceFile(
-    'm.ts',
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const owner = file.statements.find(
-    (st): st is ts.ClassDeclaration =>
-      ts.isClassDeclaration(st) && st.name?.text === cls,
-  )!;
-  return owner.members.find(
-    (m): m is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(m) && m.name.getText() === name,
-  )!;
-}
-
-const identifiersOf = (
-  node: ts.Node,
-  out = new Set<string>(),
-  skip?: (id: ts.Identifier) => boolean,
-): Set<string> => {
-  if (ts.isIdentifier(node) && !skip?.(node)) out.add(node.text);
-  node.forEachChild((c) => void identifiersOf(c, out, skip)); // a truthy return would stop the walk
-  return out;
-};
-
-const paramNames = (
-  params: readonly ts.ParameterDeclaration[],
-): string[] => params.map((p) => p.name.getText());
-
-const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
-
-/** A region the text writes whole and the IR has no place for. */
 interface Untracked {
   /** What `compile` and the hints call it: the element, and which part of it. */
   readonly label: string;
   readonly cls: string;
-  /** The method, when the region is its parameter list. */
-  readonly method?: string;
-  readonly key: RegionKey;
+  /** What this part of the code in `file` needs to follow the text. */
+  readonly follow: (
+    files: ReadonlyMap<string, string>,
+    file: string,
+    rendered: string,
+  ) => Change | undefined | null;
 }
 
 const untrackedOf = (text: IR): Untracked[] => {
-  const params = (id: string, cls: string, method: string): Untracked => ({
-    label: `${id} parameters`,
-    cls,
-    method,
-    key: `method:${cls}.${method}:params`,
-  });
+  const method = (id: string, cls: string, name: string): Untracked[] =>
+    METHOD_PARTS.map((part) => ({
+      label: `${id} ${part}`,
+      cls,
+      follow: (files, file, rendered) =>
+        followMethod(files, file, rendered, [cls, name], part),
+    }));
   return [
     ...(text.valueObjects ?? []).map((v) => ({
       label: `${v.id} fields`,
       cls: v.name,
-      key: `interface:${v.name}Props` as const,
+      follow: (
+        files: ReadonlyMap<string, string>,
+        file: string,
+        rendered: string,
+      ) => followFields(files, file, rendered, v.name),
     })),
     ...text.entities.flatMap((e) =>
-      e.methods.map((m) => params(m.id, e.name, m.name)),
+      e.methods.flatMap((m) => method(m.id, e.name, m.name)),
     ),
     ...(text.ports ?? []).flatMap((p) =>
-      p.methods.map((m) => params(`${p.id}.${m.name}`, p.name, m.name)),
+      p.methods.flatMap((m) => method(`${p.id}.${m.name}`, p.name, m.name)),
     ),
   ];
 };
 
-interface Behind extends Untracked {
-  readonly file: string;
-  /** Undefined: the file has no such region. */
-  readonly have: string | undefined;
-  readonly want: string;
+function changeOf(ctx: Context, u: Untracked): Change | undefined | null {
+  const file = ctx.where.get(u.cls) ?? '';
+  return ctx.out.has(file)
+    ? u.follow(ctx.out, file, renderedOf(ctx, u.cls).content)
+    : undefined;
 }
 
-// in parentheses, so the trailing comma of a parameter list is not part of the tokens
-const sameRegion = (a: string, b: string): boolean =>
-  sameCode(`(${a})`, `(${b})`);
+const hintOf = (label: string, { lost, orphans }: Change): string[] =>
+  lost.length + orphans.length === 0
+    ? []
+    : [
+        `hint: ${label} changed` +
+          (lost.length > 0 ? `; gone from the code: ${lost.join(', ')}` : '') +
+          (orphans.length > 0
+            ? `; the body still uses ${orphans.join(', ')}, fix it`
+            : ''),
+      ];
 
-/** The untracked regions of the code that do not say what the text says. */
-function behindOf(ctx: Context, text: IR): Behind[] {
-  return untrackedOf(text).flatMap((u) => {
-    const file = ctx.where.get(u.cls) ?? '';
-    const content = ctx.out.get(file);
-    if (content === undefined) return [];
-    const have = regionsOf(content, file).get(u.key)?.text;
-    const want = renderedOf(ctx, u.cls).regions.get(u.key)!.text;
-    // a method the file no longer declares has no list to follow the text
-    if (have === undefined ? u.method : sameRegion(have, want)) return [];
-    return [{ ...u, file, have, want }];
-  });
-}
-
-/** The parameters the text drops and the body of the method still uses. */
-function orphansOf(ctx: Context, b: Behind): string[] {
-  if (b.method === undefined) return [];
-  const name = `${b.cls}.${b.method}`;
-  const { parameters, body } = methodOf(ctx.out.get(b.file)!, name);
-  if (!body) return [];
-  const kept = paramNames(methodOf(renderedOf(ctx, b.cls).content, name).parameters);
-  const used = identifiersOf(body);
-  return paramNames(parameters).filter((n) => !kept.includes(n) && used.has(n));
-}
-
-/**
- * Makes the untracked regions follow the text. A body is never touched: when it uses a parameter the
- * text drops, a hint says what is left to fix in it.
- */
+/** Makes the code follow the text in what the IR does not carry. A body is never touched: the hints say what is left to fix. */
 function followText(ctx: Context, text: IR): string[] {
-  return behindOf(ctx, text).flatMap((b) => {
-    const orphans = orphansOf(ctx, b);
-    apply(ctx, b.file, {
-      imports: importsFor(ctx, renderedOf(ctx, b.cls), b.file, [b.want]),
+  return untrackedOf(text).flatMap((u) => {
+    const change = changeOf(ctx, u);
+    if (change === null)
+      return [
+        `hint: ${u.label} not compared: the class does not say its fields in \`extends ValueObject<...>\``,
+      ];
+    if (!change) return [];
+    ctx.out.set(change.file, change.content);
+    apply(ctx, change.file, {
+      imports: importsFor(ctx, renderedOf(ctx, u.cls), change.file, [
+        change.written,
+      ]),
       target: null,
-      replace: [{ key: b.key, text: b.want }],
     });
-    return orphans.length === 0
-      ? []
-      : [
-          `hint: ${b.label} changed from (${flat(b.have!)}) to (${flat(b.want)}); the body still uses ${orphans.join(', ')}, fix it`,
-        ];
+    return hintOf(u.label, change);
   });
 }
 
@@ -939,9 +845,13 @@ function contextOf(input: ModuleInput): Context {
   };
 }
 
-/** Which value fields and method parameters of the code differ from the text: the IR, and so `semanticDiff`, has neither. */
-export const untrackedDrift = (input: ModuleInput): string[] =>
-  behindOf(contextOf(input), input.text.ir).map((b) => b.label);
+/** What the code says otherwise than the text and the IR, so `semanticDiff`, does not carry. */
+export function untrackedDrift(input: ModuleInput): string[] {
+  const ctx = contextOf(input);
+  return untrackedOf(input.text.ir)
+    .filter((u) => changeOf(ctx, u))
+    .map((u) => u.label);
+}
 
 /**
  * The files to write so the code of a text module matches its text: new items added, the generated
