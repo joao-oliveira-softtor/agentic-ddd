@@ -22,6 +22,8 @@ export interface Case {
   first?: string;
   quality?: string;
   money?: string;
+  /** The note that follows the words of `first` or of `quality`. */
+  note?: string;
 }
 export type Question = 'first' | 'quality' | 'money';
 export interface Answer {
@@ -32,6 +34,15 @@ export interface Answer {
   condition: string;
   /** The reasons of a *no claim* were not counted apart. */
   howOften?: string;
+}
+/** Words added after the ones of an answer, when a size was seen and the answer does not say it. */
+export interface Note {
+  question: string;
+  note: string;
+  words: string;
+  condition: string;
+  mustGet: string;
+  mustNot: string;
 }
 export interface Limit {
   /** Its name in `VALUE_READING`. */
@@ -47,6 +58,7 @@ export const RULE: {
   numbers: Limit[];
   cases: Case[];
   answers: Record<Question, Answer[]>;
+  notes: Note[];
   before: Record<string, string>;
 } = data;
 
@@ -143,7 +155,10 @@ const caseLine = (c: Case) =>
     runsText(c.F),
     runsText(c.P ?? c.S!),
     extrasText(c),
-    ...[c.first, c.quality, c.money].flatMap((a) => (a ? [`\`${a}\``] : [])),
+    ...[c.first ?? c.quality].map(
+      (a) => `\`${a}\`${c.note ? `, and the note on a ${c.note}` : ''}`,
+    ),
+    ...(c.money ? [`\`${c.money}\``] : []),
     '',
   ]
     .join(' | ')
@@ -184,7 +199,13 @@ const table = (head: string, lines: readonly string[]) => [
   ...lines,
 ];
 /** The tables of `rule.md`, whole, as the data gives them. */
-export function tablesOf({ numbers, answers, cases, before }: typeof RULE) {
+export function tablesOf({
+  numbers,
+  answers,
+  notes,
+  cases,
+  before,
+}: typeof RULE) {
   const head = 'Order, Answer, Words, Condition, Must get, Must not, How often';
   const reasons = answers.money.filter((a) => a.answer.startsWith(REASON));
   const paid = answers.money.filter((a) => !reasons.includes(a));
@@ -199,6 +220,19 @@ export function tablesOf({ numbers, answers, cases, before }: typeof RULE) {
     reasons: table(
       'Condition, Words, Is true when, Must get, Must not',
       reasons.map(reasonLine),
+    ),
+    notes: table(
+      'Question, Note, Words, Is added when, Must get, Must not',
+      notes.map((n) =>
+        row([
+          n.question,
+          `on a ${n.note}`,
+          n.words,
+          n.condition,
+          code(n.mustGet),
+          code(n.mustNot),
+        ]),
+      ),
     ),
     'cases:first': table(
       'Case, F, P, Also, first',

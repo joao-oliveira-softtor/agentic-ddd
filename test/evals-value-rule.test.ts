@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 import {
   count,
   finished,
@@ -220,6 +220,54 @@ const words = (question: Question, answer: string, c: Campaign) => {
   return answer === `no-claim: ${failed.join(', ')}`;
 };
 
+/** The note of the table. Money has its own words for a project far below. */
+function noteOf(question: Question, answer: string, c: Campaign) {
+  const { all } = gains(c.F.final, c.O.final);
+  const size = all <= -MARGIN ? 'loss' : all >= MARGIN ? 'gain' : undefined;
+  return match([question, size] as const)
+    .with(['first', 'loss'], () =>
+      c.missing || answer === 'harms' ? undefined : 'loss',
+    )
+    .with(['quality', P.string], () =>
+      answer === 'no-difference-shown' ? size : undefined,
+    )
+    .otherwise(() => undefined);
+}
+/** Answers that already say that the gain, or the loss, was seen. */
+const SAYS = {
+  gain: [
+    'helps',
+    'better',
+    'inconclusive/few-runs',
+    'inconclusive/projects-disagree',
+    'inconclusive/not-enough-for-the-gain',
+  ],
+  loss: ['harms', 'worse'],
+};
+/** What a note, or its absence, says against the numbers. */
+function noteProblems(
+  question: Question,
+  answer: string,
+  note: string | undefined,
+  c: Campaign,
+) {
+  if (question === 'money' || c.missing) return note ? ['a note too many'] : [];
+  const [f, o] = [c.F.final, c.O.final];
+  const { all } = gains(f, o);
+  return [
+    { size: 'gain' as const, seen: all >= 10, shown: wins(f, o) },
+    { size: 'loss' as const, seen: all <= -10, shown: wins(o, f) },
+  ].flatMap(({ size, seen, shown }) => {
+    if (note === size)
+      return seen && !shown
+        ? []
+        : [`${question}: the numbers deny the ${size}`];
+    return seen && !SAYS[size].includes(answer)
+      ? [`${question}: ${answer} is silent about the ${size}`]
+      : [];
+  });
+}
+
 /** Everything wrong with one campaign, in the three questions. */
 function problemsIn(c: Campaign, floor?: number) {
   return QUESTIONS.flatMap((question) => {
@@ -233,6 +281,7 @@ function problemsIn(c: Campaign, floor?: number) {
       ...(words(question, answer, c)
         ? []
         : [`${question}: the numbers deny ${answer}`]),
+      ...noteProblems(question, answer, noteOf(question, answer, c), c),
     ];
   });
 }
@@ -290,6 +339,9 @@ test.each(RULE.cases)('$id', (c) => {
   for (const question of QUESTIONS) {
     if (!c[question]) continue;
     expect(holding(question, campaign)).toEqual([c[question]]);
+    const note = question === 'money' ? undefined : c.note;
+    expect(noteOf(question, c[question], campaign)).toBe(note);
+    expect(noteProblems(question, c[question], note, campaign)).toEqual([]);
     if (campaign.missing) continue;
     expect(askR06(question, campaign)).toBe(inR06(c[question]));
     expect(words(question, c[question], campaign)).toBe(true);
@@ -362,6 +414,35 @@ test('every count of finished systems, at five prices', () => {
   // 405 is the count of R06.
   expect(seen['cheaper per finished system']).toBe(405);
 }, 60_000);
+
+test('each note has a case that must get it and a close one that must not', () => {
+  const byId = (id: string) => RULE.cases.find((c) => c.id === id)!;
+  for (const { question, note, mustGet, mustNot } of RULE.notes) {
+    const [got, not] = [byId(mustGet), byId(mustNot)];
+    const asked = question as Question;
+    expect([got[asked], got.note]).toEqual([not[asked], note]);
+    expect(not.note).toBeUndefined();
+    // Exactly 10 points, and less than half a point under it.
+    const size = (c: Case) => {
+      const { F, O } = campaignOf(c);
+      return Math.abs(gains(F.final, O.final).all);
+    };
+    expect(size(got)).toBe(10);
+    expect(size(not)).toBeGreaterThan(9.5);
+    expect(size(not)).toBeLessThan(10);
+    // Without the note, and with it in the wrong place.
+    const answer = got[asked]!;
+    expect(noteProblems(asked, answer, undefined, campaignOf(got))).toEqual([
+      `${asked}: ${answer} is silent about the ${note}`,
+    ]);
+    expect(noteProblems(asked, answer, note, campaignOf(not))).toEqual([
+      `${asked}: the numbers deny the ${note}`,
+    ]);
+  }
+  // A loss that was shown is not one without evidence.
+  const shown = campaignOf(byId('T06'));
+  expect(noteProblems('quality', 'worse', 'loss', shown)).toHaveLength(1);
+});
 
 test('a broken table is noticed', () => {
   const { answers, cases } = RULE;
