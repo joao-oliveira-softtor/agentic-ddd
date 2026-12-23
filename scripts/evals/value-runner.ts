@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { match } from 'ts-pattern';
 import type {
@@ -16,6 +16,7 @@ import {
 import type { Pricing } from './pricing';
 import { COMMAND_TIMEOUT_MS } from './commands';
 import { runProcess, verifierInfraError } from './process';
+import { writeJson } from './value-evidence';
 import {
   confine,
   copyProject,
@@ -352,9 +353,7 @@ export async function runProject(input: RunInput): Promise<RunResult> {
     await disposeWorkspace(workspace);
   }
   const record = recordOf(sessions, measures);
-  await writeFile(
-    join(outDir, 'record.json'),
-    JSON.stringify(record, null, 2) + '\n',
-  );
+  // Whole or absent: a run with a record is finished, whatever stops after this.
+  await writeJson(join(outDir, 'record.json'), record);
   return { status: 'finished', record };
 }
