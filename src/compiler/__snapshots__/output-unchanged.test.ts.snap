@@ -18,16 +18,16 @@ exports[`saída sem elemento tático orders: arquivos, bloco do AGENTS.md e lock
 
 ### Conventions
 
-- Entities, methods, events, use-cases and operators are declared with \`@AgentEntity\`, \`@AgentMethod\`, \`@AgentEvent\`, \`@AgentUseCase\` and \`@Operator\` from \`@agentic-ddd/decorators\`; each business rule is an \`@Invariant({ id, text })\` with a stable ID.
-- Where to create: \`<module path>/domain\` (entities, events, ports), \`<module path>/application\` (use-cases, always with \`uses\`), \`<module path>/operators\` (operators). The module's dev skill has the exact paths.
-- Every public entity method has \`@AgentMethod\`; helper methods use \`#private\`.
+- Entities, methods, events, use-cases and operators are written in the module's \`.agentic\` file, the source of truth of the domain; each business rule is a \`rule\` with a stable ID. \`bun run agentic generate\` writes the decorated code: never write or edit their decorators, declared signatures or schemas by hand; whoever implements an item fills in only bodies, \`#private\` helpers and tests.
+- Where the code lives: \`<module path>/domain\` (entities, events, ports), \`<module path>/application\` (use-cases, always with \`uses\`), \`<module path>/operators\` (operators). The module's dev skill has the exact paths.
+- Every public entity method is declared in the \`.agentic\` file; helper methods use \`#private\`.
 - A declared body that is not implemented yet uses \`notImplemented()\` from \`@agentic-ddd/core\`.
 - Coordination: check \`bun run agentic status\` or \`next\` (waves); run each item from \`bun run agentic packet <item>\` and validate it with \`bun run agentic verify --item <item> --spec-hash <hash>\`. \`status --static\` reads test declarations without running them and never certifies \`done\`.
 - The skeleton signal only recognizes the literal \`notImplemented()\` call; an empty body counts as implemented. State is computed on demand and is not written into generated files.
 - Tests declare what they cover with \`covers([...ids], title)\` from \`@agentic-ddd/testing\`.
-- Business rule change: first write the proposal in \`changes/NNNN-<slug>/proposal.md\` (delta, acceptance criteria and a \`## Motivo\` section), implement it and run \`bun run agentic compile\`; for a change already made in the code, \`bun run agentic compile --draft-change <slug>\` generates the draft.
+- Business rule change: edit the \`.agentic\` file, run \`bun run agentic generate\` and then \`bun run agentic compile --draft-change <slug>\`, which writes \`changes/NNNN-<slug>/proposal.md\` (delta and acceptance criteria); fill in its \`## Motivo\` section, run \`bun run agentic compile\` and implement the pending items.
 - A task is only complete when \`bun run agentic verify <NNNN>\` returns \`done\` or \`needs-human\`.
-- Generated (do not edit): \`.agents/skills\`, \`.agentic/runtime\`, the skill mirrors and this block. In a module with \`text\`, change the \`.agentic\` file and run \`bun run agentic generate\`; elsewhere change the decorated code; then run \`bun run agentic compile\`. CI runs \`bun run agentic compile --check\`.
+- Generated (do not edit): \`.agents/skills\`, \`.agentic/runtime\`, the skill mirrors and this block. Change the \`.agentic\` file, run \`bun run agentic generate\` and then \`bun run agentic compile\`. CI runs \`bun run agentic compile --check\`.
 <!-- agentic-ddd:end -->"
 ,
   "files": {

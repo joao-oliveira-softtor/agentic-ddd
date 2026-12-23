@@ -12,6 +12,7 @@ import {
   loadRules,
   ruleHash,
   rulesFor,
+  textModulesOf,
   type Rule,
 } from './rules';
 
@@ -44,19 +45,56 @@ describe('CORE_RULES', () => {
     expect(text).not.toContain('{{');
   });
 
-  test('textModules troca só a frase do núcleo generated', () => {
-    const generated = CORE_RULES.find((r) => r.key === 'core/generated')!;
+  describe('textModules', () => {
     const values = { changes: 'c', devSkills: 'd', runtimeSkills: 'r' };
-    const plain = fillMarkers(generated.body, values);
-    const text = fillMarkers(generated.body, { ...values, textModules: true });
-    expect(plain).toContain('Change the decorated code and run');
-    expect(text).toContain(
-      'In a module with `text`, change the `.agentic` file and run `bun run agentic generate`; elsewhere change the decorated code; then run `bun run agentic compile`.',
-    );
-    expect(text).not.toContain('{{');
-    expect(fillMarkers(generated.body, { ...values, textModules: false })).toBe(
-      plain,
-    );
+    const block = (textModules?: boolean | 'all') =>
+      CORE_RULES.map((r) =>
+        fillMarkers(r.body, { ...values, textModules }),
+      ).join('\n');
+    const TEXT = [
+      "are written in the module's `.agentic` file, the source of truth",
+      'never write or edit their decorators, declared signatures or schemas by hand',
+      'edit the `.agentic` file, run `bun run agentic generate`',
+      'change the `.agentic` file, run `bun run agentic generate`',
+    ];
+    const CODE = [
+      'are declared with `@AgentEntity`',
+      'every public entity method has `@AgentMethod`',
+      'first write the proposal in `c/NNNN-<slug>/proposal.md`',
+      'change the decorated code and run `bun run agentic compile`',
+    ];
+
+    test("'all': only the text is authored, no decorator instruction is left", () => {
+      const all = block('all');
+      for (const line of TEXT)
+        expect(all.toLowerCase()).toContain(line.toLowerCase());
+      expect(all).not.toContain('@Agent');
+      expect(all).not.toContain('@Operator');
+      expect(all).not.toContain('change the decorated code');
+      expect(all).not.toContain('Where to create');
+      expect(all).not.toContain('{{');
+    });
+
+    test('true: a project with both kinds of module gets both, each with its condition', () => {
+      const some = block(true);
+      for (const line of [...TEXT, ...CODE]) expect(some).toContain(line);
+      expect(some).toContain('In a module with `text`, entities');
+      expect(some).toContain('In a module without `text`, entities');
+      expect(some).not.toContain('{{');
+    });
+
+    test('false is the same as absent and never mentions the text', () => {
+      expect(block(false)).toBe(block());
+      expect(block()).not.toContain('`.agentic`');
+    });
+
+    test('textModulesOf reads which modules declare a text', () => {
+      const text = { text: 'a.agentic' };
+      expect(textModulesOf([])).toBe(false);
+      expect(textModulesOf([{}])).toBe(false);
+      expect(textModulesOf([text, {}])).toBe(true);
+      expect(textModulesOf([text, text])).toBe('all');
+    });
   });
 
   test('com os marcadores preenchidos reproduz o texto fixo das convenções anteriores à #66', () => {

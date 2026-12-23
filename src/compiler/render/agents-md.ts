@@ -1,6 +1,12 @@
 import type { IR } from '../ir';
 import type { ResolvedConventions } from '../conventions';
-import { CORE_RULES, fillMarkers, ruleHash, type Rule } from '../rules';
+import {
+  CORE_RULES,
+  fillMarkers,
+  ruleHash,
+  type Rule,
+  type TextModules,
+} from '../rules';
 import { code, table } from './markdown';
 
 export const BLOCK_BEGIN = '<!-- agentic-ddd:begin -->';
@@ -17,7 +23,7 @@ export function renderAgentsBlock(
   paths: AgentsPaths,
   rules: readonly Rule[] = CORE_RULES,
   layers?: ResolvedConventions['layers'],
-  textModules?: boolean,
+  textModules?: TextModules,
 ): string {
   const changes = paths.changesDir ?? 'changes';
   const lines: string[] = [

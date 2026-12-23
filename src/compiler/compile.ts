@@ -20,7 +20,13 @@ import { lintRendered, type LintFinding } from './lint';
 import { importModules } from './load';
 import { langErrors } from './lang/drift';
 import { readLock, serializeLock } from './lock';
-import { fillMarkers, loadRules, RuleError, type Rule } from './rules';
+import {
+  fillMarkers,
+  loadRules,
+  RuleError,
+  textModulesOf,
+  type Rule,
+} from './rules';
 import { renderAll, type Rendered } from './render/index';
 import { removeSnapshot, sourceLines, writeSnapshot } from './snapshot';
 import { compareStrings, stableStringify, toLf } from './canonical';
@@ -202,7 +208,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     history: plan.nextLock?.changes ?? [],
     changesDir: config.changesDir,
     conventions: config.conventions,
-    textModules: config.modules.some((m) => m.text !== undefined),
+    textModules: textModulesOf(config.modules),
   });
   const lint = lintRendered(rendered);
   const lintErrors: CompileError[] = lint
@@ -285,7 +291,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
                   devSkills: config.out.devSkills,
                   runtimeSkills: config.out.runtimeSkills,
                   layers: config.conventions?.layers,
-                  textModules: config.modules.some((m) => m.text !== undefined),
+                  textModules: textModulesOf(config.modules),
                 }),
               }
             : r,

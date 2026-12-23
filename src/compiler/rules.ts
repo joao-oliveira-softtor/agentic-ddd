@@ -32,18 +32,12 @@ const core = (key: string, body: string): Rule => ({
 });
 
 export const CORE_RULES: readonly Rule[] = [
-  core(
-    'decorators',
-    '- Entities, methods, events, use-cases and operators are declared with `@AgentEntity`, `@AgentMethod`, `@AgentEvent`, `@AgentUseCase` and `@Operator` from `@agentic-ddd/decorators`; each business rule is an `@Invariant({ id, text })` with a stable ID.',
-  ),
+  core('decorators', '- {{declared}}'),
   core(
     'layers',
-    "- Where to create: `<module path>/{{layer.domain}}` (entities, events, ports), `<module path>/{{layer.application}}` (use-cases, always with `uses`), `<module path>/{{layer.operators}}` (operators). The module's dev skill has the exact paths.",
+    "- {{where}}: `<module path>/{{layer.domain}}` (entities, events, ports), `<module path>/{{layer.application}}` (use-cases, always with `uses`), `<module path>/{{layer.operators}}` (operators). The module's dev skill has the exact paths.",
   ),
-  core(
-    'private-methods',
-    '- Every public entity method has `@AgentMethod`; helper methods use `#private`.',
-  ),
+  core('private-methods', '- {{methods}}'),
   core(
     'not-implemented',
     '- A declared body that is not implemented yet uses `notImplemented()` from `@agentic-ddd/core`.',
@@ -60,10 +54,7 @@ export const CORE_RULES: readonly Rule[] = [
     'tests-covers',
     '- Tests declare what they cover with `covers([...ids], title)` from `@agentic-ddd/testing`.',
   ),
-  core(
-    'changes',
-    '- Business rule change: first write the proposal in `{{changes}}/NNNN-<slug>/proposal.md` (delta, acceptance criteria and a `## Motivo` section), implement it and run `bun run agentic compile`; for a change already made in the code, `bun run agentic compile --draft-change <slug>` generates the draft.',
-  ),
+  core('changes', '- Business rule change: {{ruleChange}}'),
   core(
     'done',
     '- A task is only complete when `bun run agentic verify <NNNN>` returns `done` or `needs-human`.',
@@ -74,10 +65,46 @@ export const CORE_RULES: readonly Rule[] = [
   ),
 ];
 
-const GENERATED_CHANGE =
-  'Change the decorated code and run `bun run agentic compile`;';
-const GENERATED_TEXT_CHANGE =
-  'In a module with `text`, change the `.agentic` file and run `bun run agentic generate`; elsewhere change the decorated code; then run `bun run agentic compile`.';
+/** Which modules declare `text`: none, some (`true`) or every one (`'all'`). */
+export type TextModules = boolean | 'all';
+
+export function textModulesOf(
+  modules: readonly { readonly text?: string }[],
+): TextModules {
+  const count = modules.filter((m) => m.text !== undefined).length;
+  return count > 0 && count === modules.length ? 'all' : count > 0;
+}
+
+// What a module written in the `.agentic` file and one written in decorators are told.
+const AUTHORING: Readonly<Record<string, { text: string; code: string }>> = {
+  '{{declared}}': {
+    text: "Entities, methods, events, use-cases and operators are written in the module's `.agentic` file, the source of truth of the domain; each business rule is a `rule` with a stable ID. `bun run agentic generate` writes the decorated code: never write or edit their decorators, declared signatures or schemas by hand; whoever implements an item fills in only bodies, `#private` helpers and tests.",
+    code: 'Entities, methods, events, use-cases and operators are declared with `@AgentEntity`, `@AgentMethod`, `@AgentEvent`, `@AgentUseCase` and `@Operator` from `@agentic-ddd/decorators`; each business rule is an `@Invariant({ id, text })` with a stable ID.',
+  },
+  '{{methods}}': {
+    text: 'Every public entity method is declared in the `.agentic` file; helper methods use `#private`.',
+    code: 'Every public entity method has `@AgentMethod`; helper methods use `#private`.',
+  },
+  '{{ruleChange}}': {
+    text: 'edit the `.agentic` file, run `bun run agentic generate` and then `bun run agentic compile --draft-change <slug>`, which writes `{{changes}}/NNNN-<slug>/proposal.md` (delta and acceptance criteria); fill in its `## Motivo` section, run `bun run agentic compile` and implement the pending items.',
+    code: 'first write the proposal in `{{changes}}/NNNN-<slug>/proposal.md` (delta, acceptance criteria and a `## Motivo` section), implement it and run `bun run agentic compile`; for a change already made in the code, `bun run agentic compile --draft-change <slug>` generates the draft.',
+  },
+  '{{generatedChange}}': {
+    text: 'Change the `.agentic` file, run `bun run agentic generate` and then `bun run agentic compile`.',
+    code: 'Change the decorated code and run `bun run agentic compile`;',
+  },
+};
+
+const lowerFirst = (s: string) => s[0]!.toLowerCase() + s.slice(1);
+
+function authoring(
+  { text, code }: { text: string; code: string },
+  textModules: TextModules,
+): string {
+  if (textModules === 'all') return text;
+  if (!textModules) return code;
+  return `In a module with \`text\`, ${lowerFirst(text)} In a module without \`text\`, ${lowerFirst(code)}`;
+}
 
 export function fillMarkers(
   body: string,
@@ -86,16 +113,21 @@ export function fillMarkers(
     devSkills: string;
     runtimeSkills: string;
     layers?: ResolvedConventions['layers'];
-    textModules?: boolean;
+    textModules?: TextModules;
   },
 ): string {
   const layers = values.layers ?? DEFAULT_CONVENTIONS.layers;
-  return body
-    .replaceAll('{{changes}}', values.changes)
+  const textModules = values.textModules ?? false;
+  // First: these texts carry markers of their own.
+  let filled = body;
+  for (const [marker, texts] of Object.entries(AUTHORING))
+    filled = filled.replaceAll(marker, () => authoring(texts, textModules));
+  return filled
     .replaceAll(
-      '{{generatedChange}}',
-      values.textModules ? GENERATED_TEXT_CHANGE : GENERATED_CHANGE,
+      '{{where}}',
+      textModules ? 'Where the code lives' : 'Where to create',
     )
+    .replaceAll('{{changes}}', values.changes)
     .replaceAll('{{devSkills}}', values.devSkills)
     .replaceAll('{{runtimeSkills}}', values.runtimeSkills)
     .replaceAll('{{layer.domain}}', layers.domain)
