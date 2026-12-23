@@ -28,6 +28,23 @@ const cutIn = (runs: readonly ScoredRun[], stage: 'build' | 'change') =>
   runs
     .flatMap((r) => r.record.sessions)
     .filter((s) => s.stage === stage && s.cutByTime).length;
+/** A session that finds no time left does not start and leaves nothing, so what is missing has to be counted. */
+const noSecondLook = (runs: readonly ScoredRun[], stage: 'build' | 'change') =>
+  runs.filter(
+    ({ record }) =>
+      !record.sessions.some(
+        (s) => s.stage === stage && s.step === 'second-look',
+      ),
+  ).length;
+/** Of all the runs of a team, the practice too. */
+const timeOf = (runs: readonly ScoredRun[]) => ({
+  runs: runs.length,
+  cut: { build: cutIn(runs, 'build'), change: cutIn(runs, 'change') },
+  noSecondLook: {
+    build: noSecondLook(runs, 'build'),
+    change: noSecondLook(runs, 'change'),
+  },
+});
 function teamOf(runs: readonly ScoredRun[]) {
   const final = runs.map((r) => percent(r.final));
   return {
@@ -40,7 +57,6 @@ function teamOf(runs: readonly ScoredRun[]) {
     completeAfterBuild: runs.filter((r) => obeys(r.build).every(Boolean))
       .length,
     dead: final.filter((n) => n <= VALUE_READING.deadPercent).length,
-    cutByTime: { build: cutIn(runs, 'build'), change: cutIn(runs, 'change') },
   };
 }
 /** The campaign at the prices of the pilot. A team that did not run keeps its distance to P in section 7. */
@@ -121,6 +137,12 @@ export function pilotReport({
         minutes: mean(own.map((s) => s.durationMs)) / 60_000,
       };
     }),
+    timeByTeam: Object.fromEntries(
+      [...planned].map((arm) => [
+        arm,
+        timeOf(runs.filter((r) => r.record.arm === arm)),
+      ]),
+    ),
     spentUsd: sum([...runs, ...lost].map((r) => r.measuredUsd)),
     countedUsd: sum([...runs, ...lost].map((r) => r.countedUsd)),
     lossesByTeam,
@@ -167,7 +189,6 @@ ${table(
     'Swing',
     'Complete',
     'Dead',
-    'Cut by time (build and change)',
   ],
   projects.flatMap(([name, project]) =>
     (['P', 'H', 'S'] as const).flatMap((arm) => {
@@ -183,7 +204,6 @@ ${table(
           points(team.swing),
           `${team.complete} of ${team.runs}`,
           String(team.dead),
-          `${team.cutByTime.build} and ${team.cutByTime.change}`,
         ],
       ];
     }),
@@ -198,7 +218,30 @@ ${projects
   )
   .join('\n')}
 
-A session counts as cut by time also when it ended with a part of its cost not measured. A session of the change is cut when the ones before it left it too little of the 90 minutes of that stage.
+## Time
+
+${table(
+  [
+    'Team',
+    'Runs, with the practice',
+    'Sessions cut in the build',
+    'Sessions cut in the change',
+    'Runs with no second look in the build',
+    'Runs with no second look in the change',
+  ],
+  Object.entries(report.timeByTeam).map(([arm, time]) => [
+    arm,
+    ...[
+      time.runs,
+      time.cut.build,
+      time.cut.change,
+      time.noSecondLook.build,
+      time.noSecondLook.change,
+    ].map(String),
+  ]),
+)}
+
+A stage has 180 minutes in the build and 90 in the change. The last long session of a stage is cut when the ones before it left too little, and does not start when they left nothing: then the run has no second look. A session counts as cut also when it ended with a part of its cost not measured.
 
 ## Cost and time
 

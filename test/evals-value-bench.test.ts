@@ -22,7 +22,7 @@ import {
   stateOf,
 } from '../scripts/evals/value-campaign';
 import type { Dataset } from '../scripts/evals/value-closed';
-import { entriesOf } from '../scripts/evals/value-evidence';
+import { entriesOf, hashTree } from '../scripts/evals/value-evidence';
 import { main, type Tools } from '../scripts/evals/value-main';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 import { realBench, TOKEN } from './helpers/value-bench';
@@ -68,6 +68,23 @@ test.skipIf(!sandboxed)(
         },
       });
       const interrupt = () => process.emit('SIGINT', 'SIGINT');
+      // The sealed files are the signed ones, but the judge could not use them in the end.
+      const unusable = join(place.sealed, 'p1/one/cases.json');
+      const good = await readFile(unusable, 'utf8');
+      await writeFile(unusable, '{"secret": 1}');
+      const signed = await hashTree(place.sealed);
+      const refusal = await main(['open', ...open], {
+        ...tools,
+        means: async (cli, token) => ({
+          ...(await tools.means(cli, token)),
+          sealed: signed,
+        }),
+      }).catch(String);
+      expect(refusal).toContain(
+        'refused: the documents or the cases of p1 cannot be read',
+      );
+      expect(refusal).not.toContain('secret');
+      await writeFile(unusable, good);
       // Outside the repository, and in a folder of it that git ignores.
       await mkdir(join(place.repository, 'coverage'));
       for (const config of [

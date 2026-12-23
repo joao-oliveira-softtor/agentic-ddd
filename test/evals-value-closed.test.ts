@@ -685,7 +685,6 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
         complete: 0,
         completeAfterBuild: 0,
         dead: 0,
-        cutByTime: { build: 2, change: 1 },
       },
       H: { runs: 1, final: [25], swing: null },
       missedByEveryRun: ['A'],
@@ -715,7 +714,10 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     });
     const text = pilotText(report);
     for (const line of [
-      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 | 2 and 1 |',
+      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 |',
+      // Run 5 has the only second look; the practice is here too.
+      '| P | 9 | 2 | 1 | 8 | 9 |',
+      '| F | 1 | 0 | 0 | 1 | 1 |',
       '- p1: P averages 50.0%, inside the target of 40% to 70%; it swings by 20.4 points, more than the 12 of the design.',
       '- p1: of its 4 rules, every run missed 1 (A).',
       '- p2: of its 6 rules, every run missed 0.',

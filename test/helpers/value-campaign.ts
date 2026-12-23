@@ -50,11 +50,12 @@ export async function fakeRun(
     appendFile(join(outDir, 'sessions.jsonl'), JSON.stringify(line) + '\n');
   for (const [i, costUsd] of costs.entries()) {
     const stage = i === costs.length - 1 ? 'change' : 'build';
-    const id = `00${i + 1}-${stage}-prepare`;
+    const step = i > 0 && stage === 'build' ? 'second-look' : 'prepare';
+    const id = `00${i + 1}-${stage}-${step}`;
     await bill({
       id,
       stage,
-      step: 'prepare',
+      step,
       model,
       started: 'now',
       promptChars: 400,
@@ -63,7 +64,7 @@ export async function fakeRun(
     await fake.before?.(i + 1);
     const session: Session = {
       stage,
-      step: 'prepare',
+      step,
       model,
       costUsd,
       durationMs: 60_000,
