@@ -169,7 +169,8 @@ function follow(
     return { ...NOTHING, skipped: [noWord(what, have.type)] };
   }
   const mark = have.questionToken;
-  const same = typed.nullable || !mark === !want.questionToken;
+  // `| null` already says what a `?` only of the text says; a `?` only of the code goes
+  const same = !mark === !want.questionToken || (typed.nullable && !mark);
   const at = have.name.end;
   const optional = { start: at, end: mark?.end ?? at, text: mark ? '' : '?' };
   return {
@@ -206,6 +207,7 @@ function followStatic(
 /** `name: type` or `name?: type`, as `generate` writes a parameter. */
 const isPlainParam = (p: ts.ParameterDeclaration): boolean =>
   ts.isIdentifier(p.name) &&
+  p.name.text !== 'this' &&
   p.type !== undefined &&
   !p.initializer &&
   !p.dotDotDotToken &&
@@ -268,18 +270,8 @@ function followReturn(
   classes: ReadonlySet<string>,
 ): Partial<Followed> {
   const wanted = (promised(want.type) ?? want.type!).getText();
-  if (have.type) {
-    const type = promised(have.type) ?? have.type;
-    return (
-      retype(type, wanted, classes) ?? { skipped: [noWord('return', type)] }
-    );
-  }
-  if (wanted === 'void') return {};
-  const later =
-    modifier(have, ts.SyntaxKind.AsyncKeyword) ?? promised(want.type);
-  const at = tokenOf(have, ts.SyntaxKind.CloseParenToken).end;
-  const text = later ? `: Promise<${wanted}>` : `: ${wanted}`;
-  return { edits: [{ start: at, end: at, text }] };
+  const type = promised(have.type) ?? have.type;
+  return retype(type, wanted, classes) ?? { skipped: [noWord('return', type)] };
 }
 
 const methodsOf = (
@@ -331,13 +323,27 @@ export function followMethod(
 
 // --- Values ---
 
+/** A type literal with a field of the type holds it, and is not built on it. */
+const mentions = (n: ts.Node, name: string): boolean =>
+  ts.isIdentifier(n)
+    ? n.text === name
+    : !ts.isTypeLiteralNode(n) && !!n.forEachChild((c) => mentions(c, name));
+
+/** How many `extends` and type aliases are made from the type. */
+function builtOn(n: ts.Node, name: string): number {
+  if (ts.isHeritageClause(n) && n.token === ts.SyntaxKind.ExtendsKeyword)
+    return Number(mentions(n, name));
+  if (ts.isTypeAliasDeclaration(n)) return Number(mentions(n.type, name));
+  let count = 0;
+  n.forEachChild((c) => void (count += builtOn(c, name)));
+  return count;
+}
+
 /** Another class or type of the module is built on the interface (its own class is the one use expected). */
 const isShared = (files: ReadonlyMap<string, string>, name: string): boolean =>
-  [...files.values()].flatMap(
-    (c) =>
-      c.match(new RegExp(`\\b(extends|type \\w+ =)[^{;]*\\b${name}\\b`, 'g')) ??
-      [],
-  ).length > 1;
+  [...files.values()]
+    .filter((c) => c.includes(name))
+    .reduce((sum, c) => sum + builtOn(parse(c), name), 0) > 1;
 
 /** `extends Base<...>` as the class says it. */
 const baseOf = (file: ts.SourceFile, cls: string): string =>
@@ -372,6 +378,10 @@ const isField = (m: ts.TypeElement): m is ts.PropertySignature =>
 const nameOf = (f: ts.PropertySignature): string =>
   (f.name as ts.Identifier | ts.StringLiteral).text;
 
+/** The name of any member, without the quotes and brackets it may have. */
+const bareName = (m: ts.TypeElement): string =>
+  (m.name?.getText() ?? '').replace(/^\[?['"`]?|['"`]?\]?$/g, '');
+
 /** The field with its comments, up to the end of its line when only a comment follows. */
 function cut(f: ts.PropertySignature): Edit {
   const text = f.getSourceFile().text;
@@ -402,14 +412,19 @@ export function followFields(
   cls: string,
   classes: ReadonlySet<string>,
 ): Followed {
+  const skip = (why: string) =>
+    followed('fields', { skipped: [{ what: 'fields', why }] });
   const have = propsOf(files, path, cls);
-  if (typeof have === 'string')
-    return followed('fields', { skipped: [{ what: 'fields', why: have }] });
+  if (typeof have === 'string') return skip(have);
   const want = propsOf(new Map([['r', rendered]]), 'r', cls);
   const mine = new Map(have.members.filter(isField).map((f) => [nameOf(f), f]));
   const pairs = (want as ts.InterfaceDeclaration).members
     .filter(isField)
     .map((w) => ({ w, h: mine.get(nameOf(w)) }));
+  const taken = have.members.find(
+    (m) => !isField(m) && pairs.some(({ w }) => nameOf(w) === bareName(m)),
+  );
+  if (taken) return skip(`\`${flat(taken.getText())}\` is not \`name: type\``);
   const kept = pairs.flatMap(({ h, w }) => (h ? [follow(h, w, classes)] : []));
   const cuts = [...mine.values()]
     .filter((f) => !pairs.some(({ h }) => h === f))
