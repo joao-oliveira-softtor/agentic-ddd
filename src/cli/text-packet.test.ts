@@ -1,5 +1,5 @@
 import { afterAll, expect, spyOn, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { CLI_TEST_TIMEOUT_MS } from '../../test/helpers/timeouts';
 import { packet } from '../compiler/packet';
@@ -55,7 +55,7 @@ async function project(text: string) {
   } finally {
     log.mockRestore();
   }
-  return { write, config, configPath };
+  return { dir, write, config, configPath };
 }
 const hashOf = (text: string) => /--spec-hash ([a-f0-9]{64})/.exec(text)![1];
 const item = 'method:Cart.close';
@@ -122,6 +122,33 @@ test.each([
     const { write, configPath } = await project(TEXT);
     await write(TEXT.replace(from, to));
     await expect(packet({ configPath, item })).rejects.toThrow('[lang.drift]');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
+  'code the text cannot say is a warning on stderr, as in compile, and the packet comes out',
+  async () => {
+    const { dir, configPath } = await project(TEXT);
+    const path = join(dir, 'shop/domain/reason.ts');
+    const code = await readFile(path, 'utf8');
+    expect(code).toContain('code: string');
+    await writeFile(path, code.replace('code: string', "code: 'a' | 'b'"));
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    const out = spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      expect(await main(['packet', item, '--config', configPath])).toBe(0);
+      expect(warn.mock.calls).toEqual([
+        [
+          "warning: field code of value Reason is not compared with the text: the text cannot say `'a' | 'b'`; check it by hand",
+        ],
+      ]);
+      expect(out.mock.calls.join('')).toContain(HEADING);
+      expect(out.mock.calls.join('')).not.toContain('warning:');
+    } finally {
+      warn.mockRestore();
+      out.mockRestore();
+    }
   },
   CLI_TEST_TIMEOUT_MS,
 );

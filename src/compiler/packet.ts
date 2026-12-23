@@ -20,6 +20,8 @@ export interface PacketOptions {
   readonly item: string;
   /** @deprecated No effect: packet never runs tests. */
   readonly static?: boolean;
+  /** Called with each part of the code that could not be compared with the module's text. */
+  readonly onWarning?: (warning: string) => void;
 }
 
 export const shellQuote = (value: string): string =>
@@ -104,8 +106,9 @@ export function renderPacket(
 export async function writtenOf(
   { project: { config, ir } }: StateContext,
   modules: ReadonlySet<string>,
+  onWarning?: (warning: string) => void,
 ): Promise<Written> {
-  const { errors, written } = await langErrors(
+  const { errors, written, warnings } = await langErrors(
     config.root,
     config.modules.filter((m) => modules.has(m.name)),
     ir,
@@ -116,6 +119,7 @@ export async function writtenOf(
       'state.domain-invalid',
       `the business language text cannot give a packet:\n${errors.map((e) => `${e.source}: ${formatCoded(e)}`).join('\n')}`,
     );
+  for (const warning of warnings) onWarning?.(warning);
   return written;
 }
 
@@ -142,6 +146,9 @@ export async function packet(options: PacketOptions): Promise<string> {
       ),
     ),
     options.configPath,
-    writtenItem(await writtenOf(context, new Set([item.module])), item.id),
+    writtenItem(
+      await writtenOf(context, new Set([item.module]), options.onWarning),
+      item.id,
+    ),
   );
 }
