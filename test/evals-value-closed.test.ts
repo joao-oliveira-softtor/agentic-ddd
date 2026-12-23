@@ -520,12 +520,12 @@ describe.skipIf(process.platform !== 'linux')(
         skills: ['debug', ...skills],
         agents: ['Plan'],
       });
-      const answer = (read: number) => ({
+      const answer = (read: number, others = 1) => ({
         type: 'assistant',
         message: {
           usage: {
-            input_tokens: 2,
-            cache_creation_input_tokens: 3000,
+            input_tokens: 2 * others,
+            cache_creation_input_tokens: 3000 * others,
             cache_read_input_tokens: read,
           },
         },
@@ -542,8 +542,10 @@ describe.skipIf(process.platform !== 'linux')(
       await session('3', 'change', [init()], {});
       // It died before the CLI said anything.
       await session('4', 'change', [], {});
+      // An error that the CLI wrote as if it were an answer.
+      await session('5', 'change', [answer(0, 0)], {});
       const openings = await openingsOf('F', outDir);
-      expect(openings.map((o) => o.filesBytes)).toEqual([0, 800, 40, 0]);
+      expect(openings.map((o) => o.filesBytes)).toEqual([0, 800, 40, 0, 0]);
       const text = openingText(openings);
       for (const row of [
         // With no session of P, nothing is known to be the CLI's own.
@@ -551,6 +553,7 @@ describe.skipIf(process.platform !== 'linux')(
         '| F 2 | sonnet | 8202 | 7202 | 200 | debug, orders-dev, Plan |',
         '| F 3 | sonnet | ? | ? | 10 | debug, Plan |',
         '| F 4 | sonnet | ? | ? | 0 | none |',
+        '| F 5 | sonnet | ? | ? | 0 | none |',
         'F grew **? tokens** more',
       ])
         expect(text).toContain(row);

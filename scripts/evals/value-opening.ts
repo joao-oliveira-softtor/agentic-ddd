@@ -46,10 +46,11 @@ function openingIn(stdout: string) {
   const used = usage.safeParse(object(first?.message)?.usage);
   return {
     listed: [...names.parse(init?.skills), ...names.parse(init?.agents)],
+    // Zero is an answer that the CLI wrote itself, with no request.
     firstRequestTokens: used.success
       ? used.data.input_tokens +
-        used.data.cache_creation_input_tokens +
-        used.data.cache_read_input_tokens
+          used.data.cache_creation_input_tokens +
+          used.data.cache_read_input_tokens || null
       : null,
   };
 }
