@@ -9,6 +9,8 @@ export interface CountedRun {
   final: Score;
   /** The second reader confirmed a finding about it. */
   finding: boolean;
+  /** Its scores were made all wrong because of the finding: the official reading. */
+  penalized?: boolean;
   /** Almost no rule right at the end, by the scores of the judge. */
   dead: boolean;
 }
@@ -45,15 +47,13 @@ function preservation(
   runs: readonly CountedRun[],
   counts: Record<keyof RunCounts, number>,
 ) {
-  const taken = runs.filter(
-    (r) => r.finding && !rulesRight(r.build) && !rulesRight(r.final),
-  ).length;
+  const taken = runs.filter((r) => r.penalized).length;
   const penalty = taken
     ? ` Runs with a confirmed finding, where every rule counts as wrong at both stages and no break shows: ${taken}.`
     : '';
   if (!counts.keptCouldBreak)
     return `Preservation was not tested: no kept rule counted as right after the build.${penalty}`;
-  return `Over ${runs.length} runs, ${counts.keptCouldBreak} kept rules counted as right after the build, and ${counts.keptBroken} of them broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all ${counts.keptRules} kept rules, ${counts.keptRightAtEnd} counted as right at the end.${penalty}`;
+  return `Over ${runs.length} ${runs.length === 1 ? 'run' : 'runs'}, ${counts.keptCouldBreak} kept rules counted as right after the build, and ${counts.keptBroken} of them broke; this is a floor, because the break of an unchanged part of an altered rule does not show if nobody wrote that part as a rule. Of all ${counts.keptRules} kept rules, ${counts.keptRightAtEnd} counted as right at the end.${penalty}`;
 }
 
 /** The sums over some runs; what is true of a run counts one. */

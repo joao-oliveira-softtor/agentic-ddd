@@ -564,7 +564,12 @@ export function readValue(input: ValueInput) {
     official: reading(
       runs.map((run) =>
         run.finding
-          ? { ...run, build: nothing(run.build), final: nothing(run.final) }
+          ? {
+              ...run,
+              penalized: true,
+              build: nothing(run.build),
+              final: nothing(run.final),
+            }
           : run,
       ),
       input,
