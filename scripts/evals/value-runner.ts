@@ -62,7 +62,7 @@ const MODELS: Record<
   Required<Pick<AdapterRequest, 'model'>> &
     Pick<AdapterRequest, 'reasoningEffort'>
 > = {
-  sonnet: { model: 'claude-sonnet-5-5', reasoningEffort: 'medium' },
+  sonnet: { model: 'claude-sonnet-5-6', reasoningEffort: 'medium' },
   haiku: { model: 'claude-haiku-5-5' },
 };
 

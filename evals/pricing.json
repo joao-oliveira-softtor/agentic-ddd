@@ -3,7 +3,7 @@
   "currency": "USD",
   "unit": "per_million_tokens",
   "source": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "retrievedAt": "2026-10-14",
+  "retrievedAt": "2026-12-23",
   "label": "derived",
   "note": "Custo equivalente de API, derivado desta tabela e dos tokens medidos; não é cobrança real (a campanha roda pela assinatura). O limiar de faixa conta toda a entrada da requisição: input_tokens + cache_creation_input_tokens + cache_read_input_tokens. Requisição acima do limiar paga todas as categorias no preço da faixa.",
   "models": {
@@ -16,6 +16,18 @@
           "cacheWrite1h": 8,
           "cacheRead": 0.2,
           "output": 20
+        }
+      ]
+    },
+    "claude-sonnet-5-6": {
+      "tiers": [
+        {
+          "maxPromptTokens": null,
+          "input": 2,
+          "cacheWrite5m": 2.5,
+          "cacheWrite1h": 4,
+          "cacheRead": 0.1,
+          "output": 10
         }
       ]
     },
