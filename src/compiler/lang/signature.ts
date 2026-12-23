@@ -414,43 +414,47 @@ function cut(m: ts.TypeElement): Edit {
   return { start, end: m.end + tail.length, text: '' };
 }
 
+const heritageOf = (node: ts.Node): readonly ts.HeritageClause[] =>
+  ts.isInterfaceDeclaration(node) ? (node.heritageClauses ?? []) : [];
+
+const retype = (h: ts.PropertySignature, w: ts.PropertySignature): Edit => ({
+  start: h.name.end,
+  end: h.type?.end ?? h.questionToken?.end ?? h.name.end,
+  text: typeOfField(w),
+});
+
+/** The new members, before the closing brace. */
+function append(node: ts.Node, members: readonly ts.Node[]): Edit[] {
+  if (members.length === 0) return [];
+  const source = node.getSourceFile().text;
+  const end = node.end - 1;
+  const start = end - /\s*$/.exec(source.slice(node.pos, end))![0].length;
+  const text = members.map((m) => `\n  ${m.getText()}`).join('');
+  return [{ start, end, text: `${text}\n` }];
+}
+
 function mergeFields(
   node: ts.InterfaceDeclaration | ts.TypeLiteralNode,
   want: readonly ts.PropertySignature[],
 ): { edits: Edit[]; lost: string[] } {
   const source = node.getSourceFile().text;
-  const have = new Map(node.members.map((m) => [nameOfMember(m), m]));
-  const wanted = new Set(want.map(nameOfMember));
-  const property = (w: ts.PropertySignature) => {
-    const m = have.get(nameOfMember(w));
-    return m && ts.isPropertySignature(m) ? m : undefined;
-  };
-  const gone = node.members.filter(
-    (m) => !wanted.has(nameOfMember(m)) || !ts.isPropertySignature(m),
+  const have = new Map(
+    node.members.filter(ts.isPropertySignature).map((m) => [nameOfMember(m), m]),
   );
-  const retyped = want.flatMap((w) => {
-    const h = property(w);
-    return h && !sameField(h, w) ? [{ h, w }] : [];
-  });
-  const added = want.filter((w) => !property(w)).map((w) => `\n  ${w.getText()}`);
-  const heritage = ts.isInterfaceDeclaration(node)
-    ? (node.heritageClauses ?? [])
-    : [];
-  const cuts = gone.map(cut);
-  const close = node.end - 1;
-  const last = close - /\s*$/.exec(source.slice(node.pos, close))![0].length;
+  const pairs = want.map((w) => ({ w, h: have.get(nameOfMember(w)) }));
+  const retyped = pairs.flatMap(({ h, w }) =>
+    h && !sameField(h, w) ? [{ h, w }] : [],
+  );
+  const heritage = heritageOf(node);
+  const cuts = node.members
+    .filter((m) => !pairs.some(({ h }) => h === m))
+    .map(cut);
   return {
     edits: [
       ...heritage.map((h) => ({ start: h.pos, end: h.end, text: '' })),
       ...cuts,
-      ...retyped.map(({ h, w }) => ({
-        start: h.name.end,
-        end: h.type?.end ?? h.questionToken?.end ?? h.name.end,
-        text: typeOfField(w),
-      })),
-      ...(added.length > 0
-        ? [{ start: last, end: close, text: `${added.join('')}\n` }]
-        : []),
+      ...retyped.map(({ h, w }) => retype(h, w)),
+      ...append(node, pairs.filter(({ h }) => !h).map(({ w }) => w)),
     ],
     lost: [
       ...heritage.map((h) => h.getText()),
