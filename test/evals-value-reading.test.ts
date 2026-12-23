@@ -729,7 +729,34 @@ test('the words about the kept rules', () => {
   expect(found.official.teams.F.preservation).toContain(
     `810 counted as right at the end. ${penalty}`,
   );
-  expect(found.withoutFindings.teams.F.preservation).not.toContain('finding');
+  // Not even when the judge had the run all wrong.
+  const wrong = readValue({
+    ...input({ F: [[90, 90, 0, 90, 90], five(90)] }),
+    findings: [{ project: 'alpha', arm: 'F', run: 3 }],
+  });
+  for (const { withoutFindings } of [found, wrong])
+    expect(withoutFindings.teams.F.preservation).not.toContain('finding');
+  expect(wrong.official.teams.F.preservation).toContain(penalty);
+  const all = readValue({
+    ...input({ F: both(0) }),
+    findings: [{ project: 'alpha', arm: 'F', run: 3 }],
+  });
+  expect(all.official.teams.F.preservation).toBe(
+    `Preservation was not tested: no kept rule counted as right after the build. ${penalty}`,
+  );
+  const only = without(input({ F: both(90) }), 'F');
+  expect(readValue(only).official.teams.F.preservation).toStartWith(
+    'Over 9 runs, 810 kept rules',
+  );
+  const one = (x: { arm: Arm; project: string; run: number }) =>
+    x.arm !== 'F' || (x.project === 'alpha' && x.run === 1);
+  expect(
+    readValue({
+      ...only,
+      records: only.records.filter(one),
+      scores: only.scores.filter(one),
+    }).official.teams.F.preservation,
+  ).toStartWith('Over 1 run, 90 kept rules');
   expect(text(both(0))).toBe(
     'Preservation was not tested: no kept rule counted as right after the build.',
   );
