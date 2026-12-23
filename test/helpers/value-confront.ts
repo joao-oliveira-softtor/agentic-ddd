@@ -8,6 +8,7 @@ import {
   readOracle,
   type Campaign,
   type Comparison,
+  type Cost,
   type Frac,
   type Money,
   type Team,
@@ -74,6 +75,64 @@ function near(differ: Differ) {
   };
 }
 
+type Shown = (
+  where: string,
+  text: string,
+  value: Frac,
+  limits: number[],
+) => void;
+
+/** With a run missing, only how many runs each of the two teams has. */
+function missingRun(at: string, code: any, differ: Differ) {
+  exact(differ)(`${at}.numbers`, code.numbers, null);
+  if (/%|duels|1,024/.test(code.text))
+    differ(`${at}.missing-text`, code.text, 'only how many runs');
+}
+
+/** The name of each project, and the average that the ceiling is about. */
+function projectNames(
+  at: string,
+  got: any[],
+  c: Campaign,
+  n: NonNullable<Comparison['numbers']>,
+  ceiling: number[],
+  shown: Shown,
+  differ: Differ,
+) {
+  for (const p of [0, 1] as const) {
+    const g = got[p];
+    exact(differ)(`${at}.project`, g.project, c.projects[p]!.name);
+    shown(`shown.other.${p}`, g.shown.other, n.averages.other[p + 1]!, ceiling);
+  }
+}
+
+/** The numbers of one project. */
+function projectRow(
+  at: string,
+  g: any,
+  n: NonNullable<Comparison['numbers']>,
+  p: 0 | 1,
+  shown: Shown,
+  differ: Differ,
+) {
+  const about = near(differ);
+  exact(differ)(`${at}.duels.${p}`, g.duels, n.duels[p + 1]);
+  about(`${at}.gain.${p}`, g.gain, num(n.gain[p + 1]!));
+  shown(`shown.F.${p}`, g.shown.F, n.averages.F[p + 1]!, []);
+  shown(`shown.gain.${p}`, g.shown.gain, n.gain[p + 1]!, [-10, 0, 10]);
+  for (const side of ['F', 'other'] as const) {
+    const { worst, variance } = n.spread[side][p];
+    const average = num(n.averages[side][p + 1]!);
+    about(`${at}.average.${side}.${p}`, g[side].average, average);
+    about(`${at}.worst.${side}.${p}`, g[side].worst, num(worst));
+    about(
+      `${at}.spread.${side}.${p}`,
+      g[side].spread,
+      Math.sqrt(num(variance)),
+    );
+  }
+}
+
 function comparison(
   at: string,
   code: any,
@@ -90,12 +149,7 @@ function comparison(
     differ(`${at}.words`, code.text, want.words);
   if (/\bprove[dn]?\b/i.test(code.text)) differ(`${at}.proved`, code.text, '');
   const n = want.numbers;
-  if (!n) {
-    same(`${at}.numbers`, code.numbers, null);
-    if (/%|duels|1,024/.test(code.text))
-      differ(`${at}.missing-text`, code.text, 'only how many runs');
-    return;
-  }
+  if (!n) return missingRun(at, code, differ);
   const got = code.numbers;
   about(`${at}.F`, got.averages.F, num(n.averages.F[0]));
   about(`${at}.other`, got.averages.other, num(n.averages.other[0]));
@@ -107,12 +161,7 @@ function comparison(
     otherWithHeadStart: n.swaps.otherHeadStart,
     of: 1024,
   });
-  const shown = (
-    where: string,
-    text: string,
-    value: Frac,
-    limits: number[],
-  ) => {
+  const shown: Shown = (where, text, value, limits) => {
     if (!shownRight(text, num(value), limits) || !code.text.includes(text))
       differ(`${at}.${where}`, text, num(value));
   };
@@ -120,34 +169,14 @@ function comparison(
   shown('shown.F', got.shown.F, n.averages.F[0], []);
   shown('shown.other', got.shown.other, n.averages.other[0], []);
   shown('shown.gain', got.shown.gain, n.gain[0], [-10, 0, 10]);
-  for (const p of [0, 1] as const) {
-    const g = got.projects[p];
-    same(`${at}.project`, g.project, c.projects[p]!.name);
-    same(`${at}.duels.${p}`, g.duels, n.duels[p + 1]);
-    about(`${at}.gain.${p}`, g.gain, num(n.gain[p + 1]!));
-    shown(`shown.F.${p}`, g.shown.F, n.averages.F[p + 1]!, []);
-    shown(`shown.other.${p}`, g.shown.other, n.averages.other[p + 1]!, ceiling);
-    shown(`shown.gain.${p}`, g.shown.gain, n.gain[p + 1]!, [-10, 0, 10]);
-    for (const [side, key] of [
-      ['F', 'F'],
-      ['other', 'other'],
-    ] as const) {
-      const spread = n.spread[key][p];
-      about(
-        `${at}.average.${side}.${p}`,
-        g[side].average,
-        num(n.averages[key][p + 1]!),
-      );
-      about(`${at}.worst.${side}.${p}`, g[side].worst, num(spread.worst));
-      about(
-        `${at}.spread.${side}.${p}`,
-        g[side].spread,
-        Math.sqrt(num(spread.variance)),
-      );
-    }
-  }
-  const dead = `F ${n.dead.F}, ${other} ${n.dead.other}.`;
-  if (!code.text.includes(dead)) differ(`${at}.dead`, code.text, dead);
+  for (const p of [0, 1] as const)
+    projectRow(at, got.projects[p], n, p, shown, differ);
+  projectNames(at, got.projects, c, n, ceiling, shown, differ);
+  deadRuns(at, code.text, `F ${n.dead.F}, ${other} ${n.dead.other}.`, differ);
+}
+
+function deadRuns(at: string, text: string, dead: string, differ: Differ) {
+  if (!text.includes(dead)) differ(`${at}.dead`, text, dead);
 }
 
 /** The sentence about the winner and the chance that goes with its count. */
@@ -163,6 +192,21 @@ function chance(at: string, text: string, want: Comparison, differ: Differ) {
     `at most ${thousands(winner)} in 1,024`,
   ])
     if (!text.toLowerCase().includes(part)) differ(`${at}.chance`, text, part);
+}
+
+/** The costs of one team, in both projects or in one. */
+function costRow(here: string, g: any, w: Cost, differ: Differ) {
+  const same = exact(differ);
+  const about = near(differ);
+  const measured = (v: Frac | null) => (w.notMeasured ? null : usd(v));
+  same(`${here}.finished`, g.finished, w.finished);
+  same(
+    `${here}.inPart`,
+    g.inPart && !w.notMeasured,
+    w.inPart && !w.notMeasured,
+  );
+  about(`${here}.perRun`, g.perRunUsd, measured(w.perRun));
+  about(`${here}.perFinished`, g.perFinishedUsd, measured(w.perFinished));
 }
 
 function money(
@@ -184,30 +228,9 @@ function money(
     if (!code.text.includes(part)) differ(`${at}.text`, code.text, part);
   for (const team of ['F', 'S'] as const) {
     const got = code.costs[team];
-    const rows = [
-      [got, want.cost[team][0], 'both'],
-      [got.projects[c.projects[0]!.name], want.cost[team][1], '0'],
-      [got.projects[c.projects[1]!.name], want.cost[team][2], '1'],
-    ] as const;
-    for (const [g, w, where] of rows) {
-      const here = `${at}.${team}.${where}`;
-      same(`${here}.finished`, g.finished, w.finished);
-      same(
-        `${here}.inPart`,
-        g.inPart && !w.notMeasured,
-        w.inPart && !w.notMeasured,
-      );
-      about(
-        `${here}.perRun`,
-        g.perRunUsd,
-        w.notMeasured ? null : usd(w.perRun),
-      );
-      about(
-        `${here}.perFinished`,
-        g.perFinishedUsd,
-        w.notMeasured ? null : usd(w.perFinished),
-      );
-    }
+    const rows = [got, ...c.projects.map((p) => got.projects[p.name])];
+    for (const [i, g] of rows.entries())
+      costRow(`${at}.${team}.${i}`, g, want.cost[team][i]!, differ);
     same(
       `${at}.${team}.lostAttempts`,
       got.lostAttempts,
@@ -227,19 +250,31 @@ function money(
  */
 function ratio(at: string, text: string, want: Money, differ: Differ) {
   const shown = /F cost (?:(at least|at most) )?([\d.,]+)% of S/.exec(text);
-  const [f, s] = [want.cost?.F[0], want.cost?.S[0]];
-  if (!f || !s || !f.total || !s.total || (f.inPart && s.inPart)) {
+  const wanted = expectedRatio(want);
+  if (!wanted) {
     if (shown) differ(`${at}.ratio`, shown[0], 'none');
     return;
   }
-  const bound = f.inPart ? 'at least' : s.inPart ? 'at most' : null;
-  const exactly = (100 * Number(f.total)) / Number(s.total);
+  const { bound, exactly } = wanted;
   if (
     !shown ||
     (shown[1] ?? null) !== bound ||
     !shownRight(shown[2]!, exactly, [80, 100], bound)
   )
-    differ(`${at}.ratio`, shown?.[0], `${bound} ${f.total}/${s.total}`);
+    differ(`${at}.ratio`, shown?.[0], `${bound} ${exactly}`);
+}
+
+/** A cost of F known in part is a floor of the ratio, one of S a ceiling. */
+const boundOf = (f: Cost, s: Cost): Bound =>
+  f.inPart ? 'at least' : s.inPart ? 'at most' : null;
+
+function expectedRatio(want: Money) {
+  const [f, s] = [want.cost?.F[0], want.cost?.S[0]];
+  if (!f?.total || !s?.total || (f.inPart && s.inPart)) return null;
+  return {
+    bound: boundOf(f, s),
+    exactly: (100 * Number(f.total)) / Number(s.total),
+  };
 }
 
 /** The six costs of a run and the six of a finished system, in their order. */
@@ -260,26 +295,27 @@ function printedCosts(at: string, text: string, want: Money, differ: Differ) {
     const wanted = [F[0], S[0], F[1], S[1], F[2], S[2]];
     if (shown.length !== wanted.length)
       return differ(`${at}.${key}.text`, sentence, 'six costs');
-    for (const [i, w] of wanted.entries()) {
-      const [all, bound, number, word] = shown[i]!;
-      const value = w[key];
-      // a project with no cost and no finished system may say either word
-      const right =
-        value === null || w.notMeasured
-          ? word !== undefined &&
-            (word === 'none' ? value === null : w.notMeasured)
-          : number !== undefined &&
-            (bound !== undefined) === w.inPart &&
-            shownRight(
-              number,
-              num(value) / 1e9,
-              [],
-              w.inPart ? 'at least' : null,
-            );
-      if (!right)
-        differ(`${at}.${key}.text.${i}`, all, `${value?.n}/${value?.d}`);
-    }
+    for (const [i, w] of wanted.entries())
+      if (!costPrinted(shown[i]!, w, w[key]))
+        differ(
+          `${at}.${key}.text.${i}`,
+          shown[i]![0],
+          `${w[key]?.n}/${w[key]?.d}`,
+        );
   }
+}
+
+/** One cost as printed: a number, or why there is none. */
+function costPrinted(token: RegExpExecArray, w: Cost, value: Frac | null) {
+  const [, bound, number, word] = token;
+  // a project with no cost and no finished system may say either word
+  if (value === null || w.notMeasured)
+    return word === 'none' ? value === null : !!word && w.notMeasured;
+  return (
+    number !== undefined &&
+    (bound !== undefined) === w.inPart &&
+    shownRight(number, num(value) / 1e9, [], w.inPart ? 'at least' : null)
+  );
 }
 
 type Counts = Read['official']['teams'][Team];

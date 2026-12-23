@@ -21,32 +21,41 @@ export interface Spec {
   incompleteBuilds?: Partial<Record<Team, number>>;
 }
 
+function rightOf(spec: Spec, team: Team, project: 0 | 1, run: number) {
+  const points = spec[team]?.[project] ?? 50;
+  return Array.isArray(points) ? points[run - 1]! : points;
+}
+const usdOf = (spec: Spec, team: Team) =>
+  spec.costUsd?.[team] ?? (team === 'F' ? 0.7 : 1);
+
+/** One run of the plan: every rule right after the build, unless said. */
+function runOf(spec: Spec, team: Team, project: 0 | 1, run: number): Run {
+  const rules = ids(100);
+  const right = rightOf(spec, team, project, run);
+  const incomplete = run <= (spec.incompleteBuilds?.[team] ?? 0);
+  const usd = usdOf(spec, team);
+  const inPart = !!spec.cut?.includes(team) && project === 0 && run === 1;
+  return {
+    project,
+    team,
+    run,
+    build: incomplete ? rules.slice(1) : rules,
+    end: rules.slice(0, right),
+    sessions: {
+      build: { usd, inPart },
+      change: { usd: 0, inPart: false },
+    },
+    finding: false,
+  };
+}
+
 export function campaign(spec: Spec): Campaign {
   const rules = ids(100);
-  const runs: Run[] = [];
-  for (const team of ['F', 'P', 'S', 'H'] as const)
-    for (const project of [0, 1] as const)
-      for (let run = 1; run <= 5; run++) {
-        const points = spec[team]?.[project] ?? 50;
-        const right = Array.isArray(points) ? points[run - 1]! : points;
-        const incomplete = run <= (spec.incompleteBuilds?.[team] ?? 0);
-        const usd = spec.costUsd?.[team] ?? (team === 'F' ? 0.7 : 1);
-        runs.push({
-          project,
-          team,
-          run,
-          build: incomplete ? rules.slice(1) : rules,
-          end: rules.slice(0, right),
-          sessions: {
-            build: {
-              usd,
-              inPart: !!spec.cut?.includes(team) && project === 0 && run === 1,
-            },
-            change: { usd: 0, inPart: false },
-          },
-          finding: false,
-        });
-      }
+  const runs = (['F', 'P', 'S', 'H'] as const).flatMap((team) =>
+    ([0, 1] as const).flatMap((project) =>
+      [1, 2, 3, 4, 5].map((run) => runOf(spec, team, project, run)),
+    ),
+  );
   const gone = runs.findIndex((r) => r.team === spec.missing);
   if (gone >= 0) runs.splice(gone, 1);
   return {

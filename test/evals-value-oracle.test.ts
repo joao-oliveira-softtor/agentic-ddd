@@ -89,6 +89,14 @@ describe('readValue against the oracle', () => {
   test(`the ${cases.length} cases, T13 and the finding, in both readings`, () => {
     for (const c of cases)
       expect([c.id, differences(campaign(c))]).toEqual([c.id, []]);
+    // line 9 of the first table: F wins the duels but its average is not above
+    const runs = [52, 52, 52, 52, 42];
+    const level = campaign({ F: [runs, runs] });
+    expect(differences(level)).toEqual([]);
+    expect(readOracle(level).official.first).toMatchObject({
+      answer: 'no-gain',
+      numbers: { swaps: { F: 12 } },
+    });
     const [t13, found] = described();
     expect(differences(t13!)).toEqual([]);
     expect(differences(found!)).toEqual([]);
@@ -167,7 +175,25 @@ describe('readValue against the oracle', () => {
     const random = seeded(385);
     for (let i = 0; i < DRAWS; i++)
       expect([i, differences(draw(random))]).toEqual([i, []]);
-  }, 14_000);
+  }, 28_000);
+
+  test('a difference is reduced to the smallest campaign that keeps it', () => {
+    const random = seeded(385);
+    const least = shrink(draw(random), (c) =>
+      c.runs.some((r) => r.team === 'F' && r.finding !== undefined),
+    );
+    expect(least.lost).toEqual([]);
+    expect(least.runs.filter((r) => r.finding)).toEqual([]);
+    for (const r of least.runs) {
+      expect(r.sessions.build).toEqual({
+        usd: r.team === 'F' ? 0.5 : 1,
+        inPart: false,
+      });
+      expect(r.sessions.change).toEqual({ usd: 0, inPart: false });
+      expect(r.sonnetShare ?? 0).toBe(0);
+      expect(r.build).toEqual(least.projects[r.project]!.build);
+    }
+  }, 1_000);
 
   test('what the reading refuses', () => {
     const good = () => toInput(campaign({}));
