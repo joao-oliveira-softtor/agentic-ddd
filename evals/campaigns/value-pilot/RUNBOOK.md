@@ -59,10 +59,10 @@ To stop, press Ctrl-C once: it stops after the run that is going. A second time 
 bun run evals:value practice --campaign "$CAMPAIGN"
 ```
 
-It shows, from the raw output of the CLI, what each session on the public sample started with, and no score. `compile` writes a `CLAUDE.md` and an `AGENTS.md` in the project of F, and the prompts say that no file is loaded by itself. Go on only if:
+It shows, from the raw output of the CLI, what each session on the public sample started with, and no score. `conduct` does not go on until you run it. `compile` writes a `CLAUDE.md` and an `AGENTS.md` in the project of F, and the prompts say that no file is loaded by itself. Go on only if:
 
-1. "besides the prompt" is about the same in the "work" sessions of F, which begin with the two files, and in those of P of the same model, which begin without them. Their prompts are nearly the same, so if F is higher by about "the two files" in all of them, the files are being loaded;
-2. the last column says `none`. A name there is a skill or an agent of the project that the CLI listed to that session.
+1. the number of tokens in bold is far from "the two files" of the row of F that prepares the change. If it is near, or higher, they are being loaded. A "?" there is a doubt;
+2. the last column says `none` for F. A name there is a skill or an agent of the framework that the CLI listed to that session.
 
 If one of them fails, or you are in doubt, stop and tell the owner: F would start with something that the other teams do not have.
 

@@ -21,6 +21,7 @@ import {
   note,
   readJournal,
   stateOf,
+  stopBefore,
   type State,
 } from './value-campaign';
 import { endCampaign } from './value-closed';
@@ -261,6 +262,8 @@ export async function main(
       const campaign = await folder();
       const openings = await practiceOf(campaign, await loadCampaign(campaign));
       console.log(openingText(openings));
+      if (stopBefore(await stateIn(campaign))?.why === 'practice')
+        await alone(campaign, () => note(campaign, { event: 'practice' }));
       return 0;
     })
     .with('allow', async () => {

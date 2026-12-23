@@ -5,6 +5,7 @@ import { windowsAfter, readBill, type Windows } from './value-bill';
 import {
   alone,
   hashesPath,
+  isLoss,
   lossesOf,
   nameOf,
   note,
@@ -181,6 +182,8 @@ export interface Dataset {
     number: number;
     slot: Slot;
     cause: string;
+    /** One of the losses of section 6: a stop of our budget is not. */
+    isLoss: boolean;
     measuredUsd: number;
     countedUsd: number;
   }[];
@@ -247,12 +250,13 @@ export async function datasetOf(
       finished ? [] : [{ number, slot }],
     ),
     lost: state.places.flatMap(({ number, slot, lost }) =>
-      lost.map(({ cause, measuredUsd, countedUsd }) => ({
+      lost.map((attempt) => ({
         number,
         slot,
-        cause,
-        measuredUsd,
-        countedUsd,
+        cause: attempt.cause,
+        isLoss: isLoss(attempt),
+        measuredUsd: attempt.measuredUsd,
+        countedUsd: attempt.countedUsd,
       })),
     ),
     lossesByTeam: {
@@ -350,6 +354,14 @@ export function readDataset(dataset: Dataset, findings: readonly RunId[]) {
       })),
       rules: dataset.rules,
       findings,
+      lost: dataset.lost
+        .filter((attempt) => attempt.isLoss)
+        .map(({ slot: { project, arm, run }, measuredUsd }) => ({
+          project,
+          arm,
+          run,
+          costUsd: measuredUsd,
+        })),
     }),
   };
 }

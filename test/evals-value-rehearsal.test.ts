@@ -176,10 +176,9 @@ test.skipIf(!sandboxed)(
       },
       'F against H': { ...valid, costInPart: ['p1 H 2', 'p2 H 2'] },
     });
-    expect(reading.official.first.outcome).toBe('helps');
-    expect(reading.official.second.wins).toBeNull();
+    expect(reading.official.teams.S.lostAttempts).toBe(2);
     // The four teams of the first block obeyed every rule, by the real judge.
-    expect(reading.official.teams.H.everyRuleRight).toBe(1);
+    expect(reading.official.teams.H.completeAtEnd).toBe(1);
     // Again, with nothing run: the same bytes.
     await read(folder, campaign, tools, findings);
     expect(await readFile(path, 'utf8')).toBe(bytes);

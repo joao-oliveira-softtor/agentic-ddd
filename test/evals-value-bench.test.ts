@@ -130,7 +130,9 @@ test.skipIf(!sandboxed)(
         await command('allow', tools, '--reason', 'yes', '--budget-usd', '70'),
       ).toBe(0);
       expect(await state()).toMatchObject({ budgetUsd: 70, lossesPerArm: 2 });
+      expect(await state()).toMatchObject({ practiceSeen: false });
       expect(await command('practice')).toBe(0);
+      expect(await state()).toMatchObject({ practiceSeen: true });
       // Two sessions of F and three of P a stage; nothing but the CLI's own names.
       expect(said.at(-1)!.match(/\| (F|P) 0\d\d-.* \| none +\|/g)).toHaveLength(
         10,

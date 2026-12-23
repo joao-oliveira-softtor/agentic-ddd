@@ -1,9 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { object } from './adapters/native';
 import { linesOf } from './value-bill';
-import { readIfThere } from './value-evidence';
 import { table } from './value-pilot-report';
 
 /**
@@ -13,12 +12,14 @@ import { table } from './value-pilot-report';
 export interface Opening {
   arm: string;
   session: string;
+  stage: string;
+  step: string;
   model: string;
   /** Everything the model received in its first request; `null` when it made none. */
   firstRequestTokens: number | null;
   promptChars: number;
-  /** Of the two files, when the session began. */
-  filesChars: number;
+  /** Of the two files, when the session began; `null` when one of them is not a file. */
+  filesBytes: number | null;
   /** The skills and agents that the CLI listed. */
   listed: string[];
 }
@@ -26,6 +27,7 @@ const FILES = ['CLAUDE.md', 'AGENTS.md'];
 const started = z.object({
   id: z.string(),
   stage: z.string(),
+  step: z.string(),
   model: z.string(),
   started: z.string(),
   promptChars: z.number(),
@@ -51,6 +53,16 @@ function openingIn(stdout: string) {
       : null,
   };
 }
+/** A session can leave anything under these names, so nothing is opened. */
+async function bytesOf(project: string) {
+  let bytes = 0;
+  for (const name of FILES) {
+    const found = await lstat(join(project, name)).catch(() => null);
+    if (found && !found.isFile()) return null;
+    bytes += found?.size ?? 0;
+  }
+  return bytes;
+}
 export async function openingsOf(
   arm: string,
   outDir: string,
@@ -59,16 +71,15 @@ export async function openingsOf(
     ...linesOf(await readFile(join(outDir, 'sessions.jsonl'), 'utf8')),
   ].flatMap((line) => started.safeParse(line).data ?? []);
   const openings: Opening[] = [];
-  for (const [i, { id, stage, model, promptChars }] of sessions.entries()) {
+  for (const [i, { id, stage, step, model, promptChars }] of [
+    ...sessions.entries(),
+  ]) {
     const before = sessions[i - 1];
     // The copy that the runner kept just before.
     const project =
       before?.stage === stage
         ? join(outDir, 'sessions', before.id, 'project')
         : join(outDir, `${stage}-start`);
-    let filesChars = 0;
-    for (const name of FILES)
-      filesChars += (await readIfThere(join(project, name)))?.length ?? 0;
     const stdout = await readFile(
       join(outDir, 'sessions', id, 'stdout.log'),
       'utf8',
@@ -76,9 +87,11 @@ export async function openingsOf(
     openings.push({
       arm,
       session: id,
+      stage,
+      step,
       model,
       promptChars,
-      filesChars,
+      filesBytes: await bytesOf(project),
       ...openingIn(stdout),
     });
   }
@@ -87,23 +100,49 @@ export async function openingsOf(
 
 /** Roughly, in a text of ours. */
 const tokensIn = (chars: number) => Math.round(chars / 4);
+const besidesPrompt = (o: Opening | undefined) =>
+  o?.firstRequestTokens == null
+    ? null
+    : o.firstRequestTokens - tokensIn(o.promptChars);
+
+/**
+ * How much more F started with than P in the change, less the same in the build, where neither has the files.
+ * Only the sessions that prepare a stage: their prompts have no task inside.
+ */
+export function extraOfFiles(openings: readonly Opening[]): number | null {
+  const at = (arm: string, stage: string) =>
+    besidesPrompt(
+      openings.find(
+        (o) => o.arm === arm && o.stage === stage && o.step === 'prepare',
+      ),
+    );
+  const over = (stage: string) => {
+    const [f, p] = [at('F', stage), at('P', stage)];
+    return f === null || p === null ? null : f - p;
+  };
+  const [build, change] = [over('build'), over('change')];
+  return build === null || change === null ? null : change - build;
+}
+const shown = (value: number | null) => (value === null ? '?' : String(value));
+
 export function openingText(openings: readonly Opening[]): string {
-  // What the CLI lists by itself.
-  const own = new Set(openings[0]?.listed);
-  const rows = openings.map((o) => {
-    const { firstRequestTokens: tokens } = o;
-    return [
-      `${o.arm} ${o.session}`,
-      o.model,
-      String(tokens ?? '-'),
-      tokens === null ? '-' : String(tokens - tokensIn(o.promptChars)),
-      String(tokensIn(o.filesChars)),
-      o.listed.filter((name) => !own.has(name)).join(', ') || 'none',
-    ];
-  });
+  // P has nothing of the framework: what it lists is the CLI's own.
+  const own = new Set(
+    openings.find((o) => o.arm === 'P' && o.listed.length)?.listed,
+  );
+  const rows = openings.map((o) => [
+    `${o.arm} ${o.session}`,
+    o.model,
+    shown(o.firstRequestTokens),
+    shown(besidesPrompt(o)),
+    o.filesBytes === null ? '?' : String(tokensIn(o.filesBytes)),
+    o.listed.filter((name) => !own.has(name)).join(', ') || 'none',
+  ]);
   return `## What each session of the practice started with
 
-\`compile\` writes a \`CLAUDE.md\` and an \`AGENTS.md\` in the project of F, and no session should load them. If one did, "besides the prompt" would be higher than in the sessions of the same model that began without the two files, by about the tokens of the files. The best to compare are the "work" sessions of F and P, whose prompts are nearly the same. A name in the last column was listed to that session and not to the first one. The tokens of the prompt and of the files are estimates, at 4 characters each.
+\`compile\` writes a \`CLAUDE.md\` and an \`AGENTS.md\` in the project of F, and no session should load them. The CLI does not say which files it loads, so this compares the sessions that prepare each stage. From the build, where neither team has the files, to the change, F grew **${shown(extraOfFiles(openings))} tokens** more than P, besides the prompts. If the files were loaded, that would be near the tokens of the two files in the row of F that prepares the change.
+
+The last column has the skills and agents that the CLI listed to a session and did not list to P. A "?" is what could not be read. The tokens of the prompts and of the files are estimates, at 4 characters each.
 
 ${table(
   [
@@ -112,7 +151,7 @@ ${table(
     'Tokens of the first request',
     'Besides the prompt',
     'The two files',
-    'Skills and agents not in the first session',
+    'Skills and agents that P does not have',
   ],
   rows,
 )}

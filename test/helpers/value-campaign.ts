@@ -99,6 +99,7 @@ export interface Fake {
     runs?: (slot: Slot, number: number, attempt: number) => FakeRun,
     options?: Partial<ConductInput>,
   ): ReturnType<typeof conduct>;
+  seePractice(): Promise<void>;
   state(): Promise<ReturnType<typeof stateOf>>;
 }
 export async function fakeCampaign(
@@ -139,6 +140,8 @@ export async function fakeCampaign(
         say: (line) => said.push(line),
         ...options,
       }),
+    /** What `practice` does after it shows. */
+    seePractice: () => note(folder, { event: 'practice' }),
     state: async () => stateOf(schedule, await readJournal(folder)),
   };
 }

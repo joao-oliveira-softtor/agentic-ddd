@@ -1,5 +1,6 @@
 import { EXPECTED_USD } from './value-campaign';
 import type { Dataset, ScoredRun } from './value-closed';
+import { VALUE_READING } from './value-reading';
 import type { Score } from './value-record';
 import { BLOCKS, SAMPLE_PROJECT } from './value-schedule';
 
@@ -8,8 +9,6 @@ const TARGET = { from: 40, to: 70 };
 const SWING_LIMIT = 12;
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 const mean = (values: readonly number[]) => sum(values) / values.length;
-/** What the design allows an empty system. */
-const DEAD_AT_MOST = 10;
 /** With n - 1: these runs stand for the ones of the campaign. */
 const deviation = (values: readonly number[]) =>
   values.length < 2
@@ -40,7 +39,7 @@ function teamOf(runs: readonly ScoredRun[]) {
     complete: runs.filter(complete).length,
     completeAfterBuild: runs.filter((r) => obeys(r.build).every(Boolean))
       .length,
-    dead: final.filter((n) => n <= DEAD_AT_MOST).length,
+    dead: final.filter((n) => n <= VALUE_READING.deadPercent).length,
     cutByTime: { build: cutIn(runs, 'build'), change: cutIn(runs, 'change') },
   };
 }
@@ -156,7 +155,7 @@ export function pilotText(report: Report): string {
   const { projection } = report;
   return `# Pilot
 
-A score is the share of the rules in force that a system obeys, in percent. "Complete" is a system with every rule right after the build and at the end. "Dead" is one with ${DEAD_AT_MOST}% or less at the end.
+A score is the share of the rules in force that a system obeys, in percent. "Complete" is a system with every rule right after the build and at the end. "Dead" is one with ${VALUE_READING.deadPercent}% or less at the end.
 
 ${table(
   [
