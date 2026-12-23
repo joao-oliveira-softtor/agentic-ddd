@@ -45,6 +45,7 @@ Inside a method's `{ }`, in any order:
 |---|---|---|
 | `a -> b`, `a \| b -> c` | same | the state transition, at most one; the states are declared |
 | `emits` | `emite` | `emits EventName, Other` |
+| `uses` | `usa` | `uses Entity.method, Other.method`, once: the methods it calls, of this entity or another one of this file. They are implemented first, and whoever implements this one sees their contract. No loops; a `static` method is implemented with its entity, so it cannot use a non-static one of the same entity |
 | `rule` | `regra` | a rule this method guarantees, with its examples |
 
 Inside a use case, each at most once:
@@ -55,7 +56,7 @@ Inside a use case, each at most once:
 | `unless` | `exceto` | `unless "When not to use it."` |
 | `input`, `output` | `entrada`, `saída` | `input { field: type }` |
 | `uses` | `usa` | `uses Entity.method, Entity.other` |
-| `emits` | `emite` | exactly the events that the methods in `uses` emit |
+| `emits` | `emite` | exactly the events that the methods in `uses` emit, themselves or through the methods they use |
 | `needs` | `precisa` | `needs PortName, Other` |
 
 Inside an operator, each at most once:
@@ -104,9 +105,11 @@ entity Loan "Books lent to a member." {
   giveBack(at: timestamp, note?: text) "Takes the books back." {
     open | overdue -> returned
     emits LoanReturned
+    uses Loan.isLate
     rule not-before-start "Books come back after the loan starts."
       example given "a loan that starts tomorrow" when "it is given back today" then "it is refused"
   }
+  isLate(at: timestamp): boolean "Whether the loan is past its length at that time."
 }
 
 entity Member "A person who borrows books." {
