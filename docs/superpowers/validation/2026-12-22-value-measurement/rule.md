@@ -59,7 +59,7 @@ Three smaller choices of the ADR are here for approval: F must lose less than 10
 
 ## The answers
 
-In each question, go from the top and stop at the first line whose condition is true. Exactly one answer comes out. The words are printed exactly as written here, after the question and before the numbers.
+In each question, go from the top and stop at the first line whose condition is true. Exactly one answer comes out. The words are printed exactly as written here, after the question and before the numbers; when a [note](#notes-on-a-size-that-was-seen-but-not-shown) applies, it follows the words.
 
 "Must get" is a case that has to receive the answer; "must not" is a case close to it that has to receive another. "How often" is simulated with invented noise, so it says what is rare, not what will happen: for **first**, the smallest and the largest share of campaigns in the 18 situations of [R06](../../../research/2026-12-22-value-proof/r06/output/rates-1.txt); for **quality** and **money**, in the 8 situations of [`how-often.ts`](how-often.ts).
 
@@ -98,7 +98,19 @@ In this table the gain is F minus S.
 | 6 | `worse` | worse | S wins and the gain is below zero | `fs-worse` | `fs-equal` | 0 to 94% |
 | 7 | `no-difference-shown` | no difference shown: not enough evidence that F is better or worse | anything else | `fs-equal` | `fs-worse` | 6 to 93% |
 
-**What is supposed:** the same as in the first question. `no-difference-shown` does not say that the teams are equal: in `fs-gain-not-shown` F averages 12 points more, and the numbers are printed next to it.
+**What is supposed:** the same as in the first question. `no-difference-shown` does not say that the teams are equal: in `fs-gain-not-shown` F averages 12 points more, and a note says so.
+
+### Notes on a size that was seen but not shown
+
+An answer about evidence must not be silent about a large difference that the averages show and that was not shown to be more than luck, and least of all when it is a loss of F. So the words get a note. It changes no answer, no condition and no order, and so no "how often".
+
+| Question | Note | Words | Is added when | Must get | Must not |
+| --- | --- | --- | --- | --- | --- |
+| first | on a loss | ; a loss of 10 points or more was seen, but there is not enough evidence for it | the answer is neither `inconclusive/missing-run` nor `harms`, and the gain is −10 or less | `fp-loss-ten` | `fp-loss-under-ten` |
+| quality | on a loss | ; a loss of 10 points or more was seen, but there is not enough evidence for it | the answer is `no-difference-shown`, and the gain is −10 or less | `fs-loss-ten` | `fs-loss-under-ten` |
+| quality | on a gain | ; a gain of 10 points or more was seen, but there is not enough evidence for it | the answer is `no-difference-shown`, and the gain is 10 or more | `fs-gain-ten` | `fs-gain-under-ten` |
+
+In **first**, a gain of 10 or more without `helps` has its own answers (lines 2, 5 and 6), so it needs no note. `inconclusive/projects-disagree`, in both questions, gives another reason, and its words do not say that a gain was seen: only the averages do. `no-gain` stays a conclusion against F, and does not become "inconclusive". The note is true wherever it is added: with a gain below zero, `harms` and `worse` come out whenever the other team wins, so it did not win; and with a gain of 10 or more in `no-difference-shown`, F did not win.
 
 ### money: F against S
 
@@ -162,6 +174,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fp-ten` | 60 / 60 | 50 / 50 |  | `helps` |
 | `fp-missing-f` | 60 / 60 | 50 / 50 | one run of F is missing | `inconclusive/missing-run` |
 | `fp-missing-p` | 60 / 60 | 50 / 50 | one run of P is missing | `inconclusive/missing-run` |
+| `fp-missing-loss` | 20 70 70 70 70 / 20 70 70 70 70 | 70 / 70 | one run of F is missing | `inconclusive/missing-run` |
 | `fp-51` | 60 74 60 68 60 / 80 78 76 62 82 | 64 60 48 64 62 / 68 60 52 68 52 |  | `helps` |
 | `fp-52` | 60 74 60 68 60 / 80 78 76 62 82 | 66 60 48 64 62 / 68 60 52 68 52 |  | `inconclusive/not-enough-for-the-gain` |
 | `fp-59` | 59 / 59 | 50 / 50 |  | `small-gain` |
@@ -180,12 +193,14 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fp-eight-twice` | 58 / 58 | 50 / 50 |  | `small-gain` |
 | `fp-room-86` | 86 / 86 | 86 / 86 |  | `inconclusive/no-room` |
 | `fp-room-85` | 85 / 85 | 85 / 85 |  | `no-gain` |
-| `fp-room-far-below` | 0 0 86 86 86 / 0 0 86 86 86 | 86 / 86 |  | `inconclusive/no-room` |
-| `fp-large-loss-not-shown` | 82 82 82 0 0 / 82 82 82 0 0 | 70 / 70 |  | `inconclusive/not-enough-evidence` |
+| `fp-room-far-below` | 0 0 86 86 86 / 0 0 86 86 86 | 86 / 86 |  | `inconclusive/no-room`, and the note on a loss |
+| `fp-large-loss-not-shown` | 82 82 82 0 0 / 82 82 82 0 0 | 70 / 70 |  | `inconclusive/not-enough-evidence`, and the note on a loss |
 | `fp-equal` | 50 / 50 | 50 / 50 |  | `no-gain` |
 | `fp-one-more` | 51 / 51 | 50 / 50 |  | `small-gain` |
 | `fp-opposite` | 56 48 60 52 48 / 68 72 60 62 60 | 64 66 66 58 62 / 52 54 54 54 58 |  | `no-gain` |
-| `fp-far-below` | 0 70 70 70 70 / 0 70 70 70 70 | 70 / 70 |  | `no-gain` |
+| `fp-far-below` | 0 70 70 70 70 / 0 70 70 70 70 | 70 / 70 |  | `no-gain`, and the note on a loss |
+| `fp-loss-ten` | 20 70 70 70 70 / 20 70 70 70 70 | 70 / 70 |  | `no-gain`, and the note on a loss |
+| `fp-loss-under-ten` | 21 70 70 70 70 / 21 70 70 70 70 | 70 / 70 |  | `no-gain` |
 
 ### F against S
 
@@ -194,14 +209,19 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fs-ten` | 60 / 60 | 50 / 50 |  | `better` | `nothing-finished` |
 | `fs-missing-f` | 100 / 100 | 100 / 100 | one run of F is missing | `inconclusive/missing-run` | `no-claim/missing-run` |
 | `fs-missing-s` | 100 / 100 | 100 / 100 | one run of S is missing | `inconclusive/missing-run` | `no-claim/missing-run` |
+| `fs-missing-loss` | 20 70 70 70 70 / 20 70 70 70 70 | 70 / 70 | one run of F is missing | `inconclusive/missing-run` | `no-claim/missing-run` |
 | `fs-59` | 59 / 59 | 50 / 50 |  | `slightly-better` | `nothing-finished` |
 | `fs-few` | 28 28 28 28 100 / 28 28 28 28 100 | 20 / 20 |  | `inconclusive/few-runs` | `only-F-finished` |
 | `fs-disagree` | 0 48 48 48 48 / 28 28 28 28 100 | 40 / 20 |  | `inconclusive/projects-disagree` | `only-F-finished` |
-| `fs-gain-not-shown` | 40 40 40 40 100 / 40 40 40 40 100 | 40 / 40 |  | `no-difference-shown` | `only-F-finished` |
+| `fs-gain-not-shown` | 40 40 40 40 100 / 40 40 40 40 100 | 40 / 40 |  | `no-difference-shown`, and the note on a gain | `only-F-finished` |
+| `fs-gain-ten` | 90 40 40 40 40 / 90 40 40 40 40 | 40 / 40 |  | `no-difference-shown`, and the note on a gain | `nothing-finished` |
+| `fs-gain-under-ten` | 89 40 40 40 40 / 89 40 40 40 40 | 40 / 40 |  | `no-difference-shown` | `nothing-finished` |
+| `fs-loss-ten` | 20 70 70 70 70 / 20 70 70 70 70 | 70 / 70 |  | `no-difference-shown`, and the note on a loss | `nothing-finished` |
+| `fs-loss-under-ten` | 21 70 70 70 70 / 21 70 70 70 70 | 70 / 70 |  | `no-difference-shown` | `nothing-finished` |
 | `fs-equal` | 50 / 50 | 50 / 50 |  | `no-difference-shown` | `nothing-finished` |
 | `fs-worse` | 49 / 49 | 50 / 50 |  | `worse` | `nothing-finished` |
 | `fs-nine-times` | 80 / 80 | 70 / 70 | a run costs US$ 9.00 with F and US$ 1.00 with S | `better` | `no-saving` |
-| `T01` | 0 70 70 70 70 / 0 70 70 70 70 | 70 / 70 |  | `no-difference-shown` | `nothing-finished` |
+| `T01` | 0 70 70 70 70 / 0 70 70 70 70 | 70 / 70 |  | `no-difference-shown`, and the note on a loss | `nothing-finished` |
 | `T02` | 92 92 100 100 100 / 92 92 100 100 100 | 100 / 100 |  | `no-difference-shown` | `no-claim: fewer-finished, below-floor` |
 | `T03` | 0 / 0 | 0 / 0 |  | `no-difference-shown` | `nothing-finished` |
 | `T06` | 0 64 64 64 64 / 0 64 64 64 64 | 70 / 70 |  | `worse` | `nothing-finished` |
@@ -262,9 +282,9 @@ A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced
 
 | What | How | Result |
 | --- | --- | --- |
-| Every answer has a case that must get it, and a close one that must not | each case runs | 64 cases |
+| Every answer has a case that must get it, and a close one that must not | each case runs | 72 cases |
 | Each valid input gets one answer | the conditions are written apart, each with no "otherwise" and no order, and exactly one is true | 4,000 drawn campaigns, 1,296 counts of finished systems at 5 prices |
-| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer, and checked | the same campaigns |
+| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer and each note, and checked; and only `inconclusive/projects-disagree` does not say that there was a gain of 10 or more, and no answer hides that there was such a loss | the same campaigns |
 | The table can fail | a contradiction, an answer that never comes out, a missing floor and an outdated table are each noticed | 8 broken versions |
 | The page and the data are the same | the tables of numbers, answers and cases are written from the data, whole; a test compares them. It does not understand the conditions in words: that they mean what the test and the code do is what the owner, the reviewers and the next line check | every row |
 | It is enough by itself | a new agent wrote the rule reading only this page, and it was compared with the rule of R06 | every case right in its first run, and no difference in 3,000 drawn campaigns. It said where it had to guess, and what matters of that is now written here |
@@ -276,7 +296,6 @@ This is "checked in these cases", not a proof for every input. No solver was use
 - It does not say that the rule is the right one, or that the framework helps.
 - Improving one run of F can, rarely, take away "helps": 54 times in 36,005 in R06. It comes from counting duels in swaps.
 - `harms` and `worse` have no minimum size: a steady loss under 1 point is enough. The size is printed.
-- Three answers can come next to a large loss, if the loss is not steady: `inconclusive/no-room` (F averages 34 points less in `fp-room-far-below`; the same shape with P below 85% gives `no-gain`), `inconclusive/not-enough-evidence` (21 less in `fp-large-loss-not-shown`) and `no-difference-shown` (14 less in `T01`). This is the rule of R06; the owner may prefer another answer. The averages are printed.
-- `helps` can come with no gain in one project (`fp-one-project`), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` or `worse` with F ahead in one project and far behind in the other. The projects are printed.
+- `helps` can come with no gain in one project (`fp-one-project`), `small-gain` and `slightly-better` with F below in one project (F at 0 48 48 48 48 / 28 against 40 / 20: 1.6 points less and 8 more), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` or `worse` with F ahead in one project and far behind in the other. The projects are printed.
 - `cheaper` may be true of the two projects together and not of one of them. The cost by project is printed.
 - The run that dies early is cheap, and can help its team to look cheaper. Dead runs are printed.
