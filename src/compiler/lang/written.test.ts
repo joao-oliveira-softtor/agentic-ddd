@@ -57,7 +57,7 @@ operator clerk "Runs carts." {
 const written = (id: string, text = TEXT) => {
   const r = checkLang(text);
   if (!r.ok) throw new Error(JSON.stringify(r.errors));
-  return writtenItem(r.written, id);
+  return writtenItem(r.written, r.ir, id);
 };
 const MONEY = `// About money.
 value Money "An amount." {
@@ -108,6 +108,16 @@ ${MONEY}`);
     total: Money
   }
   uses Cart.close
+}
+
+// Cart.close
+// About close, not about the cart.
+close(reason: string) "Closes." {
+  open -> closed
+  rule second "Written first."
+    example given "x" when "y" then "z"
+  rule first "Written last."
+    example given "1" when "2" then "3"
 }
 
 ${MONEY}`);

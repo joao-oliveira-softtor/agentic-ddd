@@ -92,7 +92,7 @@ export function renderPacket(
       : [
           '## Business text',
           '',
-          'The item as its `.agentic` file says it now, with the `value` types it cites; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.',
+          'The item as its `.agentic` file says it now, then the methods it `uses`, the ports it `needs` and the `value` types all of them cite; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.',
           '',
           '```text',
           text,
@@ -148,6 +148,7 @@ export async function packet(options: PacketOptions): Promise<string> {
     options.configPath,
     writtenItem(
       await writtenOf(context, new Set([item.module]), options.onWarning),
+      context.project.ir,
       item.id,
     ),
   );

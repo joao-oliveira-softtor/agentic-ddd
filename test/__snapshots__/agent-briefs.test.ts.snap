@@ -139,7 +139,7 @@ bun run agentic verify --item entity:Order --spec-hash 7cb81d7d93f895a19cc536ebe
 
 ## Business text
 
-The item as its \`.agentic\` file says it now, with the \`value\` types it cites; the \`specHash\` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.
+The item as its \`.agentic\` file says it now, then the methods it \`uses\`, the ports it \`needs\` and the \`value\` types all of them cite; the \`specHash\` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.
 
 \`\`\`text
 entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado." {
