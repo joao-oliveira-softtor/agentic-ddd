@@ -622,7 +622,7 @@ class Renderer {
     const opts = [`    description: ${literal(m.description)},`];
     if (m.transition)
       opts.push(
-        `    transition: { from: ${list(sorted(m.transition.from).map(literal))}, to: ${literal(m.transition.to)} },`,
+        `    transition: { from: ${list(m.transition.from.map(literal))}, to: ${literal(m.transition.to)} },`,
       );
     const emits = sorted(m.emits);
     if (emits.length > 0) {
