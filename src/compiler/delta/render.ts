@@ -9,6 +9,7 @@ import type { Fragment, FragmentImport } from './splice';
 import {
   compareErrors,
   compareText,
+  dataName,
   kebab,
   lcFirst,
   orEmpty,
@@ -167,6 +168,24 @@ const tsField = (f: { name: string; type: string }): string => {
 };
 
 type Field = { name: string; type: string };
+
+/** An interface of read-only fields, sorted by name. */
+const fieldsInterface = (name: string, fields: readonly Field[]): string => {
+  const lines = [...fields]
+    .sort((a, b) => cmp(a.name, b.name))
+    .map((f) => `  readonly ${tsField(f)};`);
+  return `export interface ${name} {\n${lines.join('\n')}\n}`;
+};
+
+/** The members that hold the data of an entity, in a class with no other code. */
+export const dataMembers = (entity: string): string[] => {
+  const type = dataName(entity);
+  return [
+    `  #data: ${type};`,
+    `  constructor(id: string, data: ${type}) {\n    super(id);\n    this.#data = data;\n  }`,
+    `  get data(): ${type} {\n    return this.#data;\n  }`,
+  ];
+};
 
 const NO_RULES: FieldRulesMap = new Map();
 
@@ -552,11 +571,43 @@ class Renderer {
     const methods = ordered(entity.methods).map(({ item: m, i: mi }) =>
       this.entityMethod(imports, file, entity.name, m, `${at}.methods[${mi}]`),
     );
-    const body = methods.length > 0 ? `{\n${methods.join('\n\n')}\n}` : '{}';
+    const data = this.entityData(imports, file, entity, at);
+    const members = [...(data ? dataMembers(entity.name) : []), ...methods];
+    const body = members.length > 0 ? `{\n${members.join('\n\n')}\n}` : '{}';
     this.put(
       file,
-      `${imports.render()}\n\n${head.join('\n')}\nexport class ${entity.name} extends AggregateRoot<string> ${body}\n`,
+      `${imports.render()}\n\n${data ? `${data}\n\n` : ''}${head.join('\n')}\nexport class ${entity.name} extends AggregateRoot<string> ${body}\n`,
       at,
+    );
+  }
+
+  /** The interface with the declared data of the entity and its current state (renderText only), or null. */
+  entityData(
+    imports: Imports,
+    file: string,
+    entity: EntityDecl,
+    at: string,
+  ): string | null {
+    const fields = this.#text?.extras.data.get(entity.name);
+    if (!fields) return null;
+    this.fieldTypes(imports, file, fields, `${at}.data`, entity.name);
+    const states = orEmpty(entity.states).map(literal).join(' | ');
+    return fieldsInterface(dataName(entity.name), [
+      ...fields,
+      ...(states ? [{ name: 'state', type: states }] : []),
+    ]);
+  }
+
+  /** Imports the declared type of each field, except `self`. */
+  fieldTypes(
+    imports: Imports,
+    file: string,
+    fields: readonly Field[],
+    at: string,
+    self: string,
+  ): void {
+    fields.forEach((f, i) =>
+      this.importType(imports, file, f.type, `${at}[${i}].type`, self),
     );
   }
 
@@ -653,20 +704,11 @@ class Renderer {
     const imports = new Imports();
     imports.add('@agentic-ddd/core', 'ValueObject');
     imports.add('@agentic-ddd/decorators', 'AgentValueObject');
-    const fields = [...vo.fields].sort((a, b) => cmp(a.name, b.name));
-    fields.forEach((f, i) =>
-      this.importType(
-        imports,
-        file,
-        f.type,
-        `${at}.fields[${i}].type`,
-        vo.name,
-      ),
-    );
-    const props = fields.map((f) => `  readonly ${tsField(f)};`).join('\n');
+    this.fieldTypes(imports, file, vo.fields, `${at}.fields`, vo.name);
+    const props = fieldsInterface(`${vo.name}Props`, vo.fields);
     this.put(
       file,
-      `${imports.render()}\n\nexport interface ${vo.name}Props {\n${props}\n}\n\n@AgentValueObject({ description: ${literal(vo.description)} })\nexport class ${vo.name} extends ValueObject<${vo.name}Props> {\n  constructor(props: ${vo.name}Props) {\n    super(props);\n  }\n}\n`,
+      `${imports.render()}\n\n${props}\n\n@AgentValueObject({ description: ${literal(vo.description)} })\nexport class ${vo.name} extends ValueObject<${vo.name}Props> {\n  constructor(props: ${vo.name}Props) {\n    super(props);\n  }\n}\n`,
       at,
     );
   }

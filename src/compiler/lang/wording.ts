@@ -22,8 +22,8 @@ const EXPECTED: Readonly<Record<string, string>> = {
   'a name': 'um nome',
   'a text in double quotes': 'um texto entre aspas',
   of: 'de',
-  'states, rule, contains, references or a method':
-    'estados, regra, contém, referencia ou um método',
+  'states, data, rule, contains, references or a method':
+    'estados, dados, regra, contém, referencia ou um método',
   example: 'exemplo',
   given: 'dado',
   when: 'quando',
@@ -51,6 +51,7 @@ const FOUND: Readonly<Record<string, string>> = {
 
 const TWICE: Readonly<Record<string, string>> = {
   states: 'estados',
+  data: 'dados',
   'the transition': 'a transição',
   emits: 'emite',
   contains: 'contém',
@@ -189,9 +190,9 @@ const ROWS: readonly Row[] = [
   ),
   row(
     'lang.not-proposable',
-    'operators and relations .*',
+    'operators, relations .*',
     null,
-    'operators e relações (contém, referencia) ainda não podem ser propostos em texto: proponha só entidades, valores, eventos, portas e casos de uso novos',
+    'operators, relações (contém, referencia) e dados de entidade ainda não podem ser propostos em texto: proponha só entidades, valores, eventos, portas e casos de uso novos',
   ),
   row(
     'lang.not-proposable',
@@ -301,6 +302,30 @@ const ROWS: readonly Row[] = [
     String.raw`"method:(.*)" must look like method:Entity.method`,
     '"$1" does not name a method: write the entity, a dot and the method, with the entity starting with a capital letter and the method with a lowercase letter, both with unaccented letters and digits only (for example: Order.cancel)',
     '"$1" não indica um método: escreva a entidade, um ponto e o método, a entidade começando com maiúscula e o método com minúscula, os dois só com letras sem acento e dígitos (por exemplo: Order.cancel)',
+  ),
+  row(
+    BAD_NAME,
+    '"id" cannot be a data field: .*',
+    null,
+    '"id" não pode ser um campo dos dados: toda entidade já tem o seu id',
+  ),
+  row(
+    BAD_NAME,
+    '"state" cannot be a data field: .*',
+    null,
+    '"state" não pode ser um campo dos dados: o estado atual já vem dos estados da entidade',
+  ),
+  row(
+    BAD_NAME,
+    '"data" cannot name a method of an entity that declares data: .*',
+    null,
+    '"data" não pode ser o nome de um método de uma entidade que declara dados: a classe gerada já o usa',
+  ),
+  row(
+    COLLISION,
+    'the data of entity (".*") takes the name (".*"), which another declaration in this file has',
+    null,
+    'os dados da entidade $1 ocupam o nome $2, que outra declaração deste arquivo tem',
   ),
   row(
     COLLISION,

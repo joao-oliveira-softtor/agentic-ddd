@@ -21,6 +21,7 @@ import {
 import { checkLang, type CheckResult } from './check';
 import {
   edited,
+  followData,
   followFields,
   followMethod,
   identifiersOf,
@@ -777,15 +778,16 @@ const renameHints = (
 interface Untracked {
   readonly id: string;
   readonly cls: string;
-  /** The method, or undefined for the fields of a value. */
+  /** The method, or undefined for the fields of a value and the data of an entity. */
   readonly method?: string;
 }
 
 const untrackedOf = (text: IR): Untracked[] => [
   ...(text.valueObjects ?? []).map((v) => ({ id: v.id, cls: v.name })),
-  ...text.entities.flatMap((e) =>
-    e.methods.map((m) => ({ id: m.id, cls: e.name, method: m.name })),
-  ),
+  ...text.entities.flatMap((e) => [
+    { id: e.id, cls: e.name },
+    ...e.methods.map((m) => ({ id: m.id, cls: e.name, method: m.name })),
+  ]),
   ...(text.ports ?? []).flatMap((p) =>
     p.methods.map((m) => ({
       id: `${p.id}.${m.name}`,
@@ -796,12 +798,16 @@ const untrackedOf = (text: IR): Untracked[] => [
 ];
 
 /** What the code of the element needs to follow the text; nothing when its file is not one of the module folder. */
-function followedOf(ctx: Context, u: Untracked): Followed[] {
+function followedOf(ctx: Context, u: Untracked, text: IR): Followed[] {
   const file = ctx.where.get(u.cls) ?? '';
   const content = ctx.out.get(file);
   if (content === undefined) return [];
   const rendered = renderedOf(ctx, u.cls).content;
   const classes = new Set(ctx.where.keys());
+  if (hasKind(u.id, 'entity')) {
+    const blank = isSkeleton(content, u.id, u.cls, text);
+    return [followData(content, file, rendered, u.cls, classes, blank)];
+  }
   return u.method === undefined
     ? [followFields(ctx.out, file, rendered, u.cls, classes)]
     : followMethod(content, rendered, [u.cls, u.method], classes);
@@ -830,7 +836,7 @@ const hintsOf = (id: string, found: readonly Followed[]): string[] =>
 /** Makes the code follow the text in what the IR does not carry. A body is never touched: the hints say what is left to fix. */
 function followText(ctx: Context, text: IR): string[] {
   return untrackedOf(text).flatMap((u) => {
-    const found = followedOf(ctx, u);
+    const found = followedOf(ctx, u, text);
     const edits = found.flatMap((f) => f.edits);
     if (edits.length > 0) {
       const file = ctx.where.get(u.cls)!;
@@ -885,7 +891,7 @@ export function untrackedDrift(input: ModuleInput): {
   const ctx = contextOf(input);
   const all = untrackedOf(input.text.ir).map((u) => ({
     id: u.id,
-    found: followedOf(ctx, u),
+    found: followedOf(ctx, u, input.text.ir),
   }));
   return {
     drift: all.flatMap(({ id, found }) =>

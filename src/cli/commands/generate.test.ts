@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { analyzeProject } from '../../compiler/compile';
 import { semanticDiff } from '../../compiler/diff';
+import { MOTIVO_PLACEHOLDER } from '../../compiler/changes/proposal';
 import { checkLang } from '../../compiler/lang/check';
 import { SHOP_MONEY } from '../../compiler/lang/__fixtures__/shop';
 import ts from 'typescript';
@@ -58,6 +59,18 @@ export default defineConfig({ modules: [{ name: '${options.name ?? 'shop'}', pat
 `,
   );
   return dir;
+}
+
+function typeErrors(dir: string): string[] {
+  const config = ts.getParsedCommandLineOfConfigFile(
+    join(dir, 'tsconfig.json'),
+    {},
+    { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+  )!;
+  const program = ts.createProgram(config.fileNames, config.options);
+  return ts
+    .getPreEmitDiagnostics(program)
+    .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
 }
 
 const generate = (dir: string, ...rest: string[]) =>
@@ -639,6 +652,61 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(existsSync(join(outside, 'keep.ts'))).toBe(true);
   });
 
+  test('the data of an entity: strict typecheck, one shape in the code, and compile --check passes after each generate', async () => {
+    const WITH = SHOP_MONEY.replace(
+      '  contains Line\n',
+      '  contains Line\n  data {\n    lines: list of Money\n    note?: text\n  }\n',
+    );
+    const dir = await project({ source: WITH });
+    await writeFile(
+      join(dir, 'tsconfig.json'),
+      '{ "extends": "../../tsconfig.json", "include": ["shop"], "compilerOptions": { "strict": true } }',
+    );
+    const cli = (...args: string[]) =>
+      Bun.spawnSync(
+        ['bun', 'src/cli/main.ts', ...args, '--config', join(dir, 'agentic.config.ts')],
+        { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
+      );
+    expect(fresh(dir).code).toBe(0);
+    expect(typeErrors(dir)).toEqual([]);
+    cli('compile', '--draft-change', 'first');
+    await edit(dir, 'changes/0001-first/proposal.md', MOTIVO_PLACEHOLDER, 'First.');
+    expect(cli('compile').exitCode).toBe(0);
+
+    // The body of one session, over the shape every session reads.
+    const cart = 'shop/domain/cart.ts';
+    await edit(
+      dir,
+      cart,
+      'close(): void {\n    return notImplemented();',
+      "close(): void {\n    this.#data = { ...this.#data, state: 'closed' };",
+    );
+    expect(typeErrors(dir)).toEqual([]);
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      WITH.replace('note?: text', 'openedAt: timestamp'),
+    );
+    const drift = cli('compile', '--check');
+    expect(drift.exitCode).toBe(1);
+    expect(drift.stderr.toString()).toContain('modified entity:Cart data');
+    expect(fresh(dir).code).toBe(0);
+    expect(cli('compile', '--check').exitCode).toBe(0);
+    expect(fresh(dir).out).toContain('nothing to generate');
+    const code = await readFile(join(dir, cart), 'utf8');
+    expect(code).toContain('readonly openedAt: Date;');
+    expect(code).toContain("{ ...this.#data, state: 'closed' }");
+    expect(typeErrors(dir)).toEqual([]);
+
+    await writeFile(
+      join(dir, 'shop/shop.agentic'),
+      WITH.replace('note?: text', 'openedAt: timestamp').replace(/\bCart\b/g, 'Basket'),
+    );
+    expect(fresh(dir, '--rename', 'entity:Cart=entity:Basket').code).toBe(0);
+    expect(await readFile(join(dir, cart), 'utf8')).not.toContain('CartData');
+    expect(typeErrors(dir)).toEqual([]);
+    expect(fresh(dir).out).toContain('nothing to generate');
+  }, 180_000);
+
   describe('--rename', () => {
     const CART_TEST =
       "import { Cart } from './cart';\nnew Cart('1').close();\n";
@@ -655,18 +723,6 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
 
     const read = (dir: string, file: string) =>
       readFile(join(dir, file), 'utf8');
-
-    function typeErrors(dir: string): string[] {
-      const config = ts.getParsedCommandLineOfConfigFile(
-        join(dir, 'tsconfig.json'),
-        {},
-        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
-      )!;
-      const program = ts.createProgram(config.fileNames, config.options);
-      return ts
-        .getPreEmitDiagnostics(program)
-        .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n'));
-    }
 
     test('a method with a body keeps it, and a call in a test of the module follows', async () => {
       const dir = await generated();

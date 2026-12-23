@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { Delta } from '../delta/schema';
+import type { FieldRules } from './fields';
 import { constrainedFields, constraintErrors } from './constraints';
-import type { FieldRulesMap } from './fields';
 
 const delta = {
+  entities: [{ name: 'Bare' }, { name: 'A' }],
   useCases: [
     {
       name: 'u',
@@ -18,16 +19,27 @@ const delta = {
   valueObjects: [{ name: 'V', fields: [{ name: 'f', type: 'boolean' }] }],
 } as unknown as Delta;
 
-const rules: FieldRulesMap = new Map([
+const fieldRules = new Map<string, FieldRules>([
+  ['entity:A/data/on', { integer: true }],
   ['usecase:u/input/quantity', { integer: true, min: 1 }],
   ['usecase:u/output/out', { min: 1 }],
   ['event:E/payload/tag', { description: 'd' }],
   ['valueobject:V/fields/f', { min: 1 }],
 ]);
 
+const rules = {
+  fieldRules,
+  data: new Map([['A', [{ name: 'on?', type: 'boolean' }]]]),
+};
+
 describe('constrainedFields', () => {
   test('lists every field with rules, with its path, type and rules', () => {
     expect(constrainedFields(delta, rules)).toEqual([
+      {
+        path: 'entities[1].data[0]',
+        type: 'boolean',
+        rules: { integer: true },
+      },
       {
         path: 'useCases[0].input[0]',
         type: 'number',
@@ -45,6 +57,7 @@ describe('constrainedFields', () => {
 
   test('constraintErrors keeps only the ones that do not fit their type', () => {
     expect(constraintErrors(delta, rules).map((e) => e.path)).toEqual([
+      'entities[1].data[0]',
       'useCases[0].output[0]',
       'valueObjects[0].fields[0]',
     ]);

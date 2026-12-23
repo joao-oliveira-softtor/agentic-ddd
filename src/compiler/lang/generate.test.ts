@@ -1931,3 +1931,257 @@ usecase reclose_cart "Fecha de novo." {
     expect(left).toEqual([]);
   });
 });
+
+describe('generateModule, the data of an entity', () => {
+  const CART = 'shop/domain/cart.ts';
+  const DATA = '  data {\n    total: number min 0 "Sum"\n    note?: text\n  }\n';
+  const withData = (data: string) =>
+    SHOP_MONEY.replace('  contains Line\n', `  contains Line\n${data}`);
+  const TEXT = withData(DATA);
+  const BODY = 'close(): void {\n    this.#data = { ...this.#data, total: 0 };';
+  const MEMBERS = `  #data: CartData;
+
+  constructor(id: string, data: CartData) {
+    super(id);
+    this.#data = data;
+  }
+
+  get data(): CartData {
+    return this.#data;
+  }
+`;
+  const change = (
+    files: ReadonlyMap<string, string>,
+    from: string,
+    to: string,
+  ) => {
+    const before = files.get(CART)!;
+    expect(before).toContain(from);
+    return new Map(files).set(CART, before.replace(from, to));
+  };
+  const written = (code: ReturnType<typeof codeOfText>) =>
+    change(code.files, 'close(): void {\n    return notImplemented();', BODY);
+  const removing = (files: Map<string, string>, allowRemove: boolean) => {
+    const code = codeOfText(TEXT);
+    const text = SHOP_MONEY.replace(/entity Cart [\s\S]*?\n}\n/, '')
+      .replace(/event CartClosed [\s\S]*?\n}\n/, '')
+      .replace(/usecase close_cart [\s\S]*/, '');
+    return generateModule({
+      module,
+      text: checked(text),
+      codeIR: code.ir,
+      files,
+      allowRemove,
+      conventions: DEFAULT_CONVENTIONS,
+    });
+  };
+
+  test('a new entity gets one interface, with the current state, and the members that hold it', () => {
+    const out = codeOfText(TEXT).files.get(CART)!;
+    expect(out).toContain(`export interface CartData {
+  readonly note?: string;
+  readonly state: 'open' | 'closed';
+  readonly total: number;
+}
+
+@AgentEntity({`);
+    expect(out).toContain(
+      `export class Cart extends AggregateRoot<string> {\n${MEMBERS}\n  @AgentMethod({`,
+    );
+    expect(settle(codeOfText(TEXT), TEXT).wrote).toEqual([]);
+  });
+
+  test('an entity without states has no state; empty data still holds the state of one that has them', () => {
+    const line = (data: string, states: string) =>
+      codeOfText(
+        SHOP_MONEY.replace('  states active\n', `${states}${data}`),
+      ).files.get('shop/domain/line.ts')!;
+    expect(line(DATA, '')).not.toContain('state');
+    expect(line('  data { }\n', '  states active\n')).toContain(
+      "export interface LineData {\n  readonly state: 'active';\n}",
+    );
+    expect(line('  data { }\n', '')).toContain('export interface LineData {\n\n}');
+  });
+
+  test('the section does not change the IR, so no hash changes', () => {
+    const noSource = (ir: IR) =>
+      JSON.parse(JSON.stringify(ir, (k, v) => (k === 'source' ? '' : v)));
+    expect(noSource(checked(TEXT).ir)).toEqual(noSource(checked(SHOP_MONEY).ir));
+  });
+
+  test.each([
+    ['added', `${DATA.slice(0, -4)}    lines: list of Money\n  }\n`, 'readonly lines: Money[];'],
+    ['retyped', DATA.replace('note?: text', 'note?: Money'), 'readonly note?: Money;'],
+    ['made required', DATA.replace('note?', 'note'), 'readonly note: string;'],
+    ['renamed', DATA.replace('note', 'remark'), 'readonly remark?: string;'],
+    ['removed', DATA.replace('    note?: text\n', ''), undefined],
+  ])('a field %s reaches the code and the bodies stay', (_, data, line) => {
+    const code = codeOfText(TEXT);
+    const files = written(code);
+    const text = withData(data);
+    expect(driftOf(code, text, files)).toEqual(['entity:Cart data']);
+    const { after, wrote } = settle(code, text, files);
+    const out = after.get(CART)!;
+    expect(wrote).toEqual([CART]);
+    expect(out).toContain(BODY);
+    if (line) expect(out).toContain(line);
+    expect(out.includes('note?: string')).toBe(data.includes('note?: text'));
+    expect(out.includes("from './money';")).toBe(data.includes('Money'));
+  });
+
+  test('a state added to the entity reaches the data; the same states in another layout or order do not', () => {
+    const code = codeOfText(TEXT);
+    const text = TEXT.replace('open | closed', "open | closed | lost");
+    const { after } = settle(code, text, written(code));
+    expect(after.get(CART)).toContain(
+      "readonly state: 'open' | 'closed' | 'lost';",
+    );
+    const same = change(
+      code.files,
+      "state: 'open' | 'closed';",
+      "state:\n    | 'closed'\n    | \"open\";",
+    );
+    expect(settle(code, TEXT, same).wrote).toEqual([]);
+  });
+
+  test('states that go take the state with them', () => {
+    const text = TEXT.replace('  states open | closed\n', '').replace(
+      '    open -> closed\n',
+      '',
+    );
+    const { after } = settle(codeOfText(TEXT), text);
+    expect(after.get(CART)).not.toContain('readonly state');
+  });
+
+  test('a state typed by hand is left alone, and said', () => {
+    const code = codeOfText(TEXT);
+    const files = change(
+      code.files,
+      "state: 'open' | 'closed';",
+      'state: CartStatus;',
+    );
+    expect(untracked(code, TEXT, files)).toEqual({
+      drift: [],
+      warnings: [
+        'field state of entity Cart is not compared with the text: the text cannot say `CartStatus`; check it by hand',
+      ],
+    });
+  });
+
+  test('data added to a class with no written code gives it the whole shape', () => {
+    const code = codeOfText(SHOP_MONEY);
+    expect(untracked(code, TEXT)).toEqual({
+      drift: ['entity:Cart data'],
+      warnings: [],
+    });
+    const { after, hints } = settle(code, TEXT);
+    expect(hints).toEqual([]);
+    expect(after.get(CART)).toBe(codeOfText(TEXT).files.get(CART)!);
+  });
+
+  test('data added to an entity with no methods', () => {
+    const text = SHOP_MONEY.replace('  states active\n', `  states active\n${DATA}`);
+    const { after } = settle(codeOfText(SHOP_MONEY), text);
+    expect(after.get('shop/domain/line.ts')).toBe(
+      codeOfText(text).files.get('shop/domain/line.ts')!,
+    );
+  });
+
+  test('data added to a class with a constructor by hand: only the interface is written, and a warning says what is left', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const HAND =
+      '// The cart.\n@AgentEntity({';
+    const hand = change(
+      change(code.files, '@AgentEntity({', HAND),
+      'AggregateRoot<string> {\n',
+      'AggregateRoot<string> {\n  constructor(id: string, readonly total: number) {\n    super(id);\n  }\n\n',
+    );
+    const { after, hints } = settle(code, TEXT, hand);
+    const out = after.get(CART)!;
+    const [head, rest] = hand.get(CART)!.split('// The cart.');
+    expect(out).toStartWith(`${head}export interface CartData {`);
+    expect(out).toEndWith(`}\n\n// The cart.${rest}`);
+    expect(hints).toEqual([
+      'warning: state of entity Cart is not compared with the text: its class has code written by hand and does not hold `CartData` (write in it `#data: CartData;`, a constructor `(id: string, data: CartData)` that sets it and `get data(): CartData`); check it by hand',
+    ]);
+    // Once the class holds it, whatever the shape, there is nothing left to say.
+    const held = change(
+      after,
+      '(id: string, readonly total: number)',
+      '(id: string, private state: CartData)',
+    );
+    expect(untracked(code, TEXT, held)).toEqual({ drift: [], warnings: [] });
+  });
+
+  test('a body that only mentions the interface does not hold it', () => {
+    const code = codeOfText(TEXT);
+    const files = change(
+      change(code.files, `${MEMBERS}\n`, ''),
+      'close(): void {\n    return notImplemented();',
+      'close(): void {\n    const next: CartData | null = null;\n    void next;',
+    );
+    expect(untracked(code, TEXT, files).warnings).toHaveLength(1);
+  });
+
+  test.each([
+    ['a type', "export type CartData = { total: number };"],
+    ['an import', "import type { CartData } from './cart-data';"],
+    ['an interface on another', 'interface Base {}\nexport interface CartData extends Base {}'],
+  ])('%s of that name is by hand: nothing is written', (_, line) => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = change(code.files, '@AgentEntity({', `${line}\n\n@AgentEntity({`);
+    const { wrote, hints } = settle(code, TEXT, files);
+    expect(wrote).toEqual([]);
+    expect(hints).toEqual([
+      'warning: data of entity Cart is not compared with the text: `CartData` is not one plain interface in shop/domain/cart.ts; check it by hand',
+    ]);
+  });
+
+  test('another type built on the interface does not stop it from following the text', () => {
+    const code = codeOfText(TEXT);
+    const files = new Map(written(code)).set(
+      'shop/infra/row.ts',
+      "import type { CartData } from '../domain/cart';\nexport type Row = CartData & { id: string };\n",
+    );
+    expect(driftOf(code, withData(DATA.replace('note', 'remark')), files)).toEqual([
+      'entity:Cart data',
+    ]);
+  });
+
+  test('a section that leaves the text is said, and the code stays', () => {
+    const code = codeOfText(TEXT);
+    const { wrote, hints } = settle(code, SHOP_MONEY);
+    expect(wrote).toEqual([]);
+    expect(hints).toEqual([
+      'warning: data of entity Cart is not compared with the text: the text declares none and the class still holds `CartData`; check it by hand',
+    ]);
+  });
+
+  test('without the section, a type of that name written by hand says nothing', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = change(
+      code.files,
+      '@AgentEntity({',
+      'export interface CartData {\n  a: string;\n}\n\n@AgentEntity({',
+    );
+    expect(untracked(code, SHOP_MONEY, files)).toEqual({ drift: [], warnings: [] });
+  });
+
+  test('an entity as generated goes with its interface; one whose constructor changed is refused', () => {
+    const { files } = codeOfText(TEXT);
+    expect(removing(files, false).remove).toContain(CART);
+    const hand = change(files, 'super(id);', 'super(id.trim());');
+    expect(codeOf(() => removing(hand, false))).toBe('lang.remove-implemented');
+  });
+
+  test('an entity with written code but no data in it keeps an interface of that name when it goes', () => {
+    const files = change(
+      codeOfText(SHOP_MONEY).files,
+      '@AgentEntity({',
+      'export interface CartData {\n  a: string;\n}\n\n@AgentEntity({',
+    );
+    const out = removing(files, true).write.find((w) => w.path === CART)!;
+    expect(out.content).toContain('interface CartData');
+    expect(out.content).not.toContain('class Cart');
+  });
+});

@@ -1327,7 +1327,7 @@ describe('parseProposal', () => {
     expect(errors.map((e) => [e.code, e.line])).toEqual([
       ['lang.not-proposable', line],
     ]);
-    expect(errors[0].message).toStartWith('operators and relations');
+    expect(errors[0].message).toStartWith('operators, relations');
   });
 
   test.each([
@@ -1341,7 +1341,7 @@ describe('parseProposal', () => {
 
   test('says it in Portuguese when the text is', () => {
     const errors = fails(parseProposal(OPERATOR.replace('module', 'módulo')));
-    expect(errors[0].message).toStartWith('operators e relações');
+    expect(errors[0].message).toStartWith('operators, relações');
   });
 });
 
@@ -1560,6 +1560,103 @@ describe('checkProposal: a module written in text keeps its field constraints (d
     const [error] = fails(checkProposal(pt, baseIR(), { textModule: true }));
     expect([error.code, error.line]).toEqual(['lang.constraint-invalid', 6]);
     expect(error.message).toContain('"mín"');
+  });
+});
+
+describe('the data of an entity', () => {
+  const withData = (fields: string, more = '') =>
+    `module m\nentity Loan "d" {\n  states open\n  data {\n    ${fields}\n  }\n${more}}\n`;
+  const errorOf = (source: string) =>
+    errorsOf(source).map((e) => [e.code, e.line, e.message]);
+
+  test('takes the types and constraints of the fields of a value', () => {
+    const fields =
+      'due_at: timestamp\n titles: list of text min 1\n days?: number integer min 1 "d"\n parent?: Loan\n kind: text values "a" | "b"';
+    expect(checkLang(withData(fields)).ok).toBe(true);
+  });
+
+  test.each([
+    ['X: text', 'delta.invalid-identifier', '"X" cannot name this field'],
+    ['a: text a?: text', 'delta.name-collision', '"a" is declared twice'],
+    ['a: Ghost', 'delta.reference-unknown', 'type "Ghost" is not declared'],
+    ['a: LoanData', 'delta.reference-unknown', 'type "LoanData" is not'],
+    ['a: Map', 'delta.type-invalid', '"Map" is not a type'],
+    ['a: text integer', 'lang.constraint-invalid', '"integer" applies only'],
+    ['id: text', 'delta.invalid-identifier', '"id" cannot be a data field'],
+    ['id?: text', 'delta.invalid-identifier', '"id" cannot be a data field'],
+    ['state: text', 'delta.invalid-identifier', '"state" cannot be a data'],
+  ])('refuses %s', (fields, code, message) => {
+    const errors = errorOf(withData(fields));
+    expect(errors).toEqual([[code, 5, expect.stringContaining(message)]]);
+  });
+
+  test('refuses more fields than a value takes, naming the list', () => {
+    const many = Array.from({ length: 101 }, (_, i) => `f${i}: text`).join(' ');
+    expect(errorOf(withData(many))).toEqual([
+      [
+        'delta.schema-invalid',
+        4,
+        'too many items in the "data" list: the limit is 100',
+      ],
+    ]);
+  });
+
+  test('state is free when the entity has no states', () => {
+    const text = withData('state: text').replace('  states open\n', '');
+    expect(checkLang(text).ok).toBe(true);
+  });
+
+  test('a method named data clashes with it, unless it is static or there is no data', () => {
+    const text = withData('a: text', '  data() "Reads."\n');
+    expect(errorOf(text)).toEqual([
+      [
+        'delta.invalid-identifier',
+        7,
+        '"data" cannot name a method of an entity that declares data: the generated class already uses it',
+      ],
+    ]);
+    expect(checkLang(text.replace('data()', 'static data()')).ok).toBe(true);
+    expect(checkLang(text.replace(/data \{[^}]*\}/, '')).ok).toBe(true);
+  });
+
+  test.each([
+    ['value LoanData "v" { a: text }', true],
+    ['entity LoanData "v" { }', true],
+    ['event LoanData of Loan "v" { }', true],
+    ['port LoanData of Loan "v" { }', true],
+    ['usecase loan_data "v" { when "w" }', true],
+    ['value LoanDate "v" { a: text }', false],
+  ])('%s takes the name of the generated type: %p', (declaration, clash) => {
+    const text = withData('a: text') + declaration;
+    if (!clash) return expect(checkLang(text).ok).toBe(true);
+    expect(errorOf(text)).toEqual([
+      [
+        'delta.name-collision',
+        2,
+        'the data of entity "Loan" takes the name "LoanData", which another declaration in this file has',
+      ],
+    ]);
+  });
+
+  test('says it in Portuguese when the text is', () => {
+    const pt = `módulo m\nentidade Loan "d" {\n  estados open\n  dados {\n    id: texto\n    state: texto\n  }\n  data() "x"\n}\nvalor LoanData "v" { a: texto }\n`;
+    expect(errorOf(pt).map(([, , message]) => message)).toEqual([
+      'os dados da entidade "Loan" ocupam o nome "LoanData", que outra declaração deste arquivo tem',
+      '"id" não pode ser um campo dos dados: toda entidade já tem o seu id',
+      '"state" não pode ser um campo dos dados: o estado atual já vem dos estados da entidade',
+      '"data" não pode ser o nome de um método de uma entidade que declara dados: a classe gerada já o usa',
+    ]);
+  });
+
+  test('cannot be proposed, in either kind of module', () => {
+    const text = withData('a: text');
+    const refusal = [['lang.not-proposable', 4]];
+    expect(fails(parseProposal(text)).map((e) => [e.code, e.line])).toEqual(refusal);
+    for (const textModule of [true, false])
+      expect(
+        fails(checkProposal(text, baseIR(), { textModule })).map((e) => [e.code, e.line]),
+      ).toEqual(refusal);
+    expect(fails(parseProposal(text))[0].message).toContain('entity data');
   });
 });
 

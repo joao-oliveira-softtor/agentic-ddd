@@ -1,7 +1,8 @@
 import ts from 'typescript';
 import type { IR } from '../../contracts/ir';
-import { lcFirst, pascalOfSnake } from '../delta/schema';
+import { dataName, lcFirst, pascalOfSnake } from '../delta/schema';
 import { declaredNames, type Fragment } from '../delta/splice';
+import { holdsData, isDataMember } from './signature';
 
 // What the renderer writes, by AST shape (decorators, signatures and generated regions are ignored).
 // A declaration is a skeleton, and so safe to remove, only when it holds nothing else.
@@ -134,7 +135,12 @@ type Shape = (c: ts.ClassDeclaration) => boolean;
 
 const entityShape = (id: string, ir: IR): Shape => {
   const names = methodsOf(ir, id);
-  return ALL((m) => names.has(nameOfMember(m) ?? '') && notImplementedBody(m));
+  const entity = id.slice(id.indexOf(':') + 1);
+  return ALL(
+    (m) =>
+      (names.has(nameOfMember(m) ?? '') && notImplementedBody(m)) ||
+      isDataMember(m, entity),
+  );
 };
 
 const useCaseShape = (id: string, ir: IR): Shape => {
@@ -222,7 +228,14 @@ export function removalsOf(
   if (id.startsWith('method:'))
     return [{ cls, name: id.slice(id.indexOf('.') + 1) }];
   const here = new Set(sourceOf(content).statements.flatMap(declaredNames));
-  return [cls, ...derivedNames(id, cls).filter((n) => here.has(n))].map(
+  const derived = [
+    ...derivedNames(id, cls),
+    // only with the members the data came with: the name alone may be the person's
+    ...(id.startsWith('entity:') && holdsData(content, cls)
+      ? [dataName(cls)]
+      : []),
+  ];
+  return [cls, ...derived.filter((n) => here.has(n))].map(
     (name) => ({ name }),
   );
 }

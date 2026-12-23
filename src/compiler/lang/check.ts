@@ -1,6 +1,13 @@
 import { formatCoded } from '../../contracts/codes';
 import { Registry } from '@agentic-ddd/decorators';
-import { validateDelta, type Delta } from '../delta/schema';
+import {
+  dataName,
+  fieldErrors,
+  pascalOfSnake,
+  splitOptional,
+  validateDelta,
+  type Delta,
+} from '../delta/schema';
 import type { IR } from '../../contracts/ir';
 import { validate } from '../validate';
 import { langIR } from './build-ir';
@@ -45,6 +52,7 @@ const SEGMENT_WORDS: Readonly<Record<string, string>> = {
   requiresApproval: 'approval',
   operators: 'operator',
   states: 'states',
+  data: 'data',
   emits: 'emits',
   uses: 'uses',
   input: 'input',
@@ -67,6 +75,67 @@ function listWord(path: string): string {
 
 const tooMany = (word: string, limit: number) =>
   `too many items in the "${word}" list: the limit is ${limit}`;
+
+/** The class names the declarations of the file take. */
+const classNames = (delta: Delta): Set<string> =>
+  new Set([
+    ...[
+      ...delta.entities,
+      ...delta.valueObjects,
+      ...delta.ports,
+      ...delta.events,
+    ].map((x) => x.name),
+    ...delta.useCases.map((u) => pascalOfSnake(u.name)),
+  ]);
+
+// The fields as the ones of a value, and the names the generated class needs for itself.
+function dataErrors(
+  delta: Delta,
+  { data }: LangExtras,
+  positions: Positions,
+): LangError[] {
+  const taken = classNames(delta);
+  return delta.entities.flatMap((e, i) => {
+    const fields = data.get(e.name);
+    if (!fields) return [];
+    const at = `entities[${i}]`;
+    const name = (path: string, message: string) => ({
+      code: 'delta.invalid-identifier' as const,
+      path,
+      message,
+    });
+    const own = fields.flatMap((f, j) => {
+      const { id } = splitOptional(f.name);
+      const path = `${at}.data[${j}].name`;
+      if (id === 'id') return [name(path, ID_FIELD)];
+      return id === 'state' && e.states ? [name(path, STATE_FIELD)] : [];
+    });
+    const methods = e.methods.flatMap((m, j) =>
+      m.name === 'data' && !m.static
+        ? [name(`${at}.methods[${j}].name`, DATA_METHOD)]
+        : [],
+    );
+    const clash = taken.has(dataName(e.name))
+      ? [
+          {
+            code: 'delta.name-collision' as const,
+            path: `${at}.name`,
+            message: `the data of entity ${shown(e.name)} takes the name ${shown(dataName(e.name))}, which another declaration in this file has`,
+          },
+        ]
+      : [];
+    return positionedErrors(
+      [...fieldErrors(delta, `${at}.data`, fields), ...own, ...methods, ...clash],
+      positions,
+    );
+  });
+}
+const ID_FIELD =
+  '"id" cannot be a data field: every entity already has its id';
+const STATE_FIELD =
+  '"state" cannot be a data field: the current state already comes from the states of the entity';
+const DATA_METHOD =
+  '"data" cannot name a method of an entity that declares data: the generated class already uses it';
 
 // Names cited by `contains`, `references`, `can` and `approval` must exist and be listed once.
 function checkExtras(
@@ -138,9 +207,9 @@ function checkExtras(
         String,
       );
     });
-  for (const { message, path } of constraintErrors(delta, extras.fieldRules))
+  for (const { message, path } of constraintErrors(delta, extras))
     add('lang.constraint-invalid', message, path);
-  return errors;
+  return [...errors, ...dataErrors(delta, extras, positions)];
 }
 
 // The leftmost mapped column of each line, built once (no spread: a huge line overflows the stack).
@@ -199,12 +268,16 @@ type ProposalRead =
     }
   | { ok: false; errors: LangError[] };
 
-// F2: the text may cite items of the base but cannot carry operators or relations yet.
+// F2: the text may cite items of the base but cannot carry operators, relations or entity data yet.
 function readProposal(source: string): ProposalRead {
   const parsed = parseLang(source);
   if (!parsed.ok) return { ok: false, errors: parsed.errors };
   const { positions, extras } = parsed;
+  const { entities } = parsed.delta as Delta;
   const paths = [
+    ...entities.flatMap((e, i) =>
+      extras.data.has(e.name) ? [`entities[${i}].data`] : [],
+    ),
     ...extras.operators.map((_, i) => `operators[${i}]`).slice(0, 1),
     ...extras.relations.flatMap((r, i) => [
       ...(r.contains.length > 0 ? [`entities[${i}].contains[0]`] : []),
@@ -235,7 +308,7 @@ function readProposal(source: string): ProposalRead {
 }
 
 const NOT_PROPOSABLE =
-  'operators and relations (contains, references) cannot be proposed as text yet: propose only new entities, values, events, ports and use cases';
+  'operators, relations (contains, references) and entity data cannot be proposed as text yet: propose only new entities, values, events, ports and use cases';
 
 export function parseProposal(
   source: string,
@@ -253,7 +326,7 @@ const NOT_PROPOSABLE_FIELDS =
 const fieldRefusals = (
   read: Extract<ProposalRead, { ok: true }>,
 ): LangError[] =>
-  constrainedFields(read.delta as Delta, read.extras.fieldRules)
+  constrainedFields(read.delta as Delta, read.extras)
     .map((f) => positionOf(read.positions, f.path))
     .sort(compareErrors)
     .map((p) => ({
@@ -277,7 +350,7 @@ export function checkProposal(
   // A module in text keeps its constraints: the same check as the whole file, at the fragment's positions.
   const errors = checked.ok
     ? options.textModule
-      ? constraintErrors(checked.delta, read.extras.fieldRules).map((e) => ({
+      ? constraintErrors(checked.delta, read.extras).map((e) => ({
           code: 'lang.constraint-invalid' as const,
           message: e.message,
           ...positionOf(read.positions, e.path),

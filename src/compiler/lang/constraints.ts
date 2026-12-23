@@ -1,5 +1,6 @@
 import { LIMITS, NAME_MAX, TEXT_MAX, type Delta } from '../delta/schema';
-import type { FieldRules, FieldRulesMap } from './fields';
+import type { FieldRules } from './fields';
+import type { LangExtras } from './parse';
 
 type Kind = 'string' | 'number' | 'flag' | 'list' | 'named';
 
@@ -72,9 +73,14 @@ export function constraintProblem(
 /** One entry per field that has rules or a description; `path` is the field's. */
 export function constrainedFields(
   delta: Delta,
-  rules: FieldRulesMap,
+  { fieldRules, data }: Pick<LangExtras, 'fieldRules' | 'data'>,
 ): { path: string; type: string; rules: FieldRules }[] {
   const sections = [
+    ...delta.entities.map((e, i) => ({
+      owner: `entity:${e.name}/data`,
+      path: `entities[${i}].data`,
+      fields: data.get(e.name) ?? [],
+    })),
     ...delta.useCases.flatMap((u, i) => [
       {
         owner: `usecase:${u.name}/input`,
@@ -100,7 +106,7 @@ export function constrainedFields(
   ];
   return sections.flatMap(({ owner, path, fields }) =>
     fields.flatMap((f, j) => {
-      const r = rules.get(`${owner}/${f.name.replace(/\?$/, '')}`);
+      const r = fieldRules.get(`${owner}/${f.name.replace(/\?$/, '')}`);
       return r ? [{ path: `${path}[${j}]`, type: f.type, rules: r }] : [];
     }),
   );
@@ -109,9 +115,9 @@ export function constrainedFields(
 /** One entry per field whose rules do not fit its type; `path` is the field's. */
 export const constraintErrors = (
   delta: Delta,
-  rules: FieldRulesMap,
+  extras: Pick<LangExtras, 'fieldRules' | 'data'>,
 ): { message: string; path: string }[] =>
-  constrainedFields(delta, rules).flatMap((f) => {
+  constrainedFields(delta, extras).flatMap((f) => {
     const message = constraintProblem(f.type, f.rules);
     return message ? [{ message, path: f.path }] : [];
   });
