@@ -29,7 +29,7 @@ import {
 import { inForce, judgeSystem, type Rule } from './value-judge';
 import { readValue, type RunId } from './value-reading';
 import { score, type RunRecord, type Score } from './value-record';
-import { inItsBlock, SAMPLE_PROJECT, type Slot } from './value-schedule';
+import { SAMPLE_PROJECT, type Slot } from './value-schedule';
 
 /**
  * From the runs to the reading (#398). Everything here reads what the campaign left and runs no session; the
@@ -331,20 +331,12 @@ function validityOf({ runs, missing }: Dataset) {
 export function readDataset(dataset: Dataset, findings: readonly RunId[]) {
   const runs = [...dataset.runs].sort((a, b) => a.number - b.number);
   const sorted = { ...dataset, runs };
-  const projects = Object.keys(dataset.rules);
-  const moved = runs.find(
-    ({ block, record }) => !inItsBlock({ ...record, block }, projects),
-  );
-  if (moved)
-    throw Error(
-      `value campaign: ${idOf(moved.record)} is not a run of block ${moved.block}`,
-    );
   return {
     validity: validityOf(sorted),
     lossesByTeam: dataset.lossesByTeam,
     findings,
     reading: readValue({
-      records: runs.map((r) => r.record),
+      records: runs.map(({ record, block }) => ({ ...record, block })),
       scores: runs.map(({ record: { project, arm, run }, build, final }) => ({
         project,
         arm,

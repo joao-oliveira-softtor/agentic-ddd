@@ -81,12 +81,6 @@ export function campaignSchedule(
     })),
   );
 }
-/** The run a team does in a block has only one number (A.4 of R04). */
-export const inItsBlock = (
-  { block, project, run }: Slot,
-  projects: readonly string[],
-) => block === 2 * run - 1 + projects.indexOf(project);
-
 /**
  * P four times and H once on each project, and S twice if the owner wants it (Q2 of ADR-0017). F never runs on
  * them before the signature.

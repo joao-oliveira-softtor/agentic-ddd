@@ -42,7 +42,6 @@ import { main, statusText } from '../scripts/evals/value-main';
 import { PROMPTS } from '../scripts/evals/value-prompts';
 import {
   campaignSchedule,
-  inItsBlock,
   orderFrom,
   parseOrder,
   pilotSchedule,
@@ -122,9 +121,9 @@ describe('the schedule', () => {
             .filter((s) => s.project === project && s.arm === arm)
             .map((s) => s.run),
         ).toEqual([1, 2, 3, 4, 5]);
-    expect(slots.every((s) => inItsBlock(s, PROJECTS))).toBe(true);
-    expect(inItsBlock({ ...slots[0]!, block: 3 }, PROJECTS)).toBe(false);
-    expect(inItsBlock({ ...slots[0]!, project: 'p2' }, PROJECTS)).toBe(false);
+    // The reading refuses a run in another block.
+    for (const { block, project, run } of slots)
+      expect(block).toBe(2 * run - 1 + PROJECTS.indexOf(project));
   });
   test('the pilot has P four times and H once on each project, and F only on the public sample', () => {
     const slots = pilotSchedule(PROJECTS, true, false);

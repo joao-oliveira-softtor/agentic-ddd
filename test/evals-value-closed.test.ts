@@ -280,7 +280,7 @@ describe.skipIf(process.platform !== 'linux')('the reading', () => {
       r.number === 9 ? { ...r, block: 5 } : r,
     );
     expect(() => readDataset({ ...data, runs }, [])).toThrow(
-      'p1 S 2 is not a run of block 5',
+      'p1 S 2 says block 5',
     );
   });
   test('a missing run takes away only its comparison, and a loss is published', async () => {

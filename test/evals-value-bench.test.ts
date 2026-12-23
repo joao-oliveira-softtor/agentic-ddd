@@ -3,6 +3,7 @@ import {
   appendFile,
   copyFile,
   mkdir,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -120,6 +121,12 @@ test.skipIf(!sandboxed)(
         expect(await system('build')).not.toContain('BANNED');
         expect(await system('change')).toContain('BANNED');
       }
+      // P's finished task is checked again at the end of its stage, and when the change begins (#410).
+      const checks = await readdir(join(runFolder(folder, 2, 1), 'commands'));
+      for (const stage of ['build', 'change'])
+        expect(
+          checks.filter((c) => c.includes(stage) && c.endsWith('-again')),
+        ).not.toEqual([]);
       // Two long sessions a stage cost as Sonnet, and in P one more as Haiku.
       const [long, short] = [0.003, 0.00015];
       const cost = (n: number) => places[n]!.finished!.measuredUsd;
