@@ -88,7 +88,9 @@ describe('loadAuthoringDocs', () => {
   });
 
   test('serves the business language reference for propose_change text', () => {
-    expect(authoring.map((a) => a.path)).toContain('references/business-language.md');
+    expect(authoring.map((a) => a.path)).toContain(
+      'references/business-language.md',
+    );
   });
 
   test('reads SKILL.md and references/*.md sorted, without assets', () => {
@@ -208,7 +210,7 @@ describe('catalogue', () => {
       fullLock,
       rules: [],
       skillAccess: 'all',
-      conventions: DEFAULT_CONVENTIONS,
+      conventions: { ...DEFAULT_CONVENTIONS, textModules: ['orders'] },
     });
     const generated = await Bun.file(
       resolve(root, '.agents/skills/orders-dev/SKILL.md'),

@@ -18,16 +18,16 @@ exports[`saída sem elemento tático orders: arquivos, bloco do AGENTS.md e lock
 
 ### Conventions
 
-- Entities, methods, events, use-cases and operators are declared with \`@AgentEntity\`, \`@AgentMethod\`, \`@AgentEvent\`, \`@AgentUseCase\` and \`@Operator\` from \`@agentic-ddd/decorators\`; each business rule is an \`@Invariant({ id, text })\` with a stable ID.
-- Where to create: \`<module path>/domain\` (entities, events, ports), \`<module path>/application\` (use-cases, always with \`uses\`), \`<module path>/operators\` (operators). The module's dev skill has the exact paths.
-- Every public entity method has \`@AgentMethod\`; helper methods use \`#private\`.
+- Entities, methods, events, use-cases and operators are written in the module's \`.agentic\` file, the source of truth of the domain; each business rule is a \`rule\` with a stable ID. \`bun run agentic generate\` writes the decorated code: never write or edit their decorators, declared signatures or schemas by hand; whoever implements an item fills in only bodies, \`#private\` helpers and tests.
+- Where the code lives: \`<module path>/domain\` (entities, events, ports), \`<module path>/application\` (use-cases, always with \`uses\`), \`<module path>/operators\` (operators). The module's dev skill has the exact paths.
+- Every public entity method is declared in the \`.agentic\` file; helper methods use \`#private\`.
 - A declared body that is not implemented yet uses \`notImplemented()\` from \`@agentic-ddd/core\`.
 - Coordination: check \`bun run agentic status\` or \`next\` (waves); run each item from \`bun run agentic packet <item>\` and validate it with \`bun run agentic verify --item <item> --spec-hash <hash>\`. \`status --static\` reads test declarations without running them and never certifies \`done\`.
 - The skeleton signal only recognizes the literal \`notImplemented()\` call; an empty body counts as implemented. State is computed on demand and is not written into generated files.
 - Tests declare what they cover with \`covers([...ids], title)\` from \`@agentic-ddd/testing\`.
-- Business rule change: first write the proposal in \`changes/NNNN-<slug>/proposal.md\` (delta, acceptance criteria and a \`## Motivo\` section), implement it and run \`bun run agentic compile\`; for a change already made in the code, \`bun run agentic compile --draft-change <slug>\` generates the draft.
+- Business rule change: edit the \`.agentic\` file, run \`bun run agentic generate\` and then \`bun run agentic compile --draft-change <slug>\`, which writes \`changes/NNNN-<slug>/proposal.md\` (delta and acceptance criteria); fill in its \`## Motivo\` section, run \`bun run agentic compile\` and implement the pending items.
 - A task is only complete when \`bun run agentic verify <NNNN>\` returns \`done\` or \`needs-human\`.
-- Generated (do not edit): \`.agents/skills\`, \`.agentic/runtime\`, the skill mirrors and this block. In a module with \`text\`, change the \`.agentic\` file and run \`bun run agentic generate\`; elsewhere change the decorated code; then run \`bun run agentic compile\`. CI runs \`bun run agentic compile --check\`.
+- Generated (do not edit): \`.agents/skills\`, \`.agentic/runtime\`, the skill mirrors and this block. Change the \`.agentic\` file, run \`bun run agentic generate\` and then \`bun run agentic compile\`. CI runs \`bun run agentic compile --check\`.
 <!-- agentic-ddd:end -->"
 ,
   "files": {
@@ -400,13 +400,15 @@ Each ID below needs at least one test named with \`covers([...ids], title)\` fro
 
 ## How to extend
 
-| Artifact | Where to create | How to declare |
+This module is written in its \`.agentic\` file (\`text\` in \`agentic.config.ts\`). To extend it, edit that file, run \`bun run agentic generate\` and then \`bun run agentic compile --draft-change <slug>\`. Never write or edit the decorators, declared signatures or schemas by hand: \`generate\` writes them.
+
+| Artifact | Where \`generate\` writes it | How to declare it in the \`.agentic\` file |
 |---|---|---|
-| Entity | \`examples/orders/domain/<name>.ts\` | \`@AgentEntity({ description, states })\` + \`@Invariant({ id, text })\` on the class |
-| Entity method | in the entity class | \`@AgentMethod({ description, transition?, emits? })\`; rule guaranteed by the method: \`@Invariant\` on the method; helpers: \`#private\` |
-| Event | \`examples/orders/domain/<aggregate>.events.ts\` | \`@AgentEvent({ description, payload })\` extending \`DomainEvent\` |
-| Use-case | \`examples/orders/application/<name>.ts\` | \`@AgentUseCase({ name, description, whenToUse, input, output, uses: ['method:<Entity>.<method>'], emits? })\` |
-| Operator | \`examples/orders/operators/<name>.operator.ts\` | \`@Operator({ name, description, instructions, useCases, requiresApproval? })\` |
+| Entity | \`examples/orders/domain/<name>.ts\` | \`entity <Name> "<description>" { ... }\`, with its \`states\` and each \`rule <id> "<text>"\` inside |
+| Entity method | in the entity class | \`<name>(<param>: <type>) "<description>" { ... }\` inside the entity, with its transition, \`emits\` and \`rule\`; helpers: \`#private\`, in the code |
+| Event | \`examples/orders/domain/<aggregate>.events.ts\` | \`event <Name> of <Entity> "<description>" { <field>: <type> }\` |
+| Use-case | \`examples/orders/application/<name>.ts\` | \`usecase <name> "<description>" { ... }\`, with \`when\`, \`input\`, \`output\`, \`uses <Entity>.<method>\` and \`emits\` |
+| Operator | \`examples/orders/operators/<name>.operator.ts\` | \`operator <name> "<description>" { ... }\`, with \`instructions\`, \`can\` and \`approval\` |
 
 A declared body that is not implemented yet uses \`notImplemented()\` from \`@agentic-ddd/core\`.
 

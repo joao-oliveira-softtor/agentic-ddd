@@ -35,6 +35,7 @@ export default defineConfig({
       './test/runtime-mcp.test.ts',
       './test/skills-example.test.ts',
       './test/skills-install.test.ts',
+      './test/text-module.test.ts',
     ],
   },
 });

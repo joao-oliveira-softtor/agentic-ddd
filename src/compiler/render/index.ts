@@ -2,7 +2,7 @@ import { DEFAULT_CONVENTIONS, type ResolvedConventions } from '../conventions';
 import { compareStrings } from '../canonical';
 import { irHash, type IR } from '../ir';
 import type { LockChange } from '../lock';
-import type { Rule } from '../rules';
+import type { Rule, TextModules } from '../rules';
 import { renderAgentsBlock } from './agents-md';
 import { renderDevSkill } from './dev-skill';
 import { renderRuntimeSkill } from './runtime-skill';
@@ -35,7 +35,7 @@ export interface RenderOptions {
   readonly changesDir?: string;
   readonly rules?: readonly Rule[];
   readonly conventions?: ResolvedConventions;
-  readonly textModules?: boolean;
+  readonly textModules?: TextModules;
 }
 
 export function renderAll(

@@ -87,6 +87,7 @@ const custom: ResolvedConventions = {
   ...DEFAULT_CONVENTIONS,
   layers: { domain: 'core', application: 'app', operators: 'ops' },
   suffixes: { events: '.evt.ts', operator: '.op.ts' },
+  textModules: ['orders'],
 };
 const generated = renderAll(repoLock.ir, DEFAULT_OUT, {
   conventions: custom,
