@@ -265,8 +265,7 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
         ...lists(rest.filter((r) => r !== s)).map((l) => [s, ...l]),
       ]);
     const methods = lists(states).map(
-      (from, i) =>
-        `  m${i}() "Moves." {\n    ${from.join(' | ')} -> a\n  }\n`,
+      (from, i) => `  m${i}() "Moves." {\n    ${from.join(' | ')} -> a\n  }\n`,
     );
     expect(methods).toHaveLength(64);
     const source = `module shop\n\nentity Door "A door." {\n  states ${states.join(' | ')}\n\n${methods.join('\n')}}\n`;
