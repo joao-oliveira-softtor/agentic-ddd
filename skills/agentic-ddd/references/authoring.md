@@ -11,7 +11,7 @@ This is the main path, for a module that declares `text` in `agentic.config.ts`.
 3. Run `bun run agentic compile --draft-change <slug>`, fill in the `## Motivo` and review the criteria of the draft, then run `bun run agentic compile`.
 4. Hand each item to the executor, who fills in bodies and tests, and verify it.
 
-The rest of this file names the decorators. In a text module, read them as what `generate` writes, not as something to type; only an adapter, which the text cannot declare, is still written in code (see "Adapters").
+The rest of this file names the decorators. In a text module, read them as what `generate` writes, not as something to type; only an adapter, which the text cannot declare, is still written in code (see "Adapters"). The text also has no rule on a use-case or on a value object, and no operator `limits` or `model`: a module that needs one cannot be a text module yet.
 
 ## With decorators (module without `text`)
 
@@ -63,7 +63,7 @@ So that `verify` can run a rule's covering tests alone (the mutant check, warnin
 
 A value object (defined by its values, with no identity of its own) uses `@AgentValueObject({ description })` on a class that extends `ValueObject` from `@agentic-ddd/core`. It becomes the item `valueobject:<Name>` of the `domain` layer.
 
-- It accepts `@Invariant` on the class (`invariant:<Name>/<id>`); on a method it is an error.
+- It accepts `@Invariant` on the class (`invariant:<Name>/<id>`); on a method it is an error. Only in a module without `text`: in a text module it fails with `lang.drift`, so put the rule in the entity or method that guarantees it.
 - Obligations: the `valueobject:<Name>` itself and each invariant, covered by `covers([...])` in the tests.
 - Skeleton: the literal call `notImplemented()` in any body of the class (constructor, `#private` or method).
 - Do not instantiate a skeleton value object at module top level (e.g. `static ZERO = new Dinheiro(...)`): `compile` imports the file and throws.
@@ -100,6 +100,8 @@ export class Matricula extends AggregateRoot<string> {}
 ```
 
 ## Invariant on a use-case
+
+Only in a module without `text`: the text has no use-case rule, and one written by hand fails with `lang.drift`.
 
 `@Invariant({ id, text })` also works on `@AgentUseCase`, for a rule that crosses aggregates (such as "active student"). The id is `invariant:<use-case>/<id>` (`matricular_aluno/aluno-ativo`), with `on: null`, and it is an obligation of the use-case item: cover it with `covers([...])` in its test.
 
