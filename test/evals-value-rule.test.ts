@@ -17,12 +17,15 @@ import {
   compare,
   firstAnswer,
   firstNote,
+  moneyAnswer,
+  qualityAnswer,
+  qualityNote,
   VALUE_READING,
 } from '../scripts/evals/value-rule';
 
 /**
- * The table of the reading rule (#381), checked before the reader changes: against its own cases, against the
- * conditions written apart, and against the rule of R06. Points are in percent.
+ * The table of the reading rule (#381), checked against its own cases, the conditions written apart, the rule of
+ * R06 and the reader. Points are in percent.
  */
 const TABLE = new URL(
   '../docs/superpowers/validation/2026-12-22-value-measurement/rule.md',
@@ -275,17 +278,33 @@ function noteProblems(
 }
 
 /** The rule of the reader itself, in points. */
-function readerSays({ F, O }: Campaign) {
+function readerSays(question: Question, { F, O }: Campaign) {
   const points = (runs: readonly number[]) => runs.map((x) => 2 * x);
   const pairs = F.final.map((runs, p) => ({
     f: points(runs),
     other: points(O.final[p]!),
   }));
   const comparison = compare(pairs, 1);
-  const said = firstAnswer(comparison);
-  const { outcome, detail } = said;
-  const answer = detail ? `${outcome}/${detail}` : outcome;
-  return [answer, firstNote(said, comparison) ?? undefined];
+  const bill = (team: Campaign['F']) => ({
+    total: team.cost,
+    inPart: team.cut === true,
+    finished: finished(team),
+  });
+  const [said, note] = match(question)
+    .with('first', () => {
+      const one = firstAnswer(comparison);
+      return [one, firstNote(one, comparison)] as const;
+    })
+    .with('quality', () => {
+      const one = qualityAnswer(comparison);
+      return [one, qualityNote(one, comparison)] as const;
+    })
+    .with('money', () => {
+      const one = moneyAnswer(bill(F), bill(O), comparison);
+      return [one, null] as const;
+    })
+    .exhaustive();
+  return [nameOf(said), note ?? undefined];
 }
 
 /** Everything wrong with one campaign, in the three questions. */
@@ -302,8 +321,10 @@ function problemsIn(c: Campaign, floor?: number) {
         ? []
         : [`${question}: the numbers deny ${answer}`]),
       ...noteProblems(question, answer, noteOf(question, answer, c), c),
-      ...(question !== 'first' ||
-      Bun.deepEquals(readerSays(c), [answer, noteOf(question, answer, c)])
+      ...(Bun.deepEquals(readerSays(question, c), [
+        answer,
+        noteOf(question, answer, c),
+      ])
         ? []
         : [`${question}: the reader does not say ${answer}`]),
     ];
@@ -431,6 +452,7 @@ test('every count of finished systems, at five prices', () => {
       const [answer, ...others] = holding('money', campaign);
       expect(others).toEqual([]);
       expect(askR06('money', campaign)).toBe(inR06(answer!));
+      expect(readerSays('money', campaign)[0]).toBe(answer!);
       expect(words('money', answer!, campaign)).toBe(true);
       seen[inR06(answer!)] = (seen[inR06(answer!)] ?? 0) + 1;
     }
@@ -498,29 +520,49 @@ test('a broken table is noticed', () => {
   expect(left('| 59 / 59 |', '| 58 / 58 |')).toHaveLength(1);
 });
 
-/** The reader, question by question; F against S still has the old rule (#384). */
-const READ = ['first'] as const;
+const nameOf = ({
+  outcome,
+  detail,
+  reasons = [],
+}: {
+  outcome: string;
+  detail: string | null;
+  reasons?: readonly string[];
+}) =>
+  reasons.length
+    ? `${outcome}: ${reasons.join(', ')}`
+    : [outcome, detail].filter(Boolean).join('/');
+/** The words of the table; the ones of several reasons go together. */
+const answerWords = (question: Question, answer: string) => {
+  const words = (name: string) =>
+    RULE.answers[question].find((a) => a.answer === name)!.words;
+  const [, reasons] = answer.split('no-claim: ');
+  if (!reasons) return words(answer);
+  const each = reasons.split(', ').map((r) => words(`no-claim: ${r}`));
+  return `no claim: ${each.map((w) => w.slice('no claim: '.length)).join('; ')}`;
+};
 const wordsOf = (question: Question, answer: string, note?: string) =>
-  RULE.answers[question].find((a) => a.answer === answer)!.words +
+  answerWords(question, answer) +
   (RULE.notes.find((n) => n.question === question && n.note === note)?.words ??
     '');
 
-test.each(RULE.cases.filter((c) => c.first))('the reader on $id', (c) => {
+test.each(RULE.cases)('the reader on $id', (c) => {
   const { official, withoutFindings } = readValue(inputOf(c));
   for (const reading of [official, withoutFindings])
-    for (const question of READ) {
-      const { outcome, detail, text } = reading[question];
-      expect([outcome, detail].filter(Boolean).join('/')).toBe(c[question]!);
-      expect(text).toContain(`): ${wordsOf(question, c[question]!, c.note)}. `);
-      expect<string | null>(reading[question].note).toBe(c.note ?? null);
+    for (const question of QUESTIONS) {
+      if (!c[question]) continue;
+      expect(nameOf(reading[question])).toBe(c[question]);
+      expect(reading[question].text).toContain(
+        `): ${wordsOf(question, c[question], c.note)}. `,
+      );
+      if (question !== 'money')
+        expect<string | null>(reading[question].note).toBe(c.note ?? null);
     }
 });
 
 test('the numbers of the page are the ones of the code', () => {
   const inCode: Record<string, unknown> = VALUE_READING;
   expect(inCode.signed).toBe(false);
-  // The floor of finished systems comes with #384.
   for (const { name, value } of RULE.numbers)
-    if (name !== 'finishedInProject')
-      expect([name, inCode[name]]).toEqual([name, value]);
+    expect([name, inCode[name]]).toEqual([name, value]);
 });

@@ -10,12 +10,13 @@ export const VALUE_READING = {
   runsPerArm: 5,
   /** Of the 1,024 swaps: at most this many may give a team as many duels as it has. */
   swapsToWin: 51,
-  /** Of the 50 duels: only for the second sentence, until #384. */
-  duelsNeeded: 37,
-  costCeilingPercent: 80,
   marginPoints: 10,
   /** P averaging above this in a project leaves little room for the margin. */
   ceilingPoints: 85,
+  /** Of the cost of S: F costs at most this to be cheaper. */
+  costCeilingPercent: 80,
+  /** Systems that F finishes in each project, at least, to be cheaper. */
+  finishedInProject: 4,
   sonnetShareGapPoints: 15,
   /** At most this at the end: a dead run. It is what the design accepts for an empty system. */
   deadPercent: 10,
@@ -82,6 +83,7 @@ export function compare(pairs: readonly Pair[], point: number) {
     largeGain: gain >= marginPoints * inProject * pairs.length,
     largeLoss: gain <= -marginPoints * inProject * pairs.length,
     belowInOne: gains.some((g) => g < 0),
+    farBelowInOne: gains.some((g) => g <= -marginPoints * inProject),
     otherAboveCeiling: pairs.some(
       ({ other }) => sum(other) > ceilingPoints * inProject,
     ),
@@ -134,3 +136,100 @@ export type Note = 'gain' | 'loss' | null;
 /** A gain not shown has its own answers here, and `harms` says the loss. */
 export const firstNote = (first: First, c: Comparison | null): Note =>
   c?.largeLoss && first.outcome !== 'harms' ? 'loss' : null;
+
+export type Quality =
+  | {
+      outcome: 'better' | 'slightly-better' | 'worse' | 'no-difference-shown';
+      detail: null;
+    }
+  | {
+      outcome: 'inconclusive';
+      detail: 'missing-run' | 'few-runs' | 'projects-disagree';
+    };
+/** The table of the question about quality, F against S. */
+export function qualityAnswer(c: Comparison | null): Quality {
+  if (!c) return inconclusive('missing-run');
+  if (isBetter(c))
+    return c.otherWinsAhead ? inconclusive('few-runs') : answer('better');
+  if (c.fWins && c.largeGain) return inconclusive('projects-disagree');
+  if (c.fWins && c.gain > 0) return answer('slightly-better');
+  return answer(isWorse(c) ? 'worse' : 'no-difference-shown');
+}
+/** Every other answer comes with a gain, says a loss, or has a run missing. */
+export function qualityNote(quality: Quality, c: Comparison | null): Note {
+  if (!c || quality.outcome !== 'no-difference-shown') return null;
+  if (c.largeLoss) return 'loss';
+  return c.largeGain ? 'gain' : null;
+}
+
+/** What a team spent and finished. */
+export interface Bill {
+  /** Of the ten runs, in whole billionths of a dollar. */
+  total: number;
+  /** The real cost is `total` or more. */
+  inPart: boolean;
+  /** Finished systems, by project. */
+  finished: readonly number[];
+}
+/** The conditions that stop "cheaper", in the order of the table. */
+export type Reason =
+  'cost-above' | 'fewer-finished' | 'below-floor' | 'far-below';
+export type Money =
+  | {
+      outcome:
+        | 'cheaper'
+        | 'no-saving'
+        | 'nothing-finished'
+        | 'only-F-finished'
+        | 'only-S-finished';
+      detail: null;
+      reasons: readonly [];
+    }
+  | {
+      outcome: 'no-claim';
+      detail: 'missing-run' | 'cost-not-measured' | 'cost-in-part';
+      reasons: readonly [];
+    }
+  | { outcome: 'no-claim'; detail: null; reasons: readonly Reason[] };
+
+const noClaim = (
+  detail: 'missing-run' | 'cost-not-measured' | 'cost-in-part',
+): Money => ({ outcome: 'no-claim', detail, reasons: [] });
+const about = (outcome: Exclude<Money['outcome'], 'no-claim'>): Money => ({
+  outcome,
+  detail: null,
+  reasons: [],
+});
+
+/** One of the teams, or both, finished nothing. */
+function unfinished(byF: number, byS: number): Money | null {
+  if (!byF && !byS) return about('nothing-finished');
+  if (!byS) return about('only-F-finished');
+  return byF ? null : about('only-S-finished');
+}
+/** A cost of S known only in part may be more than the one of F. */
+const savesNothing = (f: Bill, s: Bill) =>
+  !s.inPart && f.total >= s.total && sum(f.finished) <= sum(s.finished);
+function reasonsAgainst(f: Bill, s: Bill, c: Comparison): Reason[] {
+  const { costCeilingPercent, finishedInProject } = VALUE_READING;
+  const all: [Reason, boolean][] = [
+    ['cost-above', 100 * f.total > costCeilingPercent * s.total],
+    ['fewer-finished', sum(f.finished) < sum(s.finished)],
+    ['below-floor', f.finished.some((n) => n < finishedInProject)],
+    ['far-below', c.farBelowInOne],
+  ];
+  return all.filter(([, holds]) => holds).map(([reason]) => reason);
+}
+/** The table of the question about money: arithmetic on what these runs did. */
+export function moneyAnswer(f: Bill, s: Bill, c: Comparison | null): Money {
+  if (!c) return noClaim('missing-run');
+  if (!f.total || !s.total) return noClaim('cost-not-measured');
+  if (savesNothing(f, s)) return about('no-saving');
+  const none = unfinished(sum(f.finished), sum(s.finished));
+  if (none) return none;
+  if (f.inPart) return noClaim('cost-in-part');
+  const reasons = reasonsAgainst(f, s, c);
+  return reasons.length
+    ? { outcome: 'no-claim', detail: null, reasons }
+    : about('cheaper');
+}
