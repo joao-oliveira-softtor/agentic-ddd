@@ -2053,19 +2053,45 @@ describe('generateModule, the data of an entity', () => {
     expect(after.get(CART)).not.toContain('readonly state');
   });
 
-  test('a state typed by hand is left alone, and said', () => {
-    const code = codeOfText(TEXT);
-    const files = change(
-      code.files,
-      "state: 'open' | 'closed';",
-      'state: CartStatus;',
+  test('the only state of an entity is renamed', () => {
+    const text = SHOP_MONEY.replace(
+      '  states active\n',
+      `  states active\n${DATA}`,
     );
+    const { after } = settle(
+      codeOfText(text),
+      text.replace('states active', 'states idle'),
+    );
+    expect(after.get('shop/domain/line.ts')).toContain(
+      "readonly state: 'idle';",
+    );
+  });
+
+  test.each([
+    ['an alias', 'state: CartStatus;', 'the text cannot say `CartStatus`'],
+    [
+      'a name and an alias',
+      "state: 'open' | Closed;",
+      "the text cannot say `'open' | Closed`",
+    ],
+    ['nothing', 'state;', 'it has no type'],
+  ])('a state typed by hand as %s is left alone, and said', (_, line, why) => {
+    const code = codeOfText(TEXT);
+    const files = change(code.files, "state: 'open' | 'closed';", line);
     expect(untracked(code, TEXT, files)).toEqual({
       drift: [],
       warnings: [
-        'field state of entity Cart is not compared with the text: the text cannot say `CartStatus`; check it by hand',
+        `field state of entity Cart is not compared with the text: ${why}; check it by hand`,
       ],
     });
+  });
+
+  test('a class its file no longer declares is left alone, with data or without', () => {
+    const files = new Map(codeOfText(SHOP_MONEY).files).set(CART, '');
+    for (const text of [TEXT, SHOP_MONEY])
+      expect(
+        driftOf(codeOfText(SHOP_MONEY), text, files),
+      ).not.toContain('entity:Cart data');
   });
 
   test('data added to a class with no written code gives it the whole shape', () => {

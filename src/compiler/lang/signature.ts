@@ -169,16 +169,16 @@ function quoted(t: ts.TypeNode | undefined): string[] | undefined {
   return names.length > 0 && names.length === all.length ? names : undefined;
 }
 
-/** The current state against the declared ones, in any order. */
-function followState(have: Named, want: readonly string[]): Pair | undefined {
-  const mine = quoted(have.type);
-  if (!mine) return undefined;
+/** The current state against the declared ones, in any order; undefined when either is another type. */
+function followState(have: Named, type: ts.TypeNode): Pair | undefined {
+  const [mine, want] = [quoted(have.type), quoted(type)];
+  if (!mine || !want) return undefined;
   const same = JSON.stringify(mine.sort()) === JSON.stringify([...want].sort());
-  const type = have.type!;
+  const at = have.type!;
   const text = want.map(literal).join(' | ');
   return {
     ...NOTHING,
-    edits: same ? [] : [{ start: type.getStart(), end: type.end, text }],
+    edits: same ? [] : [{ start: at.getStart(), end: at.end, text }],
   };
 }
 
@@ -188,8 +188,7 @@ function follow(
   want: Named,
   classes: ReadonlySet<string>,
 ): Pair {
-  const states = quoted(want.type);
-  const state = states && followState(have, states);
+  const state = followState(have, want.type!);
   if (state) return state;
   const typed = retype(have.type, want.type!.getText(), classes);
   if (!typed) {
