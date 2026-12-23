@@ -16,6 +16,7 @@ import {
   writeJson,
 } from './value-evidence';
 import type { Prompts } from './value-prompts';
+import { parseRules } from './value-judge';
 import { VALUE_READING } from './value-reading';
 import { runProject } from './value-runner';
 import {
@@ -110,7 +111,10 @@ export function scheduleOf(config: CampaignConfig): Slot[] {
     : campaignSchedule(names, parseOrder(config.order));
 }
 /** Where the documents and the cases of a project are. */
-export function projectFolder({ config, place }: Opened, name: string) {
+export function projectFolder(
+  { config, place }: Pick<Opened, 'config' | 'place'>,
+  name: string,
+) {
   if (name === SAMPLE_PROJECT)
     return join(place.repository, 'evals/value-sample');
   const { version } = config.projects.find((p) => p.name === name)!;
@@ -179,6 +183,19 @@ const benchFiles = async (source: PreparedSource, starters: string) =>
   ]);
 const campaignPath = (folder: string) => join(folder, 'campaign.json');
 
+/** After the campaign opens, nothing here can be corrected. The error of a sealed file would show a part of it. */
+async function unreadable(config: CampaignConfig, place: CampaignPlace) {
+  const why: string[] = [];
+  for (const name of new Set(scheduleOf(config).map((s) => s.project)))
+    try {
+      const folder = projectFolder({ config, place }, name);
+      await loadDocuments(folder);
+      parseRules(await readJson(join(folder, 'cases.json')));
+    } catch {
+      why.push(`the documents or the cases of ${name} cannot be read`);
+    }
+  return why;
+}
 /** Prepares a campaign in a new folder. Nothing is paid for here. */
 export async function openCampaign(
   folder: string,
@@ -188,10 +205,10 @@ export async function openCampaign(
   readingSigned?: boolean,
 ) {
   const config = campaignConfig.parse(value);
-  scheduleOf(config);
   refuse([
     ...notAllowed(config, readingSigned),
     ...(await notAsFixed(config, where, means)),
+    ...(await unreadable(config, where)),
   ]);
   for (const name of [folder, where.work]) await mkdir(name, { mode: 0o700 });
   process.env.TMPDIR = where.work;

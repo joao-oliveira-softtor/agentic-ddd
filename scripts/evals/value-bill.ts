@@ -50,7 +50,7 @@ export interface Bill {
 }
 const readLog = async (path: string) => (await readIfThere(path)) ?? '';
 /** The JSON lines of a file; one cut in the middle is left out. */
-function* linesOf(text: string): Generator<Record<string, unknown>> {
+export function* linesOf(text: string): Generator<Record<string, unknown>> {
   for (const line of text.split('\n'))
     try {
       const value = object(JSON.parse(line));

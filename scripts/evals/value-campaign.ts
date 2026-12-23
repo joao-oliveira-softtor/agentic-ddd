@@ -13,7 +13,7 @@ import {
 } from './value-evidence';
 import { runRecord } from './value-record';
 import type { RunResult } from './value-runner';
-import type { Slot } from './value-schedule';
+import { SAMPLE_PROJECT, type Slot } from './value-schedule';
 
 /**
  * The driver of the pilot and of the campaign (#397): one run at a time, in the order of the schedule. The
@@ -75,6 +75,16 @@ const journalEvent = z.discriminatedUnion('event', [
   /** No run after this. */
   z.strictObject({ event: z.literal('ended'), at, reason: z.string().min(1) }),
   z.strictObject({ event: z.literal('judged'), at, files: z.string() }),
+  /** The operator saw what the practice shows; without this, no sealed project is paid for. */
+  z.strictObject({ event: z.literal('practice'), at }),
+  /** These files of the runs have the token of that moment, which the owner has to revoke. */
+  z.strictObject({
+    event: z.literal('exposed'),
+    at,
+    files: z.array(z.string()),
+  }),
+  /** The first reading of a campaign, and the hash of the findings it used: no other can be used after it. */
+  z.strictObject({ event: z.literal('read'), at, findings: z.string() }),
 ]);
 export type JournalEvent = z.infer<typeof journalEvent>;
 type Lost = Extract<JournalEvent, { event: 'lost' }>;
@@ -117,9 +127,12 @@ export interface State {
   unanswered?: Place;
   ended?: string;
   judged?: string;
+  findings?: string;
+  exposed: string[];
+  practiceSeen: boolean;
 }
 /** A run that never began a session cost nothing, and a stop of ours is not a failure. */
-const isLoss = ({ cause, sessions }: Lost) =>
+export const isLoss = ({ cause, sessions }: Lost) =>
   sessions > 0 && !cause.startsWith('budget');
 export const lossesOf = (state: State, arm: Slot['arm']) =>
   state.places
@@ -145,6 +158,8 @@ export function stateOf(
     lossesPerArm: 0,
     countedUsd: 0,
     measuredUsd: 0,
+    exposed: [],
+    practiceSeen: false,
   };
   const close = (event: Lost | Finished) => {
     const place = state.places[event.slot - 1]!;
@@ -184,6 +199,15 @@ export function stateOf(
       .with({ event: 'judged' }, (e) => {
         state.judged = e.files;
       })
+      .with({ event: 'read' }, (e) => {
+        state.findings = e.findings;
+      })
+      .with({ event: 'practice' }, () => {
+        state.practiceSeen = true;
+      })
+      .with({ event: 'exposed' }, (e) => {
+        state.exposed.push(...e.files);
+      })
       .exhaustive();
   return state;
 }
@@ -206,11 +230,16 @@ export interface Stop {
     | 'window'
     | 'lost'
     | 'missing'
+    | 'practice'
     | 'asked';
   text: string;
 }
 const nextOf = (state: State) =>
   state.places.find((p) => !p.finished && !p.missing);
+const hidesPractice = ({ places, practiceSeen }: State, next: Place) =>
+  !practiceSeen &&
+  next.slot.project !== SAMPLE_PROJECT &&
+  places.some((p) => p.slot.project === SAMPLE_PROJECT);
 /** Why the next run may not start; `null` when it may. */
 export function stopBefore(state: State): Stop | null {
   if (state.ended) return { why: 'ended', text: `Ended: ${state.ended}` };
@@ -228,6 +257,11 @@ export function stopBefore(state: State): Stop | null {
     return {
       why: 'losses',
       text: `Team ${arm} lost ${lossesOf(state, arm)} runs, more than ${state.lossesPerArm}. Ask the owner.`,
+    };
+  if (hidesPractice(state, next))
+    return {
+      why: 'practice',
+      text: 'The practice is done. Look at what `practice` shows, and conduct again.',
     };
   const dearest = Math.max(
     EXPECTED_USD[next.slot.arm],
@@ -356,7 +390,7 @@ const lostText = ({ number, missing, lost }: Place) =>
   `Run ${number} was lost: ${lost.at(-1)!.cause}. When that is over, conduct again: ${missing ? 'it was the second time, so it stays missing and the next one starts' : 'it starts again in the same place'}.`;
 
 /** The attempt that a dead driver left without an end. */
-async function settleLeft(
+export async function settleLeft(
   input: Pick<ConductInput, 'folder' | 'schedule' | 'say'>,
 ) {
   const { places } = stateOf(input.schedule, await readJournal(input.folder));

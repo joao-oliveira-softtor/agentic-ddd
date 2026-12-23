@@ -1,0 +1,18 @@
+{
+  "kind": "pilot",
+  "authorization": null,
+  "lossesPerArm": 2,
+  "frameworkCommit": "f7d24d1e2d7283091f6a0c614b772d43ef4f0392",
+  "cli": {
+    "version": "2.1.354 (Claude Code)",
+    "sha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
+  },
+  "promptsSha256": "0a08e5c12a5ef737f206215f8f88c430732fa79779eed6bf5ff80c24888505b2",
+  "pricingSha256": "e771fdab546c5883829550e81668b461ddb312983517c8b9f21867dad3457917",
+  "projects": [
+    { "name": "p1", "version": "one" },
+    { "name": "p2", "version": "one" }
+  ],
+  "practice": true,
+  "sonnetAlone": false
+}

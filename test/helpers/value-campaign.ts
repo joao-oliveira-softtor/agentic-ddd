@@ -1,4 +1,4 @@
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   conduct,
@@ -8,6 +8,7 @@ import {
   type ConductInput,
 } from '../../scripts/evals/value-campaign';
 import { writeJson } from '../../scripts/evals/value-evidence';
+import type { judgeSystem } from '../../scripts/evals/value-judge';
 import type { RunRecord } from '../../scripts/evals/value-record';
 import type { RunResult } from '../../scripts/evals/value-runner';
 import type { Slot } from '../../scripts/evals/value-schedule';
@@ -49,13 +50,21 @@ export async function fakeRun(
     appendFile(join(outDir, 'sessions.jsonl'), JSON.stringify(line) + '\n');
   for (const [i, costUsd] of costs.entries()) {
     const stage = i === costs.length - 1 ? 'change' : 'build';
-    const id = `00${i + 1}-${stage}-prepare`;
-    await bill({ id, stage, step: 'prepare', model, started: 'now' });
+    const step = i > 0 && stage === 'build' ? 'second-look' : 'prepare';
+    const id = `00${i + 1}-${stage}-${step}`;
+    await bill({
+      id,
+      stage,
+      step,
+      model,
+      started: 'now',
+      promptChars: 400,
+    });
     await beforeSession();
     await fake.before?.(i + 1);
     const session: Session = {
       stage,
-      step: 'prepare',
+      step,
       model,
       costUsd,
       durationMs: 60_000,
@@ -64,9 +73,10 @@ export async function fakeRun(
     const folder = join(outDir, 'sessions', id);
     await mkdir(folder, { recursive: true });
     await writeFile(join(folder, 'stdout.log'), fake.log ?? '');
-    await writeFile(join(folder, 'process.json'), '{"transport":"finished"}');
+    const transport = fake.cut ? 'timeout' : 'finished';
+    await writeJson(join(folder, 'process.json'), { transport });
     sessions.push(session);
-    await bill({ id, transport: 'finished', ...session });
+    await bill({ id, transport, ...session });
   }
   if (fake.outside)
     return { status: 'outside_failure', cause: fake.outside, sessions };
@@ -90,6 +100,7 @@ export interface Fake {
     runs?: (slot: Slot, number: number, attempt: number) => FakeRun,
     options?: Partial<ConductInput>,
   ): ReturnType<typeof conduct>;
+  seePractice(): Promise<void>;
   state(): Promise<ReturnType<typeof stateOf>>;
 }
 export async function fakeCampaign(
@@ -130,6 +141,15 @@ export async function fakeCampaign(
         say: (line) => said.push(line),
         ...options,
       }),
+    /** What `practice` does after it shows. */
+    seePractice: () => note(folder, { event: 'practice' }),
     state: async () => stateOf(schedule, await readJournal(folder)),
   };
 }
+
+/** A judge that believes the system, which says what it gets wrong. */
+export const fakeJudge: typeof judgeSystem = async ({ submission, rules }) => {
+  const app = await readFile(join(submission, 'src/app.ts'), 'utf8');
+  const wrong = app.trim().split(' ');
+  return Object.fromEntries(rules.map(({ id }) => [id, !wrong.includes(id)]));
+};

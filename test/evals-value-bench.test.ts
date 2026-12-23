@@ -3,6 +3,7 @@ import {
   appendFile,
   copyFile,
   mkdir,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -20,7 +21,8 @@ import {
   runFolder,
   stateOf,
 } from '../scripts/evals/value-campaign';
-import { entriesOf } from '../scripts/evals/value-evidence';
+import type { Dataset } from '../scripts/evals/value-closed';
+import { entriesOf, hashTree } from '../scripts/evals/value-evidence';
 import { main, type Tools } from '../scripts/evals/value-main';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 import { realBench, TOKEN } from './helpers/value-bench';
@@ -66,6 +68,23 @@ test.skipIf(!sandboxed)(
         },
       });
       const interrupt = () => process.emit('SIGINT', 'SIGINT');
+      // The sealed files are the signed ones, but the judge could not use them in the end.
+      const unusable = join(place.sealed, 'p1/one/cases.json');
+      const good = await readFile(unusable, 'utf8');
+      await writeFile(unusable, '{"secret": 1}');
+      const signed = await hashTree(place.sealed);
+      const refusal = await main(['open', ...open], {
+        ...tools,
+        means: async (cli, token) => ({
+          ...(await tools.means(cli, token)),
+          sealed: signed,
+        }),
+      }).catch(String);
+      expect(refusal).toContain(
+        'refused: the documents or the cases of p1 cannot be read',
+      );
+      expect(refusal).not.toContain('secret');
+      await writeFile(unusable, good);
       // Outside the repository, and in a folder of it that git ignores.
       await mkdir(join(place.repository, 'coverage'));
       for (const config of [
@@ -119,6 +138,12 @@ test.skipIf(!sandboxed)(
         expect(await system('build')).not.toContain('BANNED');
         expect(await system('change')).toContain('BANNED');
       }
+      // P's finished task is checked again at the end of its stage, and when the change begins (#410).
+      const checks = await readdir(join(runFolder(folder, 2, 1), 'commands'));
+      for (const stage of ['build', 'change'])
+        expect(
+          checks.filter((c) => c.includes(stage) && c.endsWith('-again')),
+        ).not.toEqual([]);
       // Two long sessions a stage cost as Sonnet, and in P one more as Haiku.
       const [long, short] = [0.003, 0.00015];
       const cost = (n: number) => places[n]!.finished!.measuredUsd;
@@ -129,8 +154,83 @@ test.skipIf(!sandboxed)(
         await command('allow', tools, '--reason', 'yes', '--budget-usd', '70'),
       ).toBe(0);
       expect(await state()).toMatchObject({ budgetUsd: 70, lossesPerArm: 2 });
+      expect(await state()).toMatchObject({ practiceSeen: false });
+      expect(await command('practice')).toBe(0);
+      expect(await state()).toMatchObject({ practiceSeen: true });
+      // Two sessions of F and three of P a stage; nothing but the CLI's own names.
+      expect(said.at(-1)!.match(/\| (F|P) 0\d\d-.* \| none +\|/g)).toHaveLength(
+        10,
+      );
       expect(await command('status')).toBe(0);
       expect(said.at(-1)).toContain('2. sample P 1 (block 1): finished');
+
+      // The owner stops it there, and what it left is judged and read by the real judge.
+      expect(await command('judge').catch(String)).toContain('runs to do');
+      expect(await command('end', tools, '--reason', 'enough')).toBe(0);
+      const cases = join(place.sealed, 'p1/one/cases.json');
+      const sealedCases = await readFile(cases, 'utf8');
+      const change = () => writeFile(cases, `${sealedCases} `);
+      await change();
+      expect(await command('judge').catch(String)).toContain('1 changed');
+      await writeFile(cases, sealedCases);
+      const elsewhere = { ...tools, repository: 'elsewhere' };
+      expect(await command('judge', elsewhere).catch(String)).toContain(
+        'another checkout',
+      );
+      expect(await command('judge')).toBe(0);
+      await change();
+      expect(await command('read').catch(String)).toContain('1 changed');
+      await writeFile(cases, sealedCases);
+      const out = join(folder, '../exported');
+      const env = join(runFolder(folder, 1, 1), 'env.txt');
+      await writeFile(env, TOKEN);
+      expect(
+        await command('export', tools, '--out', out).catch(String),
+      ).toContain(`the token is in:\n${env}`);
+      await rm(env);
+      // With another token in the file nobody finds the first one, so the journal remembers it.
+      expect(await command('close')).toBe(1);
+      expect(said.at(-1)).toBe(
+        `an earlier token, which must be revoked, is in ${env}`,
+      );
+      expect(await command('export', tools, '--out', out)).toBe(0);
+      expect(said.at(-1)).toBe(`2 systems in ${out}`);
+      const commands = await readFile(join(out, 'S01/commands.json'), 'utf8');
+      expect(commands).toContain('echo by claude-<model>');
+      expect(await command('read', elsewhere).catch(String)).toContain(
+        'another checkout',
+      );
+      expect(await command('read')).toBe(0);
+      const report = said.at(-1)!.replace('Written in ', '');
+      const shown = await readFile(report, 'utf8');
+      expect(shown).toContain('2. sample P 1');
+      expect(shown).toContain(
+        '## What each session of the practice started with',
+      );
+      const dataset = JSON.parse(
+        await readFile(join(folder, 'closed/dataset.json'), 'utf8'),
+      ) as Dataset;
+      const right = { R1: true, R2: true, R3: true };
+      for (const run of dataset.runs)
+        expect(run).toMatchObject({
+          build: { ...right, R4: true },
+          final: { ...right, R5: true, R6: true },
+        });
+      const closed = await command('close', tools, '--out', out);
+      expect([closed, said.at(-1)]).toEqual([
+        1,
+        `an earlier token, which must be revoked, is in ${env}`,
+      ]);
+      const dead = join(place.work, 'project-1/attempt-2/session-home-3');
+      await mkdir(dead, { recursive: true });
+      await writeFile(join(dead, 'env'), `T=${TOKEN}`);
+      expect(await command('close')).toBe(1);
+      expect(said.at(-1)!.split('\n').sort()).toEqual([
+        `an earlier token, which must be revoked, is in ${env}`,
+        `left behind: ${dead}`,
+        `the token is in ${join(dead, 'env')}`,
+      ]);
+      await rm(join(place.work, 'project-1'), { recursive: true });
 
       // Nothing that was started is left behind, and nothing tells the token.
       const left: string[] = [];

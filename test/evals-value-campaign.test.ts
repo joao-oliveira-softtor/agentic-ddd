@@ -42,7 +42,6 @@ import { main, statusText } from '../scripts/evals/value-main';
 import { PROMPTS } from '../scripts/evals/value-prompts';
 import {
   campaignSchedule,
-  inItsBlock,
   orderFrom,
   parseOrder,
   pilotSchedule,
@@ -122,9 +121,9 @@ describe('the schedule', () => {
             .filter((s) => s.project === project && s.arm === arm)
             .map((s) => s.run),
         ).toEqual([1, 2, 3, 4, 5]);
-    expect(slots.every((s) => inItsBlock(s, PROJECTS))).toBe(true);
-    expect(inItsBlock({ ...slots[0]!, block: 3 }, PROJECTS)).toBe(false);
-    expect(inItsBlock({ ...slots[0]!, project: 'p2' }, PROJECTS)).toBe(false);
+    // The reading refuses a run in another block.
+    for (const { block, project, run } of slots)
+      expect(block).toBe(2 * run - 1 + PROJECTS.indexOf(project));
   });
   test('the pilot has P four times and H once on each project, and F only on the public sample', () => {
     const slots = pilotSchedule(PROJECTS, true, false);
@@ -873,4 +872,17 @@ test('the commands refuse what they do not know', async () => {
   await expect(main(['open', '--config', 'x'])).rejects.toThrow();
   await expect(main(['conduct'])).rejects.toThrow('--campaign is missing');
   await expect(main(['order', '--seed', '12'])).rejects.toThrow();
+});
+
+test('the pilot that is written has the prompts and the prices of this repository', async () => {
+  const root = join(import.meta.dir, '../evals');
+  const config = campaignConfig.parse(
+    JSON.parse(
+      await readFile(join(root, 'campaigns/value-pilot/campaign.json'), 'utf8'),
+    ),
+  );
+  expect(config).toMatchObject({
+    promptsSha256: hashOf(PROMPTS),
+    pricingSha256: PRICES,
+  });
 });
