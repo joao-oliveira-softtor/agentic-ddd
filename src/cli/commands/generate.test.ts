@@ -239,6 +239,47 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     expect(await main(['compile', '--config', config])).toBe(0);
   }, 60_000);
 
+  // A project with no lock needs a proposal, with its reason, before --check can pass.
+  async function generateThenCheck(dir: string) {
+    const compile = (...rest: string[]) =>
+      main(['compile', '--config', join(dir, 'agentic.config.ts'), ...rest]);
+    const io = capture();
+    expect(await generate(dir)).toBe(0);
+    expect(await compile('--draft-change', 'from-text')).toBe(0);
+    const proposal = join(dir, 'changes/0001-from-text/proposal.md');
+    const draft = await readFile(proposal, 'utf8');
+    await writeFile(
+      proposal,
+      draft.replace('## Motivo\n', '## Motivo\n\nFrom the text.\n'),
+    );
+    expect(await compile()).toBe(0);
+    expect(await compile('--check')).toBe(0);
+    expect(io.err()).not.toContain('lang.drift');
+  }
+
+  test('compile --check finds no drift for any ordered list of up to four start states (#283)', async () => {
+    const states = ['a', 'b', 'c', 'd'];
+    const lists = (rest: string[]): string[][] =>
+      rest.flatMap((s) => [
+        [s],
+        ...lists(rest.filter((r) => r !== s)).map((l) => [s, ...l]),
+      ]);
+    const methods = lists(states).map(
+      (from, i) => `  m${i}() "Moves." {\n    ${from.join(' | ')} -> a\n  }\n`,
+    );
+    expect(methods).toHaveLength(64);
+    const source = `module shop\n\nentity Door "A door." {\n  states ${states.join(' | ')}\n\n${methods.join('\n')}}\n`;
+    await generateThenCheck(await project({ source }));
+  }, 60_000);
+
+  test('orders generated from its text alone passes compile --check (#283)', async () => {
+    const source = await readFile(
+      join(ROOT, 'examples/orders/orders.agentic'),
+      'utf8',
+    );
+    await generateThenCheck(await project({ name: 'orders', source }));
+  }, 60_000);
+
   async function tsFiles(dir: string): Promise<Map<string, string>> {
     const out = new Map<string, string>();
     for (const n of await readdir(join(dir, 'shop'), { recursive: true }))
