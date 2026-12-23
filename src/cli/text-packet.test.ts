@@ -111,3 +111,39 @@ test(
   },
   CLI_TEST_TIMEOUT_MS,
 );
+
+test(
+  'with an open proposal whose criterion has the old example, the packet says that the text wins',
+  async () => {
+    const { write, configPath } = await project(TEXT);
+    const log = spyOn(console, 'log').mockImplementation(() => {});
+    const error = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await main([
+        'compile',
+        '--draft-change',
+        'first',
+        '--config',
+        configPath,
+      ]);
+    } finally {
+      log.mockRestore();
+      error.mockRestore();
+    }
+    await write(
+      TEXT.replace(
+        'closed with code X9" then "it is refused"',
+        'closed with code X9" then "it is accepted with a warning"',
+      ),
+    );
+    const [before, section] = (await packet({ configPath, item })).split(
+      HEADING,
+    ) as [string, string];
+    expect(before).toContain('When: closed with code X9\nThen: it is refused');
+    expect(section).toContain('then "it is accepted with a warning"');
+    expect(section).toContain(
+      'Where an acceptance criterion differs from this text, the text is right.',
+    );
+  },
+  CLI_TEST_TIMEOUT_MS,
+);

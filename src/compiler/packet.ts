@@ -89,7 +89,7 @@ export function renderPacket(
       : [
           '## Business text',
           '',
-          'The item as its `.agentic` file says it now, with the `value` types it cites; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks.',
+          'The item as its `.agentic` file says it now, with the `value` types it cites; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.',
           '',
           '```text',
           text,
