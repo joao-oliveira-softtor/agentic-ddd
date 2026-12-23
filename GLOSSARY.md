@@ -1,11 +1,11 @@
 # agentic-ddd
 
-A framework where business rules are declared as decorated TypeScript and compiled into deterministic specifications that humans and AI agents implement and verify.
+A framework where business rules are declared in the business language (`.agentic` files) and compiled into deterministic specifications that humans and AI agents implement and verify.
 
 ## Specification
 
 **Spec repository**:
-A decorated repository whose declarations are the source of truth, even if its bodies are never implemented there.
+A repository whose `.agentic` files are the source of truth (the decorated code, in a module without `text`), even if its bodies are never implemented there.
 _Avoid_: Contract repo, model repo
 
 **Proposal**:

@@ -1,5 +1,9 @@
 @AGENTS.md
 
+## Fonte de verdade do domínio
+
+A fonte de verdade do domínio é o `.agentic`. Não escreva nem edite código decorado à mão. O fluxo é `.agentic` -> gerar/compilar -> Haiku executa -> verificar. A autoria por decorators no NestJS é um produto apartado e fica fora deste trabalho.
+
 ## Agent skills
 
 ### Issue tracker

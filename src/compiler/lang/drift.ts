@@ -17,7 +17,7 @@ export function textDrift(codeIR: IR, textIR: IR, module: string): DiffItem[] {
   );
 }
 
-/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code (value fields and method parameters included, which the IR does not carry); `texts` is the Delta read from each text that checked, and `written` the declarations of all of them, as written. */
+/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code (what the IR does not carry included); `texts` is the Delta read from each text that checked, `written` the declarations of all of them, as written, `warnings` what was not compared. */
 export async function langErrors(
   root: string,
   modules: readonly ModuleConfig[],
@@ -27,10 +27,12 @@ export async function langErrors(
   readonly errors: CompileError[];
   readonly texts: ReadonlyMap<string, Delta>;
   readonly written: Written;
+  readonly warnings: string[];
 }> {
   const errors: CompileError[] = [];
   const texts = new Map<string, Delta>();
   const written = new Map<string, string>();
+  const warnings: string[] = [];
   for (const module of modules) {
     if (module.text === undefined) continue;
     const file = posix.join(module.path, module.text);
@@ -46,15 +48,17 @@ export async function langErrors(
     }
     texts.set(module.name, text.delta);
     for (const [id, source] of text.written) written.set(id, source);
+    const untracked = untrackedDrift({
+      module,
+      text,
+      codeIR,
+      files: await moduleFiles(root, module.path),
+      conventions,
+    });
+    warnings.push(...untracked.warnings);
     const drift = [
       ...textDrift(codeIR, text.ir, module.name).map((d) => `${d.kind} ${d.id}`),
-      ...untrackedDrift({
-        module,
-        text,
-        codeIR,
-        files: await moduleFiles(root, module.path),
-        conventions,
-      }).map((label) => `modified ${label}`),
+      ...untracked.drift.map((label) => `modified ${label}`),
     ];
     if (drift.length > 0)
       errors.push({
@@ -67,5 +71,5 @@ export async function langErrors(
         source: file,
       });
   }
-  return { errors, texts, written };
+  return { errors, texts, written, warnings };
 }

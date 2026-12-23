@@ -1,58 +1,69 @@
-import { posix } from 'node:path';
 import ts from 'typescript';
 import { parseType } from '../delta/schema';
-import { bindingNames, declaredNames } from '../delta/splice';
 
 /**
- * What the IR does not carry, read and rewritten in the code: the fields of a value, the parameters
- * and the return type of a method. Everything the text cannot say (default values, destructuring,
- * JSDoc, `async`, `readonly`) stays when it can, and is listed in `lost` when it cannot.
+ * The fields of a value, the parameters and the return type of a method are not in the IR: they are
+ * read in the code, and only in the shape `generate` itself writes. Any other shape is written by
+ * hand: it is neither compared nor touched, and `skipped` says why.
  */
-export interface Change {
-  readonly file: string;
-  readonly content: string;
-  /** The code written, to find the imports it needs. */
-  readonly written: string;
-  /** Hand-written code the change drops. */
+export interface Followed {
+  readonly part: 'fields' | 'static' | 'parameters' | 'return';
+  /** What the code needs to say what the text says. */
+  readonly edits: readonly Edit[];
+  /** Code the edits drop that the text could not say. */
   readonly lost: readonly string[];
   /** Dropped parameters the body still uses. */
   readonly orphans: readonly string[];
+  readonly skipped: readonly Skipped[];
 }
 
-export type Files = ReadonlyMap<string, string>;
+export interface Skipped {
+  readonly what: string;
+  readonly why: string;
+}
 
-// --- Comparing code ---
+interface Edit {
+  readonly start: number;
+  readonly end: number;
+  readonly text: string;
+}
 
-const CLOSERS = new Set([')', '}', ']']);
+const followed = (
+  part: Followed['part'],
+  found: Partial<Omit<Followed, 'part'>>,
+): Followed => ({ part, edits: [], lost: [], orphans: [], skipped: [], ...found });
 
-/** The tokens of a region: layout, quotes, semicolons and trailing commas (what prettier changes) are not part of them. */
-function tokens(text: string): string[] {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    true,
-    ts.LanguageVariant.Standard,
-    text,
-  );
-  const out: string[] = [];
-  for (
-    let k = scanner.scan();
-    k !== ts.SyntaxKind.EndOfFileToken;
-    k = scanner.scan()
-  )
-    out.push(
-      k === ts.SyntaxKind.StringLiteral
-        ? JSON.stringify(scanner.getTokenValue())
-        : scanner.getTokenText(),
+/** `offset` is where `source` starts in the file the edits point at. */
+export function edited(
+  source: string,
+  edits: readonly Edit[],
+  offset = 0,
+): string {
+  const eol = source.includes('\r\n') ? '\r\n' : '\n';
+  return [...edits]
+    .sort((a, b) => b.start - a.start)
+    .reduce(
+      (out, e) =>
+        out.slice(0, e.start - offset) +
+        e.text.replace(/\r?\n/g, eol) +
+        out.slice(e.end - offset),
+      source,
     );
-  return out.filter(
-    (t, i) => t !== ';' && (t !== ',' || !CLOSERS.has(out[i + 1] ?? '')),
-  );
 }
-
-export const sameCode = (a: string, b: string): boolean =>
-  tokens(a).join(' ') === tokens(b).join(' ');
 
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+const parse = (content: string): ts.SourceFile =>
+  ts.createSourceFile('s.ts', content, ts.ScriptTarget.Latest, true);
+
+const classOf = (
+  file: ts.SourceFile,
+  name: string,
+): ts.ClassDeclaration | undefined =>
+  file.statements.find(
+    (st): st is ts.ClassDeclaration =>
+      ts.isClassDeclaration(st) && st.name?.text === name,
+  );
 
 // --- Names ---
 
@@ -86,438 +97,349 @@ export const identifiersOf = (
   return out;
 };
 
-// --- Finding and editing ---
+// --- Types ---
 
-/** The last files read: every part of every method of a class asks for the same two. */
-const parsed = new Map<string, ts.SourceFile>();
-
-function parse(content: string): ts.SourceFile {
-  const known = parsed.get(content);
-  if (known) return known;
-  if (parsed.size > 8) parsed.clear();
-  const file = ts.createSourceFile('s.ts', content, ts.ScriptTarget.Latest, true);
-  parsed.set(content, file);
-  return file;
+/** The type as the text writes it: a list is `T[]`, whatever the code calls it. */
+function plain(t: ts.TypeNode): string {
+  if (ts.isTypeOperatorNode(t) && t.operator === ts.SyntaxKind.ReadonlyKeyword)
+    return plain(t.type);
+  if (ts.isArrayTypeNode(t)) return `${plain(t.elementType)}[]`;
+  if (ts.isTypeReferenceNode(t) && t.typeArguments?.length === 1)
+    if (['Array', 'ReadonlyArray'].includes(t.typeName.getText()))
+      return `${plain(t.typeArguments[0]!)}[]`;
+  return t.getText();
 }
 
-const classOf = (
-  file: ts.SourceFile,
-  name: string,
-): ts.ClassDeclaration | undefined =>
-  file.statements.find(
-    (st): st is ts.ClassDeclaration =>
-      ts.isClassDeclaration(st) && st.name?.text === name,
-  );
-
-/** The method as declared; with overloads, the last one, which has the body. */
-const methodOf = (
-  content: string,
-  cls: string,
-  name: string,
-): ts.MethodDeclaration | undefined =>
-  classOf(parse(content), cls)?.members.findLast(
-    (m): m is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(m) && m.name.getText() === name,
-  );
-
-interface Edit {
-  readonly start: number;
-  readonly end: number;
-  readonly text: string;
+/** A primitive or a class of the domain, or a list of them: the types the text has a word for. */
+function hasWord(text: string, classes: ReadonlySet<string>): boolean {
+  const leaf = text.replace(/(\[\])+$/, '');
+  if (leaf === 'void') return true;
+  return parseType(leaf)?.kind === 'ref'
+    ? classes.has(leaf)
+    : parseType(leaf) !== null;
 }
 
-function change(
-  files: Files,
-  file: string,
-  edits: readonly Edit[],
-  lost: readonly string[] = [],
-  orphans: readonly string[] = [],
-): Change {
-  const source = files.get(file)!;
-  const eol = source.includes('\r\n') ? '\r\n' : '\n';
-  const content = [...edits]
-    .sort((a, b) => b.start - a.start)
-    .reduce(
-      (out, e) =>
-        out.slice(0, e.start) +
-        e.text.replace(/\r?\n/g, eol) +
-        out.slice(e.end),
-      source,
-    );
-  const written = edits.map((e) => e.text).join('\n');
-  return { file, content, written, lost, orphans };
+type Typed = { edits: Edit[]; lost: string[]; nullable: boolean };
+
+/** What `have` needs to be the type `want` of the text; undefined when the text has no word for it. */
+function retype(
+  have: ts.TypeNode | undefined,
+  want: string,
+  classes: ReadonlySet<string>,
+): Typed | undefined {
+  if (!have) return undefined;
+  // `null` and `undefined` are the code's, and stay
+  const all = ts.isUnionTypeNode(have) ? [...have.types] : [have];
+  const some = all.filter((t) => !['null', 'undefined'].includes(t.getText()));
+  const type = some.length === 1 ? some[0]! : have;
+  const nullable = some.length < all.length;
+  if (!hasWord(plain(type), classes)) return undefined;
+  if (plain(type) === want) return { edits: [], lost: [], nullable };
+  // nothing is returned, so nothing may be missing
+  const at = want === 'void' ? have : type;
+  return {
+    edits: [{ start: at.getStart(), end: at.end, text: want }],
+    lost: at.getText() === plain(type) ? [] : [flat(at.getText())],
+    nullable,
+  };
 }
 
-const typeText = (t: ts.TypeNode | undefined): string => t?.getText() ?? '';
+type Named = ts.PropertySignature | ts.ParameterDeclaration;
 
-/** A type outside the grammar of the text (`string | null`) can only have been written by hand. */
-const byHand = (t: ts.TypeNode | undefined): boolean =>
-  t !== undefined && typeText(t) !== 'void' && !parseType(typeText(t));
+const noWord = (what: string, type: ts.TypeNode | undefined): Skipped => ({
+  what,
+  why: type
+    ? `the text cannot say \`${flat(type.getText())}\``
+    : 'it has no type',
+});
 
-// --- Methods: static, parameters, return type ---
+type Pair = { edits: Edit[]; lost: string[]; skipped: Skipped[] };
+const NOTHING: Pair = { edits: [], lost: [], skipped: [] };
 
-type MethodRule = (
-  have: ts.MethodDeclaration,
-  want: ts.MethodDeclaration,
-) => { edits: Edit[]; lost?: string[]; orphans?: string[] } | undefined;
+/** A field or a parameter of the code against the one of the same name in the text. */
+function follow(
+  have: Named,
+  want: Named,
+  classes: ReadonlySet<string>,
+): Pair {
+  const typed = retype(have.type, want.type!.getText(), classes);
+  if (!typed) {
+    const kind = ts.isParameter(have) ? 'parameter' : 'field';
+    const what = `${kind} ${have.name.getText()}`;
+    return { ...NOTHING, skipped: [noWord(what, have.type)] };
+  }
+  const mark = have.questionToken;
+  // `| null` already says what a `?` only of the text says; a `?` only of the code goes
+  const same = !mark === !want.questionToken || (typed.nullable && !mark);
+  const at = have.name.end;
+  const optional = { start: at, end: mark?.end ?? at, text: mark ? '' : '?' };
+  return {
+    edits: [...(same ? [] : [optional]), ...typed.edits],
+    lost: typed.lost,
+    skipped: [],
+  };
+}
+
+// --- Methods ---
 
 const modifier = (m: ts.MethodDeclaration, kind: ts.SyntaxKind) =>
   ts.getModifiers(m)?.find((x) => x.kind === kind);
 
-const ACCESS = new Set([
-  ts.SyntaxKind.PublicKeyword,
-  ts.SyntaxKind.ProtectedKeyword,
-  ts.SyntaxKind.PrivateKeyword,
-]);
-
-const staticRule: MethodRule = (have, want) => {
+/** `static` is in the IR; here only that word changes, so the rest of a signature written by hand stays. */
+function followStatic(
+  have: ts.MethodDeclaration,
+  want: ts.MethodDeclaration,
+): Edit[] {
   const mine = modifier(have, ts.SyntaxKind.StaticKeyword);
-  const wanted = modifier(want, ts.SyntaxKind.StaticKeyword);
-  if (!mine === !wanted) return undefined;
+  if (!mine === !modifier(want, ts.SyntaxKind.StaticKeyword)) return [];
   if (mine) {
     const rest = /^\s*/.exec(have.getSourceFile().text.slice(mine.end))![0];
-    return {
-      edits: [{ start: mine.getStart(), end: mine.end + rest.length, text: '' }],
-    };
+    return [{ start: mine.getStart(), end: mine.end + rest.length, text: '' }];
   }
-  const next = ts.getModifiers(have)?.find((m) => !ACCESS.has(m.kind));
+  // `public static async`
+  const next = ts
+    .getModifiers(have)
+    ?.find((m) => !/^(public|protected|private)$/.test(m.getText()));
   const at = (next ?? have.name).getStart();
-  return { edits: [{ start: at, end: at, text: 'static ' }] };
-};
-
-/** The parameter of the code that a parameter of the text names: the same name, or a destructuring in its place. */
-const pairOf = (
-  have: readonly ts.ParameterDeclaration[],
-  name: string,
-  i: number,
-): ts.ParameterDeclaration | undefined => {
-  const named = have.find((p) => p.name.getText() === name);
-  const placed = have[i] && !ts.isIdentifier(have[i].name) ? have[i] : undefined;
-  const pair = named ?? placed;
-  return pair?.dotDotDotToken ? undefined : pair;
-};
-
-/** With a default value the parameter is optional without saying so. */
-const sameParam = (
-  have: ts.ParameterDeclaration,
-  want: ts.ParameterDeclaration,
-): boolean =>
-  sameCode(typeText(have.type), typeText(want.type)) &&
-  (have.initializer !== undefined ||
-    !have.questionToken === !want.questionToken);
-
-/** The parameter with the comments before it. */
-const wholeParam = (p: ts.ParameterDeclaration, end = p.end): string =>
-  p.getSourceFile().text.slice(p.getFullStart(), end).trim();
-
-function paramText(
-  have: ts.ParameterDeclaration | undefined,
-  want: ts.ParameterDeclaration,
-): string {
-  if (!have) return want.getText();
-  if (sameParam(have, want)) return wholeParam(have);
-  const optional = want.questionToken && !have.initializer ? '?' : '';
-  const init = have.initializer ? ` = ${have.initializer.getText()}` : '';
-  return `${wholeParam(have, have.name.end)}${optional}: ${typeText(want.type)}${init}`;
+  return [{ start: at, end: at, text: 'static ' }];
 }
 
-/** More than the `name: type` the text can say. */
-const hasExtras = (p: ts.ParameterDeclaration): boolean =>
-  p.initializer !== undefined ||
-  p.dotDotDotToken !== undefined ||
-  !ts.isIdentifier(p.name) ||
-  wholeParam(p) !== p.getText() ||
-  byHand(p.type);
+/** `name: type` or `name?: type`, as `generate` writes a parameter. */
+const isPlainParam = (p: ts.ParameterDeclaration): boolean =>
+  ts.isIdentifier(p.name) &&
+  p.name.text !== 'this' &&
+  p.type !== undefined &&
+  !p.initializer &&
+  !p.dotDotDotToken &&
+  !p.modifiers;
 
-const child = (m: ts.MethodDeclaration, kind: ts.SyntaxKind): ts.Node =>
-  m.getChildren().find((c) => c.kind === kind)!;
+const tokenOf = (n: ts.Node, kind: ts.SyntaxKind): ts.Node =>
+  n.getChildren().find((c) => c.kind === kind)!;
 
-const paramsRule: MethodRule = (have, want) => {
-  const pairs = want.parameters.map((w, i) => ({
-    w,
-    h: pairOf(have.parameters, w.name.getText(), i),
-  }));
-  const same =
-    have.parameters.length === pairs.length &&
-    pairs.every(({ w, h }, i) => h === have.parameters[i] && sameParam(h!, w));
-  if (same) return undefined;
-  const gone = have.parameters.filter((p) => !pairs.some(({ h }) => h === p));
-  const retyped = pairs.flatMap(({ w, h }) =>
-    h && !sameParam(h, w) && byHand(h.type) ? [h] : [],
-  );
-  const names = new Set(want.parameters.map((w) => w.name.getText()));
+/** Where the parameter list is, between the parentheses. */
+const listOf = (m: ts.MethodDeclaration): [number, number] => [
+  tokenOf(m, ts.SyntaxKind.OpenParenToken).end,
+  tokenOf(m, ts.SyntaxKind.CloseParenToken).getStart(),
+];
+
+/** Parameters are paired by name; when they come, go or move, the list is written again with the ones that stay as they are. */
+function followParams(
+  have: ts.MethodDeclaration,
+  want: ts.MethodDeclaration,
+  classes: ReadonlySet<string>,
+): Partial<Followed> {
+  const mine = have.parameters;
+  const pairs = want.parameters.map((w) => {
+    const h = mine.find((p) => p.name.getText() === w.name.getText());
+    return { h, w, ...(h ? follow(h, w, classes) : NOTHING) };
+  });
+  const gone = mine.filter((p) => !pairs.some(({ h }) => h === p));
+  const inPlace =
+    mine.length === pairs.length && pairs.every(({ h }, i) => h === mine[i]);
   const used = have.body
     ? identifiersOf(have.body, new Set(), isMemberName)
     : new Set<string>();
+  const [start, end] = listOf(have);
+  const text = pairs
+    .map(({ h, w, edits }) =>
+      h ? edited(h.getText(), edits, h.getStart()) : w.getText(),
+    )
+    .join(', ');
   return {
-    edits: [
-      {
-        start: child(have, ts.SyntaxKind.OpenParenToken).end,
-        end: child(have, ts.SyntaxKind.CloseParenToken).getStart(),
-        text: pairs.map(({ w, h }) => paramText(h, w)).join(', '),
-      },
+    edits: inPlace ? pairs.flatMap((p) => p.edits) : [{ start, end, text }],
+    lost: [
+      ...pairs.flatMap((p) => p.lost),
+      ...gone
+        .filter((p) => !hasWord(p.type!.getText(), classes))
+        .map((p) => flat(p.getText())),
     ],
-    lost: [...gone.filter(hasExtras), ...retyped].map((p) =>
-      flat(wholeParam(p)),
-    ),
-    orphans: gone
-      .flatMap((p) => bindingNames(p.name))
-      .filter((n) => !names.has(n) && used.has(n)),
+    orphans: gone.map((p) => p.name.getText()).filter((n) => used.has(n)),
+    skipped: pairs.flatMap((p) => p.skipped),
   };
-};
+}
 
+/** `T` of `Promise<T>`: the text does not say what is asynchronous. */
 const promised = (t: ts.TypeNode | undefined): ts.TypeNode | undefined =>
   t && ts.isTypeReferenceNode(t) && t.typeName.getText() === 'Promise'
     ? t.typeArguments?.[0]
     : undefined;
 
-/** `Cart` of `Promise<Cart | null>`: the text has no word for what is asynchronous or may be missing, so both are the code's. */
-function returned(t: ts.TypeNode | undefined): ts.TypeNode | undefined {
-  const type = promised(t) ?? t;
-  if (!type || !ts.isUnionTypeNode(type)) return type;
-  const present = type.types.filter(
-    (x) => !['null', 'undefined'].includes(x.getText()),
-  );
-  return present.length === 1 ? present[0] : type;
+function followReturn(
+  have: ts.MethodDeclaration,
+  want: ts.MethodDeclaration,
+  classes: ReadonlySet<string>,
+): Partial<Followed> {
+  const wanted = (promised(want.type) ?? want.type!).getText();
+  const type = promised(have.type) ?? have.type;
+  return retype(type, wanted, classes) ?? { skipped: [noWord('return', type)] };
 }
 
-const returnRule: MethodRule = (have, want) => {
-  const mine = returned(have.type);
-  const wanted = typeText(returned(want.type));
-  // nothing written, and the text says nothing either
-  if (mine ? sameCode(typeText(mine), wanted) : wanted === 'void')
-    return undefined;
-  if (mine)
-    return {
-      edits: [{ start: mine.getStart(), end: mine.end, text: wanted }],
-      lost: byHand(mine) ? [flat(typeText(mine))] : [],
-    };
-  const later =
-    modifier(have, ts.SyntaxKind.AsyncKeyword) ?? promised(want.type);
-  const at = child(have, ts.SyntaxKind.CloseParenToken).end;
-  const text = later ? `: Promise<${wanted}>` : `: ${wanted}`;
-  return { edits: [{ start: at, end: at, text }] };
-};
-
-const RULES = {
-  static: staticRule,
-  parameters: paramsRule,
-  return: returnRule,
-} satisfies Record<string, MethodRule>;
-export type MethodPart = keyof typeof RULES;
-export const METHOD_PARTS = Object.keys(RULES) as MethodPart[];
-
-/** What one part of a method needs to say what `rendered` does; undefined when it already does, or the file has no such method. */
-export function followMethod(
-  files: Files,
-  file: string,
-  rendered: string,
-  [cls, name]: readonly [string, string],
-  part: MethodPart,
-): Change | undefined {
-  const have = methodOf(files.get(file)!, cls, name);
-  const edit = have && RULES[part](have, methodOf(rendered, cls, name)!);
-  return edit && change(files, file, edit.edits, edit.lost, edit.orphans);
-}
-
-// --- Values: the fields ---
-
-/** Where the fields of a value are declared: a list of members, or a type that cannot be read as one. */
-interface Place {
-  readonly file: string;
-  readonly node: ts.InterfaceDeclaration | ts.TypeNode;
-}
-
-const propsArgument = (
+const methodsOf = (
   content: string,
   cls: string,
-): ts.TypeNode | undefined =>
-  classOf(parse(content), cls)?.heritageClauses?.find(
-    (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
-  )?.types[0]?.typeArguments?.[0];
+  name: string,
+): ts.MethodDeclaration[] =>
+  [...(classOf(parse(content), cls)?.members ?? [])]
+    .filter((m) => ts.isMethodDeclaration(m))
+    .filter((m) => m.name.getText() === name);
 
-const isTypeDeclaration = (
-  st: ts.Statement,
-): st is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
-  ts.isInterfaceDeclaration(st) || ts.isTypeAliasDeclaration(st);
-
-const isExported = (st: ts.InterfaceDeclaration | ts.TypeAliasDeclaration) =>
-  ts.getModifiers(st)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
-
-/** The path, without extension, of the module file that `name` is imported from. */
-function importedFrom(content: string, file: string, name: string): string {
-  const from = parse(content)
-    .statements.filter(ts.isImportDeclaration)
-    .find((d) => identifiersOf(d).has(name));
-  const spec = from ? (from.moduleSpecifier as ts.StringLiteral).text : '';
-  return posix.join(posix.dirname(file), spec).replace(/\.[jt]s$/, '');
+/** Why the signature is not one `generate` writes. */
+function byHand(all: readonly ts.MethodDeclaration[]): string | undefined {
+  if (all.length === 0) return 'the class declares no such method';
+  if (all.length > 1) return 'it has overloads';
+  const [m] = all as [ts.MethodDeclaration];
+  const other = m.parameters.find((p) => !isPlainParam(p));
+  if (other) return `\`${flat(other.getText())}\` is not \`name: type\``;
+  return /\/[/*]/.test(m.getSourceFile().text.slice(...listOf(m)))
+    ? 'its parameters have a comment'
+    : undefined;
 }
 
-/** The declaration of a type: in its file, else the exported one of the module, the imported file first. */
-function declarationOf(files: Files, file: string, name: string) {
-  const inFile = (path: string, own: boolean) =>
-    parse(files.get(path)!).statements.find(
-      (st): st is ts.InterfaceDeclaration | ts.TypeAliasDeclaration =>
-        isTypeDeclaration(st) &&
-        declaredNames(st).includes(name) &&
-        (own || isExported(st) === true),
-    );
-  const near = `${importedFrom(files.get(file)!, file, name)}.ts`;
-  const others = [...files.keys()].filter((p) => files.get(p)!.includes(name));
-  for (const path of new Set([file, ...others.filter((p) => p === near), ...others])) {
-    const node = inFile(path, path === file);
-    if (node) return { file: path, node };
-  }
-  return undefined;
+/** What a method of the class in `content` needs to have the signature of `rendered`; `classes` are the names the text can say. */
+export function followMethod(
+  content: string,
+  rendered: string,
+  [cls, name]: readonly [string, string],
+  classes: ReadonlySet<string>,
+): Followed[] {
+  const all = methodsOf(content, cls, name);
+  const want = methodsOf(rendered, cls, name)[0]!;
+  const why = byHand(all);
+  const [have] = all as [ts.MethodDeclaration];
+  return [
+    followed('static', { edits: all.flatMap((m) => followStatic(m, want)) }),
+    ...(why === undefined
+      ? [
+          followed('parameters', followParams(have, want, classes)),
+          followed('return', followReturn(have, want, classes)),
+        ]
+      : [
+          followed('parameters', {
+            skipped: [{ what: 'parameters and return', why }],
+          }),
+        ]),
+  ];
 }
 
-function placeOf(
-  files: Files,
-  file: string,
-  node: ts.TypeNode,
-  seen: readonly string[] = [],
-): Place {
-  const name = ts.isTypeReferenceNode(node) ? node.typeName.getText() : '';
-  const found =
-    name === '' || seen.includes(name)
-      ? undefined
-      : declarationOf(files, file, name);
-  if (!found) return { file, node };
-  if (ts.isInterfaceDeclaration(found.node))
-    return { file: found.file, node: found.node };
-  return placeOf(files, found.file, found.node.type, [...seen, name]);
+// --- Values ---
+
+/** A type literal with a field of the type holds it, and is not built on it. */
+const mentions = (n: ts.Node, name: string): boolean =>
+  ts.isIdentifier(n)
+    ? n.text === name
+    : !ts.isTypeLiteralNode(n) && !!n.forEachChild((c) => mentions(c, name));
+
+/** How many `extends` and type aliases are made from the type. */
+function builtOn(n: ts.Node, name: string): number {
+  if (ts.isHeritageClause(n) && n.token === ts.SyntaxKind.ExtendsKeyword)
+    return Number(mentions(n, name));
+  if (ts.isTypeAliasDeclaration(n)) return Number(mentions(n.type, name));
+  let count = 0;
+  n.forEachChild((c) => void (count += builtOn(c, name)));
+  return count;
 }
 
-const nameOfMember = (m: ts.TypeElement): string =>
-  m.name && (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name))
-    ? m.name.text
-    : m.getText();
+/** Another class or type of the module is built on the interface (its own class is the one use expected). */
+const isShared = (files: ReadonlyMap<string, string>, name: string): boolean =>
+  [...files.values()]
+    .filter((c) => c.includes(name))
+    .reduce((sum, c) => sum + builtOn(parse(c), name), 0) > 1;
 
-const sameField = (
-  have: ts.PropertySignature,
-  want: ts.PropertySignature,
-): boolean =>
-  !have.questionToken === !want.questionToken &&
-  sameCode(typeText(have.type), typeText(want.type));
+/** `extends Base<...>` as the class says it. */
+const baseOf = (file: ts.SourceFile, cls: string): string =>
+  classOf(file, cls)
+    ?.heritageClauses?.map((h) => flat(h.getText()))
+    .find((h) => h.startsWith('extends ')) ?? '';
 
-const typeOfField = (f: ts.PropertySignature): string =>
-  `${f.questionToken ? '?' : ''}: ${typeText(f.type)}`;
+/** The interface with the fields of the value when it is as `generate` writes it, or why it is not. */
+function propsOf(
+  files: ReadonlyMap<string, string>,
+  path: string,
+  cls: string,
+): ts.InterfaceDeclaration | string {
+  const name = `${cls}Props`;
+  const file = parse(files.get(path)!);
+  if (baseOf(file, cls) !== `extends ValueObject<${name}>`)
+    return `the class is not \`${cls} extends ValueObject<${name}>\``;
+  const [found, ...more] = file.statements
+    .filter(ts.isInterfaceDeclaration)
+    .filter((i) => i.name.text === name);
+  if (!found || more.length > 0 || found.heritageClauses || found.typeParameters)
+    return `\`${name}\` is not one plain interface in ${path}`;
+  return isShared(files, name)
+    ? `another class or type is built on \`${name}\``
+    : found;
+}
 
-/** The member with its comments, up to the end of its line when only a comment follows. */
-function cut(m: ts.TypeElement): Edit {
-  const text = m.getSourceFile().text;
-  const from = ts.getLeadingCommentRanges(text, m.getFullStart());
-  const own = from?.find((c) => /\n/.test(text.slice(m.getFullStart(), c.pos)));
-  const begin = own?.pos ?? m.getStart();
+const isField = (m: ts.TypeElement): m is ts.PropertySignature =>
+  ts.isPropertySignature(m) &&
+  (ts.isIdentifier(m.name) || ts.isStringLiteral(m.name));
+
+const nameOf = (f: ts.PropertySignature): string =>
+  (f.name as ts.Identifier | ts.StringLiteral).text;
+
+/** The name of any member, without the quotes and brackets it may have. */
+const bareName = (m: ts.TypeElement): string =>
+  (m.name?.getText() ?? '').replace(/^\[?['"`]?|['"`]?\]?$/g, '');
+
+/** The field with its comments, up to the end of its line when only a comment follows. */
+function cut(f: ts.PropertySignature): Edit {
+  const text = f.getSourceFile().text;
+  const own = ts
+    .getLeadingCommentRanges(text, f.pos)
+    ?.find((c) => text.slice(f.pos, c.pos).includes('\n'));
+  const begin = own?.pos ?? f.getStart();
   const start = begin - /\s*$/.exec(text.slice(0, begin))![0].length;
-  const tail = /^[ \t]*\/\/[^\r\n]*/.exec(text.slice(m.end))?.[0] ?? '';
-  return { start, end: m.end + tail.length, text: '' };
+  const tail = /^[ \t]*\/\/[^\r\n]*/.exec(text.slice(f.end))?.[0] ?? '';
+  return { start, end: f.end + tail.length, text: '' };
 }
 
-const heritageOf = (node: ts.Node): readonly ts.HeritageClause[] =>
-  ts.isInterfaceDeclaration(node) ? (node.heritageClauses ?? []) : [];
-
-const retype = (h: ts.PropertySignature, w: ts.PropertySignature): Edit => ({
-  start: h.name.end,
-  end: h.type?.end ?? h.questionToken?.end ?? h.name.end,
-  text: typeOfField(w),
-});
-
-/** The new members, before the closing brace. */
-function append(node: ts.Node, members: readonly ts.Node[]): Edit[] {
-  if (members.length === 0) return [];
-  const source = node.getSourceFile().text;
+/** The new fields, before the closing brace. */
+function append(node: ts.Node, fields: readonly ts.Node[]): Edit[] {
+  if (fields.length === 0) return [];
   const end = node.end - 1;
-  const start = end - /\s*$/.exec(source.slice(node.pos, end))![0].length;
-  const text = members.map((m) => `\n  ${m.getText()}`).join('');
+  const before = node.getSourceFile().text.slice(0, end);
+  const start = end - /\s*$/.exec(before)![0].length;
+  const text = fields.map((f) => `\n  ${f.getText()}`).join('');
   return [{ start, end, text: `${text}\n` }];
 }
 
-function mergeFields(
-  node: ts.InterfaceDeclaration | ts.TypeLiteralNode,
-  want: readonly ts.PropertySignature[],
-): { edits: Edit[]; lost: string[] } {
-  const source = node.getSourceFile().text;
-  const have = new Map(
-    node.members.filter(ts.isPropertySignature).map((m) => [nameOfMember(m), m]),
-  );
-  const pairs = want.map((w) => ({ w, h: have.get(nameOfMember(w)) }));
-  const retyped = pairs.flatMap(({ h, w }) =>
-    h && !sameField(h, w) ? [{ h, w }] : [],
-  );
-  const heritage = heritageOf(node);
-  const cuts = node.members
-    .filter((m) => !pairs.some(({ h }) => h === m))
-    .map(cut);
-  return {
-    edits: [
-      ...heritage.map((h) => ({ start: h.pos, end: h.end, text: '' })),
-      ...cuts,
-      ...retyped.map(({ h, w }) => retype(h, w)),
-      ...append(node, pairs.filter(({ h }) => !h).map(({ w }) => w)),
-    ],
-    lost: [
-      ...heritage.map((h) => h.getText()),
-      ...cuts.map((c) => source.slice(c.start, c.end)),
-      ...retyped.filter(({ h }) => byHand(h.type)).map(({ h }) => h.getText()),
-    ].map((t) => flat(t).replace(/[;,]$/, '')),
-  };
-}
-
-/** Fields written inline are repeated in the constructor: a parameter with the type the class had takes the new one. */
-function withConstructor(c: Change, cls: string, old: string): Change {
-  const type = propsArgument(c.content, cls)!;
-  const params = classOf(type.getSourceFile(), cls)!.members.flatMap((m) =>
-    ts.isConstructorDeclaration(m) ? [...m.parameters] : [],
-  );
-  const edits = params
-    .filter((p) => sameCode(typeText(p.type), old))
-    .map((p) => ({
-      start: p.type!.getStart(),
-      end: p.type!.end,
-      text: type.getText(),
-    }));
-  const { content } = change(new Map([[c.file, c.content]]), c.file, edits);
-  return { ...c, content };
-}
-
-/** More than one value takes its fields from the type: writing the fields of one in it would change the other's. */
-const isShared = (files: Files, type: string): boolean =>
-  [...files.values()].join('\n').split(`ValueObject<${type}>`).length > 2;
-
-/**
- * What the fields of a value need to be the ones `rendered` declares, in any order; undefined when
- * they are. They are read where the class says they are: an interface or a type of the module, or
- * inline. A type that cannot be read as a list of fields gives place to one. Null: the class names no type.
- */
+/** What the fields of a value need to be the ones of `rendered`, in any order; other members are the code's. */
 export function followFields(
-  files: Files,
-  file: string,
+  files: ReadonlyMap<string, string>,
+  path: string,
   rendered: string,
   cls: string,
-): Change | undefined | null {
-  const argument = propsArgument(files.get(file)!, cls);
-  if (!argument) return null;
-  const want = (
-    placeOf(new Map([['r', rendered]]), 'r', propsArgument(rendered, cls)!)
-      .node as ts.InterfaceDeclaration
-  ).members as unknown as readonly ts.PropertySignature[];
-  const { file: at, node } = placeOf(files, file, argument);
-  const written = (n: ts.Node, edits: readonly Edit[], lost: string[]) => {
-    const inClass = n === argument;
-    const c = change(files, inClass ? file : at, edits, lost);
-    return inClass ? withConstructor(c, cls, argument.getText()) : c;
-  };
-  const inline = (n: ts.Node, lost: string[]) => {
-    const text = `{${want.map((w) => `\n  ${w.getText()}`).join('')}\n}`;
-    return written(n, [{ start: n.getStart(), end: n.end, text }], lost);
-  };
-  if (!ts.isInterfaceDeclaration(node) && !ts.isTypeLiteralNode(node))
-    return inline(node, [flat(node.getText())]);
-  const { edits, lost } = mergeFields(node, want);
-  if (edits.length === 0) return undefined;
-  return ts.isTypeReferenceNode(argument) &&
-    isShared(files, argument.getText())
-    ? inline(argument, [])
-    : written(node, edits, lost);
+  classes: ReadonlySet<string>,
+): Followed {
+  const skip = (why: string) =>
+    followed('fields', { skipped: [{ what: 'fields', why }] });
+  const have = propsOf(files, path, cls);
+  if (typeof have === 'string') return skip(have);
+  const want = propsOf(new Map([['r', rendered]]), 'r', cls);
+  const mine = new Map(have.members.filter(isField).map((f) => [nameOf(f), f]));
+  const pairs = (want as ts.InterfaceDeclaration).members
+    .filter(isField)
+    .map((w) => ({ w, h: mine.get(nameOf(w)) }));
+  const taken = have.members.find(
+    (m) => !isField(m) && pairs.some(({ w }) => nameOf(w) === bareName(m)),
+  );
+  if (taken) return skip(`\`${flat(taken.getText())}\` is not \`name: type\``);
+  const kept = pairs.flatMap(({ h, w }) => (h ? [follow(h, w, classes)] : []));
+  const cuts = [...mine.values()]
+    .filter((f) => !pairs.some(({ h }) => h === f))
+    .map(cut);
+  const source = files.get(path)!;
+  return followed('fields', {
+    edits: [
+      ...cuts,
+      ...kept.flatMap((k) => k.edits),
+      ...append(have, pairs.filter(({ h }) => !h).map(({ w }) => w)),
+    ],
+    lost: [
+      ...cuts.map((c) => flat(source.slice(c.start, c.end)).replace(/;$/, '')),
+      ...kept.flatMap((k) => k.lost),
+    ],
+    skipped: kept.flatMap((k) => k.skipped),
+  });
 }

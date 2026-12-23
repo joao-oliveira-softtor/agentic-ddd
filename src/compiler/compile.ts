@@ -7,7 +7,7 @@ import { writeDraft } from './changes/draft';
 import { listProposals } from './changes/proposal';
 import { reconcile } from './changes/reconcile';
 import { loadConfig, type ResolvedConfig } from './config';
-import { DEFAULT_CONVENTIONS } from './conventions';
+import { DEFAULT_CONVENTIONS, type ResolvedConventions } from './conventions';
 import type { DiffItem } from './diff';
 import {
   AgenticError,
@@ -20,7 +20,13 @@ import { lintRendered, type LintFinding } from './lint';
 import { importModules } from './load';
 import { langErrors } from './lang/drift';
 import { readLock, serializeLock } from './lock';
-import { fillMarkers, loadRules, RuleError, type Rule } from './rules';
+import {
+  fillMarkers,
+  loadRules,
+  RuleError,
+  textModulesOf,
+  type Rule,
+} from './rules';
 import { renderAll, type Rendered } from './render/index';
 import { removeSnapshot, sourceLines, writeSnapshot } from './snapshot';
 import { compareStrings, stableStringify, toLf } from './canonical';
@@ -102,6 +108,15 @@ const snapshotPlace = (config: ResolvedConfig, configPath: string) => ({
 
 const byPath = (a: Drift, b: Drift): number => compareStrings(a.path, b.path);
 
+/** The project's conventions plus which modules are written in text, for the skills and the MCP. */
+function moduleConventions(config: ResolvedConfig): ResolvedConventions {
+  const conventions = config.conventions ?? DEFAULT_CONVENTIONS;
+  const texts = config.modules.filter((m) => m.text !== undefined);
+  return texts.length === 0
+    ? conventions
+    : { ...conventions, textModules: texts.map((m) => m.name) };
+}
+
 export async function compile(options: CompileOptions): Promise<CompileResult> {
   // Sources are read before importing: editing during compile leaves the MCP
   // snapshot stale, never falsely current. A failure here only skips the snapshot;
@@ -141,7 +156,12 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     config.conventions ?? DEFAULT_CONVENTIONS,
   );
   if (lang.errors.length > 0)
-    return { ...empty, ok: false, errors: lang.errors };
+    return {
+      ...empty,
+      ok: false,
+      errors: lang.errors,
+      warnings: lang.warnings,
+    };
 
   // Before --draft-change: an invalid rule must not leave a draft written without a warning.
   let rules: Rule[];
@@ -202,18 +222,20 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
       drafted,
     };
 
+  const conventions = moduleConventions(config);
   const rendered = renderAll(ir, config.out, {
     rules,
     history: plan.nextLock?.changes ?? [],
     changesDir: config.changesDir,
-    conventions: config.conventions,
-    textModules: config.modules.some((m) => m.text !== undefined),
+    conventions,
+    textModules: textModulesOf(config.modules),
   });
   const lint = lintRendered(rendered);
   const lintErrors: CompileError[] = lint
     .filter((f) => f.severity === 'error')
     .map((f) => ({ code: f.code, message: f.message, source: f.path }));
   const warnings = [
+    ...lang.warnings,
     ...(await claudeWarnings(config)),
     ...relationWarnings(ir, registry),
     ...lint
@@ -280,7 +302,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
         ...snapshotPlace(config, options.configPath),
         lock: config.out.lock,
         modules: ir.modules,
-        conventions: config.conventions ?? DEFAULT_CONVENTIONS,
+        conventions,
         rules: rules.map((r) =>
           r.file === null
             ? {
@@ -290,7 +312,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
                   devSkills: config.out.devSkills,
                   runtimeSkills: config.out.runtimeSkills,
                   layers: config.conventions?.layers,
-                  textModules: config.modules.some((m) => m.text !== undefined),
+                  textModules: textModulesOf(config.modules),
                 }),
               }
             : r,

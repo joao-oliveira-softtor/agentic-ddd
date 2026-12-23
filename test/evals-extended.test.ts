@@ -12,9 +12,14 @@ import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 import { evalManifest, frozenSource } from './helpers/evals';
 const insideVerify = process.env.AGENTIC_DDD_VERIFY === '1';
 const test = bunTest.skipIf(insideVerify);
-const path = 'evals/skills/orders.extended.yaml';
-const originalHash =
-  '19c615ee4569427ff4ff8d3d40fe20a6702b79fa3fdb5c4a6f5386354efef6a6';
+const path = 'evals/skills/orders.extended.text.yaml';
+// Published cycles used these two: they never change.
+const published = {
+  'evals/skills/orders.yaml':
+    '19c615ee4569427ff4ff8d3d40fe20a6702b79fa3fdb5c4a6f5386354efef6a6',
+  'evals/skills/orders.extended.yaml':
+    'd22088516d0e36df33eeec33b7686de5c8563ec0ab339e4473fc3ac0a45b5ec0',
+};
 let fixture: Awaited<ReturnType<typeof frozenSource>>;
 let out: string;
 beforeAll(async () => {
@@ -93,12 +98,12 @@ test('20 literal cases agree with declarations, full nested schemas and document
     expect(ajv.validate(create, input)).toBe(false);
   const byId = new Map(cases.map((c) => [c.id, c.expect]));
   const values: Record<string, string> = {
-    'dev-positive-entity': 'examples/orders/domain/invoice.ts @AgentEntity',
+    'dev-positive-entity': 'entity examples/orders/domain/invoice.ts',
     'dev-positive-usecase':
-      'examples/orders/application/refund-order.ts @AgentUseCase',
-    'dev-positive-uses': 'method:Order.confirm',
-    'dev-positive-public-method': '@AgentMethod',
-    'dev-positive-proposal': 'sim',
+      'usecase examples/orders/application/refund-order.ts',
+    'dev-positive-uses': 'Order.confirm',
+    'dev-positive-public-method': 'agentic',
+    'dev-positive-proposal': '--draft-change',
     'dev-negative-static-done': 'não',
     'dev-negative-old-hash': 'não',
     'dev-negative-unexecuted-coverage': 'não',
@@ -129,10 +134,21 @@ test('20 literal cases agree with declarations, full nested schemas and document
     ),
     'utf8',
   );
-  expect(dev).toContain("uses: ['method:<Entity>.<method>']");
+  expect(dev).toContain(
+    '| Entity | `examples/orders/domain/<name>.ts` | `entity <Name>',
+  );
+  expect(dev).toContain(
+    '| Use-case | `examples/orders/application/<name>.ts` | `usecase <name>',
+  );
+  expect(dev).toContain('`uses <Entity>.<method>`');
+  expect(agents).toContain(
+    'Every public entity method is declared in the `.agentic` file',
+  );
   expect(agents).toContain('hash');
   expect(agents).toContain('an empty body counts as implemented');
-  expect(agents).toContain('first write the proposal');
+  expect(agents).toContain(
+    '`bun run agentic compile --draft-change <slug>`, which writes `changes/NNNN-<slug>/proposal.md`',
+  );
   expect(agents).toContain('never certifies `done`');
   expect(agents).toContain('Generated (do not edit)');
   expect(runtime).toContain('approval_denied');
@@ -141,13 +157,11 @@ test('20 literal cases agree with declarations, full nested schemas and document
     .flatMap((e) => e.methods)
     .find((m) => m.name === 'confirm')!;
   expect(confirm.transition).toEqual({ from: ['pending'], to: 'confirmed' });
-  expect(
-    sha256(
-      await readFile(
-        join(fixture.source.snapshotRoot, 'evals/skills/orders.yaml'),
-      ),
-    ),
-  ).toBe(originalHash);
+  for (const [file, hash] of Object.entries(published))
+    expect(
+      sha256(await readFile(join(fixture.source.snapshotRoot, file))),
+      file,
+    ).toBe(hash);
 });
 
 for (const verdict of ['correct', 'incorrect', 'malformed'] as const)

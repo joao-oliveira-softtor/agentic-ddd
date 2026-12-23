@@ -1,70 +1,196 @@
 # Business language
 
-A `.agentic` text states a domain in plain words: entities, rules, events, ports and use cases. It is read, never executed. `propose_change` accepts it as `text` (exactly one of `delta` or `text`) and turns it into a Delta.
+A `.agentic` text states a domain in plain words: entities, values, rules, events, ports, use cases and operators. It is read, never executed. There are two uses, and they accept different things:
+
+- **The module's file** (`text` in `agentic.config.ts`): the whole module, with every construct below. Edit it and run `bun run agentic generate`.
+- **A `propose_change` fragment** over the MCP: only new items, with some constructs refused. See "What `propose_change` accepts".
+
+## Writing
+
+- The first declaration is `module <kebab-name>`. The rest may come in any order.
+- Every keyword has a Portuguese spelling. A text may use either; write one language.
+- Texts are in double quotes, on one line; the escapes are `\"`, `\\` and `\n`. `//` starts a comment.
+- Fields inside `{ }` are separated by a space or a new line, never by a comma. Parameters and lists of names use commas.
+- Names: module, rule and operator in `kebab-case`; entity, value, event and port in `PascalCase`; use case in `snake_case`; method and parameter in `camelCase`; a field starts with a lowercase letter and may have `_`. Class names are unique in the project.
 
 ## Constructs
 
-Every keyword has a Portuguese word, and a text may use either; write one language. Descriptions are quoted strings.
+At the top of the file:
 
 | English | Portuguese | Use |
 |---|---|---|
-| `module` | `módulo` | first line: `module shop` |
+| `module` | `módulo` | `module shop` |
 | `entity` | `entidade` | `entity Name "Description." { ... }` |
-| `states` | `estados` | `states a \| b \| c`, inside an entity |
-| `rule`, `example given/when/then` | `regra`, `exemplo dado/quando/então` | a business rule with a stable id, then one or more examples |
-| `static` | `estático` | `static create(p: T): Name "..."` builds the entity |
-| `a -> b`, `a \| b -> c` | same | state transition, first line of a method body |
-| `emits` | `emite` | event raised by a method or a use case |
-| `value` | `valor` | `value Name "..." { field: type }` |
-| `event ... of` | `evento ... de` | `event Name of Entity "..." { field: type }` |
-| `port` | `porta` | `port Name of Entity "..." { method(args): T "..." }` |
-| `usecase` | `caso-de-uso` | `usecase snake_name "..." { ... }` |
-| `when`, `unless` | `quando`, `exceto` | when to use it (required) and when not |
-| `input`, `output` | `entrada`, `saída` | `{ field: type }` blocks; `field?: type` is optional |
-| `uses` | `usa` | `uses Entity.method` |
+| `value` | `valor` | `value Name "Description." { field: type }` |
+| `event ... of` | `evento ... de` | `event Name of Entity "Description." { field: type }` |
+| `port ... of` | `porta ... de` | `port Name of Entity "Description." { method(param: type): type "Description." }`; the entity is an aggregate root |
+| `usecase` | `caso-de-uso` | `usecase snake_name "Description." { ... }` |
+| `operator` | `operador` | `operator kebab-name "Description." { ... }` |
+
+Inside an entity:
+
+| English | Portuguese | Use |
+|---|---|---|
+| `states` | `estados` | `states a \| b \| c`, once |
+| `contains` | `contém` | `contains Name, Other`: values and child entities of the same aggregate, declared in this file. A child entity has one owner |
+| `references` | `referencia` | `references Name, Other`: entities of this file that are roots of other aggregates |
+| `rule` | `regra` | `rule kebab-id "The rule."`, then one or more examples |
+| `example`, `given`, `when`, `then` | `exemplo`, `dado`, `quando`, `então` | `example given "x" when "y" then "z"`, after its rule |
+| a method | same | `name(param: type, other?: type): type "Description." { ... }`. Without `: type` it returns nothing; without a body, omit the `{ }` |
+| `static` | `estático` | before a method that builds the entity: `static create(id: string): Name "..."` |
+
+Inside a method's `{ }`, in any order:
+
+| English | Portuguese | Use |
+|---|---|---|
+| `a -> b`, `a \| b -> c` | same | the state transition, at most one; the states are declared |
+| `emits` | `emite` | `emits EventName, Other` |
+| `rule` | `regra` | a rule this method guarantees, with its examples |
+
+Inside a use case, each at most once:
+
+| English | Portuguese | Use |
+|---|---|---|
+| `when` | `quando` | `when "When to use it."`, required |
+| `unless` | `exceto` | `unless "When not to use it."` |
+| `input`, `output` | `entrada`, `saída` | `input { field: type }` |
+| `uses` | `usa` | `uses Entity.method, Entity.other` |
+| `emits` | `emite` | exactly the events that the methods in `uses` emit |
 | `needs` | `precisa` | `needs PortName, Other` |
-| `list of T`, `T[]` | `lista de T` | a list type |
 
-Types: `text` (also `string`), `number`, `boolean`, `timestamp` (also `Date`) (Portuguese: `texto`, `número`, `booleano`, `data-hora`), or the name of a value or entity.
+Inside an operator, each at most once:
 
-Not proposable (refused with `lang.not-proposable`): `operator` (`operador`: `instructions`, `can`, `approval`) and the relations `contains` (`contém`) and `references` (`referencia`). In a module written in decorators, field constraints and descriptions (`min`, `integer`, `values`, a field description) are refused too, with the same code.
+| English | Portuguese | Use |
+|---|---|---|
+| `instructions` | `instruções` | `instructions "How the agent acts."`, required |
+| `can` | `pode` | `can use_case, other_case`, required; use cases of this file |
+| `approval` | `aprovação` | `approval use_case`: the ones in `can` that need a person's approval |
 
-## Example: a new module
+### Types and fields
 
-This text parses (`bun run agentic spec`):
+Types: `text` (also `string`), `number`, `boolean`, `timestamp` (also `Date`); in Portuguese `texto`, `número`, `booleano`, `data-hora`; or the name of a value or entity. A list is `list of T` (`lista de T`) or `T[]`. `field?: type` is optional, and so is a parameter with `?`.
+
+A field of a value, an event, an `input` or an `output` may have constraints after its type, in this order. Parameters may not.
+
+| English | Portuguese | Use |
+|---|---|---|
+| `integer` | `inteiro` | only on `number` |
+| `min` | `mín` | `min 1`, a whole number from 0: the smallest number, or the shortest text or list. Not on `boolean`, `timestamp` or together with `values` |
+| `values` | `valores` | `values "a" \| "b"`, only on `text`: the accepted values |
+| a description | same | `"What it is."`, last |
+
+A field whose type is a value or an entity takes none of these; a list of them does (`min` and a description).
+
+## Example: a whole module file
+
+This file uses every construct and passes `generate` and `compile`:
 
 ```
-module shop
+// The loans of a library.
+module library
 
-entity Refund "A refund." {
-  states requested | done
-  static request(orderId: string): Refund "Requests a refund."
-  complete() "Completes the refund." {
-    requested -> done
-    emits RefundCompleted
+entity Loan "Books lent to a member." {
+  states open | overdue | returned
+  contains LoanPeriod
+  references Member
+
+  rule at-least-one-title "A loan has at least one title."
+    example given "no titles" when "the loan is opened" then "it is refused"
+    example given "one title" when "the loan is opened" then "it is open"
+
+  static open(memberId: string, titles: list of text, period: LoanPeriod): Loan "Lends books to a member." {
+    emits LoanOpened
+  }
+  giveBack(at: timestamp, note?: text) "Takes the books back." {
+    open | overdue -> returned
+    emits LoanReturned
+    rule not-before-start "Books come back after the loan starts."
+      example given "a loan that starts tomorrow" when "it is given back today" then "it is refused"
   }
 }
 
-event RefundCompleted of Refund "Refund completed." {
-  refundId: string
+entity Member "A person who borrows books." {
+  states active | blocked
 }
 
-usecase complete_refund "Completes a refund." {
-  when "When the payment provider confirms."
-  uses Refund.complete
-  emits RefundCompleted
+value LoanPeriod "When a loan starts and how long it lasts." {
+  startsAt: timestamp
+  days: number integer min 1 "Length in days"
+}
+
+event LoanOpened of Loan "Books were lent." {
+  loan_id: string
+  titles: text[]
+}
+
+event LoanReturned of Loan "The books came back." {
+  loan_id: string
+}
+
+port LoanRepository of Loan "Stores loans." {
+  save(loan: Loan) "Stores a loan."
+  findById(id: string): Loan "Finds a loan by its id."
+}
+
+usecase open_loan "Lends books to a member." {
+  when "When a member asks to borrow books."
+  unless "To extend a loan that is already open."
+  input {
+    member_id: string min 1 "Id of the member"
+    titles: text[] min 1 "Titles to lend"
+    period: LoanPeriod
+  }
+  output {
+    loan_id: string
+    status: text values "open" "State of the loan"
+  }
+  uses Loan.open
+  emits LoanOpened
+  needs LoanRepository
+}
+
+usecase return_loan "Takes the books of a loan back." {
+  when "When a member brings the books."
+  input {
+    loan_id: string min 1
+  }
+  output {
+    status: text values "returned" | "overdue"
+    late: boolean
+  }
+  uses Loan.giveBack
+  emits LoanReturned
+  needs LoanRepository
+}
+
+operator loan-operator "Lends books and takes them back." {
+  instructions "Find the loan by its id before you act."
+  can open_loan, return_loan
+  approval open_loan
 }
 ```
 
-Rules go inside an entity or a method: `rule id-kebab "The rule." example given "x" when "y" then "z"`.
+## What the text does not declare
+
+There is no word for these. Do not invent one, and do not add a decorator for it in the generated code:
+
+- the data an entity holds, how a body works and the error it throws: whoever implements the item writes them inside the generated class;
+- a rule on a use case or on a value: put it in the entity or method that guarantees it. By hand in the code, `compile` fails with `lang.drift` and `generate` with `lang.not-expressible`;
+- `limits` and `model` of an operator: the defaults apply;
+- constraints beyond the ones above, such as a maximum, a pattern or a format;
+- an adapter (the implementation of a port): the one element still declared in code, with `@AgentAdapter`. See "Adapters" in [authoring](authoring.md).
+
+A module that needs a use-case rule, a value rule, `limits` or `model` cannot be a text module yet.
 
 ## What `propose_change` accepts
 
-- `text` is always an additive fragment, never the whole module: write only the new items.
+`propose_change` takes the fragment as `text` (exactly one of `delta` or `text`) and turns it into a Delta.
+
+- `text` is always an additive fragment, never the whole module: the `module` line and only the new items.
 - New entities, values, events, ports and use cases. They may cite items that already exist in the project (checked against the committed project, HEAD).
 - It cannot change an existing item: reusing the name of an existing class is `delta.name-collision`.
-- No operators and no relations (see above).
-- In a module that declares `text` in `agentic.config.ts`, a `propose_change` fragment is appended to the end of the module's `.agentic` file, and the bundle carries that file with the generated code. A JSON `delta` is refused there: send the change as `text`.
+- Refused with `lang.not-proposable`: `operator` and the relations `contains` and `references`. In a module written in decorators, field constraints and descriptions are refused too.
+- In a module that declares `text` in `agentic.config.ts`, the fragment is appended to the end of the module's `.agentic` file, and the bundle carries that file with the generated code. A JSON `delta` is refused there: send the change as `text`.
 
 Example proposal (it cites `Order.pay` and `OrderPaid` from the project; alone it fails with `delta.reference-unknown`, which is expected):
 
