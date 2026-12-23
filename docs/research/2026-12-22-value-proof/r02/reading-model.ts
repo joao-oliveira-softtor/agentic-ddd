@@ -3,7 +3,7 @@
  * `2026-12-22-value-measurement-design.md` and not from `value-reading.ts`, so the two can be compared.
  * Scores are rules obeyed out of `rules`, the same number in both projects.
  */
-import type { ValueInput } from '../../../../scripts/evals/value-reading';
+import type { ValueInput } from '../reader-before';
 import type { RunRecord, Score } from '../../../../scripts/evals/value-record';
 
 export type Five = readonly number[];

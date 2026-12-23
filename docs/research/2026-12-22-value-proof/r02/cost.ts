@@ -2,7 +2,7 @@
  * Property (a) by enumeration: `5*C_F*N_S <= 4*C_S*N_F` says "F costs at most 80% of S per run".
  * Costs are whole billionths of a dollar and counts are whole, as in `value-reading.ts`.
  */
-import { readValue } from '../../../../scripts/evals/value-reading';
+import { readValue } from '../reader-before';
 import { input, type Scores } from './reading-model';
 
 const COST = 60;

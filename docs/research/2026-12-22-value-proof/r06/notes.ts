@@ -2,7 +2,7 @@
 import { broken, problemsOf } from '../r01/checker';
 import { APPROVED, type Command, type Contract } from '../r01/contract';
 import { ORDERS } from '../r01/orders';
-import { readValue } from '../../../../scripts/evals/value-reading';
+import { readValue } from '../reader-before';
 
 console.log(
   '## R01: every command has a promise, and a wrong order still passes',

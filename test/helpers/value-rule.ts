@@ -124,6 +124,7 @@ export function inputOf(c: Case): ValueInput {
       PROJECTS.map((project) => [project, { build: RULES, final: RULES }]),
     ),
     findings: [],
+    lost: [],
   };
 }
 
