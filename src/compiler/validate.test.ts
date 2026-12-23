@@ -139,6 +139,28 @@ describe('validate', () => {
     expect(errors[0]).toContain('validate.uses-unknown usecase:do_it');
   });
 
+  test('`uses` of a method: an unknown method and a cycle are errors on the method', () => {
+    const define = (uses: string[]) => () => {
+      @AgentEntity({ description: 'A thing.' })
+      class Thing extends Entity<string> {
+        @AgentMethod({ description: 'Runs.', uses })
+        run(): void {}
+      }
+      void Thing;
+    };
+    const unknown = errorsOf(define(['method:Ghost.boo']));
+    expect(unknown).toHaveLength(1);
+    expect(unknown[0]).toContain(
+      'validate.uses-unknown method:Thing.run: uses cites method:Ghost.boo, which does not exist',
+    );
+    const cycle = errorsOf(define(['method:Thing.run']));
+    expect(cycle).toHaveLength(1);
+    expect(cycle[0]).toMatch(HERE);
+    expect(cycle[0]).toContain(
+      'validate.method-uses-cycle uses cycle between methods: method:Thing.run -> method:Thing.run',
+    );
+  });
+
   test('emits do use-case precisa vir dos métodos em uses', () => {
     const errors = errorsOf(() => {
       @AgentEvent({ description: 'Tocou.', payload: z.object({}) })

@@ -44,6 +44,8 @@ export interface IRMethod {
   readonly description: string;
   readonly transition: IRTransition | null;
   readonly emits: string[];
+  /** Ids of the methods it calls; absent when there are none. */
+  readonly uses?: string[];
   readonly source: string;
 }
 
@@ -315,6 +317,7 @@ export function buildIR(
               ? { from: [...m.transition.from], to: m.transition.to }
               : null,
             emits: m.emits.map((e) => eventId(e, m.source)).sort(),
+            ...(m.uses?.length && { uses: [...m.uses].sort() }),
             source: loc(m.source),
           }))
           .sort(byId),

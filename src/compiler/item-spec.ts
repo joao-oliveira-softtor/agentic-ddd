@@ -1,6 +1,6 @@
 import { sha256, stableStringify, byId } from './canonical';
 import type { AcceptanceCriterion, Proposal } from './changes/proposal';
-import type { WorkItem } from './graph';
+import { contractsOf, type WorkItem } from './graph';
 import type { IR, IREntity, IRMethod, IRUseCase } from './ir';
 import type { DomainLock } from './lock';
 
@@ -189,6 +189,7 @@ export function itemSpecification(
     declaration = construction(entity);
     contracts.push(...relations(entity));
     entity.methods.filter((m) => m.static).forEach(addEvents);
+    contractsOf(ir, entity.id).forEach(addMethod);
   } else if (valueObject) {
     declaration = valueObject;
   } else if (adapter) {
@@ -213,6 +214,7 @@ export function itemSpecification(
     addEvents(m);
     m.entity.methods.forEach(addEvents);
     contracts.push(...relations(m.entity));
+    contractsOf(ir, m.id).forEach(addMethod);
   }
   contracts.push(...ir.events.filter((e) => eventIds.has(e.id)));
   const criteria = applicableCriteria(item, proposals);

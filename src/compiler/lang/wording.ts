@@ -32,7 +32,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   'a name or ")"': 'um nome ou ")"',
   '"," or ")"': '"," ou ")"',
   '":" or a text in double quotes': '":" ou um texto entre aspas',
-  'a transition, emits or rule': 'uma transição, emite ou regra',
+  'a transition, emits, uses or rule': 'uma transição, emite, usa ou regra',
   '"|" or "->"': '"|" ou "->"',
   'a name or "}"': 'um nome ou "}"',
   'a method or "}"': 'um método ou "}"',
@@ -376,6 +376,12 @@ const ROWS: readonly Row[] = [
   ),
   row(
     NOT_DECLARED,
+    '"method:(.*)" cannot use itself',
+    '"$1" cannot use itself',
+    '"$1" não pode usar a si mesmo',
+  ),
+  row(
+    NOT_DECLARED,
     String.raw`"method:(.*)" emits (".*"), which is missing from emits`,
     '"$1" emits $2, so this use case must list $2 in emits',
     '"$1" emite $2, então este caso de uso precisa listar $2 em emite',
@@ -488,6 +494,18 @@ const ROWS: readonly Row[] = [
     'entity:(.*): contains cycle between entities',
     '"$1" is part of a contains loop: an entity cannot contain itself, directly or through other entities',
     '"$1" faz parte de um ciclo de contém: uma entidade não pode conter a si mesma, nem direto nem por outras entidades',
+  ),
+  row(
+    'validate.method-uses-cycle',
+    'uses cycle between methods: (.*)',
+    'these methods use each other in a loop, so none can be done first: $1',
+    'estes métodos usam uns aos outros em círculo, então nenhum pode ser feito primeiro: $1',
+  ),
+  row(
+    'validate.method-uses-cycle',
+    'uses cycle between items: (.*)',
+    'these methods use each other in a loop, so none can be done first (a static method is done with its entity): $1',
+    'estes métodos usam uns aos outros em círculo, então nenhum pode ser feito primeiro (um método estático é feito com a entidade dele): $1',
   ),
   row(
     'validate.port-root-not-aggregate',

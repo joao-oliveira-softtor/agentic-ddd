@@ -4,7 +4,7 @@ import { AggregateRoot, ValueObject } from '@agentic-ddd/core';
 import type { Registry } from '@agentic-ddd/decorators';
 import { limitsError } from '../contracts/limits';
 import { findDecoratedClass } from './ast';
-import { aggregateRoots } from './graph';
+import { aggregateRoots, closureOf, cycleOf, workItems } from './graph';
 import {
   sourceOf,
   type CompileError,
@@ -138,6 +138,13 @@ export function validate(
     for (const method of entity.methods) {
       claim(method.id, method.source);
       required(method.description, `${method.id}: description`, method.source);
+      for (const use of method.uses ?? [])
+        if (!methodsById.has(use))
+          err(
+            'validate.uses-unknown',
+            `${method.id}: uses cites ${use}, which does not exist`,
+            method.source,
+          );
       if (!method.transition) continue;
       if (
         method.transition.from.length === 0 ||
@@ -220,6 +227,26 @@ export function validate(
   };
   for (const entity of ir.entities) {
     if (!state.has(entity.id)) visit(entity.id);
+  }
+
+  // Between methods first, whose members say more; then between items, where an entity carries its static methods.
+  if (!errors.some((e) => e.code === 'validate.contains-cycle')) {
+    const usesOf = [...methodsById].map(
+      ([id, m]) => [id, m.uses ?? []] as const,
+    );
+    const direct = cycleOf(new Map(usesOf));
+    const cycle =
+      direct ??
+      cycleOf(new Map(workItems(ir).map((i) => [i.id, i.dependsOn])));
+    if (cycle) {
+      const id = cycle[0]!;
+      err(
+        'validate.method-uses-cycle',
+        `uses cycle between ${direct ? 'methods' : 'items'}: ${cycle.join(' -> ')}`,
+        (methodsById.get(id) ?? ir.entities.find((e) => e.id === id))?.source ??
+          null,
+      );
+    }
   }
 
   const entityNames = new Set(ir.entities.map((e) => e.name));
@@ -390,15 +417,22 @@ export function validate(
     for (const invariant of useCase.invariants ?? []) checkInvariant(invariant);
     const reachable = new Set<string>();
     const declared = new Set(useCase.emits);
-    for (const use of useCase.uses) {
+    // A method causes the events of the ones it uses too.
+    const called = closureOf(
+      useCase.uses,
+      (id) => methodsById.get(id)?.uses ?? [],
+    );
+    for (const use of called) {
       const method = methodsById.get(use);
-      if (!method)
-        err(
-          'validate.uses-unknown',
-          `${useCase.id}: uses cites ${use}, which does not exist`,
-          useCase.source,
-        );
-      else
+      if (!method) {
+        // One that only a method cites is reported on the method.
+        if (useCase.uses.includes(use))
+          err(
+            'validate.uses-unknown',
+            `${useCase.id}: uses cites ${use}, which does not exist`,
+            useCase.source,
+          );
+      } else
         for (const emitted of method.emits) {
           reachable.add(emitted);
           if (!declared.has(emitted))

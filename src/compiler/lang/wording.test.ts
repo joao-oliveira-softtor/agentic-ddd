@@ -532,7 +532,7 @@ describe('localize: dictionaries of expected and found', () => {
     ['a name or ")"', 'um nome ou ")"'],
     ['"," or ")"', '"," ou ")"'],
     ['":" or a text in double quotes', '":" ou um texto entre aspas'],
-    ['a transition, emits or rule', 'uma transição, emite ou regra'],
+    ['a transition, emits, uses or rule', 'uma transição, emite, usa ou regra'],
     ['"|" or "->"', '"|" ou "->"'],
     ['a name or "}"', 'um nome ou "}"'],
     ['a method or "}"', 'um método ou "}"'],
