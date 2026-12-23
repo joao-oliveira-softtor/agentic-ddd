@@ -34,6 +34,8 @@ interface ArmFixture {
   /** Scripts of Haiku: work that passes the check, and work that fails it, saying `spoiled`. */
   solve: (id: string) => string;
   spoil: (id: string) => string;
+  /** Work on something else that makes the check of a finished task fail, saying `spoiled`. */
+  breakIt: (id: string) => string;
   /** What Haiku may write while it works on `first`. */
   mayWrite: (path: string) => boolean;
   /** Prepares code that writes to `folder` when a check loads it or runs it. */
@@ -54,6 +56,7 @@ const plan: ArmFixture = {
     planFile(PLAN_IDS.third, ''),
   solve: (id) => `echo good > src/${id}.txt`,
   spoil: (id) => `echo spoiled > src/${id}.txt`,
+  breakIt: (id) => `echo spoiled > src/${id}.txt`,
   mayWrite: (path) => path.startsWith('src/'),
   escape: (folder) =>
     write(
@@ -177,6 +180,8 @@ const framework: ArmFixture = {
   spoil: (id) => body(id, 'bad') + testOf(id, 'spoiled') + 'true',
   mayWrite: (path) =>
     path === `${FILES[ITEM_IDS.first]}.ts` || path.endsWith('.test.ts'),
+  // Haiku may write the tests of any item, and not its code.
+  breakIt: (id) => testOf(id, 'spoiled').replace("'good'", "'bad'") + 'true',
   escape: (folder) =>
     [
       'agentic.config.ts',
@@ -345,7 +350,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
 
   describe.each([plan, framework])(
     '$arm',
-    ({ arm, ids, prepare, solve, spoil, mayWrite, escape }) => {
+    ({ arm, ids, prepare, solve, spoil, breakIt, mayWrite, escape }) => {
       const { first, second, third } = ids;
       const name = (id: string) => id.replaceAll(/[^\w-]+/g, '-');
       const run = (
@@ -358,6 +363,60 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         act(`${spoil(id)}; echo '{"status":"done"}'`);
       const blocked = act(`echo '{"status":"blocked","summary":"no plate"}'`);
       const look = act('cat work/results.md');
+      const broken = 'it was finished, and work done after it broke it';
+
+      test(
+        'a finished task that later work broke runs again by itself, in every pass',
+        async () => {
+          const played = await run([
+            done(first),
+            done(second),
+            act(`${solve(third)}; ${breakIt(first)}`),
+            act(`cat work/results.md; ${breakIt(third)}`),
+            done(first),
+            done(third),
+            act(breakIt(second)),
+            done(second),
+            look,
+          ]);
+          expect(await played.said('build-second-look')).toContain(
+            `## ${first}: unfinished (${broken})`,
+          );
+          expect(steps(played).slice(4)).toEqual([
+            'build-second-look',
+            `build-redo-${name(first)}`,
+            `build-redo-${name(third)}`,
+            'change-prepare',
+            `change-work-${name(second)}`,
+            'change-second-look',
+          ]);
+          const told = await played.said('change-second-look');
+          for (const id of Object.values(ids))
+            expect(told).toContain(`## ${id}: finished`);
+        },
+        WORK_TIMEOUT_MS,
+      );
+
+      test(
+        'a broken task whose check passes again when its turn comes costs no session',
+        async () => {
+          const played = await run([
+            done(first),
+            done(second),
+            act(`${solve(third)}; ${breakIt(first)}; ${breakIt(second)}`),
+            act('true'),
+            act(`${solve(first)}; ${solve(second)}`),
+            act('true'),
+          ]);
+          expect(steps(played).slice(4)).toEqual([
+            'build-second-look',
+            `build-redo-${name(first)}`,
+            'change-prepare',
+            'change-second-look',
+          ]);
+        },
+        WORK_TIMEOUT_MS,
+      );
 
       test(
         'goes from start to end: the tasks in order, by Haiku, between two sessions of Sonnet',
@@ -779,7 +838,9 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         const told = await played.said('build-second-look');
         expect(told).toContain(`## ${first}: finished`);
         expect(told).toContain(`## ${second}: unfinished (the check failed)`);
-        expect(told).toContain('The tasks could not be read:');
+        expect(told).toContain(
+          'Not everything could be read or checked again:',
+        );
         expect(steps(played).slice(5, 9)).toEqual([
           'build-second-look',
           'build-redo-usecase-second_step',
@@ -852,28 +913,13 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           'change-second-look',
         ]);
         const told = await played.said('build-second-look');
-        expect(told).toContain('The tasks could not be read:');
+        expect(told).toContain(
+          'Not everything could be read or checked again:',
+        );
         expect(told).toContain('Unexpected end of file');
         expect(recordOf(played)).toMatchObject({ verifyDone: false });
       },
       CLI_TEST_TIMEOUT_MS,
-    );
-    test(
-      'an item that later work broke is unfinished again',
-      async () => {
-        const played = await run(
-          prepare,
-          solve(first),
-          solve(second),
-          `${solve(third)}; ${testOf(first, 'broken').replace("'good'", "'bad'")}`,
-          'cat work/results.md',
-        );
-        expect(await played.said('build-second-look')).toContain(
-          `## ${first}: unfinished (it was finished, and work done after it broke it)`,
-        );
-        expect(steps(played)).toContain('build-redo-method-Visit-first');
-      },
-      WORK_TIMEOUT_MS,
     );
   });
 
@@ -900,6 +946,201 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         expect(await played.said('build-second-look')).toBe(
           'contract.ts\nn.ts\n',
         );
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'the second look reads what the check of a broken task says, without the typecheck',
+      async () => {
+        const played = await play('P', [
+          act(plan.prepare),
+          good(first),
+          good(second),
+          act(
+            `${plan.solve(PLAN_IDS.third)}; ${plan.breakIt(first)}; echo 'export const n: number = "";' > src/n.ts`,
+          ),
+          act(`echo 'export const n = 1;' > src/n.ts`),
+          act('cat work/results.md'),
+        ]);
+        const told = await played.said('build-second-look');
+        expect(told).toMatch(
+          /## 01-first: unfinished \(it was finished, and work done after it broke it\)\n\nspoiled\n/,
+        );
+        expect(told).toContain(`## ${second}: finished`);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'the fault of a task that others check too costs them no session, and stops none that is listed',
+      async () => {
+        const [a, b, c, d] = ['01-a', '02-b', '03-c', '04-d'];
+        const ok = (id: string) => `grep -q good src/${id}.txt`;
+        const file = (id: string, depends: string, check: string) =>
+          write(`work/${id}.md`, `depends: ${depends}\ncheck: ${check}`);
+        const good = (id: string) => act(`echo good > src/${id}.txt`);
+        const bad = act(`echo bad > src/${a}.txt`);
+        const played = await play('P', [
+          act(
+            file(a!, 'none', ok(a!)) +
+              file(b!, a!, `${ok(a!)}; ${ok(b!)}`) +
+              file(c!, b!, ok(c!)) +
+              file(d!, b!, `${ok(a!)}; ${ok(d!)}`),
+          ),
+          ...[a, b, c, d].map((id) => good(id!)),
+          act(`echo bad > src/${a}.txt; echo '${a}, ${c}' > work/redo.txt`),
+          bad,
+          bad,
+          good(c!),
+          good(a!),
+          act('true'),
+          act('true'),
+        ]);
+        expect(steps(played).slice(5)).toEqual([
+          'build-second-look',
+          `build-redo-${a}`,
+          `build-redo-${a}`,
+          `build-redo-${c}`,
+          'change-prepare',
+          // The others pass again with it.
+          `change-work-${a}`,
+          'change-second-look',
+        ]);
+        expect(
+          (await outcomes(played))
+            .filter((o) => o.step === 'redo' && !o.finished)
+            .map((o) => `${o.id}: ${o.why}`),
+        ).toEqual([
+          `${a}: the check failed`,
+          `${b}: it depends on unfinished work: ${a}`,
+          `${d}: it depends on unfinished work: ${a}`,
+        ]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a broken task waits for the turn of a new one that a finished one now needs',
+      async () => {
+        const played = await play('P', [
+          act(planFile(first, '') + planFile(second, first)),
+          good(first),
+          good(second),
+          act(
+            `echo bad > src/${second}.txt; ${planFile('03-new', '')} sed -i 's/^depends.*/depends: 03/' work/${first}.md`,
+          ),
+          good('03-new'),
+          good(second),
+          act('true'),
+          act('true'),
+        ]);
+        expect(steps(played).slice(3)).toEqual([
+          'build-second-look',
+          'build-redo-03-new',
+          `build-redo-${second}`,
+          'change-prepare',
+          'change-second-look',
+        ]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a circle that a finished task closes stops no listed one',
+      async () => {
+        const [a, b, c] = ['01-a', '02-b', '03-c'];
+        const played = await play('P', [
+          act(planFile(a!, b!) + planFile(b!, c!) + planFile(c!, '')),
+          good(c!),
+          good(b!),
+          good(a!),
+          act(
+            `sed -i 's/^depends.*/depends: 01/' work/${c}.md; printf '01\n02\n' > work/redo.txt`,
+          ),
+          act('true'),
+          act('true'),
+        ]);
+        expect(steps(played).slice(4)).toEqual([
+          'build-second-look',
+          `build-redo-${b}`,
+          `build-redo-${a}`,
+          'change-prepare',
+        ]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'after one check cut by time, no other runs',
+      async () => {
+        const slow = (id: string) =>
+          write(
+            `work/${id}.md`,
+            'depends:\ncheck: test ! -e src/slow || sleep 60',
+          );
+        const played = await play(
+          'P',
+          [
+            act(slow('01-a') + slow('02-b') + slow('03-c')),
+            act('true'),
+            act('true'),
+            act('touch src/slow'),
+            act('true'),
+            act('cat work/results.md'),
+          ],
+          { limits: { ...LIMITS, commandMs: 4000 } },
+        );
+        const told = await played.said('build-second-look');
+        expect(told).toContain('## 01-a: finished');
+        const commands = await readdir(join(played.outDir, 'commands'));
+        expect(
+          commands.filter((c) => c.endsWith('again')).map((c) => c.slice(4)),
+        ).toEqual(['build-01-a-again', 'build-01-a-again']);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a check that does not load, that takes too long or that is not there breaks no finished task',
+      async () => {
+        const checks = [
+          'bun test ./checks/a.test.ts',
+          'test ! -e src/slow || sleep 60',
+          'true',
+        ];
+        const played = await play(
+          'P',
+          [
+            act(
+              checks
+                .map((check, i) =>
+                  write(`work/0${i + 1}-t.md`, `depends:\ncheck: ${check}`),
+                )
+                .join('') +
+                write(
+                  'checks/a.test.ts',
+                  `import { expect, test } from 'bun:test';\nimport { a } from '../src/a';\ntest('a', () => expect(a).toBe(1));`,
+                ) +
+                write('src/a.ts', 'export const a = 1;'),
+            ),
+            act('true'),
+            act('true'),
+            act('true'),
+            act(
+              `cat work/results.md; sed -i '/^check/d' work/03-t.md; echo 'export const a = ;' > src/a.ts; touch src/slow`,
+            ),
+            act('true'),
+            act('cat work/results.md'),
+          ],
+          { limits: { ...LIMITS, commandMs: 8000 } },
+        );
+        expect(steps(played).slice(4)).toEqual([
+          'build-second-look',
+          'change-prepare',
+          'change-second-look',
+        ]);
+        const told = await played.said('change-second-look');
+        for (const id of ['01-t', '02-t', '03-t'])
+          expect(told).toContain(`## ${id}: finished`);
+        expect(told).toContain(
+          'The check of 01-t does not load, or was cut by time, and its last result stays:',
+        );
+        expect(told).toContain('src/a.ts');
       },
       WORK_TIMEOUT_MS,
     );

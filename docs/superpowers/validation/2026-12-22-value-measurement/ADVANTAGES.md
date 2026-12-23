@@ -2,7 +2,7 @@
 
 A separate session read the four sets of texts side by side, with the letters K (P), L (S), M (F) and N (H), and listed every advantage it saw, for any side. It did this three times, on the texts as they stood each time. Its words are copied whole. The line **Answer** below each item is ours, and speaks of the texts as published in [PROMPTS.md](PROMPTS.md).
 
-An answer "Stays" is a difference that is still there. Those that favour the framework are gathered in "Differences that stay", in the page of the prompts. One of them, that a broken item of F runs again by itself, is a choice of our script.
+An answer "Stays" is a difference that is still there. Those that favour the framework are gathered in "Differences that stay", in the page of the prompts.
 
 ## First reading
 
@@ -514,7 +514,7 @@ I read only the texts and mechanics you gave me and did not open the toolkit's s
 - **What:** M's status detects items that later work broke. In K, "Nothing says when a finished task was broken by a later one".
 - **Weight:** medium. K's text compensates by rerunning every check, but nothing does so after redo.
 - **Edit:** comes with the mechanics.
-- **Answer:** Stays, and it favours the framework. F reads its `status` again before each round of work, so an item that no longer passes runs again by itself. For P, our script keeps the last result, and does not run the checks of finished tasks again: this is a choice of the script, not of the texts. P is told so, and its Sonnet runs every check and lists what to redo.
+- **Answer:** Fixed in the script, before the pilot. It now runs the checks of the finished tasks of P again before each round of work, as `status` does for F, and one that fails runs again by itself.
 
 **83. M over K** · mechanics
 - **What:** M's check demands a test for every declared obligation. K's check is only as good as Sonnet's command.
@@ -1202,13 +1202,13 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** an M item broken by later work becomes unfinished again and reruns by itself. In K, `work/results.md` still says "finished".
 - **Weight:** medium, because K's Sonnet must find the break and list it.
 - **Edit:** comes with the mechanics, or have the script rerun K's checks before the second look.
-- **Answer:** Stays, and it favours the framework. F reads its `status` again before each round of work, so an item that no longer passes runs again by itself. For P, our script keeps the last result, and does not run the checks of finished tasks again: this is a choice of the script, not of the texts. P is told so, and its Sonnet runs every check and lists what to redo.
+- **Answer:** Fixed in the script, before the pilot. It now runs the checks of the finished tasks of P again before each round of work, as `status` does for F, and one that fails runs again by itself.
 
 **50. K over M** · `text`
 - **What:** K is warned of this: "a later task may have broken it" (second look). M says only that the "check passes".
 - **Weight:** small, because the warning makes up for 49.
 - **Edit:** none needed. Remove it only if 49 is removed.
-- **Answer:** Stays: it is the other side of number 49, a fact of P.
+- **Answer:** Gone with number 49: both texts now say that "finished" means only that the check passed the last time it could run.
 
 **51. M over K** · `mechanics`
 - **What:** M sees the state of all items with `bun run agentic status`. K must run "the check of every task" one by one.
@@ -1724,7 +1724,7 @@ I compared the texts only. I have not seen the M skill, its reference files or t
 - **What:** for M, "'Finished' means only that its check passes". For K, "a later task may have broken it".
 - **Weight:** medium to large, because M's broken items rerun without anyone noticing them, even after the last Sonnet session.
 - **Edit:** comes with the mechanics. K's instruction to run every check compensates only while Sonnet is present.
-- **Answer:** Stays, and it favours the framework. F reads its `status` again before each round of work, so an item that no longer passes runs again by itself. For P, our script keeps the last result, and does not run the checks of finished tasks again: this is a choice of the script, not of the texts. P is told so, and its Sonnet runs every check and lists what to redo.
+- **Answer:** Fixed in the script, before the pilot. It now runs the checks of the finished tasks of P again before each round of work, as `status` does for F, and one that fails runs again by itself.
 
 **44. K > M, `text`.** K has one fixed place for a defect.
 - **What:** "Just under `depends:` and `check:`, write a section 'What is wrong now'" (step 7). M chooses among "its declarations and criteria, with a new proposal, its tests, or a comment in its file".
