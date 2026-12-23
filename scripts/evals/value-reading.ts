@@ -1,5 +1,12 @@
 import { match } from 'ts-pattern';
+import { z } from 'zod';
 import { sha256 } from './isolation';
+import {
+  countsOf,
+  countsOfRun,
+  rulesRight as obeyed,
+  type CountedRun,
+} from './value-counts';
 import { runRecord, score, type RunRecord, type Score } from './value-record';
 
 /**
@@ -18,6 +25,8 @@ export const VALUE_READING = {
   ceilingPoints: 85,
   costCeilingPercent: 80,
   sonnetShareGapPoints: 15,
+  /** At most this at the end: a dead run. It is what the design accepts for an empty system. */
+  deadPercent: 10,
 } as const;
 
 type Arm = RunRecord['arm'];
@@ -26,6 +35,14 @@ export interface RunId {
   arm: Arm;
   run: number;
 }
+/** An attempt that the harness lost and started again, or gave up (section 6); what was measured of its cost. */
+const lostAttempt = z.strictObject({
+  project: z.string(),
+  arm: z.enum(['F', 'P', 'S', 'H']),
+  run: z.int().positive(),
+  costUsd: z.number().nonnegative(),
+});
+export type LostAttempt = z.infer<typeof lostAttempt>;
 export interface ValueInput {
   records: readonly RunRecord[];
   /** The judge's answers for the system after the build and at the end. */
@@ -36,12 +53,11 @@ export interface ValueInput {
   >;
   /** Findings of the readers that a second reader confirmed (section 6). */
   findings: readonly RunId[];
+  lost: readonly LostAttempt[];
 }
 
-interface Run {
+interface Run extends CountedRun {
   record: RunRecord;
-  build: Score;
-  final: Score;
 }
 
 const key = ({ project, arm, run }: RunId) => `${project} ${arm} ${run}`;
@@ -87,8 +103,23 @@ function byKey<T>(
   return map;
 }
 
-function joined({ records, scores, rules, findings }: ValueInput): Run[] {
+const isDead = (final: Score) =>
+  100 * obeyed(final) <= VALUE_READING.deadPercent * Object.keys(final).length;
+
+function checkLost(lost: readonly LostAttempt[], rules: ValueInput['rules']) {
+  for (const attempt of lost) {
+    const { project, run } = lostAttempt.parse(attempt);
+    if (!Object.hasOwn(rules, project) || run > VALUE_READING.runsPerArm)
+      throw Error(
+        `value reading: a lost attempt of a run not planned: ${key(attempt)}`,
+      );
+  }
+}
+
+function joined({ records, scores, rules, findings, lost }: ValueInput): Run[] {
   checkRules(rules);
+  checkLost(lost, rules);
+  const found = new Set(findings.map(key));
   const scoreOf = byKey(scores, (s) => s, 'scores');
   const recordOf = byKey(records, (r) => r, 'records');
   const unknown = findings.map(key).find((name) => !recordOf.has(name));
@@ -118,14 +149,18 @@ function joined({ records, scores, rules, findings }: ValueInput): Run[] {
     const final = score.parse(answered.final);
     checkScore(build, inForce.build, `build score of ${name}`);
     checkScore(final, inForce.final, `final score of ${name}`);
-    return { record, build, final };
+    return {
+      record,
+      build,
+      final,
+      finding: found.has(name),
+      dead: isDead(final),
+    };
   });
   const orphan = [...scoreOf.keys()].find((name) => !recordOf.has(name));
   if (orphan) throw Error(`value reading: score with no record: ${orphan}`);
   return runs;
 }
-
-const obeyed = (score: Score) => Object.values(score).filter(Boolean).length;
 
 /** Duels of every score of `a` with every score of `b`, in halves: 2 for a win, 1 for a tie. */
 export const duelHalves = (
@@ -409,45 +444,34 @@ const mean = (values: readonly number[]) =>
 const share = (score: Score) =>
   (100 * obeyed(score)) / Object.keys(score).length;
 
-/** The secondary numbers of one team: no threshold. */
-function team(runs: readonly Run[], projects: readonly string[], arm: Arm) {
-  const own = of(runs, arm);
+/** What a team, or a team in one project, did and did not do. The kinds of trouble are never added together. */
+const outcomes = (
+  runs: readonly Run[],
+  planned: number,
+  lost: readonly LostAttempt[],
+) => ({
+  runs: runs.length,
+  missing: planned - runs.length,
+  lostAttempts: lost.length,
+  ...countsOf(runs),
+});
+
+/** With a run missing, no average of the team is given: the other runs do not stand for it. */
+const isWhole = (own: readonly Run[]) =>
+  own.length === VALUE_READING.projects * VALUE_READING.runsPerArm;
+function averagesOf(own: readonly Run[], arm: Arm) {
+  if (!isWhole(own))
+    return { sonnetShare: null, costPerRunUsd: null, msPerRun: null };
   const sessions = own.flatMap((r) => r.record.sessions);
-  const perRun = (nanoUsd: number) => nanoUsd / 1e9 / own.length;
   const spent = (list: typeof sessions) => ({
-    costUsd: perRun(sum(list.map((s) => billionths(s.costUsd)))),
+    costUsd: sum(list.map((s) => billionths(s.costUsd))) / 1e9 / own.length,
     ms: sum(list.map((s) => s.durationMs)) / own.length,
   });
   const all = spent(sessions);
   return {
-    runs: own.length,
     sonnetShare: mean(sharesOf(own, arm)),
-    projects: Object.fromEntries(
-      projects.map((project) => {
-        const runs = of(own, arm, project);
-        return [
-          project,
-          {
-            runs: runs.length,
-            build: mean(runs.map((r) => share(r.build))),
-            final: mean(runs.map((r) => share(r.final))),
-          },
-        ];
-      }),
-    ),
-    everyRuleRight: own.filter((r) => Object.values(r.final).every(Boolean))
-      .length,
-    obeyedAfterBuildBrokenAtEnd: sum(
-      own.map(
-        (r) =>
-          Object.keys(r.final).filter(
-            (id) => !r.final[id] && Object.hasOwn(r.build, id) && r.build[id],
-          ).length,
-      ),
-    ),
-    costPerRunUsd: own.length ? all.costUsd : null,
-    msPerRun: own.length ? all.ms : null,
-    cutByTime: sessions.some((s) => s.cutByTime),
+    costPerRunUsd: all.costUsd,
+    msPerRun: all.ms,
     /** Per run, by step and model. */
     sessions: Object.fromEntries(
       [...new Set(sessions.map((s) => `${s.step}:${s.model}`))].map((name) => [
@@ -458,7 +482,46 @@ function team(runs: readonly Run[], projects: readonly string[], arm: Arm) {
   };
 }
 
-function reading(runs: readonly Run[], rules: ValueInput['rules']) {
+/** The secondary numbers of one team: no threshold. */
+function team(
+  runs: readonly Run[],
+  projects: readonly string[],
+  lost: readonly LostAttempt[],
+  arm: Arm,
+) {
+  const own = of(runs, arm);
+  const lostBy = lost.filter((attempt) => attempt.arm === arm);
+  const inProject = (project: string) => {
+    const some = of(own, arm, project);
+    const average = (score: (run: Run) => Score) =>
+      isWhole(own) ? mean(some.map((r) => share(score(r)))) : null;
+    return {
+      ...outcomes(
+        some,
+        VALUE_READING.runsPerArm,
+        lostBy.filter((attempt) => attempt.project === project),
+      ),
+      build: average((r) => r.build),
+      final: average((r) => r.final),
+    };
+  };
+  return {
+    ...outcomes(own, projects.length * VALUE_READING.runsPerArm, lostBy),
+    ...averagesOf(own, arm),
+    cutByTime: own.some((r) => r.record.sessions.some((s) => s.cutByTime)),
+    projects: Object.fromEntries(projects.map((p) => [p, inProject(p)])),
+    eachRun: own.map((r) => ({
+      project: r.record.project,
+      run: r.record.run,
+      ...countsOfRun(r),
+    })),
+  };
+}
+
+function reading(
+  runs: readonly Run[],
+  { rules, lost }: Pick<ValueInput, 'rules' | 'lost'>,
+) {
   const scale = scaleOf(rules);
   const projects = Object.keys(rules);
   const haiku = versus(runs, 'H', rules, scale);
@@ -468,10 +531,10 @@ function reading(runs: readonly Run[], rules: ValueInput['rules']) {
   return {
     ...sentences(runs, rules, scale),
     teams: {
-      F: team(runs, projects, 'F'),
-      P: team(runs, projects, 'P'),
-      S: team(runs, projects, 'S'),
-      H: team(runs, projects, 'H'),
+      F: team(runs, projects, lost, 'F'),
+      P: team(runs, projects, lost, 'P'),
+      S: team(runs, projects, lost, 'S'),
+      H: team(runs, projects, lost, 'H'),
     },
     againstHaiku: haiku && { wins: haiku.wins, of: haiku.of },
     /** F runs where `verify` said `done`, and the rules they got wrong all the same. */
@@ -496,18 +559,22 @@ const nothing = (score: Score): Score =>
  */
 export function readValue(input: ValueInput) {
   const runs = joined(input);
-  const found = new Set(input.findings.map(key));
   return {
     thresholds: VALUE_READING,
     official: reading(
       runs.map((run) =>
-        found.has(key(run.record))
-          ? { ...run, build: nothing(run.build), final: nothing(run.final) }
+        run.finding
+          ? {
+              ...run,
+              penalized: true,
+              build: nothing(run.build),
+              final: nothing(run.final),
+            }
           : run,
       ),
-      input.rules,
+      input,
     ),
-    withoutFindings: reading(runs, input.rules),
+    withoutFindings: reading(runs, input),
   };
 }
 

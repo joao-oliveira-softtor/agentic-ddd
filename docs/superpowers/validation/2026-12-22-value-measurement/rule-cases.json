@@ -1,0 +1,1006 @@
+{
+  "numbers": [
+    {
+      "name": "swapsToWin",
+      "what": "swaps that still count as winning",
+      "value": 51,
+      "text": "51 of 1,024",
+      "where": "\"wins\"",
+      "origin": "*(proposed, Q5)* 51 ÷ 1,024 is 4.98%"
+    },
+    {
+      "name": "marginPoints",
+      "what": "margin",
+      "value": 10,
+      "text": "10 points",
+      "where": "gain, head start, loss in a project",
+      "origin": "*(proposed)* design, section 4"
+    },
+    {
+      "name": "ceilingPoints",
+      "what": "ceiling of P",
+      "value": 85,
+      "text": "85%",
+      "where": "no room",
+      "origin": "*(proposed)* design, section 4"
+    },
+    {
+      "name": "costCeilingPercent",
+      "what": "cost of F",
+      "value": 80,
+      "text": "at most 80% of S",
+      "where": "cheaper",
+      "origin": "*(proposed)* design, section 4"
+    },
+    {
+      "name": "finishedInProject",
+      "what": "finished systems of F",
+      "value": 4,
+      "text": "at least 4 of 5 in each project",
+      "where": "cheaper",
+      "origin": "*(proposed, Q3)*"
+    },
+    {
+      "name": "sonnetShareGapPoints",
+      "what": "difference of the Sonnet share",
+      "value": 15,
+      "text": "more than 15 points",
+      "where": "a note",
+      "origin": "*(proposed)* design, section 4"
+    },
+    {
+      "name": "deadPercent",
+      "what": "dead run",
+      "value": 10,
+      "text": "10% of the rules or less at the end",
+      "where": "a count",
+      "origin": "*(proposed)* what the design accepts for an empty system"
+    },
+    {
+      "name": "lostAttemptsGap",
+      "what": "difference of lost attempts",
+      "value": 1,
+      "text": "more than 1",
+      "where": "a note",
+      "origin": "*(proposed)* R04, B.5"
+    }
+  ],
+  "answers": {
+    "first": [
+      {
+        "answer": "inconclusive/missing-run",
+        "words": "inconclusive: some runs are missing",
+        "mustGet": "fp-missing-f",
+        "mustNot": "fp-ten",
+        "condition": "F or P has fewer than ten runs",
+        "howOften": "not simulated"
+      },
+      {
+        "answer": "inconclusive/few-runs",
+        "words": "inconclusive: a few runs carry the gain, and in most duels F is at most 10 points ahead",
+        "mustGet": "fp-few",
+        "mustNot": "fp-spread",
+        "condition": "F wins, the gain is 10 or more, no project has a gain below zero, **and** P wins with the head start",
+        "howOften": "0 to 0.01%"
+      },
+      {
+        "answer": "helps",
+        "words": "helps",
+        "mustGet": "fp-ten",
+        "mustNot": "fp-59",
+        "condition": "F wins, the gain is 10 or more, and no project has a gain below zero",
+        "howOften": "0 to 93%"
+      },
+      {
+        "answer": "harms",
+        "words": "harms",
+        "mustGet": "fp-harms-by-1",
+        "mustNot": "fp-same-average",
+        "condition": "P wins and the gain is below zero",
+        "howOften": "0 to 48%"
+      },
+      {
+        "answer": "inconclusive/projects-disagree",
+        "words": "inconclusive: the projects disagree, because F averages less than P in one of them",
+        "mustGet": "T04",
+        "mustNot": "fp-level-in-one",
+        "condition": "the gain is 10 or more, and one project has a gain below zero",
+        "howOften": "0 to 44%"
+      },
+      {
+        "answer": "inconclusive/not-enough-for-the-gain",
+        "words": "inconclusive: a gain of 10 points or more was seen, but there is not enough evidence for it",
+        "mustGet": "T05",
+        "mustNot": "fp-under-ten",
+        "condition": "the gain is 10 or more",
+        "howOften": "0 to 9%"
+      },
+      {
+        "answer": "inconclusive/not-enough-evidence",
+        "words": "inconclusive: not enough evidence that the gain is 10 points or more, or that it is less",
+        "mustGet": "fp-twelve-and-seven",
+        "mustNot": "fp-eight-twice",
+        "condition": "P does not win with the head start",
+        "howOften": "3 to 62%"
+      },
+      {
+        "answer": "inconclusive/no-room",
+        "words": "inconclusive: P averages more than 85% in a project, which leaves little room for a gain of 10 points",
+        "mustGet": "fp-room-86",
+        "mustNot": "fp-room-85",
+        "condition": "P averages more than 85% in at least one project",
+        "howOften": "0 to 2%"
+      },
+      {
+        "answer": "small-gain",
+        "words": "a small gain, of less than 10 points on average",
+        "mustGet": "fp-one-more",
+        "mustNot": "fp-equal",
+        "condition": "F wins and the gain is above zero",
+        "howOften": "0 to 13%"
+      },
+      {
+        "answer": "no-gain",
+        "words": "no gain of 10 points or more on average",
+        "mustGet": "fp-equal",
+        "mustNot": "fp-one-more",
+        "condition": "anything else",
+        "howOften": "0 to 87%"
+      }
+    ],
+    "quality": [
+      {
+        "answer": "inconclusive/missing-run",
+        "words": "inconclusive: some runs are missing",
+        "mustGet": "fs-missing-s",
+        "mustNot": "fs-equal",
+        "condition": "F or S has fewer than ten runs",
+        "howOften": "not simulated"
+      },
+      {
+        "answer": "inconclusive/few-runs",
+        "words": "inconclusive: a few runs carry the gain, and in most duels F is at most 10 points ahead",
+        "mustGet": "fs-few",
+        "mustNot": "fs-ten",
+        "condition": "F wins, the gain is 10 or more, no project has a gain below zero, **and** S wins with the head start",
+        "howOften": "0%: none in 40,000"
+      },
+      {
+        "answer": "better",
+        "words": "better, by 10 points or more on average",
+        "mustGet": "fs-ten",
+        "mustNot": "fs-59",
+        "condition": "F wins, the gain is 10 or more, and no project has a gain below zero",
+        "howOften": "0 to 41%"
+      },
+      {
+        "answer": "inconclusive/projects-disagree",
+        "words": "inconclusive: the projects disagree, because F averages less than S in one of them",
+        "mustGet": "fs-disagree",
+        "mustNot": "fs-few",
+        "condition": "F wins and the gain is 10 or more",
+        "howOften": "0 to 0.2%"
+      },
+      {
+        "answer": "slightly-better",
+        "words": "better, by less than 10 points on average",
+        "mustGet": "fs-59",
+        "mustNot": "fs-ten",
+        "condition": "F wins and the gain is above zero",
+        "howOften": "0 to 7%"
+      },
+      {
+        "answer": "worse",
+        "words": "worse",
+        "mustGet": "fs-worse",
+        "mustNot": "fs-equal",
+        "condition": "S wins and the gain is below zero",
+        "howOften": "0 to 94%"
+      },
+      {
+        "answer": "no-difference-shown",
+        "words": "no difference shown: not enough evidence that F is better or worse",
+        "mustGet": "fs-equal",
+        "mustNot": "fs-worse",
+        "condition": "anything else",
+        "howOften": "6 to 93%"
+      }
+    ],
+    "money": [
+      {
+        "answer": "no-claim/missing-run",
+        "words": "no claim: some runs are missing",
+        "mustGet": "fs-missing-s",
+        "mustNot": "T08-80",
+        "condition": "F or S has fewer than ten runs",
+        "howOften": "not simulated"
+      },
+      {
+        "answer": "no-claim/cost-not-measured",
+        "words": "no claim: a total cost of zero means that it was not measured",
+        "mustGet": "T07-s-zero",
+        "mustNot": "fs-one-cent",
+        "condition": "the cost of F is zero, or the cost of S is zero",
+        "howOften": "not simulated"
+      },
+      {
+        "answer": "no-saving",
+        "words": "no saving: F costs the same as S or more, and finished no more systems",
+        "mustGet": "fs-same-price",
+        "mustNot": "fs-one-cent-less",
+        "condition": "the cost of S was measured whole, F costs the same as S or more, and F finished no more systems than S",
+        "howOften": "0 to 61%; 0 when F costs less"
+      },
+      {
+        "answer": "nothing-finished",
+        "words": "nothing finished to compare",
+        "mustGet": "T03",
+        "mustNot": "fs-only-f",
+        "condition": "F and S finished no system",
+        "howOften": "0 to 100%"
+      },
+      {
+        "answer": "only-F-finished",
+        "words": "only F finished systems",
+        "mustGet": "fs-only-f",
+        "mustNot": "fs-one-each",
+        "condition": "S finished no system",
+        "howOften": "0 to 25%"
+      },
+      {
+        "answer": "only-S-finished",
+        "words": "only S finished systems",
+        "mustGet": "fs-only-s",
+        "mustNot": "fs-one-each",
+        "condition": "F finished no system",
+        "howOften": "0 to 25%"
+      },
+      {
+        "answer": "no-claim/cost-in-part",
+        "words": "no claim: the cost of a session of F was measured only in part, so F may have cost more",
+        "mustGet": "T10-f-cut",
+        "mustNot": "T10-s-cut",
+        "condition": "the cost of F was measured only in part",
+        "howOften": "not simulated"
+      },
+      {
+        "answer": "cheaper",
+        "words": "cheaper per finished system",
+        "mustGet": "T08-80",
+        "mustNot": "T08-80.01",
+        "condition": "none of the four conditions below is true",
+        "howOften": "0%: none in 40,000"
+      },
+      {
+        "answer": "no-claim: cost-above",
+        "words": "no claim: the measured cost of F is more than 80% of the measured cost of S",
+        "mustGet": "T08-80.01",
+        "mustNot": "T08-80",
+        "condition": "5 × cost of F > 4 × cost of S"
+      },
+      {
+        "answer": "no-claim: fewer-finished",
+        "words": "no claim: F finished fewer systems than S",
+        "mustGet": "T12",
+        "mustNot": "T08-80",
+        "condition": "counted in the two projects together *(proposed, Q4)*"
+      },
+      {
+        "answer": "no-claim: below-floor",
+        "words": "no claim: F finished fewer than 4 of 5 systems in a project",
+        "mustGet": "T11",
+        "mustNot": "fs-floor-met",
+        "condition": "in at least one project *(proposed, Q3)*"
+      },
+      {
+        "answer": "no-claim: far-below",
+        "words": "no claim: F averages 10 points or more below S in a project",
+        "mustGet": "fs-far-below",
+        "mustNot": "fs-nine-below",
+        "condition": "the gain is −10 or less in at least one project"
+      }
+    ]
+  },
+  "notes": [
+    {
+      "question": "first",
+      "note": "loss",
+      "words": "; a loss of 10 points or more was seen, but there is not enough evidence for it",
+      "condition": "the answer is neither `inconclusive/missing-run` nor `harms`, and the gain is −10 or less",
+      "mustGet": "fp-loss-ten",
+      "mustNot": "fp-loss-under-ten"
+    },
+    {
+      "question": "quality",
+      "note": "loss",
+      "words": "; a loss of 10 points or more was seen, but there is not enough evidence for it",
+      "condition": "the answer is `no-difference-shown`, and the gain is −10 or less",
+      "mustGet": "fs-loss-ten",
+      "mustNot": "fs-loss-under-ten"
+    },
+    {
+      "question": "quality",
+      "note": "gain",
+      "words": "; a gain of 10 points or more was seen, but there is not enough evidence for it",
+      "condition": "the answer is `no-difference-shown`, and the gain is 10 or more",
+      "mustGet": "fs-gain-ten",
+      "mustNot": "fs-gain-under-ten"
+    }
+  ],
+  "cases": [
+    {
+      "id": "fp-ten",
+      "F": [60, 60],
+      "P": [50, 50],
+      "first": "helps"
+    },
+    {
+      "id": "fp-missing-f",
+      "F": [60, 60],
+      "P": [50, 50],
+      "missing": "F",
+      "first": "inconclusive/missing-run"
+    },
+    {
+      "id": "fp-missing-p",
+      "F": [60, 60],
+      "P": [50, 50],
+      "missing": "P",
+      "first": "inconclusive/missing-run"
+    },
+    {
+      "id": "fp-missing-loss",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
+      "missing": "F",
+      "first": "inconclusive/missing-run"
+    },
+    {
+      "id": "fp-51",
+      "F": [
+        [60, 74, 60, 68, 60],
+        [80, 78, 76, 62, 82]
+      ],
+      "P": [
+        [64, 60, 48, 64, 62],
+        [68, 60, 52, 68, 52]
+      ],
+      "first": "helps"
+    },
+    {
+      "id": "fp-52",
+      "F": [
+        [60, 74, 60, 68, 60],
+        [80, 78, 76, 62, 82]
+      ],
+      "P": [
+        [66, 60, 48, 64, 62],
+        [68, 60, 52, 68, 52]
+      ],
+      "first": "inconclusive/not-enough-for-the-gain"
+    },
+    {
+      "id": "fp-59",
+      "F": [59, 59],
+      "P": [50, 50],
+      "first": "small-gain"
+    },
+    {
+      "id": "fp-one-project",
+      "F": [80, 60],
+      "P": [60, 60],
+      "first": "helps"
+    },
+    {
+      "id": "fp-few",
+      "F": [
+        [58, 58, 58, 58, 100],
+        [58, 58, 58, 58, 100]
+      ],
+      "P": [50, 50],
+      "first": "inconclusive/few-runs"
+    },
+    {
+      "id": "fp-spread",
+      "F": [
+        [60, 60, 60, 60, 92],
+        [60, 60, 60, 60, 92]
+      ],
+      "P": [50, 50],
+      "first": "helps"
+    },
+    {
+      "id": "fp-harms-by-1",
+      "F": [
+        [46, 46, 46, 46, 50],
+        [46, 46, 46, 46, 50]
+      ],
+      "P": [48, 48],
+      "first": "harms"
+    },
+    {
+      "id": "fp-same-average",
+      "F": [
+        [46, 46, 46, 46, 56],
+        [46, 46, 46, 46, 56]
+      ],
+      "P": [48, 48],
+      "first": "no-gain"
+    },
+    {
+      "id": "fp-harms-51",
+      "F": [
+        [58, 58, 58, 62, 62],
+        [60, 72, 50, 54, 56]
+      ],
+      "P": [
+        [76, 76, 66, 56, 66],
+        [66, 58, 58, 70, 64]
+      ],
+      "first": "harms"
+    },
+    {
+      "id": "fp-harms-52",
+      "F": [
+        [58, 58, 58, 62, 62],
+        [60, 72, 50, 56, 56]
+      ],
+      "P": [
+        [76, 76, 66, 56, 66],
+        [66, 58, 58, 70, 64]
+      ],
+      "first": "no-gain"
+    },
+    {
+      "id": "T04",
+      "F": [
+        [0, 48, 48, 48, 48],
+        [28, 28, 28, 28, 100]
+      ],
+      "P": [40, 20],
+      "first": "inconclusive/projects-disagree"
+    },
+    {
+      "id": "fp-level-in-one",
+      "F": [
+        [8, 48, 48, 48, 48],
+        [28, 28, 28, 28, 100]
+      ],
+      "P": [40, 20],
+      "first": "inconclusive/few-runs"
+    },
+    {
+      "id": "T05",
+      "F": [
+        [40, 40, 40, 40, 100],
+        [40, 40, 40, 40, 100]
+      ],
+      "P": [40, 40],
+      "first": "inconclusive/not-enough-for-the-gain"
+    },
+    {
+      "id": "fp-under-ten",
+      "F": [
+        [40, 40, 40, 40, 88],
+        [40, 40, 40, 40, 88]
+      ],
+      "P": [40, 40],
+      "first": "no-gain"
+    },
+    {
+      "id": "fp-twelve-and-seven",
+      "F": [62, 57],
+      "P": [50, 50],
+      "first": "inconclusive/not-enough-evidence"
+    },
+    {
+      "id": "fp-eight-twice",
+      "F": [58, 58],
+      "P": [50, 50],
+      "first": "small-gain"
+    },
+    {
+      "id": "fp-room-86",
+      "F": [86, 86],
+      "P": [86, 86],
+      "first": "inconclusive/no-room"
+    },
+    {
+      "id": "fp-room-85",
+      "F": [85, 85],
+      "P": [85, 85],
+      "first": "no-gain"
+    },
+    {
+      "id": "fp-room-far-below",
+      "F": [
+        [0, 0, 86, 86, 86],
+        [0, 0, 86, 86, 86]
+      ],
+      "P": [86, 86],
+      "first": "inconclusive/no-room",
+      "note": "loss"
+    },
+    {
+      "id": "fp-large-loss-not-shown",
+      "F": [
+        [82, 82, 82, 0, 0],
+        [82, 82, 82, 0, 0]
+      ],
+      "P": [70, 70],
+      "first": "inconclusive/not-enough-evidence",
+      "note": "loss"
+    },
+    {
+      "id": "fp-equal",
+      "F": [50, 50],
+      "P": [50, 50],
+      "first": "no-gain"
+    },
+    {
+      "id": "fp-one-more",
+      "F": [51, 51],
+      "P": [50, 50],
+      "first": "small-gain"
+    },
+    {
+      "id": "fp-opposite",
+      "F": [
+        [56, 48, 60, 52, 48],
+        [68, 72, 60, 62, 60]
+      ],
+      "P": [
+        [64, 66, 66, 58, 62],
+        [52, 54, 54, 54, 58]
+      ],
+      "first": "no-gain"
+    },
+    {
+      "id": "fp-far-below",
+      "F": [
+        [0, 70, 70, 70, 70],
+        [0, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
+      "first": "no-gain",
+      "note": "loss"
+    },
+    {
+      "id": "fp-loss-ten",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
+      "first": "no-gain",
+      "note": "loss"
+    },
+    {
+      "id": "fp-loss-under-ten",
+      "F": [
+        [21, 70, 70, 70, 70],
+        [21, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
+      "first": "no-gain"
+    },
+    {
+      "id": "fs-ten",
+      "F": [60, 60],
+      "S": [50, 50],
+      "quality": "better",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-missing-f",
+      "F": [100, 100],
+      "S": [100, 100],
+      "missing": "F",
+      "quality": "inconclusive/missing-run",
+      "money": "no-claim/missing-run"
+    },
+    {
+      "id": "fs-missing-s",
+      "F": [100, 100],
+      "S": [100, 100],
+      "missing": "S",
+      "quality": "inconclusive/missing-run",
+      "money": "no-claim/missing-run"
+    },
+    {
+      "id": "fs-missing-loss",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "missing": "F",
+      "quality": "inconclusive/missing-run",
+      "money": "no-claim/missing-run"
+    },
+    {
+      "id": "fs-59",
+      "F": [59, 59],
+      "S": [50, 50],
+      "quality": "slightly-better",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-few",
+      "F": [
+        [28, 28, 28, 28, 100],
+        [28, 28, 28, 28, 100]
+      ],
+      "S": [20, 20],
+      "quality": "inconclusive/few-runs",
+      "money": "only-F-finished"
+    },
+    {
+      "id": "fs-disagree",
+      "F": [
+        [0, 48, 48, 48, 48],
+        [28, 28, 28, 28, 100]
+      ],
+      "S": [40, 20],
+      "quality": "inconclusive/projects-disagree",
+      "money": "only-F-finished"
+    },
+    {
+      "id": "fs-gain-not-shown",
+      "F": [
+        [40, 40, 40, 40, 100],
+        [40, 40, 40, 40, 100]
+      ],
+      "S": [40, 40],
+      "quality": "no-difference-shown",
+      "money": "only-F-finished",
+      "note": "gain"
+    },
+    {
+      "id": "fs-gain-ten",
+      "F": [
+        [90, 40, 40, 40, 40],
+        [90, 40, 40, 40, 40]
+      ],
+      "S": [40, 40],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished",
+      "note": "gain"
+    },
+    {
+      "id": "fs-gain-under-ten",
+      "F": [
+        [89, 40, 40, 40, 40],
+        [89, 40, 40, 40, 40]
+      ],
+      "S": [40, 40],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-loss-ten",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished",
+      "note": "loss"
+    },
+    {
+      "id": "fs-loss-under-ten",
+      "F": [
+        [21, 70, 70, 70, 70],
+        [21, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-equal",
+      "F": [50, 50],
+      "S": [50, 50],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-worse",
+      "F": [49, 49],
+      "S": [50, 50],
+      "quality": "worse",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-nine-times",
+      "F": [80, 80],
+      "S": [70, 70],
+      "costUsd": {
+        "F": 9,
+        "S": 1
+      },
+      "quality": "better",
+      "money": "no-saving"
+    },
+    {
+      "id": "T01",
+      "F": [
+        [0, 70, 70, 70, 70],
+        [0, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished",
+      "note": "loss"
+    },
+    {
+      "id": "T02",
+      "F": [
+        [92, 92, 100, 100, 100],
+        [92, 92, 100, 100, 100]
+      ],
+      "S": [100, 100],
+      "quality": "no-difference-shown",
+      "money": "no-claim: fewer-finished, below-floor"
+    },
+    {
+      "id": "T03",
+      "F": [0, 0],
+      "S": [0, 0],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "T06",
+      "F": [
+        [0, 64, 64, 64, 64],
+        [0, 64, 64, 64, 64]
+      ],
+      "S": [70, 70],
+      "quality": "worse",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "T07-both-zero",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0,
+        "S": 0
+      },
+      "quality": "no-difference-shown",
+      "money": "no-claim/cost-not-measured"
+    },
+    {
+      "id": "T07-s-zero",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.7,
+        "S": 0
+      },
+      "quality": "no-difference-shown",
+      "money": "no-claim/cost-not-measured"
+    },
+    {
+      "id": "fs-one-cent",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.01,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "cheaper"
+    },
+    {
+      "id": "T08-79.99",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.7999,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "cheaper"
+    },
+    {
+      "id": "T08-80",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.8,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "cheaper"
+    },
+    {
+      "id": "T08-80.01",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.8001,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "no-claim: cost-above"
+    },
+    {
+      "id": "fs-same-price",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "no-saving"
+    },
+    {
+      "id": "fs-one-cent-less",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.99,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "no-claim: cost-above"
+    },
+    {
+      "id": "fs-same-price-one-more",
+      "F": [100, 100],
+      "S": [[92, 100, 100, 100, 100], 100],
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "no-claim: cost-above"
+    },
+    {
+      "id": "fs-same-price-s-cut",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
+      "cut": ["S"],
+      "quality": "no-difference-shown",
+      "money": "no-claim: cost-above"
+    },
+    {
+      "id": "fs-dearer-and-cut",
+      "F": [100, 100],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
+      "cut": ["F"],
+      "quality": "no-difference-shown",
+      "money": "no-saving"
+    },
+    {
+      "id": "fs-only-f",
+      "F": [100, 100],
+      "S": [98, 98],
+      "quality": "slightly-better",
+      "money": "only-F-finished"
+    },
+    {
+      "id": "fs-only-s",
+      "F": [98, 98],
+      "S": [100, 100],
+      "quality": "worse",
+      "money": "only-S-finished"
+    },
+    {
+      "id": "fs-one-each",
+      "F": [[100, 98, 98, 98, 98], 98],
+      "S": [100, 100],
+      "quality": "worse",
+      "money": "no-claim: fewer-finished, below-floor"
+    },
+    {
+      "id": "T09",
+      "F": [[50, 100, 100, 100, 100], 100],
+      "S": [100, 100],
+      "quality": "no-difference-shown",
+      "money": "no-claim: fewer-finished, far-below"
+    },
+    {
+      "id": "fs-far-below",
+      "F": [[0, 100, 100, 100, 100], 100],
+      "S": [[50, 100, 100, 100, 100], 100],
+      "quality": "no-difference-shown",
+      "money": "no-claim: far-below"
+    },
+    {
+      "id": "fs-nine-below",
+      "F": [[1, 100, 100, 100, 100], 100],
+      "S": [[50, 100, 100, 100, 100], 100],
+      "quality": "no-difference-shown",
+      "money": "cheaper"
+    },
+    {
+      "id": "T10-f-cut",
+      "F": [100, 100],
+      "S": [100, 100],
+      "cut": ["F"],
+      "quality": "no-difference-shown",
+      "money": "no-claim/cost-in-part"
+    },
+    {
+      "id": "T10-s-cut",
+      "F": [100, 100],
+      "S": [100, 100],
+      "cut": ["S"],
+      "quality": "no-difference-shown",
+      "money": "cheaper"
+    },
+    {
+      "id": "T11",
+      "F": [[92, 92, 100, 100, 100], 100],
+      "S": [[92, 92, 100, 100, 100], 100],
+      "quality": "no-difference-shown",
+      "money": "no-claim: below-floor"
+    },
+    {
+      "id": "fs-floor-met",
+      "F": [[92, 100, 100, 100, 100], 100],
+      "S": [[92, 100, 100, 100, 100], 100],
+      "quality": "no-difference-shown",
+      "money": "cheaper"
+    },
+    {
+      "id": "T12",
+      "F": [100, 100],
+      "S": [100, 100],
+      "incompleteBuilds": {
+        "F": 1
+      },
+      "quality": "no-difference-shown",
+      "money": "no-claim: fewer-finished"
+    },
+    {
+      "id": "fs-every-reason",
+      "F": [[100, 0, 0, 0, 0], 0],
+      "S": [100, 100],
+      "costUsd": {
+        "F": 0.9,
+        "S": 1
+      },
+      "quality": "worse",
+      "money": "no-claim: cost-above, fewer-finished, below-floor, far-below"
+    }
+  ],
+  "before": {
+    "fp-missing-f": "inconclusive",
+    "fp-missing-p": "inconclusive",
+    "T04": "does not help: it helps, but by less than 10 points",
+    "T05": "does not help: no gain of 10 points or more",
+    "fs-missing-f": "not shown",
+    "fs-missing-s": "not shown",
+    "T01": "worth it",
+    "T02": "worth it",
+    "T03": "worth it",
+    "T06": "not worth it, but cheaper, and less than 10 points worse",
+    "T07-both-zero": "worth it",
+    "T07-s-zero": "not worth it",
+    "T08-79.99": "worth it",
+    "T08-80": "worth it",
+    "T08-80.01": "not shown",
+    "T09": "worth it",
+    "T10-f-cut": "not shown",
+    "T10-s-cut": "worth it",
+    "T11": "worth it",
+    "T12": "worth it"
+  }
+}

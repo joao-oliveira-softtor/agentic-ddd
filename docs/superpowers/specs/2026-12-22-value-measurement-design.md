@@ -99,6 +99,8 @@ We only check counts and coverage. Where the judge and the reference disagree, A
 
 ## 4. How the result is read
 
+> **Replaced (2026-12-22, #381).** The rule is now the table in [`rule.md`](../validation/2026-12-22-value-measurement/rule.md), proposed and not signed, for the reasons in [ADR-0017](../../adr/ADR-0017.md). The text below is what the reader did before; where the two differ, the table is right.
+
 **Duels.** In each project we compare every F run with every P run: 5 × 5 × 2 projects = 50 duels. The higher score wins and a tie is half for each.
 
 **First sentence, F against P (proposed), in this order:**

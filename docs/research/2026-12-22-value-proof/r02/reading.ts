@@ -2,7 +2,7 @@
  * Property (c) by enumeration: "if the second sentence is `worth-it`, F does not average 10 points or
  * more below S". Every score is a multiple of 10 points: 3,003 sets of five runs per team and project.
  */
-import { readValue } from '../../../../scripts/evals/value-reading';
+import { readValue } from '../reader-before';
 import {
   averageGap,
   corrected,

@@ -5,7 +5,7 @@
 import {
   readValue,
   type ValueInput,
-} from '../../../../scripts/evals/value-reading';
+} from '../reader-before';
 
 interface Campaign {
   f: [number[], number[]];

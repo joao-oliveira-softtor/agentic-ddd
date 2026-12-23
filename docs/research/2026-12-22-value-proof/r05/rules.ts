@@ -2,8 +2,8 @@
  * R05 (#379): the candidate rules for the money claim of the second sentence, over plain runs.
  * An experiment: nothing here is part of the harness.
  */
-import { readValue } from '../../../../scripts/evals/value-reading';
-import type { ValueInput } from '../../../../scripts/evals/value-reading';
+import { readValue } from '../reader-before';
+import type { ValueInput } from '../reader-before';
 
 export interface Run {
   /** Share of the final rules obeyed, out of 100 rules. */

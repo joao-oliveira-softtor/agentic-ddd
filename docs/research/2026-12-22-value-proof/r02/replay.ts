@@ -7,7 +7,7 @@
 import { Order } from '../../../../examples/orders/domain/order';
 import { CreateOrderProps } from '../../../../examples/orders/domain/create-order-props';
 import { OrderItem } from '../../../../examples/orders/domain/order-item';
-import { readValue } from '../../../../scripts/evals/value-reading';
+import { readValue } from '../reader-before';
 import { averageGap, input, type Scores } from './reading-model';
 
 interface Reading {
