@@ -110,7 +110,7 @@ An answer about evidence must not be silent about a large difference that the av
 | quality | on a loss | ; a loss of 10 points or more was seen, but there is not enough evidence for it | the answer is `no-difference-shown`, and the gain is −10 or less | `fs-loss-ten` | `fs-loss-under-ten` |
 | quality | on a gain | ; a gain of 10 points or more was seen, but there is not enough evidence for it | the answer is `no-difference-shown`, and the gain is 10 or more | `fs-gain-ten` | `fs-gain-under-ten` |
 
-In **first**, a gain of 10 or more that was not shown has its own answers (lines 2, 5 and 6), so it needs no note. `inconclusive/projects-disagree`, in both questions, gives another reason, and its words do not say that a gain was seen: only the averages do. `no-gain` stays a conclusion against F, and does not become "inconclusive". The note is true wherever it is added: with a gain below zero, `harms` and `worse` come out whenever the other team wins, so it did not win; and with a gain of 10 or more in `no-difference-shown`, F did not win.
+In **first**, a gain of 10 or more without `helps` has its own answers (lines 2, 5 and 6), so it needs no note. `inconclusive/projects-disagree`, in both questions, gives another reason, and its words do not say that a gain was seen: only the averages do. `no-gain` stays a conclusion against F, and does not become "inconclusive". The note is true wherever it is added: with a gain below zero, `harms` and `worse` come out whenever the other team wins, so it did not win; and with a gain of 10 or more in `no-difference-shown`, F did not win.
 
 ### money: F against S
 
@@ -284,7 +284,7 @@ A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced
 | --- | --- | --- |
 | Every answer has a case that must get it, and a close one that must not | each case runs | 72 cases |
 | Each valid input gets one answer | the conditions are written apart, each with no "otherwise" and no order, and exactly one is true | 4,000 drawn campaigns, 1,296 counts of finished systems at 5 prices |
-| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer and each note, and checked; and only `inconclusive/projects-disagree` leaves a gain of 10 or more to the averages, and no answer a loss | the same campaigns |
+| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer and each note, and checked; and only `inconclusive/projects-disagree` does not say that there was a gain of 10 or more, and no answer hides that there was such a loss | the same campaigns |
 | The table can fail | a contradiction, an answer that never comes out, a missing floor and an outdated table are each noticed | 8 broken versions |
 | The page and the data are the same | the tables of numbers, answers and cases are written from the data, whole; a test compares them. It does not understand the conditions in words: that they mean what the test and the code do is what the owner, the reviewers and the next line check | every row |
 | It is enough by itself | a new agent wrote the rule reading only this page, and it was compared with the rule of R06 | every case right in its first run, and no difference in 3,000 drawn campaigns. It said where it had to guess, and what matters of that is now written here |
