@@ -207,6 +207,9 @@ function unfinished(byF: number, byS: number): Money | null {
   if (!byS) return about('only-F-finished');
   return byF ? null : about('only-S-finished');
 }
+/** A cost of S known only in part may be more than the one of F. */
+const savesNothing = (f: Bill, s: Bill) =>
+  !s.inPart && f.total >= s.total && sum(f.finished) <= sum(s.finished);
 function reasonsAgainst(f: Bill, s: Bill, c: Comparison): Reason[] {
   const { costCeilingPercent, finishedInProject } = VALUE_READING;
   const all: [Reason, boolean][] = [
@@ -221,9 +224,8 @@ function reasonsAgainst(f: Bill, s: Bill, c: Comparison): Reason[] {
 export function moneyAnswer(f: Bill, s: Bill, c: Comparison | null): Money {
   if (!c) return noClaim('missing-run');
   if (!f.total || !s.total) return noClaim('cost-not-measured');
-  const [byF, byS] = [sum(f.finished), sum(s.finished)];
-  if (!s.inPart && f.total >= s.total && byF <= byS) return about('no-saving');
-  const none = unfinished(byF, byS);
+  if (savesNothing(f, s)) return about('no-saving');
+  const none = unfinished(sum(f.finished), sum(s.finished));
   if (none) return none;
   if (f.inPart) return noClaim('cost-in-part');
   const reasons = reasonsAgainst(f, s, c);
