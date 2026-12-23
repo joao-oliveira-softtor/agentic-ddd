@@ -73,6 +73,8 @@ describe('tokenize', () => {
       value: 'a"b\\c\nd',
       line: 1,
       column: 3,
+      start: 2,
+      end: 14,
     });
   });
 

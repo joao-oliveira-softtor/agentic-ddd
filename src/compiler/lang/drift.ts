@@ -4,6 +4,7 @@ import type { ModuleConfig } from '../config';
 import type { Delta } from '../delta/schema';
 import { semanticDiff, type DiffItem } from '../diff';
 import { loadModuleText } from './generate';
+import type { Written } from './parse';
 
 /**
  * What differs between the code of a module and its text. Adapters are ignored:
@@ -15,7 +16,7 @@ export function textDrift(codeIR: IR, textIR: IR, module: string): DiffItem[] {
   );
 }
 
-/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code; `texts` is the Delta read from each text that checked. */
+/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code; `texts` is the Delta read from each text that checked, and `written` the declarations of all of them, as written. */
 export async function langErrors(
   root: string,
   modules: readonly ModuleConfig[],
@@ -23,9 +24,11 @@ export async function langErrors(
 ): Promise<{
   readonly errors: CompileError[];
   readonly texts: ReadonlyMap<string, Delta>;
+  readonly written: Written;
 }> {
   const errors: CompileError[] = [];
   const texts = new Map<string, Delta>();
+  const written = new Map<string, string>();
   for (const module of modules) {
     if (module.text === undefined) continue;
     const file = posix.join(module.path, module.text);
@@ -40,6 +43,7 @@ export async function langErrors(
       continue;
     }
     texts.set(module.name, text.delta);
+    for (const [id, source] of text.written) written.set(id, source);
     const drift = textDrift(codeIR, text.ir, module.name);
     if (drift.length > 0)
       errors.push({
@@ -52,5 +56,5 @@ export async function langErrors(
         source: file,
       });
   }
-  return { errors, texts };
+  return { errors, texts, written };
 }

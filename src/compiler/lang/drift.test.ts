@@ -412,7 +412,7 @@ describe('langErrors', () => {
   test('a module without text is not read or compared', async () => {
     expect(
       await langErrors(root, [{ name: 'shop', path: 'shop' }], EMPTY_IR),
-    ).toEqual({ errors: [], texts: new Map() });
+    ).toEqual({ errors: [], texts: new Map(), written: new Map() });
   });
 
   test('drift is one problem: first line, one line per item, the generate phrase, source = the text file', async () => {

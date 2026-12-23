@@ -25,8 +25,16 @@ export interface LangExtras {
   operators: LangOperator[];
   fieldRules: Map<string, FieldRules>;
 }
+/** Work item or value id -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
+export type Written = ReadonlyMap<string, string>;
 export type ParseResult =
-  | { ok: true; delta: unknown; positions: Positions; extras: LangExtras }
+  | {
+      ok: true;
+      delta: unknown;
+      positions: Positions;
+      extras: LangExtras;
+      written: Written;
+    }
   | { ok: false; errors: LangError[] };
 
 type Obj = Record<string, unknown>;
@@ -113,8 +121,35 @@ class Parser {
     operators: [],
     fieldRules: new Map(),
   };
+  readonly written = new Map<string, string>();
 
-  constructor(private readonly tokens: readonly Token[]) {}
+  constructor(
+    private readonly tokens: readonly Token[],
+    private readonly src: string,
+  ) {}
+
+  // Keeps the source from token `from` to the last one read, without the `skipped` token ranges
+  // (each with what is between it and the token before) and without the block's own indentation.
+  private write(
+    id: string,
+    from: number,
+    skipped: readonly (readonly [from: number, to: number])[] = [],
+  ): void {
+    const token = (i: number) => this.tokens[i] as Token;
+    let text = '';
+    let start = token(from).start;
+    for (const [first, end] of [...skipped, [this.i, this.i] as const]) {
+      text += this.src.slice(start, token(first - 1).end);
+      start = token(end - 1).end;
+    }
+    const indent = token(from).column - 1;
+    this.written.set(
+      id,
+      text
+        .replaceAll('\r', '')
+        .replace(/\n([ \t]*)/g, (_, blank: string) => `\n${blank.slice(indent)}`),
+    );
+  }
 
   private at(n = 0): Token {
     return this.tokens[Math.min(this.i + n, this.tokens.length - 1)] as Token;
@@ -194,25 +229,45 @@ class Parser {
   private declaration(d: DeltaOut): void {
     if (this.word('entity')) d.entities.push(this.entity(d.entities.length));
     else if (this.word('value')) {
-      d.valueObjects.push(this.valueObject(d.valueObjects.length));
+      d.valueObjects.push(
+        this.kept('valueobject', () =>
+          this.valueObject(d.valueObjects.length),
+        ),
+      );
     } else if (this.word('event')) d.events.push(this.event(d.events.length));
     else if (this.word('port')) d.ports.push(this.port(d.ports.length));
     else if (this.word('usecase')) {
-      d.useCases.push(this.useCase(d.useCases.length));
+      d.useCases.push(
+        this.kept('usecase', () => this.useCase(d.useCases.length)),
+      );
     } else if (this.word('operator')) {
-      this.extras.operators.push(this.operator(this.extras.operators.length));
+      this.extras.operators.push(
+        this.kept('operator', () =>
+          this.operator(this.extras.operators.length),
+        ),
+      );
     } else this.expected('entity, value, event, port, usecase or operator');
+  }
+
+  private kept<T extends { name?: unknown }>(kind: string, read: () => T): T {
+    const from = this.i;
+    const item = read();
+    this.write(`${kind}:${item.name}`, from);
+    return item;
   }
 
   private entity(index: number): EntityOut {
     const path = `entities[${index}]`;
+    const from = this.i;
+    const skipped: [number, number][] = [];
     const name = this.declared(path);
     const description = this.textAt(`${path}.description`);
     this.takeSign('{');
     const e: EntityOut = { name, description, invariants: [], methods: [] };
     const rel: RelationsOut = {};
-    while (!this.sign('}')) this.member(path, e, rel);
+    while (!this.sign('}')) this.member(path, e, rel, skipped);
     this.next();
+    this.write(`entity:${name}`, from, skipped);
     this.extras.relations.push({
       contains: rel.contains ?? [],
       references: rel.references ?? [],
@@ -227,9 +282,20 @@ class Parser {
     );
   }
 
-  private member(path: string, e: EntityOut, rel: RelationsOut): void {
+  private member(
+    path: string,
+    e: EntityOut,
+    rel: RelationsOut,
+    skipped: [number, number][],
+  ): void {
     if (this.methodAhead()) {
-      e.methods.push(this.method(`${path}.methods[${e.methods.length}]`));
+      const from = this.i;
+      const m = this.method(`${path}.methods[${e.methods.length}]`);
+      e.methods.push(m);
+      if (!m.static) {
+        this.write(`method:${e.name}.${m.name}`, from);
+        skipped.push([from, this.i]);
+      }
     } else if (this.word('states')) this.states(path, e);
     else if (this.word('rule')) {
       e.invariants.push(
@@ -640,7 +706,7 @@ class Parser {
 export function parseLang(source: string): ParseResult {
   const lexed = tokenize(source);
   if (!lexed.ok) return { ok: false, errors: [lexed.error] };
-  const parser = new Parser(lexed.tokens);
+  const parser = new Parser(lexed.tokens, lexed.src);
   try {
     const delta = parser.file();
     return {
@@ -648,6 +714,7 @@ export function parseLang(source: string): ParseResult {
       delta,
       positions: parser.positions,
       extras: parser.extras,
+      written: parser.written,
     };
   } catch (error) {
     if (error instanceof SyntaxFail)
