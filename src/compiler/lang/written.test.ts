@@ -59,13 +59,16 @@ const written = (id: string, text = TEXT) => {
   if (!r.ok) throw new Error(JSON.stringify(r.errors));
   return writtenItem(r.written, id);
 };
-const MONEY = `value Money "An amount." {
+const MONEY = `// About money.
+value Money "An amount." {
   cents: number integer min 0 "Cents"
 }`;
 
 describe('writtenItem', () => {
   test('a method is its own block, with its rules and examples in the written order', () => {
-    expect(written('method:Cart.close')).toBe(`close(reason: string) "Closes." {
+    expect(written('method:Cart.close'))
+      .toBe(`// About close, not about the cart.
+close(reason: string) "Closes." {
   open -> closed
   rule second "Written first."
     example given "x" when "y" then "z"
@@ -129,7 +132,64 @@ value B "b" { a: A }
     const text =
       '\uFEFFmodule m\r\nvalue Cafe "Cafe\u0301" {\r\n  x: string // n\r```\r\n}\r\nentity E "e" {\r\n\tgo(c: Cafe) "g" {\r\n\t\trule r "R"\r\n\t\t\texample given "a" when "b" then "c"\r\n\t}\r\n}\r\n';
     expect(written('method:E.go', text)).toBe(
-      'go(c: Cafe) "g" {\n\trule r "R"\n\t\texample given "a" when "b" then "c"\n}\n\nvalue Cafe "Café" {\n  x: string // n```\n}',
+      'go(c: Cafe) "g" {\n\trule r "R"\n\t\texample given "a" when "b" then "c"\n}\n\nvalue Cafe "Café" {\n  x: string // n\\r```\n}',
+    );
+  });
+
+  test('a comment goes with the element right under it or on its line, and a detached one stays where it is', () => {
+    const text = `module m
+// Detached.
+
+// Two lines,
+// both about E.
+entity E "e" { // Same line.
+  states a | b // About the states.
+
+  // Detached inside.
+
+  // About go.
+  go() "g" // After go.
+  // About r.
+  rule r "R"
+    example given "a" when "b" then "c"
+  stop() "s" // After stop.
+} // End of E.
+// About u.
+usecase u "u" {
+  when "w"
+}
+`;
+    expect(written('entity:E', text)).toBe(`// Two lines,
+// both about E.
+entity E "e" { // Same line.
+  states a | b // About the states.
+
+  // Detached inside.
+  // About r.
+  rule r "R"
+    example given "a" when "b" then "c"
+} // End of E.`);
+    expect(written('method:E.go', text)).toBe(
+      '// About go.\ngo() "g" // After go.',
+    );
+    expect(written('usecase:u', text)).toBe(
+      '// About u.\nusecase u "u" {\n  when "w"\n}',
+    );
+  });
+
+  test('taking methods out never joins what was around them', () => {
+    const text =
+      'module m\nentity E "e" { states open | closed close() "c" { open -> closed }stop() "s" {}rule r "R" example given "a" when "b" then "c" }';
+    expect(written('entity:E', text)).toBe(
+      'entity E "e" { states open | closed\nrule r "R" example given "a" when "b" then "c" }',
+    );
+  });
+
+  test('a lone CR inside a text is shown, one between words is a space', () => {
+    const text =
+      'module m\nvalue V "a\rb \\"q\\""\r{ x: W }\nvalue W "w" { y: string }';
+    expect(written('valueobject:V', text)).toBe(
+      'value V "a\\rb \\"q\\"" { x: W }\n\nvalue W "w" { y: string }',
     );
   });
 

@@ -113,6 +113,14 @@ function found(t: Token): string {
 
 const TEXT = 'a text in double quotes';
 
+// Each piece that says something starts on a line of its own, so no word or comment runs into the next one.
+const joinLines = (pieces: readonly string[]): string =>
+  pieces
+    .map((p) => p.trimEnd())
+    .filter((p) => p !== '')
+    .map((p, i) => (i === 0 || /^[ \t\r]*\n/.test(p) ? p : `\n${p}`))
+    .join('');
+
 class Parser {
   private i = 0;
   readonly positions = new Map<string, Position>();
@@ -128,26 +136,50 @@ class Parser {
     private readonly src: string,
   ) {}
 
-  // Keeps the source from token `from` to the last one read, without the `skipped` token ranges
-  // (each with what is between it and the token before) and without the block's own indentation.
+  private gapBefore(i: number): string {
+    return this.src.slice(
+      (this.tokens[i - 1] as Token).end,
+      (this.tokens[i] as Token).start,
+    );
+  }
+
+  // Where the element at token `i` starts: at the comment lines right above it, when it has them.
+  private startOf(i: number): number {
+    const lines = this.gapBefore(i).split('\n');
+    // Line 0 is the rest of the line before, whose comment belongs to what is there.
+    let first = lines.length - 1;
+    while (first > 1 && lines[first - 1]!.trim().startsWith('//')) first--;
+    const above = lines.slice(first).join('\n').trimStart();
+    return (this.tokens[i] as Token).start - above.length;
+  }
+
+  // Where the element that ends before token `i` ends: after the comment on its last line, when it has one.
+  private endOf(i: number): number {
+    const line = this.gapBefore(i).split('\n', 1)[0] as string;
+    return (this.tokens[i - 1] as Token).end + line.trimEnd().length;
+  }
+
+  // Keeps the source of the element from token `from` to the last one read, with its comments and
+  // without the `skipped` elements (token ranges, end excluded) nor its own indentation.
   private write(
     id: string,
     from: number,
     skipped: readonly (readonly [from: number, to: number])[] = [],
   ): void {
-    const token = (i: number) => this.tokens[i] as Token;
-    let text = '';
-    let start = token(from).start;
-    for (const [first, end] of [...skipped, [this.i, this.i] as const]) {
-      text += this.src.slice(start, token(first - 1).end);
-      start = token(end - 1).end;
+    const pieces: string[] = [];
+    let start = this.startOf(from);
+    for (const [first, end] of skipped) {
+      pieces.push(this.src.slice(start, this.startOf(first)));
+      start = this.endOf(end);
     }
-    const indent = token(from).column - 1;
+    pieces.push(this.src.slice(start, this.endOf(this.i)));
+    const indent = (this.tokens[from] as Token).column - 1;
     this.written.set(
       id,
-      text
-        .replaceAll('\r', '')
-        .replace(/\n([ \t]*)/g, (_, blank: string) => `\n${blank.slice(indent)}`),
+      joinLines(pieces).replace(
+        /\n([ \t]*)/g,
+        (_, blank: string) => `\n${blank.slice(indent)}`,
+      ),
     );
   }
 

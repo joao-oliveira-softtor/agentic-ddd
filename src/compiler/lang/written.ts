@@ -1,6 +1,16 @@
 import type { Written } from './parse';
 import { tokenize } from './tokens';
 
+// A lone CR ends a line in Markdown: shown as `\r` inside a text or a comment, a space between words.
+const TEXT_COMMENT_OR_CR = /"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\r/g;
+
+const showCr = (source: string): string =>
+  source
+    .replaceAll('\r\n', '\n')
+    .replace(TEXT_COMMENT_OR_CR, (m) =>
+      m === '\r' ? ' ' : m.replaceAll('\r', '\\r'),
+    );
+
 /** The declaration of `id` as written, then the `value` types it cites, directly or through another value; `undefined` when the text has no such item. */
 export function writtenItem(written: Written, id: string): string | undefined {
   if (!written.has(id)) return undefined;
@@ -13,5 +23,5 @@ export function writtenItem(written: Written, id: string): string | undefined {
       if (kind === 'name' && written.has(`valueobject:${value}`))
         ids.add(`valueobject:${value}`);
   }
-  return [...ids].map((i) => written.get(i)).join('\n\n');
+  return [...ids].map((i) => showCr(written.get(i)!)).join('\n\n');
 }
