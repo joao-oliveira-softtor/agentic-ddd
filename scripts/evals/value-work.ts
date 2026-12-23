@@ -16,7 +16,10 @@ export interface Task {
   dependsOn: readonly string[];
   /** Nothing is left to do in it, unless the list to redo names it. */
   finished: boolean;
-  /** What the check of a task that was finished says now, when it fails. */
+  /**
+   * What the check of a task that was finished says now, when it fails. Only in P, where a check may also
+   * run the tests of other tasks, and the fault may not be of this one.
+   */
   broken?: string;
 }
 export type Outcome =
@@ -29,7 +32,7 @@ export type WorkStep = 'work' | 'redo';
 export interface TaskList {
   /** In the order to work. */
   tasks: Task[];
-  /** Why the tasks could not be read. */
+  /** Why the tasks could not be read, or judged again. */
   problem?: string;
 }
 export interface Tasks {
@@ -129,6 +132,49 @@ async function listedAgain(run: Run, ids: readonly string[], log: Log) {
 }
 type Log = (event: object) => Promise<void>;
 
+/** What a task depends on, directly or not. */
+function allBelow({ id, dependsOn }: Task, all: readonly Task[]): string[] {
+  const below = new Set(dependsOn);
+  // A set also visits what is added on the way.
+  for (const one of below)
+    all.find((t) => t.id === one)?.dependsOn.forEach((next) => below.add(next));
+  below.delete(id);
+  return [...below];
+}
+
+/** Whether the repair of another task was enough. */
+async function passesAgain(tasks: Tasks, outcomes: Outcomes, id: string) {
+  const now = await tasks.list(outcomes, id);
+  return !now.problem && now.tasks.some((t) => t.id === id && t.finished);
+}
+
+interface Pass {
+  tasks: Tasks;
+  outcomes: Outcomes;
+  step: WorkStep;
+  all: readonly Task[];
+  again: readonly string[];
+  ready: ReadonlySet<string>;
+}
+/** One task when its turn comes. With `kept`, its last result stays, and its check judges it in the next pass. */
+async function turnOf(task: Task, pass: Pass) {
+  const { tasks, outcomes, all, again, ready } = pass;
+  // It was finished, and nobody lists it: only its check says that it must run.
+  const broken =
+    outcomes.get(task.id)?.finished === true && !again.includes(task.id);
+  const mayBeInnocent = broken && task.broken !== undefined;
+  const needs = mayBeInnocent ? allBelow(task, all) : task.dependsOn;
+  const missing = needs.filter((id) => !ready.has(id));
+  // What depends on an innocent one may work, as when nobody looked at it again.
+  if (missing.length)
+    return { outcome: waits(missing), kept: broken, isReady: mayBeInnocent };
+  const outcome: Outcome =
+    broken && (await passesAgain(tasks, outcomes, task.id))
+      ? { finished: true }
+      : await tasks.attempt(task.id, pass.step);
+  return { outcome, kept: false, isReady: outcome.finished };
+}
+
 /** One pass over what is unfinished or listed to redo. */
 async function pass(
   run: Run,
@@ -148,14 +194,6 @@ async function pass(
     log,
   );
   let pending = all.filter((t) => !t.finished || again.includes(t.id));
-  // It was finished, and nobody lists it: only its check says that it must run.
-  const isBroken = (id: string) =>
-    outcomes.get(id)?.finished === true && !again.includes(id);
-  /** Whether the repair of another task was enough. */
-  const passesAgain = async (id: string) => {
-    const now = await tasks.list(outcomes, id);
-    return !now.problem && now.tasks.some((t) => t.id === id && t.finished);
-  };
   const isPending = (id: string) => pending.some((t) => t.id === id);
   // A finished task counts also when the plan no longer has it.
   const ready = new Set(
@@ -165,20 +203,22 @@ async function pass(
     ].filter((id) => !isPending(id)),
   );
   while (pending.length) {
-    // With none, the tasks left depend on each other.
+    // What is below goes first, even through a finished one, unless that makes a circle.
     const task =
-      pending.find((t) => !t.dependsOn.some(isPending)) ?? pending[0]!;
+      pending.find((t) => !allBelow(t, all).some(isPending)) ??
+      pending.find((t) => !t.dependsOn.some(isPending)) ??
+      pending[0]!;
     pending = pending.filter((t) => t !== task);
-    const missing = task.dependsOn.filter((id) => !ready.has(id));
-    const broken = isBroken(task.id);
-    const outcome: Outcome = missing.length
-      ? waits(missing)
-      : broken && (await passesAgain(task.id))
-        ? { finished: true }
-        : await tasks.attempt(task.id, step);
-    if (outcome.finished) ready.add(task.id);
-    // One that broke and waits is judged again by its check in the next pass.
-    if (!broken || !missing.length) outcomes.set(task.id, outcome);
+    const { outcome, kept, isReady } = await turnOf(task, {
+      tasks,
+      outcomes,
+      step,
+      all,
+      again,
+      ready,
+    });
+    if (isReady) ready.add(task.id);
+    if (!kept) outcomes.set(task.id, outcome);
     await log({ id: task.id, dependsOn: task.dependsOn, ...outcome });
   }
 }
@@ -215,7 +255,12 @@ export async function plannedStage(
   const { tasks: all, problem } = await tasks.list(outcomes);
   const results = all.flatMap((t) => resultLines(t, outcomes.get(t.id)));
   if (problem !== undefined)
-    results.push('The tasks could not be read:', '', clip(problem), '');
+    results.push(
+      'Not everything could be read or checked again:',
+      '',
+      clip(problem),
+      '',
+    );
   await clear(run.root, REDO);
   await putBack(run.root, {
     [RESULTS]: ['# Results of the work', '', ...results].join('\n'),

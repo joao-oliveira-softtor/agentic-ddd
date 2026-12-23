@@ -1208,7 +1208,7 @@ I could not see M's skill, its references or the role in `executor-domain.md`. W
 - **What:** K is warned of this: "a later task may have broken it" (second look). M says only that the "check passes".
 - **Weight:** small, because the warning makes up for 49.
 - **Edit:** none needed. Remove it only if 49 is removed.
-- **Answer:** Gone with number 49: both texts now say that "finished" means only that the check passes.
+- **Answer:** Gone with number 49: both texts now say that "finished" means only that the check passed the last time it could run.
 
 **51. M over K** · `mechanics`
 - **What:** M sees the state of all items with `bun run agentic status`. K must run "the check of every task" one by one.

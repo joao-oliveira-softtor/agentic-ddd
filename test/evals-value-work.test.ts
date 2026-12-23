@@ -838,7 +838,9 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         const told = await played.said('build-second-look');
         expect(told).toContain(`## ${first}: finished`);
         expect(told).toContain(`## ${second}: unfinished (the check failed)`);
-        expect(told).toContain('The tasks could not be read:');
+        expect(told).toContain(
+          'Not everything could be read or checked again:',
+        );
         expect(steps(played).slice(5, 9)).toEqual([
           'build-second-look',
           'build-redo-usecase-second_step',
@@ -911,7 +913,9 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           'change-second-look',
         ]);
         const told = await played.said('build-second-look');
-        expect(told).toContain('The tasks could not be read:');
+        expect(told).toContain(
+          'Not everything could be read or checked again:',
+        );
         expect(told).toContain('Unexpected end of file');
         expect(recordOf(played)).toMatchObject({ verifyDone: false });
       },
@@ -967,6 +971,131 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       WORK_TIMEOUT_MS,
     );
     test(
+      'the fault of a task that others check too costs them no session, and stops none that is listed',
+      async () => {
+        const [a, b, c, d] = ['01-a', '02-b', '03-c', '04-d'];
+        const ok = (id: string) => `grep -q good src/${id}.txt`;
+        const file = (id: string, depends: string, check: string) =>
+          write(`work/${id}.md`, `depends: ${depends}\ncheck: ${check}`);
+        const good = (id: string) => act(`echo good > src/${id}.txt`);
+        const bad = act(`echo bad > src/${a}.txt`);
+        const played = await play('P', [
+          act(
+            file(a!, 'none', ok(a!)) +
+              file(b!, a!, `${ok(a!)}; ${ok(b!)}`) +
+              file(c!, b!, ok(c!)) +
+              file(d!, b!, `${ok(a!)}; ${ok(d!)}`),
+          ),
+          ...[a, b, c, d].map((id) => good(id!)),
+          act(`echo bad > src/${a}.txt; echo '${a}, ${c}' > work/redo.txt`),
+          bad,
+          bad,
+          good(c!),
+          good(a!),
+          act('true'),
+          act('true'),
+        ]);
+        expect(steps(played).slice(5)).toEqual([
+          'build-second-look',
+          `build-redo-${a}`,
+          `build-redo-${a}`,
+          `build-redo-${c}`,
+          'change-prepare',
+          // The others pass again with it.
+          `change-work-${a}`,
+          'change-second-look',
+        ]);
+        expect(
+          (await outcomes(played))
+            .filter((o) => o.step === 'redo' && !o.finished)
+            .map((o) => `${o.id}: ${o.why}`),
+        ).toEqual([
+          `${a}: the check failed`,
+          `${b}: it depends on unfinished work: ${a}`,
+          `${d}: it depends on unfinished work: ${a}`,
+        ]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a broken task waits for the turn of a new one that a finished one now needs',
+      async () => {
+        const played = await play('P', [
+          act(planFile(first, '') + planFile(second, first)),
+          good(first),
+          good(second),
+          act(
+            `echo bad > src/${second}.txt; ${planFile('03-new', '')} sed -i 's/^depends.*/depends: 03/' work/${first}.md`,
+          ),
+          good('03-new'),
+          good(second),
+          act('true'),
+          act('true'),
+        ]);
+        expect(steps(played).slice(3)).toEqual([
+          'build-second-look',
+          'build-redo-03-new',
+          `build-redo-${second}`,
+          'change-prepare',
+          'change-second-look',
+        ]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a circle that a finished task closes stops no listed one',
+      async () => {
+        const [a, b, c] = ['01-a', '02-b', '03-c'];
+        const played = await play('P', [
+          act(planFile(a!, b!) + planFile(b!, c!) + planFile(c!, '')),
+          good(c!),
+          good(b!),
+          good(a!),
+          act(
+            `sed -i 's/^depends.*/depends: 01/' work/${c}.md; printf '01\n02\n' > work/redo.txt`,
+          ),
+          act('true'),
+          act('true'),
+        ]);
+        expect(steps(played).slice(4)).toEqual([
+          'build-second-look',
+          `build-redo-${b}`,
+          `build-redo-${a}`,
+          'change-prepare',
+        ]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'after one check cut by time, no other runs',
+      async () => {
+        const slow = (id: string) =>
+          write(
+            `work/${id}.md`,
+            'depends:\ncheck: test ! -e src/slow || sleep 60',
+          );
+        const played = await play(
+          'P',
+          [
+            act(slow('01-a') + slow('02-b') + slow('03-c')),
+            act('true'),
+            act('true'),
+            act('touch src/slow'),
+            act('true'),
+            act('cat work/results.md'),
+          ],
+          { limits: { ...LIMITS, commandMs: 4000 } },
+        );
+        const told = await played.said('build-second-look');
+        expect(told).toContain('## 01-a: finished');
+        const commands = await readdir(join(played.outDir, 'commands'));
+        expect(
+          commands.filter((c) => c.endsWith('again')).map((c) => c.slice(4)),
+        ).toEqual(['build-01-a-again', 'build-01-a-again']);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
       'a check that does not load, that takes too long or that is not there breaks no finished task',
       async () => {
         const checks = [
@@ -1008,7 +1137,9 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         const told = await played.said('change-second-look');
         for (const id of ['01-t', '02-t', '03-t'])
           expect(told).toContain(`## ${id}: finished`);
-        expect(told).toContain('The tasks could not be read:\n\n01-t:');
+        expect(told).toContain(
+          'The check of 01-t does not load, or was cut by time, and its last result stays:',
+        );
         expect(told).toContain('src/a.ts');
       },
       WORK_TIMEOUT_MS,

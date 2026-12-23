@@ -99,25 +99,31 @@ async function attempt(
 }
 
 /** What Bun prints when a test file, or something it imports, does not load. */
-const NOT_LOADED = 'Unhandled error between tests';
+const NOT_LOADED = /^# Unhandled error between tests\b/m;
 
 /**
  * The checks of finished tasks, again, as `status` does in F: later work may have broken them. Without the
  * typecheck, which would give one error of type to every task. A check that is cut by time or does not load
- * says nothing of its task, and the last result stays; F does the same.
+ * says nothing of its task, and the last result stays; F does the same. After one cut by time no other runs:
+ * in F one command judges all the items, and that is all it can cost.
  */
 async function checkAgain(run: Run, tasks: readonly Planned[]) {
   const broken = new Map<string, string>();
-  let problem: string | undefined;
+  const mute: string[] = [];
   for (const { id, check } of tasks) {
     if (!check) continue;
     const result = await run.command(`${id}-again`, ['sh', '-ec', check]);
     const { passed, output } = verdictOf([result]);
-    if (passed || result.transport !== 'finished') continue;
-    if (output.includes(NOT_LOADED)) problem ??= `${id}:\n${output}`;
-    else broken.set(id, output);
+    if (passed) continue;
+    const ended = result.transport === 'finished';
+    if (ended && !NOT_LOADED.test(output)) broken.set(id, output);
+    else
+      mute.push(
+        `The check of ${id} does not load, or was cut by time, and its last result stays:\n\n${output}`,
+      );
+    if (!ended) break;
   }
-  return { broken, problem };
+  return { broken, problem: mute[0] };
 }
 
 export function planTasks(run: Run, workPrompt: () => string): Tasks {
