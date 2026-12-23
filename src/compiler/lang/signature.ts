@@ -115,9 +115,13 @@ function plain(t: ts.TypeNode): string {
   return t.getText();
 }
 
-/** The list itself cannot be changed through this type. */
-const isReadOnly = (t: ts.TypeNode): boolean =>
-  ts.isTypeOperatorNode(t) || /^ReadonlyArray\b/.test(t.getText());
+/** How many lists of the type are read-only. */
+const readOnlyLists = (t: ts.TypeNode): number =>
+  t.getText().match(/\b(readonly|ReadonlyArray)\b/g)?.length ?? 0;
+
+/** The same type, with every list that has to be read-only being so. */
+const isSame = (have: ts.TypeNode, want: ts.TypeNode): boolean =>
+  plain(have) === plain(want) && readOnlyLists(have) >= readOnlyLists(want);
 
 /** A primitive or a class of the domain, or a list of them: the types the text has a word for. */
 function hasWord(text: string, classes: ReadonlySet<string>): boolean {
@@ -133,24 +137,21 @@ type Typed = { edits: Edit[]; lost: string[]; nullable: boolean };
 /** What `have` needs to be the type `want` of the text; undefined when the text has no word for it. */
 function retype(
   have: ts.TypeNode | undefined,
-  wanted: ts.TypeNode,
+  want: ts.TypeNode,
   classes: ReadonlySet<string>,
 ): Typed | undefined {
   if (!have) return undefined;
-  const want = plain(wanted);
   // `null` and `undefined` are the code's, and stay
   const all = ts.isUnionTypeNode(have) ? [...have.types] : [have];
   const some = all.filter((t) => !['null', 'undefined'].includes(t.getText()));
   const type = some.length === 1 ? some[0]! : have;
   const nullable = some.length < all.length;
   if (!hasWord(plain(type), classes)) return undefined;
-  const loose = isReadOnly(wanted) && !isReadOnly(type);
-  if (plain(type) === want && !loose)
-    return { edits: [], lost: [], nullable };
+  if (isSame(type, want)) return { edits: [], lost: [], nullable };
   // nothing is returned, so nothing may be missing
-  const at = want === 'void' ? have : type;
+  const at = want.getText() === 'void' ? have : type;
   return {
-    edits: [{ start: at.getStart(), end: at.end, text: wanted.getText() }],
+    edits: [{ start: at.getStart(), end: at.end, text: want.getText() }],
     lost: at.getText() === plain(type) ? [] : [flat(at.getText())],
     nullable,
   };
@@ -192,6 +193,14 @@ function followState(have: Named, type: ts.TypeNode): Pair | undefined {
   };
 }
 
+/** `| null` already says what a `?` only of the text says; a `?` only of the code goes. */
+function followMark(have: Named, want: Named, nullable: boolean): Edit[] {
+  const mark = have.questionToken;
+  if (!mark === !want.questionToken || (nullable && !mark)) return [];
+  const at = have.name.end;
+  return [{ start: at, end: mark?.end ?? at, text: mark ? '' : '?' }];
+}
+
 /** A field or a parameter of the code against the one of the same name in the text. */
 function follow(
   have: Named,
@@ -206,13 +215,8 @@ function follow(
     const what = `${kind} ${have.name.getText()}`;
     return { ...NOTHING, skipped: [noWord(what, have.type)] };
   }
-  const mark = have.questionToken;
-  // `| null` already says what a `?` only of the text says; a `?` only of the code goes
-  const same = !mark === !want.questionToken || (typed.nullable && !mark);
-  const at = have.name.end;
-  const optional = { start: at, end: mark?.end ?? at, text: mark ? '' : '?' };
   return {
-    edits: [...(same ? [] : [optional]), ...typed.edits],
+    edits: [...followMark(have, want, typed.nullable), ...typed.edits],
     lost: typed.lost,
     skipped: [],
   };

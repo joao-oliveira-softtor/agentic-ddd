@@ -2310,6 +2310,10 @@ describe('generateModule, the data of an entity', () => {
     expect(settle(code, text, loose).after.get(CART)).toContain(
       'lines: readonly Money[];',
     );
+    const inner = change(code.files, '(readonly string[])[]', 'string[][]');
+    expect(settle(code, text, inner).after.get(CART)).toContain(
+      'tags: readonly (readonly string[])[];',
+    );
     const same = change(code.files, 'lines: readonly Money[]', 'lines: ReadonlyArray<Money>');
     expect(settle(code, text, same).wrote).toEqual([]);
   });
