@@ -121,6 +121,8 @@ export async function nativeSandboxArgv(
 export interface NativeAdapterOptions {
   executable?: string;
   credentials?: Readonly<Record<string, string>>;
+  /** Variáveis fixas de uma campanha, além das do adaptador. */
+  env?: Readonly<Record<string, string>>;
   probeEvidenceDir?: string;
   probeSignal?: AbortSignal;
   localLoginFile?: string;
@@ -341,6 +343,7 @@ export function createNativeAdapter(
               PATH: '/tools:/usr/bin:/bin',
               NO_COLOR: '1',
               ...definition.env,
+              ...options.env,
               ...(!local ? { [credential]: key! } : {}),
             },
             timeoutMs: request.timeoutMs,
