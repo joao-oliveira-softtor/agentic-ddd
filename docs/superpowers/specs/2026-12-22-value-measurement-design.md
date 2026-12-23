@@ -25,7 +25,7 @@ H is there to show what the cheap model does with no help. Two warnings: if the 
 | When | Decision |
 | --- | --- |
 | Now | Whether this is the right measurement: P as the opponent, two projects, five runs. Building the tools calls no measured model |
-| Before the pilot (task 9) | The pilot, up to US$ 60 (proposed), a new access token, and the two security limits of section 6 |
+| Before the pilot (task 9) | The pilot, up to US$ 60, a new access token, and the two security limits of section 6. **Answered on 2026-12-23:** authorized up to US$ 60, with the limits accepted, Sonnet alone in the pilot, and Sonnet 5.6 in the pilot and in the campaign. It has the same prices as the Sonnet 5.5 of cycle 24, but its use of tokens was never measured here, so section 7 is still an estimate made with 5.5 |
 | After the pilot (task 10) | Every number marked "(proposed)", and the campaign, up to US$ 200 (proposed) |
 | At the end | Revoking the token, and whether 0.9.0 is published as it is, changed or held |
 
@@ -57,7 +57,7 @@ Each run has two stages, *build* and *change*. No arm hears of the change before
 
 **Coordination.** In F and P a script passes the work along, with no model call. A person whose Claude session coordinates would pay more than we measure. Everything Sonnet does to declare, compile, review and repair is counted.
 
-**Same for the four:** `docs/requirements.md` (prose) and `src/contract.ts` (section 3), both read-only; a starter with TypeScript, Zod, `bun test` and typecheck; `bun run smoke`, three sample calls, so that nobody loses for wiring; the tools of cycle 24 (read, search, edit, shell); Sonnet at `medium` effort and Haiku with none; and the sentence that hidden tests will call the contract and only behaviour counts.
+**Same for the four:** `docs/requirements.md` (prose) and `src/contract.ts` (section 3), both read-only; a starter with TypeScript, Zod, `bun test` and typecheck; `bun run smoke`, three sample calls, so that nobody loses for wiring; the tools of cycle 24 (read, search, edit, shell); Sonnet 5.6 (`claude-sonnet-5-6`, chosen by the owner on 2026-12-23) at `medium` effort and Haiku 5.5 with none; and the sentence that hidden tests will call the contract and only behaviour counts.
 
 **Only in F:** the project layout that `skills:example` creates, with `src/` in place of `app/` and without the sample domain, its test-title rule and its `AGENTS.md` text: the framework from the measured commit, its `skills/agentic-ddd` installed, and an `agentic.config.ts` whose modules Sonnet fills in. The prompt says to read the skill file. We do not use the npm package: the skill inside it names `@agentic-ddd/*` and `bun run agentic`, which an outside project does not have, so we would be measuring that mismatch. The first sentence of the result says "in this repository's layout, not the npm install".
 
