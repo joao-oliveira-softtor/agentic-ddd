@@ -12,8 +12,10 @@ import { runRecord, score, type RunRecord, type Score } from './value-record';
 import {
   compare,
   firstAnswer,
+  firstNote,
   moneyAnswer,
   qualityAnswer,
+  qualityNote,
   VALUE_READING,
 } from './value-rule';
 import {
@@ -21,6 +23,7 @@ import {
   chanceText,
   costsOf,
   firstWords,
+  noteWords,
   moneyText,
   moneyWords,
   numbersOf,
@@ -300,6 +303,7 @@ function firstReading(
 ) {
   const plan = against(runs, 'P', rules, scale);
   const first = firstAnswer(plan && plan.comparison);
+  const note = firstNote(first, plan && plan.comparison);
   const share = plan && moreSonnet(runs);
   const winner = match(first.outcome)
     .with('helps', 'small-gain', () => 'F' as const)
@@ -317,10 +321,11 @@ function firstReading(
   ];
   return {
     ...first,
+    note,
     numbers: plan && plan.numbers,
     moreSonnet: share,
     text: said([
-      `Does the framework help? (F against P, in this repository's layout, not the npm install): ${firstWords(first)}.`,
+      `Does the framework help? (F against P, in this repository's layout, not the npm install): ${firstWords(first)}${noteWords(note)}.`,
       ...(plan ? details(plan.numbers) : [presentText(runs, 'P')]),
     ]),
   };
@@ -370,15 +375,17 @@ function againstSonnet(
   const [f, s] = [billOf(runs, 'F', input), billOf(runs, 'S', input)];
   const comparison = found && found.comparison;
   const quality = qualityAnswer(comparison);
+  const note = qualityNote(quality, comparison);
   const money = moneyAnswer(f, s, comparison);
   const present = [presentText(runs, 'S')];
   const trouble = troubleText(runs, 'S', findingsAre);
   return {
     quality: {
       ...quality,
+      note,
       numbers: found && found.numbers,
       text: said([
-        `Is F better than Sonnet alone? (F against S, with scripted coordination): ${qualityWords(quality)}.`,
+        `Is F better than Sonnet alone? (F against S, with scripted coordination): ${qualityWords(quality)}${noteWords(note)}.`,
         ...(found
           ? [shareText(f, s), numbersText(found.numbers, 'S'), trouble]
           : present),
@@ -524,7 +531,12 @@ export function readValue(input: ValueInput) {
     official: reading(
       runs.map((run) =>
         run.finding
-          ? { ...run, build: nothing(run.build), final: nothing(run.final) }
+          ? {
+              ...run,
+              penalized: true,
+              build: nothing(run.build),
+              final: nothing(run.final),
+            }
           : run,
       ),
       input,

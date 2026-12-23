@@ -301,8 +301,39 @@
       }
     ]
   },
+  "notes": [
+    {
+      "question": "first",
+      "note": "loss",
+      "words": "; a loss of 10 points or more was seen, but there is not enough evidence for it",
+      "condition": "the answer is neither `inconclusive/missing-run` nor `harms`, and the gain is −10 or less",
+      "mustGet": "fp-loss-ten",
+      "mustNot": "fp-loss-under-ten"
+    },
+    {
+      "question": "quality",
+      "note": "loss",
+      "words": "; a loss of 10 points or more was seen, but there is not enough evidence for it",
+      "condition": "the answer is `no-difference-shown`, and the gain is −10 or less",
+      "mustGet": "fs-loss-ten",
+      "mustNot": "fs-loss-under-ten"
+    },
+    {
+      "question": "quality",
+      "note": "gain",
+      "words": "; a gain of 10 points or more was seen, but there is not enough evidence for it",
+      "condition": "the answer is `no-difference-shown`, and the gain is 10 or more",
+      "mustGet": "fs-gain-ten",
+      "mustNot": "fs-gain-under-ten"
+    }
+  ],
   "cases": [
-    { "id": "fp-ten", "F": [60, 60], "P": [50, 50], "first": "helps" },
+    {
+      "id": "fp-ten",
+      "F": [60, 60],
+      "P": [50, 50],
+      "first": "helps"
+    },
     {
       "id": "fp-missing-f",
       "F": [60, 60],
@@ -315,6 +346,16 @@
       "F": [60, 60],
       "P": [50, 50],
       "missing": "P",
+      "first": "inconclusive/missing-run"
+    },
+    {
+      "id": "fp-missing-loss",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
+      "missing": "F",
       "first": "inconclusive/missing-run"
     },
     {
@@ -341,8 +382,18 @@
       ],
       "first": "inconclusive/not-enough-for-the-gain"
     },
-    { "id": "fp-59", "F": [59, 59], "P": [50, 50], "first": "small-gain" },
-    { "id": "fp-one-project", "F": [80, 60], "P": [60, 60], "first": "helps" },
+    {
+      "id": "fp-59",
+      "F": [59, 59],
+      "P": [50, 50],
+      "first": "small-gain"
+    },
+    {
+      "id": "fp-one-project",
+      "F": [80, 60],
+      "P": [60, 60],
+      "first": "helps"
+    },
     {
       "id": "fp-few",
       "F": [
@@ -457,7 +508,12 @@
       "P": [86, 86],
       "first": "inconclusive/no-room"
     },
-    { "id": "fp-room-85", "F": [85, 85], "P": [85, 85], "first": "no-gain" },
+    {
+      "id": "fp-room-85",
+      "F": [85, 85],
+      "P": [85, 85],
+      "first": "no-gain"
+    },
     {
       "id": "fp-room-far-below",
       "F": [
@@ -465,7 +521,8 @@
         [0, 0, 86, 86, 86]
       ],
       "P": [86, 86],
-      "first": "inconclusive/no-room"
+      "first": "inconclusive/no-room",
+      "note": "loss"
     },
     {
       "id": "fp-large-loss-not-shown",
@@ -474,9 +531,15 @@
         [82, 82, 82, 0, 0]
       ],
       "P": [70, 70],
-      "first": "inconclusive/not-enough-evidence"
+      "first": "inconclusive/not-enough-evidence",
+      "note": "loss"
     },
-    { "id": "fp-equal", "F": [50, 50], "P": [50, 50], "first": "no-gain" },
+    {
+      "id": "fp-equal",
+      "F": [50, 50],
+      "P": [50, 50],
+      "first": "no-gain"
+    },
     {
       "id": "fp-one-more",
       "F": [51, 51],
@@ -502,6 +565,26 @@
         [0, 70, 70, 70, 70]
       ],
       "P": [70, 70],
+      "first": "no-gain",
+      "note": "loss"
+    },
+    {
+      "id": "fp-loss-ten",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
+      "first": "no-gain",
+      "note": "loss"
+    },
+    {
+      "id": "fp-loss-under-ten",
+      "F": [
+        [21, 70, 70, 70, 70],
+        [21, 70, 70, 70, 70]
+      ],
+      "P": [70, 70],
       "first": "no-gain"
     },
     {
@@ -524,6 +607,17 @@
       "F": [100, 100],
       "S": [100, 100],
       "missing": "S",
+      "quality": "inconclusive/missing-run",
+      "money": "no-claim/missing-run"
+    },
+    {
+      "id": "fs-missing-loss",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "missing": "F",
       "quality": "inconclusive/missing-run",
       "money": "no-claim/missing-run"
     },
@@ -562,7 +656,50 @@
       ],
       "S": [40, 40],
       "quality": "no-difference-shown",
-      "money": "only-F-finished"
+      "money": "only-F-finished",
+      "note": "gain"
+    },
+    {
+      "id": "fs-gain-ten",
+      "F": [
+        [90, 40, 40, 40, 40],
+        [90, 40, 40, 40, 40]
+      ],
+      "S": [40, 40],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished",
+      "note": "gain"
+    },
+    {
+      "id": "fs-gain-under-ten",
+      "F": [
+        [89, 40, 40, 40, 40],
+        [89, 40, 40, 40, 40]
+      ],
+      "S": [40, 40],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished"
+    },
+    {
+      "id": "fs-loss-ten",
+      "F": [
+        [20, 70, 70, 70, 70],
+        [20, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished",
+      "note": "loss"
+    },
+    {
+      "id": "fs-loss-under-ten",
+      "F": [
+        [21, 70, 70, 70, 70],
+        [21, 70, 70, 70, 70]
+      ],
+      "S": [70, 70],
+      "quality": "no-difference-shown",
+      "money": "nothing-finished"
     },
     {
       "id": "fs-equal",
@@ -582,7 +719,10 @@
       "id": "fs-nine-times",
       "F": [80, 80],
       "S": [70, 70],
-      "costUsd": { "F": 9, "S": 1 },
+      "costUsd": {
+        "F": 9,
+        "S": 1
+      },
       "quality": "better",
       "money": "no-saving"
     },
@@ -594,7 +734,8 @@
       ],
       "S": [70, 70],
       "quality": "no-difference-shown",
-      "money": "nothing-finished"
+      "money": "nothing-finished",
+      "note": "loss"
     },
     {
       "id": "T02",
@@ -627,7 +768,10 @@
       "id": "T07-both-zero",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0, "S": 0 },
+      "costUsd": {
+        "F": 0,
+        "S": 0
+      },
       "quality": "no-difference-shown",
       "money": "no-claim/cost-not-measured"
     },
@@ -635,7 +779,10 @@
       "id": "T07-s-zero",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0.7, "S": 0 },
+      "costUsd": {
+        "F": 0.7,
+        "S": 0
+      },
       "quality": "no-difference-shown",
       "money": "no-claim/cost-not-measured"
     },
@@ -643,7 +790,10 @@
       "id": "fs-one-cent",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0.01, "S": 1 },
+      "costUsd": {
+        "F": 0.01,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "cheaper"
     },
@@ -651,7 +801,10 @@
       "id": "T08-79.99",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0.7999, "S": 1 },
+      "costUsd": {
+        "F": 0.7999,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "cheaper"
     },
@@ -659,7 +812,10 @@
       "id": "T08-80",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0.8, "S": 1 },
+      "costUsd": {
+        "F": 0.8,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "cheaper"
     },
@@ -667,7 +823,10 @@
       "id": "T08-80.01",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0.8001, "S": 1 },
+      "costUsd": {
+        "F": 0.8001,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "no-claim: cost-above"
     },
@@ -675,7 +834,10 @@
       "id": "fs-same-price",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 1, "S": 1 },
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "no-saving"
     },
@@ -683,7 +845,10 @@
       "id": "fs-one-cent-less",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 0.99, "S": 1 },
+      "costUsd": {
+        "F": 0.99,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "no-claim: cost-above"
     },
@@ -691,7 +856,10 @@
       "id": "fs-same-price-one-more",
       "F": [100, 100],
       "S": [[92, 100, 100, 100, 100], 100],
-      "costUsd": { "F": 1, "S": 1 },
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
       "quality": "no-difference-shown",
       "money": "no-claim: cost-above"
     },
@@ -699,7 +867,10 @@
       "id": "fs-same-price-s-cut",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 1, "S": 1 },
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
       "cut": ["S"],
       "quality": "no-difference-shown",
       "money": "no-claim: cost-above"
@@ -708,7 +879,10 @@
       "id": "fs-dearer-and-cut",
       "F": [100, 100],
       "S": [100, 100],
-      "costUsd": { "F": 1, "S": 1 },
+      "costUsd": {
+        "F": 1,
+        "S": 1
+      },
       "cut": ["F"],
       "quality": "no-difference-shown",
       "money": "no-saving"
@@ -789,7 +963,9 @@
       "id": "T12",
       "F": [100, 100],
       "S": [100, 100],
-      "incompleteBuilds": { "F": 1 },
+      "incompleteBuilds": {
+        "F": 1
+      },
       "quality": "no-difference-shown",
       "money": "no-claim: fewer-finished"
     },
@@ -797,7 +973,10 @@
       "id": "fs-every-reason",
       "F": [[100, 0, 0, 0, 0], 0],
       "S": [100, 100],
-      "costUsd": { "F": 0.9, "S": 1 },
+      "costUsd": {
+        "F": 0.9,
+        "S": 1
+      },
       "quality": "worse",
       "money": "no-claim: cost-above, fewer-finished, below-floor, far-below"
     }

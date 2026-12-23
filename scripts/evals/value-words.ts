@@ -6,6 +6,7 @@ import {
   type Bill,
   type Comparison,
   type First,
+  type Note,
   type Money,
   type Pair,
   type Quality,
@@ -90,6 +91,11 @@ export const firstWords = (first: First) =>
     )
     .exhaustive();
 
+export const noteWords = (note: Note) =>
+  note
+    ? `; a ${note} of ${marginPoints} points or more was seen, but there is not enough evidence for it`
+    : '';
+
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 /** With n - 1, in units. */
 const deviation = (runs: readonly number[]) => {
@@ -160,7 +166,7 @@ export function numbersText(numbers: Numbers, other: 'P' | 'S') {
     `In these two projects together, ${averages(shown)}`,
     `(${projects.map((p) => `${p.project}: ${averages(p.shown)}`).join('; ')}).`,
     `F won ${duels.won}, tied ${duels.tied} and lost ${duels.lost} of ${duels.won + duels.tied + duels.lost} duels.`,
-    `Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: ${thousands(swaps.F)} of ${thousands(swaps.of)}; for ${other}, ${thousands(swaps.other)}; for ${other} with ${marginPoints} points more in every run, ${thousands(swaps.otherWithHeadStart)}.`,
+    `Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: ${thousands(swaps.F)} of ${thousands(swaps.of)}; for ${other}, ${thousands(swaps.other)}; for ${other} with ${marginPoints} points added to each of its real runs before the swaps, ${thousands(swaps.otherWithHeadStart)}.`,
   ].join(' ');
 }
 

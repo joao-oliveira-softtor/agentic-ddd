@@ -191,6 +191,11 @@ test('the Sonnet share sentence starts above 15 points, not at them', () => {
   expect(read({ share: { F: 0.9, P: 0.1 } }).first.text).toContain(
     'More of the code came from Sonnet in F, by more than 15 points, and part of any difference may come from that.',
   );
+  // With a run missing the shares are not compared.
+  const { first: none } = readValue(
+    without(input({ share: { F: 0.9, P: 0.1 } }), 'P'),
+  ).official;
+  expect(none.moreSonnet).toBeNull();
 });
 
 test('the printed sentences', () => {
@@ -201,10 +206,10 @@ test('the printed sentences', () => {
     cost: { F: 0.1, S: 0.2 },
   });
   expect(reading.first.text).toBe(
-    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. In these two projects together, F averages 60.00% and P 50.00%, +10.00 points (alpha: F averages 60.00% and P 50.00%, +10.00 points; beta: F averages 60.00% and P 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for P, 1,024; for P with 10 points more in every run, 1,024. If the order of the runs was drawn, and the framework never made a run better, a result this good for F would come up with a chance of at most 1 in 1,024. Dead runs, with 10% of the rules or less at the end: F 0, P 0.",
+    "Does the framework help? (F against P, in this repository's layout, not the npm install): helps. In these two projects together, F averages 60.00% and P 50.00%, +10.00 points (alpha: F averages 60.00% and P 50.00%, +10.00 points; beta: F averages 60.00% and P 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for P, 1,024; for P with 10 points added to each of its real runs before the swaps, 1,024. If the order of the runs was drawn, and the framework never made a run better, a result this good for F would come up with a chance of at most 1 in 1,024. Dead runs, with 10% of the rules or less at the end: F 0, P 0.",
   );
   expect(reading.quality.text).toBe(
-    'Is F better than Sonnet alone? (F against S, with scripted coordination): better, by 10 points or more on average. F cost 50.00% of S. In these two projects together, F averages 60.00% and S 50.00%, +10.00 points (alpha: F averages 60.00% and S 50.00%, +10.00 points; beta: F averages 60.00% and S 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for S, 1,024; for S with 10 points more in every run, 1,024. Dead runs, with 10% of the rules or less at the end: F 0, S 0.',
+    'Is F better than Sonnet alone? (F against S, with scripted coordination): better, by 10 points or more on average. F cost 50.00% of S. In these two projects together, F averages 60.00% and S 50.00%, +10.00 points (alpha: F averages 60.00% and S 50.00%, +10.00 points; beta: F averages 60.00% and S 50.00%, +10.00 points). F won 50, tied 0 and lost 0 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 1 of 1,024; for S, 1,024; for S with 10 points added to each of its real runs before the swaps, 1,024. Dead runs, with 10% of the rules or less at the end: F 0, S 0.',
   );
   expect(reading.money.text).toBe(
     'Is F cheaper than Sonnet alone? (F against S, with scripted coordination): nothing finished to compare. Finished systems: 0 of 10 with F and 0 of 10 with S (alpha: 0 of 5 and 0 of 5; beta: 0 of 5 and 0 of 5). Cost of a run: US$ 0.20 with F and US$ 0.40 with S (alpha: US$ 0.20 and US$ 0.40; beta: US$ 0.20 and US$ 0.40). Cost of a finished system: none with F and none with S (alpha: none and none; beta: none and none). F cost 50.00% of S. Lost attempts, not in these costs: none with F and none with S. This is the equivalent API price, not what a subscription charges, and arithmetic about these runs: no error rate is promised. F averages 60.00% of the rules and S 50.00%. Dead runs, with 10% of the rules or less at the end: F 0, S 0.',
@@ -541,6 +546,13 @@ test('a number is not rounded to the other side of a limit', () => {
   }).first;
   expect(above.detail).toBe('no-room');
   expect(above.text).toContain('P 85.005%');
+  // One rule of 25,000 is not 0%, and one less than all is not 100%.
+  const ends = read({
+    rules: [2500, 2500],
+    F: [[1, 0, 0, 0, 0], five(0)],
+    P: [[2499, 2500, 2500, 2500, 2500], five(2500)],
+  }).first;
+  expect(ends.text).toContain('F averages 0.004% and P 99.996%');
 });
 
 test('the numbers of an uneven comparison, with ties', () => {
@@ -567,7 +579,7 @@ test('the numbers of an uneven comparison, with ties', () => {
   expect(numbers!.projects[0]!.gain).toBeCloseTo(12.727, 3);
   expect(numbers!.projects[1]!.gain).toBeCloseTo(17.778, 3);
   expect(text).toContain(
-    'F won 27, tied 9 and lost 14 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 48 of 1,024; for P, 984; for P with 10 points more in every run, 659.',
+    'F won 27, tied 9 and lost 14 of 50 duels. Ways to swap the two teams inside the blocks that give F as many duels or more, with a tie as half a duel: 48 of 1,024; for P, 984; for P with 10 points added to each of its real runs before the swaps, 659.',
   );
 });
 
@@ -859,7 +871,34 @@ test('the words about the kept rules', () => {
   expect(found.official.teams.F.preservation).toContain(
     `810 counted as right at the end. ${penalty}`,
   );
-  expect(found.withoutFindings.teams.F.preservation).not.toContain('finding');
+  // Not even when the judge had the run all wrong.
+  const wrong = readValue({
+    ...input({ F: [[90, 90, 0, 90, 90], five(90)] }),
+    findings: [{ project: 'alpha', arm: 'F', run: 3 }],
+  });
+  for (const { withoutFindings } of [found, wrong])
+    expect(withoutFindings.teams.F.preservation).not.toContain('finding');
+  expect(wrong.official.teams.F.preservation).toContain(penalty);
+  const all = readValue({
+    ...input({ F: both(0) }),
+    findings: [{ project: 'alpha', arm: 'F', run: 3 }],
+  });
+  expect(all.official.teams.F.preservation).toBe(
+    `Preservation was not tested: no kept rule counted as right after the build. ${penalty}`,
+  );
+  const only = without(input({ F: both(90) }), 'F');
+  expect(readValue(only).official.teams.F.preservation).toStartWith(
+    'Over 9 runs, 810 kept rules',
+  );
+  const one = (x: { arm: Arm; project: string; run: number }) =>
+    x.arm !== 'F' || (x.project === 'alpha' && x.run === 1);
+  expect(
+    readValue({
+      ...only,
+      records: only.records.filter(one),
+      scores: only.scores.filter(one),
+    }).official.teams.F.preservation,
+  ).toStartWith('Over 1 run, 90 kept rules');
   expect(text(both(0))).toBe(
     'Preservation was not tested: no kept rule counted as right after the build.',
   );

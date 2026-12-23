@@ -81,6 +81,7 @@ export function compare(pairs: readonly Pair[], point: number) {
     otherWinsAhead: swaps.otherWithHeadStart <= swapsToWin,
     gain: Math.sign(gain),
     largeGain: gain >= marginPoints * inProject * pairs.length,
+    largeLoss: gain <= -marginPoints * inProject * pairs.length,
     belowInOne: gains.some((g) => g < 0),
     farBelowInOne: gains.some((g) => g <= -marginPoints * inProject),
     otherAboveCeiling: pairs.some(
@@ -130,6 +131,12 @@ function underTheMargin(c: Comparison): First {
   return answer(c.fWins && c.gain > 0 ? 'small-gain' : 'no-gain');
 }
 
+/** A size that the averages show and that an answer about evidence does not say: its words get a note. */
+export type Note = 'gain' | 'loss' | null;
+/** A gain not shown has its own answers here, and `harms` says the loss. */
+export const firstNote = (first: First, c: Comparison | null): Note =>
+  c?.largeLoss && first.outcome !== 'harms' ? 'loss' : null;
+
 export type Quality =
   | {
       outcome: 'better' | 'slightly-better' | 'worse' | 'no-difference-shown';
@@ -147,6 +154,12 @@ export function qualityAnswer(c: Comparison | null): Quality {
   if (c.fWins && c.largeGain) return inconclusive('projects-disagree');
   if (c.fWins && c.gain > 0) return answer('slightly-better');
   return answer(isWorse(c) ? 'worse' : 'no-difference-shown');
+}
+/** Every other answer comes with a gain, says a loss, or has a run missing. */
+export function qualityNote(quality: Quality, c: Comparison | null): Note {
+  if (!c || quality.outcome !== 'no-difference-shown') return null;
+  if (c.largeLoss) return 'loss';
+  return c.largeGain ? 'gain' : null;
 }
 
 /** What a team spent and finished. */
