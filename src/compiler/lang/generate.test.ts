@@ -478,6 +478,7 @@ describe('generateModule over code, regions', () => {
       ['id: ReadonlyArray<Money>', 'id: Money[]', 'id: ReadonlyArray<Money>'],
       ['id: Array<string[]>', 'id: string[][]', 'id: Array<string[]>'],
       // they stay when the type changes, or the parameter moves
+      ['id: string | null', 'n: number, id: number', 'n: number, id: number | null'],
       ['id: string | null', 'id: number', 'id: number | null'],
       [
         'id: string | null',
@@ -535,11 +536,16 @@ describe('generateModule over code, regions', () => {
           'parameters and return of method Cart.open are not compared with the text: it has overloads; check them by hand',
         ],
       });
+      // `static` is in the IR, so it still follows, in every overload
+      const text = SHOP_MONEY.replace('static open(', 'open(');
+      const { after } = settle(code, text, files);
+      expect(after.get(CART)).not.toContain('static open');
     });
 
     test.each([
       ["'a' | 'b'", "`'a' | 'b'`"],
       ['Alias', '`Alias`'],
+      ['keyof Money', '`keyof Money`'],
       ['string | number', '`string | number`'],
     ])('a type the text cannot say (%s) is left alone, and the other parameters follow', (type, said) => {
       const line = `static open(id: ${type}, n: number): Cart { return f(); }`;
@@ -568,6 +574,8 @@ describe('generateModule over code, regions', () => {
       ['id.trim()', true],
       ['{ x: id }', true],
       ['{ id }', true],
+      ['f() as ns.id', false],
+      ['f() as id.T', true],
     ])('%s in the body uses the parameter id: %p', (body, uses) => {
       const hand = `static open(id: string): Cart { return ${body}; }`;
       expect(rewritten(hand, 'key: string').hints).toHaveLength(uses ? 1 : 0);

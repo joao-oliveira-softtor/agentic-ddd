@@ -312,18 +312,18 @@ export function followMethod(
 ): Followed[] {
   const all = methodsOf(content, cls, name);
   const want = methodsOf(rendered, cls, name)[0]!;
-  const have = all.at(-1);
   const why = byHand(all);
+  const [have] = all as [ts.MethodDeclaration];
   return [
-    ...(have ? [followed('static', { edits: followStatic(have, want) })] : []),
-    ...(have && why === undefined
+    followed('static', { edits: all.flatMap((m) => followStatic(m, want)) }),
+    ...(why === undefined
       ? [
           followed('parameters', followParams(have, want, classes)),
           followed('return', followReturn(have, want, classes)),
         ]
       : [
           followed('parameters', {
-            skipped: [{ what: 'parameters and return', why: why! }],
+            skipped: [{ what: 'parameters and return', why }],
           }),
         ]),
   ];
@@ -339,6 +339,12 @@ const isShared = (files: ReadonlyMap<string, string>, name: string): boolean =>
       [],
   ).length > 1;
 
+/** `extends Base<...>` as the class says it. */
+const baseOf = (file: ts.SourceFile, cls: string): string =>
+  classOf(file, cls)
+    ?.heritageClauses?.map((h) => flat(h.getText()))
+    .find((h) => h.startsWith('extends ')) ?? '';
+
 /** The interface with the fields of the value when it is as `generate` writes it, or why it is not. */
 function propsOf(
   files: ReadonlyMap<string, string>,
@@ -347,10 +353,7 @@ function propsOf(
 ): ts.InterfaceDeclaration | string {
   const name = `${cls}Props`;
   const file = parse(files.get(path)!);
-  const base = classOf(file, cls)?.heritageClauses?.find(
-    (h) => h.token === ts.SyntaxKind.ExtendsKeyword,
-  );
-  if (flat(base?.getText() ?? '') !== `extends ValueObject<${name}>`)
+  if (baseOf(file, cls) !== `extends ValueObject<${name}>`)
     return `the class is not \`${cls} extends ValueObject<${name}>\``;
   const [found, ...more] = file.statements
     .filter(ts.isInterfaceDeclaration)
