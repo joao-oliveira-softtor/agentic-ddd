@@ -763,6 +763,14 @@ describe('generateModule over code, regions', () => {
       expect(hints).toEqual([]);
     });
 
+    test('inline fields change in the constructor too', () => {
+      const files = withFile(code, MONEY, shapes[1]![1]);
+      const { out } = settle(ADDED, files);
+      const now = `{ ${FIELDS}\n  readonly code: string;\n}`;
+      expect(out).toContain(`extends ValueObject<${now}>`);
+      expect(out).toContain(`constructor(props: ${now}) {`);
+    });
+
     test('a description that changes keeps inline fields', () => {
       const files = withFile(code, MONEY, shapes[1]![1]);
       const text = SHOP_MONEY.replace('"Um valor."', '"Valor."');
@@ -819,6 +827,7 @@ describe('generateModule over code, regions', () => {
       const r = over(both, text.replace('"Etiqueta." {\n', '"Etiqueta." {\n  code: string\n'), files);
       expect(r.write.map((w) => w.path)).toEqual(['shop/domain/tag.ts']);
       expect(r.write[0]!.content).toContain('extends ValueObject<{\n');
+      expect(r.write[0]!.content).toContain('constructor(props: {\n');
     });
 
     test('a class that names no type for its fields is left alone, and the hint says so', () => {

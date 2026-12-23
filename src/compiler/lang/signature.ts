@@ -88,8 +88,17 @@ export const identifiersOf = (
 
 // --- Finding and editing ---
 
-const parse = (content: string): ts.SourceFile =>
-  ts.createSourceFile('s.ts', content, ts.ScriptTarget.Latest, true);
+/** The last files read: every part of every method of a class asks for the same two. */
+const parsed = new Map<string, ts.SourceFile>();
+
+function parse(content: string): ts.SourceFile {
+  const known = parsed.get(content);
+  if (known) return known;
+  if (parsed.size > 8) parsed.clear();
+  const file = ts.createSourceFile('s.ts', content, ts.ScriptTarget.Latest, true);
+  parsed.set(content, file);
+  return file;
+}
 
 const classOf = (
   file: ts.SourceFile,
@@ -442,6 +451,23 @@ function mergeFields(
   };
 }
 
+/** Fields written inline are repeated in the constructor: a parameter with the type the class had takes the new one. */
+function withConstructor(c: Change, cls: string, old: string): Change {
+  const type = propsArgument(c.content, cls)!;
+  const params = classOf(type.getSourceFile(), cls)!.members.flatMap((m) =>
+    ts.isConstructorDeclaration(m) ? [...m.parameters] : [],
+  );
+  const edits = params
+    .filter((p) => sameCode(typeText(p.type), old))
+    .map((p) => ({
+      start: p.type!.getStart(),
+      end: p.type!.end,
+      text: type.getText(),
+    }));
+  const { content } = change(new Map([[c.file, c.content]]), c.file, edits);
+  return { ...c, content };
+}
+
 /** More than one value takes its fields from the type: writing the fields of one in it would change the other's. */
 const isShared = (files: Files, type: string): boolean =>
   [...files.values()].join('\n').split(`ValueObject<${type}>`).length > 2;
@@ -464,14 +490,14 @@ export function followFields(
       .node as ts.InterfaceDeclaration
   ).members as unknown as readonly ts.PropertySignature[];
   const { file: at, node } = placeOf(files, file, argument);
+  const written = (n: ts.Node, edits: readonly Edit[], lost: string[]) => {
+    const inClass = n === argument;
+    const c = change(files, inClass ? file : at, edits, lost);
+    return inClass ? withConstructor(c, cls, argument.getText()) : c;
+  };
   const inline = (n: ts.Node, lost: string[]) => {
     const text = `{${want.map((w) => `\n  ${w.getText()}`).join('')}\n}`;
-    return change(
-      files,
-      n === argument ? file : at,
-      [{ start: n.getStart(), end: n.end, text }],
-      lost,
-    );
+    return written(n, [{ start: n.getStart(), end: n.end, text }], lost);
   };
   if (!ts.isInterfaceDeclaration(node) && !ts.isTypeLiteralNode(node))
     return inline(node, [flat(node.getText())]);
@@ -480,5 +506,5 @@ export function followFields(
   return ts.isTypeReferenceNode(argument) &&
     isShared(files, argument.getText())
     ? inline(argument, [])
-    : change(files, at, edits, lost);
+    : written(node, edits, lost);
 }
