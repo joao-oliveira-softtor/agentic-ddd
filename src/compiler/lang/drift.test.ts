@@ -14,6 +14,7 @@ import type {
   IRUseCase,
   IRValueObject,
 } from '../../contracts/ir';
+import { DEFAULT_CONVENTIONS } from '../config';
 import { EMPTY_IR } from '../diff';
 import { checkLang } from './check';
 import { langErrors, textDrift } from './drift';
@@ -389,14 +390,14 @@ describe('langErrors', () => {
 
   test('no drift, no errors', async () => {
     await write(SHOP_MONEY);
-    expect((await langErrors(root, [shop], irOf(SHOP_MONEY))).errors).toEqual(
+    expect((await langErrors(root, [shop], irOf(SHOP_MONEY), DEFAULT_CONVENTIONS)).errors).toEqual(
       [],
     );
   });
 
   test('the Delta of each text that checked comes back by module, even with drift', async () => {
     await write(SHOP_MONEY);
-    const { texts } = await langErrors(root, [shop], EMPTY_IR);
+    const { texts } = await langErrors(root, [shop], EMPTY_IR, DEFAULT_CONVENTIONS);
     expect([...texts.keys()]).toEqual(['shop']);
     expect(texts.get('shop')?.entities.map((e) => e.name)).toContain('Cart');
   });
@@ -405,19 +406,19 @@ describe('langErrors', () => {
     await write(SHOP_MONEY);
     const code = loose(irOf(SHOP_MONEY));
     code.useCases[0].description += '!';
-    const [e] = (await langErrors(root, [shop], code)).errors;
+    const [e] = (await langErrors(root, [shop], code, DEFAULT_CONVENTIONS)).errors;
     expect(e?.message).toContain('modified usecase:close_cart');
   });
 
   test('a module without text is not read or compared', async () => {
     expect(
-      await langErrors(root, [{ name: 'shop', path: 'shop' }], EMPTY_IR),
-    ).toEqual({ errors: [], texts: new Map() });
+      await langErrors(root, [{ name: 'shop', path: 'shop' }], EMPTY_IR, DEFAULT_CONVENTIONS),
+    ).toEqual({ errors: [], texts: new Map(), warnings: [] });
   });
 
   test('drift is one problem: first line, one line per item, the generate phrase, source = the text file', async () => {
     await write(SHOP_MONEY);
-    expect((await langErrors(root, [shop], EMPTY_IR)).errors).toEqual([
+    expect((await langErrors(root, [shop], EMPTY_IR, DEFAULT_CONVENTIONS)).errors).toEqual([
       {
         code: 'lang.drift',
         source: 'shop/shop.agentic',
@@ -434,7 +435,7 @@ describe('langErrors', () => {
 
   test('a text error carries file:line:column and the lang code', async () => {
     await write('module shop\nwat');
-    const [e, ...rest] = (await langErrors(root, [shop], EMPTY_IR)).errors;
+    const [e, ...rest] = (await langErrors(root, [shop], EMPTY_IR, DEFAULT_CONVENTIONS)).errors;
     expect(rest).toEqual([]);
     expect(e).toMatchObject({
       code: 'lang.syntax',
@@ -444,14 +445,14 @@ describe('langErrors', () => {
 
   test('a text of another module is lang.module-mismatch and not compared', async () => {
     await write(SHOP_MONEY.replace('module shop', 'module loja'));
-    const { errors } = await langErrors(root, [shop], EMPTY_IR);
+    const { errors } = await langErrors(root, [shop], EMPTY_IR, DEFAULT_CONVENTIONS);
     expect(errors.map((e) => e.code)).toEqual(['lang.module-mismatch']);
   });
 
   test('every module is checked, in order', async () => {
     await write('module shop\nwat');
     const ghost = { name: 'ghost', path: 'shop', text: 'missing.agentic' };
-    const { errors } = await langErrors(root, [shop, ghost], EMPTY_IR);
+    const { errors } = await langErrors(root, [shop, ghost], EMPTY_IR, DEFAULT_CONVENTIONS);
     expect(errors.map((e) => e.code)).toEqual([
       'lang.syntax',
       'lang.file-unreadable',

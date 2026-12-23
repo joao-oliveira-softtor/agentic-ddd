@@ -149,9 +149,19 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     drafted: null,
   };
   if (errors.length > 0) return { ...empty, ok: false, errors };
-  const lang = await langErrors(config.root, config.modules, ir);
+  const lang = await langErrors(
+    config.root,
+    config.modules,
+    ir,
+    config.conventions ?? DEFAULT_CONVENTIONS,
+  );
   if (lang.errors.length > 0)
-    return { ...empty, ok: false, errors: lang.errors };
+    return {
+      ...empty,
+      ok: false,
+      errors: lang.errors,
+      warnings: lang.warnings,
+    };
 
   // Before --draft-change: an invalid rule must not leave a draft written without a warning.
   let rules: Rule[];
@@ -225,6 +235,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     .filter((f) => f.severity === 'error')
     .map((f) => ({ code: f.code, message: f.message, source: f.path }));
   const warnings = [
+    ...lang.warnings,
     ...(await claudeWarnings(config)),
     ...relationWarnings(ir, registry),
     ...lint

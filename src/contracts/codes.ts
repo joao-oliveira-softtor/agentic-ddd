@@ -177,7 +177,7 @@ export const ERROR_CODES = {
   'lang.file-outside-root':
     'A business language file given to --packet or --brief is outside the current folder.',
   'lang.file-unreadable':
-    'The business language file is missing or cannot be read.',
+    'The business language file, or a .ts file of a module with text, is missing or cannot be read.',
   'lang.text-outside-module':
     'The text of a module in agentic.config.ts points outside the module folder.',
   'lang.module-mismatch':

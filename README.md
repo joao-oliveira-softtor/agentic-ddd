@@ -422,7 +422,7 @@ bun run agentic generate --rename method:Order.cancel=method:Order.void
 bun run agentic compile --draft-change <slug>                 # a proposta da mudança, como sempre
 ```
 
-O gerador escreve os decorators, os esquemas e as assinaturas, e guarda os corpos escritos à mão. Um item que sai do texto sai do código; se a declaração já não é o esqueleto gerado, só com `--allow-remove`. O `compile` (e o `compile --check` do CI) falha com `lang.drift` quando um decorator editado à mão deixa de dizer o que o texto diz. Campos aceitam descrição, `min`, `integer` e `values`. Módulo sem `text` continua com os decorators como fonte. Ver [ADR-0012](docs/adr/ADR-0012.md).
+O gerador escreve os decorators, os esquemas e as assinaturas, e guarda os corpos escritos à mão. Um item que sai do texto sai do código; se a declaração já não é o esqueleto gerado, só com `--allow-remove`. O `compile` (e o `compile --check` do CI) falha com `lang.drift` quando um decorator, um campo de `value`, um parâmetro ou o retorno de um método deixa de dizer o que o texto diz; nesses três, código fora da forma que o `generate` escreve não é comparado, e um aviso diz isso. Campos aceitam descrição, `min`, `integer` e `values`. Módulo sem `text` continua com os decorators como fonte. Ver [ADR-0012](docs/adr/ADR-0012.md).
 
 Uma mudança no texto vira a proposta de mudança: depois do `generate`, `bun run agentic compile --draft-change <slug>` compara a última compilação (o lock) com o código gerado do texto e grava `changes/NNNN-<slug>/proposal.md` com o que entra, muda e sai, e com os exemplos das regras como critérios de aceite. Um `propose_change` pelo MCP num módulo em texto acrescenta o trecho ao `.agentic` e devolve o código gerado dele. Ver [ADR-0014](docs/adr/ADR-0014.md).
 

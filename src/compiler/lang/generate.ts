@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { posix, resolve } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, posix, resolve } from 'node:path';
 import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
 import ts from 'typescript';
 import { AgenticError } from '../../contracts/codes';
@@ -19,6 +19,14 @@ import {
   type RegionKey,
 } from '../delta/splice';
 import { checkLang, type CheckResult } from './check';
+import {
+  edited,
+  followFields,
+  followMethod,
+  identifiersOf,
+  isMemberName,
+  type Followed,
+} from './signature';
 import { isSkeleton, onlyImports, removalsOf } from './remove';
 import type { LangError } from './tokens';
 
@@ -64,6 +72,32 @@ export async function loadModuleText(
       `${file}: the text declares module "${checked.ir.modules[0]?.name}" but agentic.config.ts names it "${module.name}"`,
     );
   return checked;
+}
+
+/** Not a file: a broken link (an editor's lock, `.#cart.ts`) or a folder named like one. */
+const NOT_A_FILE = new Set(['ENOENT', 'EISDIR', 'ELOOP']);
+
+/** The .ts files of the module folder, by path relative to the root; one that cannot be read is refused, never taken as empty. */
+export async function moduleFiles(
+  root: string,
+  modulePath: string,
+): Promise<Map<string, string>> {
+  const names = await readdir(resolve(root, modulePath), { recursive: true });
+  const files = new Map<string, string>();
+  for (const name of names.filter((n) => n.endsWith('.ts'))) {
+    const path = posix.join(modulePath, name.split('\\').join('/'));
+    const content = await readFile(join(root, path), 'utf8').catch(
+      (e: NodeJS.ErrnoException) => {
+        if (NOT_A_FILE.has(e.code ?? '')) return undefined;
+        throw new AgenticError(
+          'lang.file-unreadable',
+          `${path}: cannot be read (${e.code})`,
+        );
+      },
+    );
+    if (content !== undefined) files.set(path, content);
+  }
+  return files;
 }
 
 const notExpressible = (what: string): AgenticError =>
@@ -220,7 +254,7 @@ export function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
     case 'entity':
       return own(name, `class:${name}:extends`);
     case 'valueobject':
-      return own(name, `class:${name}:extends`, `interface:${name}Props`);
+      return own(name);
     case 'event':
       return own(
         name,
@@ -241,13 +275,7 @@ export function ownedRegions(id: string): { cls: string; keys: RegionKey[] } {
       return own(operatorClass(name));
     case 'method': {
       const [cls, method] = name.split('.') as [string, string];
-      return {
-        cls,
-        keys: [
-          `method:${cls}.${method}:decorators`,
-          `method:${cls}.${method}:signature`,
-        ],
-      };
+      return { cls, keys: [`method:${cls}.${method}:decorators`] };
     }
     default:
       throw new Error(`Unhandled element: ${id}`);
@@ -264,9 +292,7 @@ function changesOf(
   const plain = diff.filter((d) => !isRule(d.id));
   const added = plain.filter((d) => d.kind === 'added').map((d) => d.id);
   const modified = new Map(
-    plain
-      .filter((d) => d.kind === 'modified')
-      .map((d) => [d.id, signatureMoved(d.id, text, code)]),
+    plain.filter((d) => d.kind === 'modified').map((d) => [d.id, true]),
   );
   for (const rule of diff.filter((d) => isRule(d.id)))
     for (const owner of ruleOwners(rule, text, code))
@@ -274,13 +300,6 @@ function changesOf(
         modified.set(owner, false);
   return { added, modified };
 }
-
-const staticOf = (ir: IR, id: string): boolean | undefined =>
-  ir.entities.flatMap((e) => e.methods).find((m) => m.id === id)?.static;
-
-/** The IR carries one signature fact, `static`: a method keeps its hand-written signature unless it flips. */
-const signatureMoved = (id: string, text: IR, code: IR): boolean =>
-  !hasKind(id, 'method') || staticOf(text, id) !== staticOf(code, id);
 
 const ownerIn = (ir: IR, rule: DiffItem): string =>
   ir.entities.flatMap((e) => e.invariants).find((i) => i.id === rule.id)?.on ??
@@ -365,26 +384,6 @@ const importedNames = (c: ts.ImportClause | undefined): string[] => {
 const usesNames = (st: ts.Statement): boolean =>
   !ts.isImportDeclaration(st) &&
   !(ts.isExportDeclaration(st) && st.moduleSpecifier);
-
-/** A member name (`x.Name`, `A.Name`, a key, a method name) is not a reference to a name in scope. */
-const NAMED_MEMBERS: readonly ((n: ts.Node) => boolean)[] = [
-  ts.isPropertyAssignment,
-  ts.isPropertyDeclaration,
-  ts.isPropertySignature,
-  ts.isMethodDeclaration,
-  ts.isMethodSignature,
-  ts.isGetAccessorDeclaration,
-  ts.isSetAccessorDeclaration,
-];
-
-const isMemberName = (id: ts.Identifier): boolean => {
-  const p = id.parent;
-  return (
-    (ts.isPropertyAccessExpression(p) && p.name === id) ||
-    (ts.isQualifiedName(p) && p.right === id) ||
-    (NAMED_MEMBERS.some((is) => is(p)) && (p as ts.NamedDeclaration).name === id)
-  );
-};
 
 /** A node under which a name is only a type (the extends of a class is a value, so it does not count). */
 const isTypePosition = (n: ts.Node): boolean =>
@@ -773,96 +772,137 @@ const renameHints = (
     (pair) => `hint: to keep the body, run generate --rename ${pair}`,
   );
 
-// --- Parameters ---
+// --- What the IR does not carry (see signature.ts) ---
 
-/** The IR has no parameters: they are compared as written, in the files. */
-function methodOf(content: string, id: string): ts.MethodDeclaration {
-  const [cls, name] = id.split('.') as [string, string];
-  const file = ts.createSourceFile(
-    'm.ts',
-    content,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const owner = file.statements.find(
-    (st): st is ts.ClassDeclaration =>
-      ts.isClassDeclaration(st) && st.name?.text === cls,
-  )!;
-  return owner.members.find(
-    (m): m is ts.MethodDeclaration =>
-      ts.isMethodDeclaration(m) && m.name.getText() === name,
-  )!;
+interface Untracked {
+  readonly id: string;
+  readonly cls: string;
+  /** The method, or undefined for the fields of a value. */
+  readonly method?: string;
 }
 
-const identifiersOf = (
-  node: ts.Node,
-  out = new Set<string>(),
-  skip?: (id: ts.Identifier) => boolean,
-): Set<string> => {
-  if (ts.isIdentifier(node) && !skip?.(node)) out.add(node.text);
-  node.forEachChild((c) => void identifiersOf(c, out, skip)); // a truthy return would stop the walk
-  return out;
-};
+const untrackedOf = (text: IR): Untracked[] => [
+  ...(text.valueObjects ?? []).map((v) => ({ id: v.id, cls: v.name })),
+  ...text.entities.flatMap((e) =>
+    e.methods.map((m) => ({ id: m.id, cls: e.name, method: m.name })),
+  ),
+  ...(text.ports ?? []).flatMap((p) =>
+    p.methods.map((m) => ({
+      id: `${p.id}.${m.name}`,
+      cls: p.name,
+      method: m.name,
+    })),
+  ),
+];
 
-const paramNames = (m: ts.MethodDeclaration): string[] =>
-  m.parameters.map((p) => p.name.getText());
+/** What the code of the element needs to follow the text; nothing when its file is not one of the module folder. */
+function followedOf(ctx: Context, u: Untracked): Followed[] {
+  const file = ctx.where.get(u.cls) ?? '';
+  const content = ctx.out.get(file);
+  if (content === undefined) return [];
+  const rendered = renderedOf(ctx, u.cls).content;
+  const classes = new Set(ctx.where.keys());
+  return u.method === undefined
+    ? [followFields(ctx.out, file, rendered, u.cls, classes)]
+    : followMethod(content, rendered, [u.cls, u.method], classes);
+}
 
-const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
-
-/**
- * Makes the parameter list of each method follow the text. The list alone is replaced, unless the
- * body uses a parameter the text drops: then the method is left alone and a hint says so.
- */
-function followParams(ctx: Context, text: IR): string[] {
-  return text.entities
-    .flatMap((e) => e.methods)
-    .flatMap((m) => {
-      const file = (ctx.sources.get(m.id) ?? '').split(':')[0]!;
-      const content = ctx.out.get(file);
-      if (content === undefined) return [];
-      const name = nameOf(m.id);
-      const [cls, method] = name.split('.') as [string, string];
-      const key = `method:${cls}.${method}:params` as const;
-      const r = renderedOf(ctx, cls);
-      const want = r.regions.get(key);
-      const have = regionsOf(content, file).get(key);
-      // in parentheses, so a trailing comma is not part of the tokens
-      if (!want || !have || sameCode(`(${have.text})`, `(${want.text})`))
-        return [];
-      const mine = methodOf(content, name);
-      const kept = paramNames(methodOf(r.content, name));
-      const used = paramNames(mine).filter(
-        (n) => !kept.includes(n) && identifiersOf(mine.body ?? mine).has(n),
-      );
-      if (used.length === 0) {
-        const imports = importsFor(ctx, r, file, [want.text]);
-        apply(ctx, file, {
-          imports,
-          target: null,
-          replace: [{ key, text: want.text }],
-        });
-        return [];
-      }
-      return [
-        `hint: ${m.id} parameters differ from the text; code (${flat(have.text)}) text (${flat(want.text)}); the body uses ${used.join(', ')}, edit it by hand`,
-      ];
+const warningsOf = (id: string, found: readonly Followed[]): string[] =>
+  found
+    .flatMap((f) => f.skipped)
+    .map(({ what, why }) => {
+      const many = what === 'fields' || what.includes(' and ');
+      return `${what} of ${id.replace(/^valueobject:/, 'value ').replace(':', ' ')} ${many ? 'are' : 'is'} not compared with the text: ${why}; check ${many ? 'them' : 'it'} by hand`;
     });
+
+const hintsOf = (id: string, found: readonly Followed[]): string[] =>
+  found
+    .filter((f) => f.lost.length + f.orphans.length > 0)
+    .map(
+      ({ part, lost, orphans }) =>
+        `hint: ${id} ${part} changed` +
+        (lost.length > 0 ? `; gone from the code: ${lost.join(', ')}` : '') +
+        (orphans.length > 0
+          ? `; the body still uses ${orphans.join(', ')}, fix it`
+          : ''),
+    );
+
+/** Makes the code follow the text in what the IR does not carry. A body is never touched: the hints say what is left to fix. */
+function followText(ctx: Context, text: IR): string[] {
+  return untrackedOf(text).flatMap((u) => {
+    const found = followedOf(ctx, u);
+    const edits = found.flatMap((f) => f.edits);
+    if (edits.length > 0) {
+      const file = ctx.where.get(u.cls)!;
+      const before = ctx.out.get(file)!;
+      const { scope } = scanFile(before);
+      ctx.out.set(file, edited(before, edits));
+      const texts = edits.map((e) => e.text);
+      apply(ctx, file, {
+        // a type already in scope, from wherever it comes, is the one the file uses
+        imports: importsFor(ctx, renderedOf(ctx, u.cls), file, texts).filter(
+          (i) => !scope.has(i.name),
+        ),
+        target: null,
+      });
+    }
+    return [
+      ...hintsOf(u.id, found),
+      ...warningsOf(u.id, found).map((w) => `warning: ${w}`),
+    ];
+  });
+}
+
+interface ModuleInput {
+  readonly module: ModuleConfig;
+  readonly text: CheckOk;
+  readonly codeIR: IR;
+  /** Contents of the .ts files of the module folder, by path relative to the root. */
+  readonly files: ReadonlyMap<string, string>;
+  readonly conventions: ResolvedConventions;
+}
+
+function contextOf(input: ModuleInput): Context {
+  const { module, text, files, conventions } = input;
+  const sources = sourcesOf(input.codeIR);
+  return {
+    module,
+    files,
+    out: new Map(files),
+    rendered: renderText(text.delta, text.extras, { conventions }).map((f) =>
+      analyze(posix.join(module.path, f.path), f.content),
+    ),
+    sources,
+    where: placesOf(sources),
+  };
+}
+
+/** What the IR, and so `semanticDiff`, does not carry: the parts of the code that differ from the text, and the ones that could not be compared. */
+export function untrackedDrift(input: ModuleInput): {
+  readonly drift: string[];
+  readonly warnings: string[];
+} {
+  const ctx = contextOf(input);
+  const all = untrackedOf(input.text.ir).map((u) => ({
+    id: u.id,
+    found: followedOf(ctx, u),
+  }));
+  return {
+    drift: all.flatMap(({ id, found }) =>
+      found.filter((f) => f.edits.length > 0).map((f) => `${id} ${f.part}`),
+    ),
+    warnings: all.flatMap(({ id, found }) => warningsOf(id, found)),
+  };
 }
 
 /**
  * The files to write so the code of a text module matches its text: new items added, the generated
  * regions of changed items replaced, hand-written bodies kept. Pure: the command does the writing.
  */
-export function generateModule(input: {
-  readonly module: ModuleConfig;
-  readonly text: CheckOk;
-  readonly codeIR: IR;
-  /** Contents of the .ts files of the module folder, by path relative to the root. */
-  readonly files: ReadonlyMap<string, string>;
-  readonly allowRemove: boolean;
-  readonly conventions: ResolvedConventions;
-}): GenerateResult {
-  const { module, text, codeIR, files, conventions } = input;
+export function generateModule(
+  input: ModuleInput & { readonly allowRemove: boolean },
+): GenerateResult {
+  const { module, text, codeIR, files } = input;
   const diff = semanticDiff(codeIR, text.ir).filter(
     (d) => d.module === module.name && !hasKind(d.id, 'adapter'),
   );
@@ -870,28 +910,16 @@ export function generateModule(input: {
   const gone = diff
     .filter((d) => d.kind === 'removed' && !isRule(d.id))
     .map((d) => d.id);
-  const out: Files = new Map(files);
-  const rendered = renderText(text.delta, text.extras, { conventions }).map(
-    (f) => analyze(posix.join(module.path, f.path), f.content),
-  );
-  const sources = sourcesOf(codeIR);
-  const ctx: Context = {
-    module,
-    files,
-    out,
-    rendered,
-    sources,
-    where: placesOf(sources),
-  };
+  const ctx = contextOf(input);
   const dropped = topRemoved(gone);
   const { added, modified } = changesOf(diff, text.ir, codeIR, new Set(gone));
   checkRemovable(ctx, dropped, codeIR, input.allowRemove, added);
   addAll(ctx, added);
   replaceAll(ctx, modified);
   const remove = removeAll(ctx, dropped);
-  const hints = [...renameHints(gone, added), ...followParams(ctx, text.ir)];
+  const hints = [...renameHints(gone, added), ...followText(ctx, text.ir)];
   return {
-    write: [...out]
+    write: [...ctx.out]
       .filter(([path, content]) => files.get(path) !== content)
       .map(([path, content]) => ({ path, content }))
       .sort((a, b) => (a.path < b.path ? -1 : 1)),
