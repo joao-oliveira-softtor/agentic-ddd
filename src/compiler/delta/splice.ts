@@ -229,7 +229,7 @@ export function declaredNames(node: ts.Statement): string[] {
 }
 
 /** The names a variable declaration binds, destructuring patterns included. */
-export const bindingNames = (name: ts.BindingName): string[] =>
+const bindingNames = (name: ts.BindingName): string[] =>
   ts.isIdentifier(name)
     ? [name.text]
     : name.elements.flatMap((el) =>

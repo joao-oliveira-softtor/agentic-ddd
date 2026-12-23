@@ -20,13 +20,12 @@ import {
 } from '../delta/splice';
 import { checkLang, type CheckResult } from './check';
 import {
+  edited,
   followFields,
   followMethod,
   identifiersOf,
   isMemberName,
-  METHOD_PARTS,
-  sameCode,
-  type Change,
+  type Followed,
 } from './signature';
 import { isSkeleton, onlyImports, removalsOf } from './remove';
 import type { LangError } from './tokens';
@@ -75,25 +74,28 @@ export async function loadModuleText(
   return checked;
 }
 
-const unreadable = (path: string) => (): never => {
-  throw new AgenticError('lang.file-unreadable', `${path}: cannot be read`);
-};
+/** Not a file: a broken link (an editor's lock, `.#cart.ts`) or a folder named like one. */
+const NOT_A_FILE = new Set(['ENOENT', 'EISDIR', 'ELOOP']);
 
 /** The .ts files of the module folder, by path relative to the root; one that cannot be read is refused, never taken as empty. */
 export async function moduleFiles(
   root: string,
   modulePath: string,
 ): Promise<Map<string, string>> {
-  const names = await readdir(resolve(root, modulePath), {
-    recursive: true,
-  }).catch(unreadable(modulePath));
+  const names = await readdir(resolve(root, modulePath), { recursive: true });
   const files = new Map<string, string>();
   for (const name of names.filter((n) => n.endsWith('.ts'))) {
     const path = posix.join(modulePath, name.split('\\').join('/'));
-    files.set(
-      path,
-      await readFile(join(root, path), 'utf8').catch(unreadable(path)),
+    const content = await readFile(join(root, path), 'utf8').catch(
+      (e: NodeJS.ErrnoException) => {
+        if (NOT_A_FILE.has(e.code ?? '')) return undefined;
+        throw new AgenticError(
+          'lang.file-unreadable',
+          `${path}: cannot be read (${e.code})`,
+        );
+      },
     );
+    if (content !== undefined) files.set(path, content);
   }
   return files;
 }
@@ -202,6 +204,34 @@ function analyze(path: string, content: string): Rendered {
     effects,
   };
 }
+
+// --- Comparing regions ---
+
+/** The tokens of a region: layout, quotes and trailing commas (what prettier changes) are not part of them. */
+function tokens(text: string): string[] {
+  const scanner = ts.createScanner(
+    ts.ScriptTarget.Latest,
+    true,
+    ts.LanguageVariant.Standard,
+    text,
+  );
+  const out: string[] = [];
+  for (
+    let k = scanner.scan();
+    k !== ts.SyntaxKind.EndOfFileToken;
+    k = scanner.scan()
+  )
+    out.push(
+      k === ts.SyntaxKind.StringLiteral
+        ? JSON.stringify(scanner.getTokenValue())
+        : scanner.getTokenText(),
+    );
+  return out.filter((t, i) => t !== ',' || !CLOSERS.has(out[i + 1] ?? ''));
+}
+const CLOSERS = new Set([')', '}', ']']);
+
+const sameCode = (a: string, b: string): boolean =>
+  tokens(a).join(' ') === tokens(b).join(' ');
 
 // --- What an element owns ---
 
@@ -745,79 +775,81 @@ const renameHints = (
 // --- What the IR does not carry (see signature.ts) ---
 
 interface Untracked {
-  /** What `compile` and the hints call it: the element, and which part of it. */
-  readonly label: string;
+  readonly id: string;
   readonly cls: string;
-  /** What this part of the code in `file` needs to follow the text. */
-  readonly follow: (
-    files: ReadonlyMap<string, string>,
-    file: string,
-    rendered: string,
-  ) => Change | undefined | null;
+  /** The method, or undefined for the fields of a value. */
+  readonly method?: string;
 }
 
-const untrackedOf = (text: IR): Untracked[] => {
-  const method = (id: string, cls: string, name: string): Untracked[] =>
-    METHOD_PARTS.map((part) => ({
-      label: `${id} ${part}`,
-      cls,
-      follow: (files, file, rendered) =>
-        followMethod(files, file, rendered, [cls, name], part),
-    }));
-  return [
-    ...(text.valueObjects ?? []).map((v) => ({
-      label: `${v.id} fields`,
-      cls: v.name,
-      follow: (
-        files: ReadonlyMap<string, string>,
-        file: string,
-        rendered: string,
-      ) => followFields(files, file, rendered, v.name),
+const untrackedOf = (text: IR): Untracked[] => [
+  ...(text.valueObjects ?? []).map((v) => ({ id: v.id, cls: v.name })),
+  ...text.entities.flatMap((e) =>
+    e.methods.map((m) => ({ id: m.id, cls: e.name, method: m.name })),
+  ),
+  ...(text.ports ?? []).flatMap((p) =>
+    p.methods.map((m) => ({
+      id: `${p.id}.${m.name}`,
+      cls: p.name,
+      method: m.name,
     })),
-    ...text.entities.flatMap((e) =>
-      e.methods.flatMap((m) => method(m.id, e.name, m.name)),
-    ),
-    ...(text.ports ?? []).flatMap((p) =>
-      p.methods.flatMap((m) => method(`${p.id}.${m.name}`, p.name, m.name)),
-    ),
-  ];
-};
+  ),
+];
 
-function changeOf(ctx: Context, u: Untracked): Change | undefined | null {
+/** What the code of the element needs to follow the text; nothing when its file is not one of the module folder. */
+function followedOf(ctx: Context, u: Untracked): Followed[] {
   const file = ctx.where.get(u.cls) ?? '';
-  return ctx.out.has(file)
-    ? u.follow(ctx.out, file, renderedOf(ctx, u.cls).content)
-    : undefined;
+  const content = ctx.out.get(file);
+  if (content === undefined) return [];
+  const rendered = renderedOf(ctx, u.cls).content;
+  const classes = new Set(ctx.where.keys());
+  return u.method === undefined
+    ? [followFields(ctx.out, file, rendered, u.cls, classes)]
+    : followMethod(content, rendered, [u.cls, u.method], classes);
 }
 
-const hintOf = (label: string, { lost, orphans }: Change): string[] =>
-  lost.length + orphans.length === 0
-    ? []
-    : [
-        `hint: ${label} changed` +
-          (lost.length > 0 ? `; gone from the code: ${lost.join(', ')}` : '') +
-          (orphans.length > 0
-            ? `; the body still uses ${orphans.join(', ')}, fix it`
-            : ''),
-      ];
+const warningsOf = (id: string, found: readonly Followed[]): string[] =>
+  found
+    .flatMap((f) => f.skipped)
+    .map(({ what, why }) => {
+      const many = what === 'fields' || what.includes(' and ');
+      return `${what} of ${id.replace(/^valueobject:/, 'value ').replace(':', ' ')} ${many ? 'are' : 'is'} not compared with the text: ${why}; check ${many ? 'them' : 'it'} by hand`;
+    });
+
+const hintsOf = (id: string, found: readonly Followed[]): string[] =>
+  found
+    .filter((f) => f.lost.length + f.orphans.length > 0)
+    .map(
+      ({ part, lost, orphans }) =>
+        `hint: ${id} ${part} changed` +
+        (lost.length > 0 ? `; gone from the code: ${lost.join(', ')}` : '') +
+        (orphans.length > 0
+          ? `; the body still uses ${orphans.join(', ')}, fix it`
+          : ''),
+    );
 
 /** Makes the code follow the text in what the IR does not carry. A body is never touched: the hints say what is left to fix. */
 function followText(ctx: Context, text: IR): string[] {
   return untrackedOf(text).flatMap((u) => {
-    const change = changeOf(ctx, u);
-    if (change === null)
-      return [
-        `hint: ${u.label} not compared: the class does not say its fields in \`extends ValueObject<...>\``,
-      ];
-    if (!change) return [];
-    ctx.out.set(change.file, change.content);
-    apply(ctx, change.file, {
-      imports: importsFor(ctx, renderedOf(ctx, u.cls), change.file, [
-        change.written,
-      ]),
-      target: null,
-    });
-    return hintOf(u.label, change);
+    const found = followedOf(ctx, u);
+    const edits = found.flatMap((f) => f.edits);
+    if (edits.length > 0) {
+      const file = ctx.where.get(u.cls)!;
+      const before = ctx.out.get(file)!;
+      const { scope } = scanFile(before);
+      ctx.out.set(file, edited(before, edits));
+      const texts = edits.map((e) => e.text);
+      apply(ctx, file, {
+        // a type already in scope, from wherever it comes, is the one the file uses
+        imports: importsFor(ctx, renderedOf(ctx, u.cls), file, texts).filter(
+          (i) => !scope.has(i.name),
+        ),
+        target: null,
+      });
+    }
+    return [
+      ...hintsOf(u.id, found),
+      ...warningsOf(u.id, found).map((w) => `warning: ${w}`),
+    ];
   });
 }
 
@@ -845,12 +877,22 @@ function contextOf(input: ModuleInput): Context {
   };
 }
 
-/** What the code says otherwise than the text and the IR, so `semanticDiff`, does not carry. */
-export function untrackedDrift(input: ModuleInput): string[] {
+/** What the IR, and so `semanticDiff`, does not carry: the parts of the code that differ from the text, and the ones that could not be compared. */
+export function untrackedDrift(input: ModuleInput): {
+  readonly drift: string[];
+  readonly warnings: string[];
+} {
   const ctx = contextOf(input);
-  return untrackedOf(input.text.ir)
-    .filter((u) => changeOf(ctx, u))
-    .map((u) => u.label);
+  const all = untrackedOf(input.text.ir).map((u) => ({
+    id: u.id,
+    found: followedOf(ctx, u),
+  }));
+  return {
+    drift: all.flatMap(({ id, found }) =>
+      found.filter((f) => f.edits.length > 0).map((f) => `${id} ${f.part}`),
+    ),
+    warnings: all.flatMap(({ id, found }) => warningsOf(id, found)),
+  };
 }
 
 /**
