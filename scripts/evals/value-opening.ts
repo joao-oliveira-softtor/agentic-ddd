@@ -72,9 +72,10 @@ export async function openingsOf(
     ...linesOf(await readFile(join(outDir, 'sessions.jsonl'), 'utf8')),
   ].flatMap((line) => started.safeParse(line).data ?? []);
   const openings: Opening[] = [];
-  for (const [i, { id, stage, step, model, promptChars }] of [
-    ...sessions.entries(),
-  ]) {
+  for (const [
+    i,
+    { id, stage, step, model, promptChars },
+  ] of sessions.entries()) {
     const before = sessions[i - 1];
     // The copy that the runner kept just before.
     const project =
