@@ -69,7 +69,12 @@ const RULES = Array.from({ length: 100 }, (_, i) => `R${i}`);
 const scoreOf = (right: number): Score =>
   Object.fromEntries(RULES.map((id, i) => [id, i < right]));
 
-function recordOf(c: Case, arm: Arm, project: string, run: number): RunRecord {
+function recordOf(
+  c: Case,
+  arm: Arm,
+  project: string,
+  run: number,
+): ValueInput['records'][number] {
   const usd = { F: 0.7, S: 1, ...c.costUsd, P: 1, H: 1 }[arm];
   const session = {
     step: 'work',
@@ -80,6 +85,7 @@ function recordOf(c: Case, arm: Arm, project: string, run: number): RunRecord {
   const base = {
     project,
     run,
+    block: 2 * run - (project === 'alpha' ? 1 : 0),
     sessions: [
       { ...session, stage: 'build' as const, cutByTime: false },
       {
