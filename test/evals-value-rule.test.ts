@@ -16,6 +16,7 @@ import { readValue } from '../scripts/evals/value-reading';
 import {
   compare,
   firstAnswer,
+  firstNote,
   VALUE_READING,
 } from '../scripts/evals/value-rule';
 
@@ -280,8 +281,11 @@ function readerSays({ F, O }: Campaign) {
     f: points(runs),
     other: points(O.final[p]!),
   }));
-  const { outcome, detail } = firstAnswer(compare(pairs, 1));
-  return detail ? `${outcome}/${detail}` : outcome;
+  const comparison = compare(pairs, 1);
+  const said = firstAnswer(comparison);
+  const { outcome, detail } = said;
+  const answer = detail ? `${outcome}/${detail}` : outcome;
+  return [answer, firstNote(said, comparison) ?? undefined];
 }
 
 /** Everything wrong with one campaign, in the three questions. */
@@ -298,7 +302,8 @@ function problemsIn(c: Campaign, floor?: number) {
         ? []
         : [`${question}: the numbers deny ${answer}`]),
       ...noteProblems(question, answer, noteOf(question, answer, c), c),
-      ...(question !== 'first' || readerSays(c) === answer
+      ...(question !== 'first' ||
+      Bun.deepEquals(readerSays(c), [answer, noteOf(question, answer, c)])
         ? []
         : [`${question}: the reader does not say ${answer}`]),
     ];
@@ -495,8 +500,10 @@ test('a broken table is noticed', () => {
 
 /** The reader, question by question; F against S still has the old rule (#384). */
 const READ = ['first'] as const;
-const wordsOf = (question: Question, answer: string) =>
-  RULE.answers[question].find((a) => a.answer === answer)!.words;
+const wordsOf = (question: Question, answer: string, note?: string) =>
+  RULE.answers[question].find((a) => a.answer === answer)!.words +
+  (RULE.notes.find((n) => n.question === question && n.note === note)?.words ??
+    '');
 
 test.each(RULE.cases.filter((c) => c.first))('the reader on $id', (c) => {
   const { official, withoutFindings } = readValue(inputOf(c));
@@ -504,7 +511,8 @@ test.each(RULE.cases.filter((c) => c.first))('the reader on $id', (c) => {
     for (const question of READ) {
       const { outcome, detail, text } = reading[question];
       expect([outcome, detail].filter(Boolean).join('/')).toBe(c[question]!);
-      expect(text).toContain(`): ${wordsOf(question, c[question]!)}. `);
+      expect(text).toContain(`): ${wordsOf(question, c[question]!, c.note)}. `);
+      expect<string | null>(reading[question].note).toBe(c.note ?? null);
     }
 });
 

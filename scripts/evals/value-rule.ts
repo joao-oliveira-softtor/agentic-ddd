@@ -80,6 +80,7 @@ export function compare(pairs: readonly Pair[], point: number) {
     otherWinsAhead: swaps.otherWithHeadStart <= swapsToWin,
     gain: Math.sign(gain),
     largeGain: gain >= marginPoints * inProject * pairs.length,
+    largeLoss: gain <= -marginPoints * inProject * pairs.length,
     belowInOne: gains.some((g) => g < 0),
     otherAboveCeiling: pairs.some(
       ({ other }) => sum(other) > ceilingPoints * inProject,
@@ -127,3 +128,9 @@ function underTheMargin(c: Comparison): First {
   if (c.otherAboveCeiling) return inconclusive('no-room');
   return answer(c.fWins && c.gain > 0 ? 'small-gain' : 'no-gain');
 }
+
+/** A size that the averages show and that an answer about evidence does not say: its words get a note. */
+export type Note = 'gain' | 'loss' | null;
+/** A gain not shown has its own answers here, and `harms` says the loss. */
+export const firstNote = (first: First, c: Comparison | null): Note =>
+  c?.largeLoss && first.outcome !== 'harms' ? 'loss' : null;

@@ -5,6 +5,7 @@ import {
   VALUE_READING,
   type Comparison,
   type First,
+  type Note,
   type Pair,
 } from './value-rule';
 
@@ -82,6 +83,11 @@ export const firstWords = (first: First) =>
       () => `no gain of ${marginPoints} points or more on average`,
     )
     .exhaustive();
+
+export const noteWords = (note: Note) =>
+  note
+    ? `; a ${note} of ${marginPoints} points or more was seen, but there is not enough evidence for it`
+    : '';
 
 const sum = (values: readonly number[]) => values.reduce((a, b) => a + b, 0);
 /** With n - 1, in units. */

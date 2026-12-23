@@ -8,10 +8,11 @@ import {
   type CountedRun,
 } from './value-counts';
 import { runRecord, score, type RunRecord, type Score } from './value-record';
-import { compare, firstAnswer, VALUE_READING } from './value-rule';
+import { compare, firstAnswer, firstNote, VALUE_READING } from './value-rule';
 import {
   chanceText,
   firstWords,
+  noteWords,
   numbersOf,
   numbersText,
   type Numbers,
@@ -446,6 +447,7 @@ function firstReading(
 ) {
   const plan = against(runs, 'P', rules, scale);
   const first = firstAnswer(plan && plan.comparison);
+  const note = firstNote(first, plan && plan.comparison);
   const share = plan && moreSonnet(runs);
   const winner = match(first.outcome)
     .with('helps', 'small-gain', () => 'F' as const)
@@ -463,10 +465,11 @@ function firstReading(
   ];
   return {
     ...first,
+    note,
     numbers: plan && plan.numbers,
     moreSonnet: share,
     text: said([
-      `Does the framework help? (F against P, in this repository's layout, not the npm install): ${firstWords(first)}.`,
+      `Does the framework help? (F against P, in this repository's layout, not the npm install): ${firstWords(first)}${noteWords(note)}.`,
       ...(plan ? details(plan.numbers) : [presentText(runs, 'P')]),
     ]),
   };
