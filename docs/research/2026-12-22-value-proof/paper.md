@@ -219,15 +219,15 @@ The other answers use the same count, in this order:
 
 The price is what the companies' price list would charge for the same use. A person with a subscription pays something else.
 
-**Pilot (not authorized yet).** P runs four times and H once on each project. The aim is a score of P between 40% and 70% (proposed). If a project is too easy or too hard, a prepared group of rules goes in or out. F does not run on these projects before the signature. No pilot run enters the result.
+**Pilot (authorized on 2026-12-23, not run yet).** P runs four times, S twice and H once on each project. The aim is a score of P between 40% and 70% (proposed). If a project is too easy or too hard, a prepared group of rules goes in or out. F does not run on these projects before the signature. No pilot run enters the result.
 
-**Budget (proposed).** Pilot: about US$ 27, stop at US$ 60. Campaign: about US$ 95, between 48 and 190, stop at US$ 200.
+**Budget.** Pilot: about US$ 39, stop at US$ 60 (authorized). Campaign: about US$ 95, between 48 and 190, stop at US$ 200 (proposed).
 
 ### Proposed, and not signed
 
 | Open point | Where |
 | --- | --- |
-| What "finished" means; whether the pilot also runs S; the 4 of 5; whether F may finish one system fewer; the draw; whether a sentence about size may contradict the average; who approves the table of the formula | [ADR-0017](../../adr/ADR-0017.md), Q1 to Q7 |
+| The 4 of 5; whether F may finish one system fewer; the draw; whether a sentence about size may contradict the average; who approves the table of the formula | [ADR-0017](../../adr/ADR-0017.md), Q3 to Q7; the owner answered Q1 and Q2 on 2026-12-23 |
 | 10 points, 80%, 85%, time limits, budgets | design, "(proposed)" |
 | The program that applies the proposed formula. **The one in the repository today applies the current formula, with mistakes 1 to 7 of appendix A** | drafts [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405), [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407), [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) and [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409), and [#385](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/385) |
 | The programs that conduct the campaign and prepare its reading | drafts [#402](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/402) and [#404](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/404) |

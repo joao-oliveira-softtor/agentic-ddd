@@ -178,7 +178,7 @@ Cycle 24 gives US$ 0.080 per Sonnet item (28 items, US$ 2.23) and US$ 0.0084 per
 | H | | | | about US$ 0.5 (0.3 to 1.1) |
 
 - **Campaign:** 10 blocks × US$ 9.5 = about **US$ 95**; half to double is US$ 48 to 190. Stop at **US$ 200 (proposed)**.
-- **Pilot:** about US$ 27, or US$ 50 if both projects are adjusted. Stop at **US$ 60 (proposed)**.
+- **Pilot:** about US$ 39 with Sonnet alone, or US$ 75 if both projects are adjusted. Stop at **US$ 60**, authorized on 2026-12-23: adjusting both would stop and ask.
 - **Time:** from the speeds of cycle 24, about 80 minutes per block, 14 hours in all; half to double is 7 to 28.
 - By this estimate F costs **as much as Sonnet alone**, because the expensive model writes the declarations. "Worth it" is then unlikely unless F beats the estimate. That would be a finding, not a defect of the measurement.
 - Not included: the agent sessions that build the tools and write the projects. They use the owner's subscription like any other work here, and we have no estimate of them.
