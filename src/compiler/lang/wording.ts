@@ -304,6 +304,24 @@ const ROWS: readonly Row[] = [
     '"$1" não indica um método: escreva a entidade, um ponto e o método, a entidade começando com maiúscula e o método com minúscula, os dois só com letras sem acento e dígitos (por exemplo: Order.cancel)',
   ),
   row(
+    'verify.tactical-foreign-root',
+    '(".*") cannot be the type of a data field of (".*"): .*',
+    null,
+    '$1 não pode ser o tipo de um campo dos dados de $2: é a raiz de outro agregado: guarde o id, como texto',
+  ),
+  row(
+    'verify.tactical-foreign-child',
+    '(".*") cannot be the type of a data field of (".*"): .*',
+    null,
+    '$1 não pode ser o tipo de um campo dos dados de $2: é de outro agregado: guarde o id, como texto',
+  ),
+  row(
+    'verify.tactical-vo-outside-contains',
+    '(".*") cannot be the type of a data field of (".*"): .*',
+    null,
+    '$1 não pode ser o tipo de um campo dos dados de $2: não está no contém da entidade: acrescente lá',
+  ),
+  row(
     BAD_NAME,
     '"id" cannot be a data field: .*',
     null,

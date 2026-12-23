@@ -655,9 +655,9 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
   test('the data of an entity: strict typecheck, one shape in the code, and compile --check passes after each generate', async () => {
     const WITH = SHOP_MONEY.replace(
       '  contains Line\n',
-      '  contains Line\n  data {\n    lines: list of Money\n    note?: text\n  }\n',
+      '  contains Line, Money\n  data {\n    lines: list of Money\n    note?: text\n  }\n',
     );
-    const dir = await project({ source: WITH });
+    const dir = await project({ source: SHOP_MONEY });
     await writeFile(
       join(dir, 'tsconfig.json'),
       '{ "extends": "../../tsconfig.json", "include": ["shop"], "compilerOptions": { "strict": true } }',
@@ -668,6 +668,16 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
         { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
       );
     expect(fresh(dir).code).toBe(0);
+    // The section comes to a class that already has code.
+    const closing = 'close(): void {\n    return notImplemented();';
+    await edit(
+      dir,
+      'shop/domain/cart.ts',
+      closing,
+      closing.replace('return', '// todo\n    return'),
+    );
+    await writeFile(join(dir, 'shop/shop.agentic'), WITH);
+    expect(fresh(dir)).toMatchObject({ code: 0, err: '' });
     expect(typeErrors(dir)).toEqual([]);
     cli('compile', '--draft-change', 'first');
     await edit(dir, 'changes/0001-first/proposal.md', MOTIVO_PLACEHOLDER, 'First.');
@@ -678,10 +688,16 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     await edit(
       dir,
       cart,
-      'close(): void {\n    return notImplemented();',
-      "close(): void {\n    this.#data = { ...this.#data, state: 'closed' };",
+      closing.replace('return', '// todo\n    return'),
+      "close(): void {\n    // done\n    this.#data = { ...this.#data, state: 'closed' };",
     );
     expect(typeErrors(dir)).toEqual([]);
+    const push = '    this.data.lines.push(...this.data.lines);\n';
+    await edit(dir, cart, "state: 'closed' };\n", `state: 'closed' };\n${push}`);
+    expect(typeErrors(dir)).toEqual([
+      "Property 'push' does not exist on type 'readonly Money[]'.",
+    ]);
+    await edit(dir, cart, push, '');
     await writeFile(
       join(dir, 'shop/shop.agentic'),
       WITH.replace('note?: text', 'openedAt: timestamp'),

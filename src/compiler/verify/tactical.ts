@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import type { EntityRecord } from '@agentic-ddd/decorators';
 import { findDecoratedClass } from '../ast';
-import { aggregateRoots } from '../graph';
+import { holding } from '../graph';
 import { compareStrings } from '../canonical';
 import { sourceOf, type ErrorCode, type IR } from '../ir';
 import type { Finding } from './gates';
@@ -110,29 +110,8 @@ export function tacticalFindings(args: {
 }): TacticalFinding[] {
   const { sf, cls, owner, kind, ir } = args;
   const x = owner.slice(owner.indexOf(':') + 1);
-  const entities = new Map(ir.entities.map((e) => [e.name, e]));
-  const vos = new Set((ir.valueObjects ?? []).map((v) => v.name));
-  const roots = new Set(
-    [...aggregateRoots(ir)].map((id) => id.slice('entity:'.length)),
-  );
-  const containsOf = (name: string): string[] =>
-    (entities.get(name)?.contains ?? []).map((id) =>
-      id.slice(id.indexOf(':') + 1),
-    );
-  const reach = (from: string): Set<string> => {
-    const seen = new Set<string>([from]);
-    const stack = [from];
-    for (let cur = stack.pop(); cur !== undefined; cur = stack.pop())
-      for (const c of containsOf(cur))
-        if (!seen.has(c)) {
-          seen.add(c);
-          stack.push(c);
-        }
-    return seen;
-  };
-  const ownRoots = [...roots].filter((r) => reach(r).has(x));
-  const aggregate = new Set(ownRoots.flatMap((r) => [...reach(r)]));
-  const ownContains = new Set(containsOf(x));
+  const entities = new Set(ir.entities.map((e) => e.name));
+  const problemOf = holding(ir, x);
 
   const out: TacticalFinding[] = [];
   for (const f of fieldsOf(sf, cls, kind === 'valueobject')) {
@@ -150,28 +129,31 @@ export function tacticalFindings(args: {
             );
           break;
         case 'entity':
-          if (n === x) break;
-          if (entities.has(n)) {
-            if (ownRoots.includes(n) || (!roots.has(n) && aggregate.has(n)))
-              break;
-            if (roots.has(n))
+          switch (problemOf(n)) {
+            case 'foreign-root':
               add(
                 'verify.tactical-foreign-root',
                 `T1: field ${f.name} holds the root ${n} of another aggregate`,
                 `store only the id of ${n} (primitive id or id VO in the contains of ${x}); if the field is declared, the manager adjusts the declaration`,
               );
-            else
+              break;
+            case 'foreign-child':
               add(
                 'verify.tactical-foreign-child',
                 `T3: field ${f.name} uses ${n}, a child of another aggregate`,
                 `store only the id of ${n} or go through its root; if the field is declared, the manager adjusts the declaration`,
               );
-          } else if (vos.has(n) && !ownContains.has(n))
-            add(
-              'verify.tactical-vo-outside-contains',
-              `T3: field ${f.name} uses the VO ${n} outside the contains of ${x}`,
-              `declare ${n} in the contains of ${x} or change the field type; both are declarations, adjusted by the manager`,
-            );
+              break;
+            case 'vo-outside-contains':
+              add(
+                'verify.tactical-vo-outside-contains',
+                `T3: field ${f.name} uses the VO ${n} outside the contains of ${x}`,
+                `declare ${n} in the contains of ${x} or change the field type; both are declarations, adjusted by the manager`,
+              );
+              break;
+            case null:
+              break;
+          }
           break;
         default:
           throw new Error(`Unhandled case: ${String(kind satisfies never)}`);

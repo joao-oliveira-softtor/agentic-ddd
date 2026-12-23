@@ -177,6 +177,13 @@ const fieldsInterface = (name: string, fields: readonly Field[]): string => {
   return `export interface ${name} {\n${lines.join('\n')}\n}`;
 };
 
+/** The type with every list read-only, so that the data is only replaced whole. */
+const readOnly = (type: string): string => {
+  if (!type.endsWith('[]')) return type;
+  const of = readOnly(type.slice(0, -2));
+  return `readonly ${of.endsWith('[]') ? `(${of})` : of}[]`;
+};
+
 /** The members that hold the data of an entity, in a class with no other code. */
 export const dataMembers = (entity: string): string[] => {
   const type = dataName(entity);
@@ -593,7 +600,7 @@ class Renderer {
     this.fieldTypes(imports, file, fields, `${at}.data`, entity.name);
     const states = orEmpty(entity.states).map(literal).join(' | ');
     return fieldsInterface(dataName(entity.name), [
-      ...fields,
+      ...fields.map((f) => ({ ...f, type: readOnly(f.type) })),
       ...(states ? [{ name: 'state', type: states }] : []),
     ]);
   }

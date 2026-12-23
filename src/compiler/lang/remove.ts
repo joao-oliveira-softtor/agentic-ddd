@@ -1,8 +1,8 @@
 import ts from 'typescript';
 import type { IR } from '../../contracts/ir';
-import { dataName, lcFirst, pascalOfSnake } from '../delta/schema';
+import { lcFirst, pascalOfSnake } from '../delta/schema';
 import { declaredNames, type Fragment } from '../delta/splice';
-import { holdsData, isDataMember } from './signature';
+import { heldData, isDataMember } from './signature';
 
 // What the renderer writes, by AST shape (decorators, signatures and generated regions are ignored).
 // A declaration is a skeleton, and so safe to remove, only when it holds nothing else.
@@ -231,9 +231,7 @@ export function removalsOf(
   const derived = [
     ...derivedNames(id, cls),
     // only with the members the data came with: the name alone may be the person's
-    ...(id.startsWith('entity:') && holdsData(content, cls)
-      ? [dataName(cls)]
-      : []),
+    ...(id.startsWith('entity:') ? [heldData(content, cls) ?? ''] : []),
   ];
   return [cls, ...derived.filter((n) => here.has(n))].map(
     (name) => ({ name }),

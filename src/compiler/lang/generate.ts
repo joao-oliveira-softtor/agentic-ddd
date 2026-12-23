@@ -798,16 +798,14 @@ const untrackedOf = (text: IR): Untracked[] => [
 ];
 
 /** What the code of the element needs to follow the text; nothing when its file is not one of the module folder. */
-function followedOf(ctx: Context, u: Untracked, text: IR): Followed[] {
+function followedOf(ctx: Context, u: Untracked): Followed[] {
   const file = ctx.where.get(u.cls) ?? '';
   const content = ctx.out.get(file);
   if (content === undefined) return [];
   const rendered = renderedOf(ctx, u.cls).content;
   const classes = new Set(ctx.where.keys());
-  if (hasKind(u.id, 'entity')) {
-    const blank = isSkeleton(content, u.id, u.cls, text);
-    return [followData(content, file, rendered, u.cls, classes, blank)];
-  }
+  if (hasKind(u.id, 'entity'))
+    return [followData(content, file, rendered, u.cls, classes)];
   return u.method === undefined
     ? [followFields(ctx.out, file, rendered, u.cls, classes)]
     : followMethod(content, rendered, [u.cls, u.method], classes);
@@ -816,7 +814,8 @@ function followedOf(ctx: Context, u: Untracked, text: IR): Followed[] {
 const warningsOf = (id: string, found: readonly Followed[]): string[] =>
   found
     .flatMap((f) => f.skipped)
-    .map(({ what, why }) => {
+    .map(({ what, why, missing }) => {
+      if (missing) return `code is missing in ${id.replace(':', ' ')}: ${why}`;
       const many = what === 'fields' || what.includes(' and ');
       return `${what} of ${id.replace(/^valueobject:/, 'value ').replace(':', ' ')} ${many ? 'are' : 'is'} not compared with the text: ${why}; check ${many ? 'them' : 'it'} by hand`;
     });
@@ -836,7 +835,7 @@ const hintsOf = (id: string, found: readonly Followed[]): string[] =>
 /** Makes the code follow the text in what the IR does not carry. A body is never touched: the hints say what is left to fix. */
 function followText(ctx: Context, text: IR): string[] {
   return untrackedOf(text).flatMap((u) => {
-    const found = followedOf(ctx, u, text);
+    const found = followedOf(ctx, u);
     const edits = found.flatMap((f) => f.edits);
     if (edits.length > 0) {
       const file = ctx.where.get(u.cls)!;
@@ -891,7 +890,7 @@ export function untrackedDrift(input: ModuleInput): {
   const ctx = contextOf(input);
   const all = untrackedOf(input.text.ir).map((u) => ({
     id: u.id,
-    found: followedOf(ctx, u, input.text.ir),
+    found: followedOf(ctx, u),
   }));
   return {
     drift: all.flatMap(({ id, found }) =>

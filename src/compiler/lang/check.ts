@@ -8,7 +8,9 @@ import {
   validateDelta,
   type Delta,
 } from '../delta/schema';
+import type { ErrorCode } from '../../contracts/codes';
 import type { IR } from '../../contracts/ir';
+import { holding, type Unholdable } from '../graph';
 import { validate } from '../validate';
 import { langIR } from './build-ir';
 import { constrainedFields, constraintErrors } from './constraints';
@@ -143,6 +145,45 @@ const STATE_FIELD =
   '"state" cannot be a data field: the current state already comes from the states of the entity';
 const DATA_METHOD =
   '"data" cannot name a method of an entity that declares data: the generated class already uses it';
+
+// Gate T sees only `#data: LoanData`, never the fields: what the entity may hold is settled here, by the same rule.
+const UNHOLDABLE: Readonly<Record<Unholdable, readonly [ErrorCode, string]>> = {
+  'foreign-root': [
+    'verify.tactical-foreign-root',
+    'it is the root of another aggregate: keep its id, as text',
+  ],
+  'foreign-child': [
+    'verify.tactical-foreign-child',
+    'it belongs to another aggregate: keep its id, as text',
+  ],
+  'vo-outside-contains': [
+    'verify.tactical-vo-outside-contains',
+    'it is not in the contains of the entity: add it there',
+  ],
+};
+
+const heldErrors = (
+  delta: Delta,
+  { data }: LangExtras,
+  ir: IR,
+  positions: Positions,
+): LangError[] =>
+  delta.entities.flatMap((e, i) => {
+    const problemOf = holding(ir, e.name);
+    return (data.get(e.name) ?? []).flatMap((f, j) => {
+      const type = f.type.replace(/(\[\])+$/, '');
+      const problem = problemOf(type);
+      if (!problem) return [];
+      const [code, why] = UNHOLDABLE[problem];
+      return [
+        {
+          code,
+          message: `${shown(type)} cannot be the type of a data field of ${shown(e.name)}: ${why}`,
+          ...positionOf(positions, `entities[${i}].data[${j}].type`),
+        },
+      ];
+    });
+  });
 
 // Names cited by `contains`, `references`, `can` and `approval` must exist and be listed once.
 function checkExtras(
@@ -439,7 +480,10 @@ function checkCanonical(
     message: e.message,
     ...irErrorPosition(e.source, columns),
   }));
-  if (irErrors.length > 0)
-    return { ok: false, errors: irErrors.sort(compareErrors) };
+  const last =
+    irErrors.length > 0
+      ? irErrors
+      : heldErrors(checked.delta, extras, ir, positions);
+  if (last.length > 0) return { ok: false, errors: last.sort(compareErrors) };
   return { ok: true, delta: checked.delta, ir, extras, written };
 }

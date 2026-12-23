@@ -1638,6 +1638,42 @@ describe('the data of an entity', () => {
     ]);
   });
 
+  const AGGREGATES = `module m
+entity Loan "d" {
+  contains Period, Item
+  references Member
+  data {
+    TYPE
+  }
+}
+entity Item "i" { data { loan: Loan } }
+entity Member "m" { contains Card }
+entity Card "c" { }
+value Period "p" { days: number }
+value Money "v" { cents: number }
+`;
+
+  test.each(['a: Period', 'a: list of Item', 'a?: Loan', 'a: text'])(
+    'may hold what belongs to the aggregate: %s',
+    (field) => {
+      expect(checkLang(AGGREGATES.replace('TYPE', field))).toMatchObject({ ok: true });
+    },
+  );
+
+  test.each([
+    ['Member', 'verify.tactical-foreign-root', 'it is the root of another aggregate: keep its id, as text', 'é a raiz de outro agregado: guarde o id, como texto'],
+    ['Card', 'verify.tactical-foreign-child', 'it belongs to another aggregate: keep its id, as text', 'é de outro agregado: guarde o id, como texto'],
+    ['Money', 'verify.tactical-vo-outside-contains', 'it is not in the contains of the entity: add it there', 'não está no contém da entidade: acrescente lá'],
+  ])('refuses %s, as gate T does, at the type', (type, code, en, pt) => {
+    const text = AGGREGATES.replace('TYPE', `b: text\n    a: list of ${type}`);
+    expect(errorOf(text)).toEqual([
+      [code, 7, `"${type}" cannot be the type of a data field of "Loan": ${en}`],
+    ]);
+    expect(errorOf(text.replace('module', 'módulo'))[0]![2]).toBe(
+      `"${type}" não pode ser o tipo de um campo dos dados de "Loan": ${pt}`,
+    );
+  });
+
   test('says it in Portuguese when the text is', () => {
     const pt = `módulo m\nentidade Loan "d" {\n  estados open\n  dados {\n    id: texto\n    state: texto\n  }\n  data() "x"\n}\nvalor LoanData "v" { a: texto }\n`;
     expect(errorOf(pt).map(([, , message]) => message)).toEqual([

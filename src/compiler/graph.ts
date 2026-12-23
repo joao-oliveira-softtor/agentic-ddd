@@ -31,6 +31,42 @@ export function aggregateRoots(ir: IR): Set<string> {
   );
 }
 
+export type Unholdable = 'foreign-root' | 'foreign-child' | 'vo-outside-contains';
+
+/** Why an entity cannot hold a value of a type of the domain (gate T), by the name of the type; null when it can. */
+export function holding(
+  ir: IR,
+  entity: string,
+): (type: string) => Unholdable | null {
+  const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
+  const containsOf = new Map(
+    ir.entities.map((e) => [e.name, (e.contains ?? []).map(nameOf)]),
+  );
+  const reach = (from: string): Set<string> => {
+    const seen = new Set([from]);
+    // A Set visits what is added during the loop.
+    for (const cur of seen)
+      for (const c of containsOf.get(cur) ?? []) seen.add(c);
+    return seen;
+  };
+  const roots = new Set([...aggregateRoots(ir)].map(nameOf));
+  const ownRoots = [...roots].filter((r) => reach(r).has(entity));
+  const aggregate = new Set(ownRoots.flatMap((r) => [...reach(r)]));
+  const values = new Set((ir.valueObjects ?? []).map((v) => v.name));
+  const ofEntity = (type: string): Unholdable | null => {
+    if (ownRoots.includes(type)) return null;
+    if (roots.has(type)) return 'foreign-root';
+    return aggregate.has(type) ? null : 'foreign-child';
+  };
+  return (type) => {
+    if (type === entity) return null;
+    if (containsOf.has(type)) return ofEntity(type);
+    return values.has(type) && !containsOf.get(entity)?.includes(type)
+      ? 'vo-outside-contains'
+      : null;
+  };
+}
+
 export function workItems(ir: IR): WorkItem[] {
   const items: WorkItem[] = [];
   for (const entity of ir.entities) {

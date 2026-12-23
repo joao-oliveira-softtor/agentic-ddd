@@ -27,7 +27,7 @@ export interface LangExtras {
   /** Entity name -> the fields of its `data`; an entity without the section has no entry. */
   data: Map<string, FieldOut[]>;
 }
-/** Work item or value id -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
+/** Work item or value id, or `data:<Entity>` -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
 export type Written = ReadonlyMap<string, string>;
 export type ParseResult =
   | {
@@ -362,12 +362,14 @@ class Parser {
   }
 
   private data(path: string, entity: string): void {
+    const from = this.i;
     const taken = this.extras.data.get(entity);
     const owner = `entity:${entity}/data`;
     this.extras.data.set(
       entity,
       this.block(taken, 'data', `${path}.data`, owner),
     );
+    this.write(`data:${entity}`, from);
   }
 
   // `keyword name sep name ...`; `taken` is the list the keyword already filled.

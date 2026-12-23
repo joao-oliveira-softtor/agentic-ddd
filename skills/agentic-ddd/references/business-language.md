@@ -88,10 +88,13 @@ A field whose type is a value or an entity takes none of these; a list of them d
 Declare in `data` what the entity must remember, so that everyone who writes a body uses the same shape. `generate` writes it as one type, `<Entity>Data`, and the class holds it: `this.#data` inside, `data` to read it from outside, and a constructor that takes the id and the data.
 
 - Do not declare `id`: every entity has one. Do not declare `state` in an entity with `states`: the type already has `state`, the current one, with the declared names. An entity with states and nothing else to remember declares `data { }`.
-- A body changes the data as a whole: `this.#data = { ...this.#data, state: 'returned' }`. The framework does not make the transition: the body does.
+- A field may hold a value or a child entity only when it belongs to the same aggregate: a value has to be in the `contains` of this entity. For the root of another aggregate, or something inside one, keep the id (`memberId: text`). The check refuses the rest, by the same rule as gate T.
+- A body changes the data as a whole: `this.#data = { ...this.#data, state: 'returned' }`. The framework does not make the transition: the body does. Lists are read-only: `[...this.#data.titles, title]` instead of `push`, and a copy where an event or a value wants a list of its own.
+- **The constructor checks no rule.** It is public so that an adapter can rebuild an entity that already exists. A new one is created by a `static` method, which is where its rules are.
 - `min`, `integer`, `values` and the description are read by people and agents; **nothing checks them when the code runs**. What must hold is a `rule`, with its examples.
 - A field changed, added or removed reaches the type with `generate`; the bodies stay as they are, and the typecheck shows the ones to fix. It does not change the `specHash`: items that were done are not reopened.
-- Added to an entity whose class already has written code, `data` gives only the type, and a warning says which members to write in the class. If the section leaves the text, the code stays and a warning says so.
+- Added to an entity whose class exists, `data` also brings the members that hold it, and bodies, `#private` helpers and comments stay; one of the three deleted by hand comes back. The exception is a class with a constructor, a property or a member `data` written by hand, or on another base class: it gets only the type, and `generate` and `compile` warn `code is missing in entity <Name>`, with the members to write. Write them before you dispatch its items.
+- If the section leaves the text, the code stays and a warning names the type to remove by hand.
 
 ## Example: a whole module file
 
@@ -106,6 +109,7 @@ entity Loan "Books lent to a member." {
   data {
     titles: list of text min 1 "Titles lent"
     period: LoanPeriod
+    memberId: text
     returnedAt?: timestamp
   }
   contains LoanPeriod
