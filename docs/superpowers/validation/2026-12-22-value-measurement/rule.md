@@ -36,13 +36,13 @@ Everything is read twice. In the **official** reading, a run with a confirmed fi
 - **X wins** (against Y): count the half duels of X in the real result, adding both projects. Count them again in each of the 1,024 swaps. X wins if **at most 51** of the 1,024 counts are equal to the real one or higher *(proposed, Q5)*. The real one is always among them.
 - **X wins with the head start**: the same, after adding 10 points to **every real score of X, before the swaps**. A score may pass 100.
 - **Finished system**: a run with every rule right after the build **and** every rule right at the end *(proposed, Q1)*. In the official reading, a run with a confirmed finding is never finished.
-- **Cost of a team**: the sum of all the sessions of its ten runs. Each session is rounded to the nearest billionth of a dollar (a half goes up), so the sums are exact. The cost of lost attempts is not in it. The cost was **measured only in part** if that is so for at least one session of the team: the time limit cut it, or the record of its use is not whole. Then the real cost is this or more.
+- **Cost of a team**: the sum of all the sessions of its ten runs. Each session is rounded to the nearest billionth of a dollar (a half goes up), so the sums are exact. The cost of lost attempts is not in it. The cost was **measured only in part** if that is so for at least one session of the team: the time limit cut it, or the record of its use is not whole. It is also so if all the sessions of the team in one of the two projects add up to zero, because that project was not measured. Then the real cost is this or more.
 
 All comparisons are exact, with no rounding before a decision. "At most", "at least" and "or more" include the limit; "less than", "more than" and "below" do not.
 
 ## The numbers
 
-Each will be in one place in the code (`VALUE_READING`, when #384 ends), so that the owner can change it. One more choice has no number: to be cheaper, F finishes **no fewer** systems than S *(proposed, Q4)*.
+Each is in one place in the code (`VALUE_READING` in `scripts/evals/value-rule.ts`), so that the owner can change it. One more choice has no number: to be cheaper, F finishes **no fewer** systems than S *(proposed, Q4)*.
 
 | Number | Value | Where it is used | Origin |
 | --- | --- | --- | --- |
@@ -144,9 +144,9 @@ The four conditions of the last two lines:
 Without the numbers, an answer says too much. What follows is in the text of the answer or in the data next to it, and the averages are always in the text. The words never say "proved".
 
 - **If a run is missing**, only how many runs each of the two teams has. No average, duel, swap or cost of that comparison is printed.
-- **first and quality:** both averages and the gain, in the two projects together and in each; duels won, tied and lost; the number of the 1,024 swaps for each team, and for P (or S) also with the 10 points of the conditions above, never without the averages: with these three counts the answer can be worked out again; the worst run and the spread of each team in each project (standard deviation of its five runs, with n − 1), and its dead runs. In **quality**, the cost of F next to that of S too.
+- **first and quality:** both averages and the gain, in the two projects together and in each; duels won, tied and lost; the number of the 1,024 swaps for each team, and for P (or S) also with the 10 points of the conditions above, never without the averages: with these three counts the answer can be worked out again, and the text says that a tie is half a duel; the worst run and the spread of each team in each project (standard deviation of its five runs, with n − 1), and its dead runs. In **quality**, the cost of F next to that of S too.
 - **After "helps", "a small gain" and "harms":** "in these two projects together", and the chance that goes with the count *n* of the winner: if the order was drawn, a result this good for it would come up by luck with a chance of at most *n* in 1,024.
-- **money:** finished systems of each team (of 5 in each project, of 10 in all); the cost of a run and of a finished system, in each project and in all; the averages; what the lost attempts cost, apart. It says "equivalent API price, not what a subscription charges", and that no error rate is promised. A cost measured only in part is printed as "at least", in the project of that session and in all; the other project keeps its exact cost. The cost of a finished system is everything the ten runs cost (or the five of a project), finished or not, divided by the systems finished in them; if there are none, it is "none".
+- **money:** finished systems of each team (of 5 in each project, of 10 in all); the cost of a run and of a finished system, in each project and in all; the averages; what the lost attempts cost, apart. It says "equivalent API price, not what a subscription charges", and that no error rate is promised. A cost measured only in part is printed as "at least", in the project of that session and in all; the other project keeps its exact cost. A project that adds up to zero is printed as "not measured". The cost of a finished system is everything the ten runs cost (or the five of a project), finished or not, divided by the systems finished in them; if there are none, it is "none".
 - **Note on Sonnet:** if the average share of the code of F that came from Sonnet and that of P differ by more than 15 points, the first answer says which of the two had more.
 - **Note on lost attempts:** if F and P lost a different number of attempts, and the difference is more than 1, the first answer says that the chance of a wrong answer may be more than 5%.
 - **Rounding** is only for the eye: two decimals, or more if two would show a number on the wrong side of a limit (9.996 is not printed as 10.00 next to "less than 10 points").
@@ -159,7 +159,7 @@ Without the numbers, an answer says too much. What follows is in the text of the
 
 ## What is refused
 
-The reading stops, and gives no answer at all, on: a number of projects other than two; an empty list of rules, or the same rule twice in one list; two records, or two scores, for the same run; a run number other than 1 to 5; a run with no session of the build or of the change; a negative cost; a score that leaves out a rule in force at its stage, or has one that is not; a record with no score, or a score with no record; a finding about a run with no record; a lost attempt of a project, team or run that is not in the plan, or with a negative cost; a block that does not match.
+The reading stops, and gives no answer at all, on: a number of projects other than two; a project whose name has only digits (its place in the list would be lost); an empty list of rules, or the same rule twice in one list; two records, or two scores, for the same run; a run number other than 1 to 5; a run with no session of the build or of the change; a negative cost; a score that leaves out a rule in force at its stage, or has one that is not; a record with no score, or a score with no record; a finding about a run with no record; a lost attempt of a project, team or run that is not in the plan, or with a negative cost; a block that does not match.
 
 ## The cases
 
@@ -251,7 +251,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 
 ## What the reader answered before
 
-The words of `value-reading.ts` at `2300ec6`, before this table, for the same cases. Kept here because the code that gave them is being replaced. For T12 it counted 10 systems with every rule right, looking only at the end; for T13, 1 break.
+The words of `value-reading.ts` at `2300ec6`, before this table, for the same cases. That code is kept in [`reader-before.ts`](../../../research/2026-12-22-value-proof/reader-before.ts). For T12 it counted 10 systems with every rule right, looking only at the end; for T13, 1 break.
 
 | Case | Before | Now |
 | --- | --- | --- |
@@ -278,7 +278,7 @@ The words of `value-reading.ts` at `2300ec6`, before this table, for the same ca
 
 ## How it was checked
 
-A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced (#382 to #384), it runs on the [rule of R06](../../../research/2026-12-22-value-proof/r06/rule.ts), and then on the reader.
+A test, `test/evals-value-rule.test.ts`, does this. It runs on the [rule of R06](../../../research/2026-12-22-value-proof/r06/rule.ts) and on the reader.
 
 | What | How | Result |
 | --- | --- | --- |

@@ -24,6 +24,11 @@ Authors, reader and coordinator are the same model, `claude-opus-5-6`. Each auth
 2. S and H got one single set of texts. The general advice went into two blocks with the same words for all. The texts of F were written again **from those of P**, sentence by sentence, changing only what the framework obliges.
 3. The first texts of F taught ways around limits of the framework: not to use its use-cases, how many blank lines to leave, how to keep an item from blocking others, and a wider reading for Haiku than its role allows. **All of that was removed.** What the framework does badly today counts against it.
 4. The reader read twice more (89 and 88 items), and found P better written than F, "by a moderate margin". The last corrections closed what the framework allows to close.
+5. An item of F that later work broke runs again by itself, because `status` runs its tests before each round of work. In P our script kept the last result, and nothing noticed. That was a choice of the script, so the script changed: before the work, before the second look and before the redo it runs the `check:` of every finished task again, without the typecheck, and one that fails is unfinished. In both teams a check that does not load, or is cut by time, leaves the last result. A broken task or item whose check passes again when its turn comes, because the repair of another was enough, costs no session: this is new for F too. And what is below goes first, even through a finished one: this is new for F too. The sentences about it are the same in the texts of P and F. These differences are left:
+   - The check of a task of P may also run the tests of others, as its sample does, and then it fails for a fault that is not its own. So a broken task of P waits while anything below it is unfinished, and does not stop those that depend on it. One case is not covered: a check that runs the tests of a task that is not below it.
+   - A broken item of F stops what depends on it.
+   - In P the second look also reads what the failed check said. In F it reads only that the item broke.
+   - In F a body that is gone shows even when the tests do not load.
 
 ## Differences that stay
 
@@ -31,26 +36,25 @@ They come from the framework, from the script that runs the teams, or from the t
 
 **They favour F**
 
-1. `status` notices a finished item that later work broke, and it runs again by itself. For P our script keeps the last result and does not run the checks of finished tasks again. **This is a choice of the script, not a need**: it could run them. P is told so, and its Sonnet runs every check in the second look.
-2. Its Sonnet reads a skill with nine references and three sample skeletons. P has one sample of a task file in its text.
-3. Its check demands a passing test for each declared obligation, and runs the tests of everything the item depends on. In P the check is the command that Sonnet wrote.
-4. Its brief is put together by the framework, and `status` finds errors in the declarations. P's Sonnet writes everything and checks names and circles by reading.
-5. Its Haiku cannot alter the code of other files (it can alter any test), may correct a wrong test, and is told by its role to stop after two corrections without progress, which saves money.
+1. Its Sonnet reads a skill with nine references and three sample skeletons. P has one sample of a task file in its text.
+2. Its check demands a passing test for each declared obligation, and runs the tests of everything the item depends on. In P the check is the command that Sonnet wrote.
+3. Its brief is put together by the framework, and `status` finds errors in the declarations. P's Sonnet writes everything and checks names and circles by reading.
+4. Its Haiku cannot alter the code of other files (it can alter any test), may correct a wrong test, and is told by its role to stop after two corrections without progress, which saves money.
 
 **They go against F**
 
-6. The reading of the skill is paid in each of the four Sonnet sessions, besides proposals and `compile`.
-7. With no test file in the project, an item with nothing left to do still looks unfinished, and a session of Haiku is paid for nothing.
-8. A syntax error in one domain file, or one malformed proposal, stops the packets of all the items.
-9. Its Haiku can write in the tests that judge its item. In P they are where Haiku cannot write.
-10. The role that the framework gives to its Haiku forbids it to read the requirements, and allows it only the inside of one body. The Haiku of P may look a doubt up, and write in all its files.
-11. The framework decides what an item is. P chooses the number and the size of its tasks.
+5. The reading of the skill is paid in each of the four Sonnet sessions, besides proposals and `compile`.
+6. With no test file in the project, an item with nothing left to do still looks unfinished, and a session of Haiku is paid for nothing.
+7. A syntax error in one domain file, or one malformed proposal, stops the packets of all the items.
+8. Its Haiku can write in the tests that judge its item. In P they are where Haiku cannot write.
+9. The role that the framework gives to its Haiku forbids it to read the requirements, and allows it only the inside of one body. The Haiku of P may look a doubt up, and write in all its files.
+10. The framework decides what an item is. P chooses the number and the size of its tasks.
 
 **Between the pairs**
 
-12. In P and F each task or item starts in a new session, and a failure costs one task. S and H keep the whole project in one session, with nothing lost in a handover, and their second look corrects the code directly.
-13. For P and F the script checks each piece, gives one correction with the message of the failure, and runs what is unfinished again after the second look. They can also use more of the time of each stage: S and H have two sessions of at most 60 minutes. **This weighs on the comparison of F with S.**
-14. In P and F it is Sonnet that reads the requirements, plans, tests and reviews. In H it is Haiku. In S it is Sonnet that writes all the code, and in P and F most of the rules are written by Haiku.
+11. In P and F each task or item starts in a new session, and a failure costs one task. S and H keep the whole project in one session, with nothing lost in a handover, and their second look corrects the code directly.
+12. For P and F the script checks each piece, gives one correction with the message of the failure, and runs what is unfinished again after the second look. They can also use more of the time of each stage: S and H have two sessions of at most 60 minutes. **This weighs on the comparison of F with S.**
+13. In P and F it is Sonnet that reads the requirements, plans, tests and reviews. In H it is Haiku. In S it is Sonnet that writes all the code, and in P and F most of the rules are written by Haiku.
 
 One small hint remains in F: in the second look of the building stage, its text says that the newest criteria hold and what happens to a rule that is altered. By then two proposals can cover one item. No text of the building stage says that the requirements will change.
 
@@ -517,7 +521,7 @@ What counts, and how it is checked:
 
 Declare shapes, types and field validation; leave the other rules to Haiku.
 
-A finished task runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `01-name`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished task runs again without being listed.
+A finished task runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `01-name`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished task runs again without being listed, and so does one whose check now runs and fails.
 
 Watch list: where rules are most often lost.
 - **Limits.** Words such as "at least", "more than", "until", "within" and "before" decide what happens on the exact value: "at least" includes it, "more than" and "before" do not. For "until", settle from the rule whether the exact moment is in or out. Look at every limit, in quantity and in time, just below, exactly on it and just above.
@@ -546,7 +550,7 @@ The existing tests may share the mistakes of the code. Passing tests do not prov
 - Haiku receives the whole text of the task file, which may have at most 100 KiB. It can read the project, and can write only under `src/`, except `src/contract.ts`. It remembers nothing of earlier attempts.
 - Tasks run in the order of their names, but never before those in their `depends:` line (full names separated by commas, or `none`). If one stays unfinished, whatever depends on it does not run. A name that no file has, or two tasks that wait for each other, never run.
 - After each session a script runs the typecheck of the **whole project**, then the command in the `check:` line of the task, at the root of a copy of the project, without network, for at most 2 minutes. The script runs the tasks: do not start Haiku yourself.
-- `work/results.md` says how each task ended. "Finished" means only that its check passed at that moment: a later task may have broken it.
+- `work/results.md` says how each task ended. "Finished" means only that its check passed the last time it could run.
 - Haiku's sessions come after you in this same stage. Leave them time.
 
 ## What to do
@@ -603,7 +607,7 @@ Declare shapes, types and field validation; leave the other rules to Haiku.
 - **Field validation is wholly yours: nobody else will write it.** Write all that is new or altered, each check with its error and its place in the order, and with tests, including the values at the limit that must be accepted.
 - Stating a rule in a task, an example or a test is your work. Writing the body that obeys it is Haiku's.
 
-A finished task runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `01-name`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished task runs again without being listed.
+A finished task runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `01-name`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished task runs again without being listed, and so does one whose check now runs and fails.
 
 Haiku does what a task says and seldom notices what it leaves out. Three things go wrong in this work: an old rule survives in some corner, a new rule does not reach an operation it affects, and a rule nobody touched gets broken. Work against all three.
 
@@ -784,7 +788,7 @@ What counts, and how it is checked:
 
 Declare shapes, types and field validation; leave the other rules to Haiku.
 
-A finished task runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `01-name`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished task runs again without being listed.
+A finished task runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `01-name`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished task runs again without being listed, and so does one whose check now runs and fails.
 
 Watch list: where rules are most often lost.
 - **Limits.** Words such as "at least", "more than", "until", "within" and "before" decide what happens on the exact value: "at least" includes it, "more than" and "before" do not. For "until", settle from the rule whether the exact moment is in or out. Look at every limit, in quantity and in time, just below, exactly on it and just above.
@@ -813,7 +817,7 @@ The existing tests may share the mistakes of the code, or still state an old rul
 - Haiku receives the whole text of the task file, which may have at most 100 KiB. It can read the project, and can write only under `src/`, except `src/contract.ts`. It remembers nothing of earlier attempts.
 - Tasks run in the order of their names, but never before those in their `depends:` line (full names separated by commas, or `none`). If one stays unfinished, whatever depends on it does not run. A name that no file has, or two tasks that wait for each other, never run.
 - After each session a script runs the typecheck of the **whole project**, then the command in the `check:` line of the task, at the root of a copy of the project, without network, for at most 2 minutes. The script runs the tasks: do not start Haiku yourself.
-- `work/results.md` says how each task ended. "Finished" means only that its check passed when it ran: another task may have broken it since.
+- `work/results.md` says how each task ended. "Finished" means only that its check passed the last time it could run.
 - Haiku's sessions come after you in this same stage. Leave them time.
 
 ## What to do
@@ -1021,7 +1025,7 @@ What counts, and how it is checked:
 
 Declare shapes, types and field validation; leave the other rules to Haiku.
 
-A finished item runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `method:Name.action`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished item runs again without being listed.
+A finished item runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `method:Name.action`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished item runs again without being listed, and so does one whose check now runs and fails.
 
 Watch list: where rules are most often lost.
 - **Limits.** Words such as "at least", "more than", "until", "within" and "before" decide what happens on the exact value: "at least" includes it, "more than" and "before" do not. For "until", settle from the rule whether the exact moment is in or out. Look at every limit, in quantity and in time, just below, exactly on it and just above.
@@ -1051,7 +1055,7 @@ The existing tests may share the mistakes of the code. Passing tests do not prov
 - Items run in the order `bun run agentic status` lists them, but never before those they depend on. If one stays unfinished, whatever depends on it does not run. Two items that wait for each other never run. A rule that is altered and keeps its ID leaves its item finished.
 - After each session a script runs `bun run agentic verify --item <ID> --spec-hash <hash>` on a copy of the project, without network, for at most 2 minutes. It fails if the **whole project** does not pass the typecheck, if an ID the item must cover has no passing test, or if a test that covers one of its IDs fails. It also fails if an item it depends on, directly or not, is no longer done. Failing tests of the other items do not fail it.
 - A syntax error in one domain file, or one malformed proposal, stops every item.
-- `work/results.md` says how each item ended. "Finished" means only that its check passes.
+- `work/results.md` says how each item ended. "Finished" means only that its check passed the last time it could run.
 - Haiku's sessions come after you in this same stage. Leave them time.
 
 ## What to do
@@ -1111,7 +1115,7 @@ Declare shapes, types and field validation; leave the other rules to Haiku.
 - **Field validation is wholly yours: nobody else will write it.** Write all that is new or altered, each check with its error and its place in the order, and with tests, including the values at the limit that must be accepted.
 - Stating a rule in a declaration, a criterion or a test is your work. Writing the body that obeys it is Haiku's.
 
-A finished item runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `method:Name.action`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished item runs again without being listed.
+A finished item runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `method:Name.action`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished item runs again without being listed, and so does one whose check now runs and fails.
 
 Haiku does what an item says and seldom notices what it leaves out. Three things go wrong in this work: an old rule survives in some corner, a new rule does not reach an operation it affects, and a rule nobody touched gets broken. Work against all three.
 
@@ -1264,7 +1268,7 @@ What counts, and how it is checked:
 
 Declare shapes, types and field validation; leave the other rules to Haiku.
 
-A finished item runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `method:Name.action`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished item runs again without being listed.
+A finished item runs again only if `work/redo.txt` names it, even when its file was altered. Write there one full name per line, such as `method:Name.action`, and nothing else on the line: only the name is read, and Haiku never sees this file. An unfinished item runs again without being listed, and so does one whose check now runs and fails.
 
 Watch list: where rules are most often lost.
 - **Limits.** Words such as "at least", "more than", "until", "within" and "before" decide what happens on the exact value: "at least" includes it, "more than" and "before" do not. For "until", settle from the rule whether the exact moment is in or out. Look at every limit, in quantity and in time, just below, exactly on it and just above.
@@ -1294,7 +1298,7 @@ The existing tests may share the mistakes of the code, or still state an old rul
 - Items run in the order `bun run agentic status` lists them, but never before those they depend on. If one stays unfinished, whatever depends on it does not run. Two items that wait for each other never run. A rule that is altered and keeps its ID leaves its item finished.
 - After each session a script runs `bun run agentic verify --item <ID> --spec-hash <hash>` on a copy of the project, without network, for at most 2 minutes. It fails if the **whole project** does not pass the typecheck, if an ID the item must cover has no passing test, or if a test that covers one of its IDs fails. It also fails if an item it depends on, directly or not, is no longer done. Failing tests of the other items do not fail it.
 - A syntax error in one domain file, or one malformed proposal, stops every item.
-- `work/results.md` says how each item ended. "Finished" means only that its check passes.
+- `work/results.md` says how each item ended. "Finished" means only that its check passed the last time it could run.
 - Haiku's sessions come after you in this same stage. Leave them time.
 
 ## What to do
