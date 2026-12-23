@@ -2209,7 +2209,7 @@ describe('generateModule, the data of an entity', () => {
   test.each([
     ['a body', 'close(): void {\n    this.#log();', '  #log(): void {}\n'],
     ['a comment', 'close(): void {\n    // todo\n    return notImplemented();', '  // todo\n'],
-    ['a getter and a static field', 'close(): void {', '  static total = 0;\n\n  get size(): number {\n    return 1;\n  }\n'],
+    ['a getter and a static field', 'close(): void {', '  static total = 0;\n\n  static {}\n\n  get size(): number {\n    return 1;\n  }\n'],
   ])('data added to a class with %s by hand: the members go in and the rest stays', (_, body, more) => {
     const code = codeOfText(SHOP_MONEY);
     const hand = inClass(
@@ -2261,9 +2261,9 @@ describe('generateModule, the data of an entity', () => {
     expect(untracked(code, TEXT, after).drift).toEqual([]);
   });
 
-  test('a field of its own next to the generated constructor does not stop a deleted member from coming back', () => {
+  test.each([1, 2])('a field of its own does not stop a deleted member (%i) from coming back', (n) => {
     const code = codeOfText(TEXT);
-    const getter = MEMBERS.trimEnd().split('\n\n')[2]!;
+    const getter = MEMBERS.trimEnd().split('\n\n')[n]!;
     const files = change(
       inClass(written(code), '  #log: string[] = [];\n'),
       `${getter}\n`,

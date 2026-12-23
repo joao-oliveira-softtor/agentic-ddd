@@ -547,12 +547,10 @@ const usesData = (cls: ts.ClassDeclaration, name: string): boolean =>
 const isStatic = (m: ts.ClassElement): boolean =>
   !!(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static);
 
-/** The class keeps state its own way: a constructor, a `data` or, without the constructor `generate` writes, a property by hand. */
+/** The class keeps state its own way: a constructor, a `data` or, with none of the members `generate` writes, a property by hand. */
 function ownState(cls: ts.ClassDeclaration, name: string): boolean {
   const hand = cls.members.filter((m) => !isStatic(m) && !isDataMember(m, name));
-  const built = cls.members.some(
-    (m) => ts.isConstructorDeclaration(m) && isDataMember(m, name),
-  );
+  const built = cls.members.some((m) => isDataMember(m, name));
   return hand.some(
     (m) =>
       ts.isConstructorDeclaration(m) ||
