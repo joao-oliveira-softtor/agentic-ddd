@@ -2,6 +2,8 @@
 
 Read [authoring](authoring.md) and the real configuration before preparing the domain. This role may edit proposals, declarations, imports, infrastructure and configuration within the authorized task.
 
+In a text module, a rule change starts in the `.agentic` file: edit it, run `generate`, then draft the proposal with `compile --draft-change`. That replaces writing the proposal and the declarations by hand in step 1; the rest of the step still applies.
+
 1. Write `<changes>/NNNN-<slug>/proposal.md` before new or modified declarations. Prepare complete contracts, schemas, imports, ports, infrastructure, composition and real typecheck/test commands. Use `notImplemented()` in pending bodies and reserve lines for the implementation: the compiler puts `source` in the generated files, so the executor must keep the positions of the following declarations. If space is missing, prepare/recompile the skeleton before the new handoff and review the specification, keeping the hash when it did not change.
 2. Run `bun run agentic compile --config <config>`. Check open proposals **and** `<changes>/archive/NNNN-<slug>/proposal.md`: compile may archive the proposal while bodies are still pending.
 3. Run `bun run agentic next --change NNNN --config <config> --json`. Pick an item from the first executable wave, get `bun run agentic packet <item> --config <config>` and keep the original packet and hash for resuming.
@@ -13,5 +15,4 @@ If an executor returns a pending dependency, a hash mismatch, a need to edit out
 
 Handoff format: item; full packet; original hash; config and root; file/body/test limits; automatic criteria; the packet's verify command. Result: status; command and exit code; gates/findings/collection; changed files and diff; blocker or next item.
 
-- In a text module, a rule change starts in the `.agentic` file: edit it, run `generate`, then draft the proposal with `compile --draft-change`.
-- The draft lists every example of an added or changed rule as a criterion; edit it, or mark it `manual: true`, before implementing if it cannot be tested.
+- In a text module, the draft lists every example of an added or changed rule as a criterion; edit it, or mark it `manual: true`, before implementing if it cannot be tested.

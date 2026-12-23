@@ -2,6 +2,21 @@
 
 Read the configuration in use: `modules[].path` sets the module root; `out.devSkills`, `out.runtimeSkills`, `mirrors`, `changes` and `verify` can override the defaults. Check `AGENTS.md` and the generated skill `<module>-dev/SKILL.md` in those paths. Do not assume `examples/orders` in consumers.
 
+## In the `.agentic` text
+
+This is the main path, for a module that declares `text` in `agentic.config.ts`. The constructs are in [business language](business-language.md).
+
+1. Edit the module's `.agentic` file. Do not write or edit decorated code by hand.
+2. Run `bun run agentic generate`: it writes the decorators, schemas, signatures and `notImplemented()` bodies, and keeps the bodies already written.
+3. Run `bun run agentic compile --draft-change <slug>`, fill in the `## Motivo` and review the criteria of the draft, then run `bun run agentic compile`.
+4. Hand each item to the executor, who fills in bodies and tests, and verify it.
+
+The rest of this file names the decorators. In a text module, read them as what `generate` writes, not as something to type; only an adapter, which the text cannot declare, is still written in code (see "Adapters").
+
+## With decorators (module without `text`)
+
+This is a separate product: the decorated code is the source and is written by hand.
+
 Create entities, events, value objects and ports in `<module>/domain`, use-cases in `<module>/application`, operators in `<module>/operators` and adapters in `<module>/infrastructure` (its own layer, see "Adapters"); composition follows the project. Import building blocks from `@agentic-ddd/core`, decorators from `@agentic-ddd/decorators`, tests from `@agentic-ddd/testing` and schemas from `zod`. (in a text module, through the `.agentic` file and `generate`)
 
 - `@AgentEntity({ description, states })` declares an entity and its states. Each rule is `@Invariant({ id, text })`, on the class or method; keep kebab-case IDs, which produce the obligations `invariant:Entity/id`. (in a text module, through the `.agentic` file and `generate`)
