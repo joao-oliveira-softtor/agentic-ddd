@@ -139,6 +139,19 @@ test('it harms only when P also averages more', () => {
 
 test('no gain of 10 points: equal teams', () => {
   expect(first({})).toBe('no-gain');
+  // F wins the duels, and one bad run takes back all of its gain.
+  const level = {
+    F: [
+      [18, 57, 50, 54, 54],
+      [51, 53, 54, 53, 55],
+    ],
+    P: [
+      [49, 51, 49, 52, 49],
+      [48, 52, 49, 51, 49],
+    ],
+  } satisfies Shape;
+  expect(read(level).first.numbers).toMatchObject({ gain: 0, swaps: { F: 5 } });
+  expect(first(level)).toBe('no-gain');
 });
 
 test('P above 85% in one project leaves no room, except for harm', () => {
@@ -347,6 +360,19 @@ test('a project that cost nothing was not measured', () => {
   expect(byStep.map((s) => s.costUsd)).toEqual(byStep.map(() => null));
   expect(byStep.length).toBeGreaterThan(0);
   expect(inAlpha.teams.S.costPerRunUsd).toBe(1);
+  // The smallest cost that a record can say is a cost.
+  const cents = priced({ F: [0.35, 0] });
+  const least = cents.records.map((r) => ({
+    ...r,
+    sessions: r.sessions.map((s, i) =>
+      r.arm === 'F' && r.project === 'beta' && r.run === 1 && i === 0
+        ? { ...s, costUsd: 1e-9 }
+        : s,
+    ),
+  }));
+  expect(
+    readValue({ ...cents, records: least }).official.teams.F.costPerRunUsd,
+  ).toBeCloseTo(0.35, 6);
   // S may have cost more than what was seen: no saving is not shown.
   const ofS = readValue(priced({ F: [0.35, 0.35], S: [0.5, 0] })).official
     .money;
@@ -499,6 +525,7 @@ test('the text of the first answer says what is behind it', () => {
     'F lost 0 attempts and P 2, so the chance of a wrong answer may be more than 5%.',
   );
   expect(text({}, attempts(2, 0))).toContain('F lost 2 attempts and P 0');
+  expect(text({}, attempts(2, 2))).not.toContain('lost 2 attempts');
   const found = readValue({
     ...input(),
     findings: [{ project: 'alpha', arm: 'P', run: 1 }],
@@ -563,6 +590,12 @@ test('a number is not rounded to the other side of a limit', () => {
     P: [[2499, 2500, 2500, 2500, 2500], five(2500)],
   }).first;
   expect(ends.text).toContain('F averages 0.004% and P 99.996%');
+  const turned = read({
+    rules: [2500, 2500],
+    F: [[2499, 2500, 2500, 2500, 2500], five(2500)],
+    P: [[1, 0, 0, 0, 0], five(0)],
+  }).first;
+  expect(turned.text).toContain('F averages 99.996% and P 0.004%');
 });
 
 test('the numbers of an uneven comparison, with ties', () => {

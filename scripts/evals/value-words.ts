@@ -1,4 +1,4 @@
-import { match } from 'ts-pattern';
+import { match, P } from 'ts-pattern';
 import {
   duelsOf,
   SWAPS_IN_ALL,
@@ -179,24 +179,21 @@ export function chanceText(numbers: Numbers, winner: 'F' | 'P' | null) {
   return `If the order of the runs was drawn, and the framework never made a run ${never}, a result this good for ${winner} would come up with a chance of at most ${thousands(count)} in ${thousands(swaps.of)}.`;
 }
 
+const QUALITY_WORDS = {
+  better: `better, by ${marginPoints} points or more on average`,
+  'slightly-better': `better, by less than ${marginPoints} points on average`,
+  worse: 'worse',
+  'no-difference-shown':
+    'no difference shown: not enough evidence that F is better or worse',
+} satisfies Record<Exclude<Quality['outcome'], 'inconclusive'>, string>;
 export const qualityWords = (quality: Quality) =>
   match(quality)
     .with({ outcome: 'inconclusive' }, ({ detail }) =>
       inconclusiveWords(detail, 'S'),
     )
     .with(
-      { outcome: 'better' },
-      () => `better, by ${marginPoints} points or more on average`,
-    )
-    .with(
-      { outcome: 'slightly-better' },
-      () => `better, by less than ${marginPoints} points on average`,
-    )
-    .with({ outcome: 'worse' }, () => 'worse')
-    .with(
-      { outcome: 'no-difference-shown' },
-      () =>
-        'no difference shown: not enough evidence that F is better or worse',
+      { outcome: P.not('inconclusive') },
+      ({ outcome }) => QUALITY_WORDS[outcome],
     )
     .exhaustive();
 
