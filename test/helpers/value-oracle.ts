@@ -19,7 +19,7 @@ export interface Run {
   end: string[];
   sessions: { build: Session; change: Session };
   finding: boolean;
-  /** share of the code that came from Sonnet, in percent */
+  /** share of the code that came from Sonnet, from 0 to 1 */
   sonnetShare?: number;
 }
 export interface Campaign {
@@ -449,20 +449,33 @@ function counts(c: Campaign, runs: Scored[], team: Team) {
   };
 }
 
-/** Which of F and P had more code from Sonnet, if they differ by more than 15. */
+/** The number as it is written, as an exact fraction. */
+function written(x: number): Frac {
+  const [mantissa, exp = '0'] = String(x).split('e');
+  const [int, dec = ''] = mantissa!.split('.');
+  const shift = Number(exp) - dec.length;
+  const digits = BigInt(int + dec);
+  return shift >= 0
+    ? frac(digits * 10n ** BigInt(shift))
+    : frac(digits, 10n ** BigInt(-shift));
+}
+
+/**
+ * Which of F and P had more code from Sonnet, if the plain means of their ten
+ * runs differ by more than 0.15.
+ */
 function sonnetNote(c: Campaign): 'F' | 'P' | null {
-  const mean = (team: Team): Frac | null => {
-    const shares = c.runs.flatMap((r) =>
-      r.team === team && r.sonnetShare !== undefined ? [r.sonnetShare] : [],
+  const mean = (team: Team) => {
+    const mine = c.runs.filter((r) => r.team === team);
+    const sum = mine.reduce(
+      (s, r) => add(s, written(r.sonnetShare ?? 0)),
+      frac(0),
     );
-    if (!shares.length) return null;
-    const sum = shares.reduce((s, v) => s + billionths(v), 0n);
-    return frac(sum, BigInt(shares.length) * 1_000_000_000n);
+    return frac(sum.n, sum.d * BigInt(mine.length));
   };
-  const [f, p] = [mean('F'), mean('P')];
-  if (!f || !p) return null;
-  const d = sub(f, p);
-  return cmp(d, 15) > 0 ? 'F' : cmp(d, -15) < 0 ? 'P' : null;
+  const d = sub(mean('F'), mean('P'));
+  const over = (a: Frac) => cmp(sub(a, frac(15, 100)), 0) > 0;
+  return over(d) ? 'F' : over(frac(-d.n, d.d)) ? 'P' : null;
 }
 
 /** True when F and P lost a different number of attempts, by more than 1. */
@@ -473,11 +486,14 @@ function lostNote(c: Campaign): boolean {
 
 function reading(c: Campaign, official: boolean) {
   const runs = score(c, official);
+  const first = compare(c, runs, 'first');
+  // with a missing run there is no comparison, and no note about it
+  const compared = first.numbers !== null;
   return {
     first: {
-      ...compare(c, runs, 'first'),
-      sonnet: sonnetNote(c),
-      lostWarning: lostNote(c),
+      ...first,
+      sonnet: compared ? sonnetNote(c) : null,
+      lostWarning: compared && lostNote(c),
     },
     quality: {
       ...compare(c, runs, 'quality'),
