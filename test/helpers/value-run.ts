@@ -31,7 +31,7 @@ export const SAMPLE = join(import.meta.dir, '../../evals/value-sample');
 export const sandboxed =
   process.platform === 'linux' && Boolean(Bun.which('bwrap'));
 export const HAIKU = 'claude-haiku-5-5';
-export const SONNET = 'claude-sonnet-5-5';
+export const SONNET = 'claude-sonnet-5-6';
 
 const temps: string[] = [];
 export const temp = async (name: string) => {

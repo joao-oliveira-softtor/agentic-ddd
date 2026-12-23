@@ -1,12 +1,12 @@
 # Runbook of the pilot (#359, task 9)
 
-For the operator. The pilot runs F and P once on the public sample, then P four times and H once on each sealed project: 12 runs, about US$ 27 by the estimate of the design. With `"sonnetAlone": true`, if the owner wants it, Sonnet alone also runs twice on each project: 16 runs, about US$ 39. It sees whether the projects are neither too easy nor too hard; it does not compare the framework with anything.
+For the operator. The pilot runs F and P once on the public sample, then P four times, H once and Sonnet alone twice on each sealed project: 16 runs, about US$ 39 by the estimate of the design. It sees whether the projects are neither too easy nor too hard; it does not compare the framework with anything.
 
 Until the end you see only the status and the cost of each run. Do not open the files of a run or the sealed folder, and do not work on the repository's checkout that runs this.
 
 ## 1. What must exist first
 
-1. The owner's decision, written in `campaign.json` through a pull request: `"authorization": { "by": "...", "date": "2026-..-..", "budgetUsd": 60 }`, and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's skill and agents, and of the skills it generates for the modules of the project, in view (see the check after the practice).
+1. The owner's decision, in `campaign.json` since 2026-12-23: up to US$ 60, with Sonnet alone in the pilot, and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's skill and agents, and of the skills it generates for the modules of the project, in view (see the check after the practice).
 2. The prompts on `main` with the fingerprint of `promptsSha256`. If they changed, the first command refuses, and the pull request that changed them has to update it.
 3. CLI 2.1.354 in a file of its own, with the fingerprint of `campaign.json`. The one on the machine updates itself and deletes the old versions, so look for a copy that was kept, before anything else.
 4. A new token of the subscription.
