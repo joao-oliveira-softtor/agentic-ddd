@@ -10,15 +10,15 @@ import {
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 // First: keywords.ts is in an import cycle that only resolves when entered from here.
-import { main } from '../main';
-import { MOTIVO_PLACEHOLDER } from '../../compiler/changes/proposal';
-import { KEYWORDS } from '../../compiler/lang/keywords';
-import { tokenize } from '../../compiler/lang/tokens';
-import { parsePublishedLock } from '../../compiler/published';
-import { checkSnapshot } from '../../compiler/snapshot';
-import { catalogue } from '../../mcp/skills';
+import { main } from '../src/cli/main';
+import { MOTIVO_PLACEHOLDER } from '../src/compiler/changes/proposal';
+import { KEYWORDS } from '../src/compiler/lang/keywords';
+import { tokenize } from '../src/compiler/lang/tokens';
+import { parsePublishedLock } from '../src/compiler/published';
+import { checkSnapshot } from '../src/compiler/snapshot';
+import { catalogue } from '../src/mcp/skills';
 
-const ROOT = resolve(import.meta.dir, '../../..');
+const ROOT = resolve(import.meta.dir, '..');
 const REFERENCE = await readFile(
   join(ROOT, 'skills/agentic-ddd/references/business-language.md'),
   'utf8',
