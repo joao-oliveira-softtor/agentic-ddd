@@ -233,7 +233,7 @@ function noteOf(question: Question, answer: string, c: Campaign) {
     )
     .otherwise(() => undefined);
 }
-/** Answers that already say that the gain, or the loss, was seen. */
+/** Answers that need no note: they say the gain or the loss, or, when the projects disagree, another reason. */
 const SAYS = {
   gain: [
     'helps',

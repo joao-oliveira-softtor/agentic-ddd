@@ -102,7 +102,7 @@ In this table the gain is F minus S.
 
 ### Notes on a size that was seen but not shown
 
-An answer about evidence must not be silent about a large difference that the averages show, and least of all when it is a loss of F. So the words get a note. It changes no answer, no condition and no order, and so no "how often".
+An answer about evidence must not be silent about a large difference that the averages show and that was not shown to be more than luck, and least of all when it is a loss of F. So the words get a note. It changes no answer, no condition and no order, and so no "how often".
 
 | Question | Note | Words | Is added when | Must get | Must not |
 | --- | --- | --- | --- | --- | --- |
@@ -110,7 +110,7 @@ An answer about evidence must not be silent about a large difference that the av
 | quality | on a loss | ; a loss of 10 points or more was seen, but there is not enough evidence for it | the answer is `no-difference-shown`, and the gain is −10 or less | `fs-loss-ten` | `fs-loss-under-ten` |
 | quality | on a gain | ; a gain of 10 points or more was seen, but there is not enough evidence for it | the answer is `no-difference-shown`, and the gain is 10 or more | `fs-gain-ten` | `fs-gain-under-ten` |
 
-In **first**, a gain of 10 or more that was not shown has its own answers (lines 2, 5 and 6), so it needs no note. `no-gain` stays a conclusion against F, and does not become "inconclusive". The note is true wherever it is added: with a gain below zero, `harms` and `worse` come out whenever the other team wins, so it did not win; and with a gain of 10 or more in `no-difference-shown`, F did not win.
+In **first**, a gain of 10 or more that was not shown has its own answers (lines 2, 5 and 6), so it needs no note. `inconclusive/projects-disagree`, in both questions, gives another reason, and its words do not say that a gain was seen: only the averages do. `no-gain` stays a conclusion against F, and does not become "inconclusive". The note is true wherever it is added: with a gain below zero, `harms` and `worse` come out whenever the other team wins, so it did not win; and with a gain of 10 or more in `no-difference-shown`, F did not win.
 
 ### money: F against S
 
@@ -174,6 +174,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fp-ten` | 60 / 60 | 50 / 50 |  | `helps` |
 | `fp-missing-f` | 60 / 60 | 50 / 50 | one run of F is missing | `inconclusive/missing-run` |
 | `fp-missing-p` | 60 / 60 | 50 / 50 | one run of P is missing | `inconclusive/missing-run` |
+| `fp-missing-loss` | 20 70 70 70 70 / 20 70 70 70 70 | 70 / 70 | one run of F is missing | `inconclusive/missing-run` |
 | `fp-51` | 60 74 60 68 60 / 80 78 76 62 82 | 64 60 48 64 62 / 68 60 52 68 52 |  | `helps` |
 | `fp-52` | 60 74 60 68 60 / 80 78 76 62 82 | 66 60 48 64 62 / 68 60 52 68 52 |  | `inconclusive/not-enough-for-the-gain` |
 | `fp-59` | 59 / 59 | 50 / 50 |  | `small-gain` |
@@ -208,6 +209,7 @@ T01 to T13 are the cases of #385. T10 is `fp-missing-p`, `fs-missing-s`, `T10-f-
 | `fs-ten` | 60 / 60 | 50 / 50 |  | `better` | `nothing-finished` |
 | `fs-missing-f` | 100 / 100 | 100 / 100 | one run of F is missing | `inconclusive/missing-run` | `no-claim/missing-run` |
 | `fs-missing-s` | 100 / 100 | 100 / 100 | one run of S is missing | `inconclusive/missing-run` | `no-claim/missing-run` |
+| `fs-missing-loss` | 20 70 70 70 70 / 20 70 70 70 70 | 70 / 70 | one run of F is missing | `inconclusive/missing-run` | `no-claim/missing-run` |
 | `fs-59` | 59 / 59 | 50 / 50 |  | `slightly-better` | `nothing-finished` |
 | `fs-few` | 28 28 28 28 100 / 28 28 28 28 100 | 20 / 20 |  | `inconclusive/few-runs` | `only-F-finished` |
 | `fs-disagree` | 0 48 48 48 48 / 28 28 28 28 100 | 40 / 20 |  | `inconclusive/projects-disagree` | `only-F-finished` |
@@ -280,9 +282,9 @@ A test, `test/evals-value-rule.test.ts`, does this. Until the reader is replaced
 
 | What | How | Result |
 | --- | --- | --- |
-| Every answer has a case that must get it, and a close one that must not | each case runs | 70 cases |
+| Every answer has a case that must get it, and a close one that must not | each case runs | 72 cases |
 | Each valid input gets one answer | the conditions are written apart, each with no "otherwise" and no order, and exactly one is true | 4,000 drawn campaigns, 1,296 counts of finished systems at 5 prices |
-| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer and each note, and checked; and no answer is silent about a gain or a loss of 10 or more | the same campaigns |
+| No words come next to numbers that deny them | what the words say about the numbers is written apart for each answer and each note, and checked; and only `inconclusive/projects-disagree` leaves a gain of 10 or more to the averages, and no answer a loss | the same campaigns |
 | The table can fail | a contradiction, an answer that never comes out, a missing floor and an outdated table are each noticed | 8 broken versions |
 | The page and the data are the same | the tables of numbers, answers and cases are written from the data, whole; a test compares them. It does not understand the conditions in words: that they mean what the test and the code do is what the owner, the reviewers and the next line check | every row |
 | It is enough by itself | a new agent wrote the rule reading only this page, and it was compared with the rule of R06 | every case right in its first run, and no difference in 3,000 drawn campaigns. It said where it had to guess, and what matters of that is now written here |
@@ -294,6 +296,6 @@ This is "checked in these cases", not a proof for every input. No solver was use
 - It does not say that the rule is the right one, or that the framework helps.
 - Improving one run of F can, rarely, take away "helps": 54 times in 36,005 in R06. It comes from counting duels in swaps.
 - `harms` and `worse` have no minimum size: a steady loss under 1 point is enough. The size is printed.
-- `helps` can come with no gain in one project (`fp-one-project`), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` or `worse` with F ahead in one project and far behind in the other. The projects are printed.
+- `helps` can come with no gain in one project (`fp-one-project`), `small-gain` and `slightly-better` with F below in one project (F at 0 48 48 48 48 / 28 against 40 / 20: 1.6 points less and 8 more), `no-gain` with a project 10 points above and another 10 below (`fp-opposite`), and `harms` or `worse` with F ahead in one project and far behind in the other. The projects are printed.
 - `cheaper` may be true of the two projects together and not of one of them. The cost by project is printed.
 - The run that dies early is cheap, and can help its team to look cheaper. Dead runs are printed.
