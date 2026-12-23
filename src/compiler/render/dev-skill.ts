@@ -9,6 +9,94 @@ import { renderHistory } from './history';
 import { code, guardedBy, idList, stripKind, table } from './markdown';
 import { renderStateMachine } from './state-machine';
 
+/** How to declare each artifact: in the `.agentic` file for a module with `text`, else with decorators. */
+function extendGuide(
+  module: IRModule,
+  { layers, suffixes, textModules }: ResolvedConventions,
+): string[] {
+  const where = {
+    entity: code(`${module.path}/${layers.domain}/<name>.ts`),
+    event: code(
+      `${module.path}/${layers.domain}/<aggregate>${suffixes.events}`,
+    ),
+    useCase: code(`${module.path}/${layers.application}/<name>.ts`),
+    operator: code(
+      `${module.path}/${layers.operators}/<name>${suffixes.operator}`,
+    ),
+  };
+  if (textModules?.includes(module.name))
+    return [
+      'This module is written in its `.agentic` file (`text` in `agentic.config.ts`). To extend it, edit that file, run `bun run agentic generate` and then `bun run agentic compile --draft-change <slug>`. Never write or edit the decorators, declared signatures or schemas by hand: `generate` writes them.',
+      '',
+      table(
+        [
+          'Artifact',
+          'Where `generate` writes it',
+          'How to declare it in the `.agentic` file',
+        ],
+        [
+          [
+            'Entity',
+            where.entity,
+            '`entity <Name> "<description>" { ... }`, with its `states` and each `rule <id> "<text>"` inside',
+          ],
+          [
+            'Entity method',
+            'in the entity class',
+            '`<name>(<param>: <type>) "<description>" { ... }` inside the entity, with its transition, `emits` and `rule`; helpers: `#private`, in the code',
+          ],
+          [
+            'Event',
+            where.event,
+            '`event <Name> of <Entity> "<description>" { <field>: <type> }`',
+          ],
+          [
+            'Use-case',
+            where.useCase,
+            '`usecase <name> "<description>" { ... }`, with `when`, `input`, `output`, `uses <Entity>.<method>` and `emits`',
+          ],
+          [
+            'Operator',
+            where.operator,
+            '`operator <name> "<description>" { ... }`, with `instructions`, `can` and `approval`',
+          ],
+        ],
+      ),
+    ];
+  return [
+    table(
+      ['Artifact', 'Where to create', 'How to declare'],
+      [
+        [
+          'Entity',
+          where.entity,
+          '`@AgentEntity({ description, states })` + `@Invariant({ id, text })` on the class',
+        ],
+        [
+          'Entity method',
+          'in the entity class',
+          '`@AgentMethod({ description, transition?, emits? })`; rule guaranteed by the method: `@Invariant` on the method; helpers: `#private`',
+        ],
+        [
+          'Event',
+          where.event,
+          '`@AgentEvent({ description, payload })` extending `DomainEvent`',
+        ],
+        [
+          'Use-case',
+          where.useCase,
+          "`@AgentUseCase({ name, description, whenToUse, input, output, uses: ['method:<Entity>.<method>'], emits? })`",
+        ],
+        [
+          'Operator',
+          where.operator,
+          '`@Operator({ name, description, instructions, useCases, requiresApproval? })`',
+        ],
+      ],
+    ),
+  ];
+}
+
 export function renderDevSkill(
   ir: IR,
   module: IRModule,
@@ -20,7 +108,6 @@ export function renderDevSkill(
     readonly conventions?: ResolvedConventions;
   } = {},
 ): Map<string, string> {
-  const { layers, suffixes } = options.conventions ?? DEFAULT_CONVENTIONS;
   const inModule = <T extends { readonly module: string }>(
     xs: readonly T[],
   ): T[] => xs.filter((x) => x.module === module.name);
@@ -243,36 +330,7 @@ export function renderDevSkill(
   lines.push(
     '## How to extend',
     '',
-    table(
-      ['Artifact', 'Where to create', 'How to declare'],
-      [
-        [
-          'Entity',
-          code(`${module.path}/${layers.domain}/<name>.ts`),
-          '`@AgentEntity({ description, states })` + `@Invariant({ id, text })` on the class',
-        ],
-        [
-          'Entity method',
-          'in the entity class',
-          '`@AgentMethod({ description, transition?, emits? })`; rule guaranteed by the method: `@Invariant` on the method; helpers: `#private`',
-        ],
-        [
-          'Event',
-          code(`${module.path}/${layers.domain}/<aggregate>${suffixes.events}`),
-          '`@AgentEvent({ description, payload })` extending `DomainEvent`',
-        ],
-        [
-          'Use-case',
-          code(`${module.path}/${layers.application}/<name>.ts`),
-          "`@AgentUseCase({ name, description, whenToUse, input, output, uses: ['method:<Entity>.<method>'], emits? })`",
-        ],
-        [
-          'Operator',
-          code(`${module.path}/${layers.operators}/<name>${suffixes.operator}`),
-          '`@Operator({ name, description, instructions, useCases, requiresApproval? })`',
-        ],
-      ],
-    ),
+    ...extendGuide(module, options.conventions ?? DEFAULT_CONVENTIONS),
     '',
     'A declared body that is not implemented yet uses `notImplemented()` from `@agentic-ddd/core`.',
     '',

@@ -400,13 +400,15 @@ Each ID below needs at least one test named with \`covers([...ids], title)\` fro
 
 ## How to extend
 
-| Artifact | Where to create | How to declare |
+This module is written in its \`.agentic\` file (\`text\` in \`agentic.config.ts\`). To extend it, edit that file, run \`bun run agentic generate\` and then \`bun run agentic compile --draft-change <slug>\`. Never write or edit the decorators, declared signatures or schemas by hand: \`generate\` writes them.
+
+| Artifact | Where \`generate\` writes it | How to declare it in the \`.agentic\` file |
 |---|---|---|
-| Entity | \`examples/orders/domain/<name>.ts\` | \`@AgentEntity({ description, states })\` + \`@Invariant({ id, text })\` on the class |
-| Entity method | in the entity class | \`@AgentMethod({ description, transition?, emits? })\`; rule guaranteed by the method: \`@Invariant\` on the method; helpers: \`#private\` |
-| Event | \`examples/orders/domain/<aggregate>.events.ts\` | \`@AgentEvent({ description, payload })\` extending \`DomainEvent\` |
-| Use-case | \`examples/orders/application/<name>.ts\` | \`@AgentUseCase({ name, description, whenToUse, input, output, uses: ['method:<Entity>.<method>'], emits? })\` |
-| Operator | \`examples/orders/operators/<name>.operator.ts\` | \`@Operator({ name, description, instructions, useCases, requiresApproval? })\` |
+| Entity | \`examples/orders/domain/<name>.ts\` | \`entity <Name> "<description>" { ... }\`, with its \`states\` and each \`rule <id> "<text>"\` inside |
+| Entity method | in the entity class | \`<name>(<param>: <type>) "<description>" { ... }\` inside the entity, with its transition, \`emits\` and \`rule\`; helpers: \`#private\`, in the code |
+| Event | \`examples/orders/domain/<aggregate>.events.ts\` | \`event <Name> of <Entity> "<description>" { <field>: <type> }\` |
+| Use-case | \`examples/orders/application/<name>.ts\` | \`usecase <name> "<description>" { ... }\`, with \`when\`, \`input\`, \`output\`, \`uses <Entity>.<method>\` and \`emits\` |
+| Operator | \`examples/orders/operators/<name>.operator.ts\` | \`operator <name> "<description>" { ... }\`, with \`instructions\`, \`can\` and \`approval\` |
 
 A declared body that is not implemented yet uses \`notImplemented()\` from \`@agentic-ddd/core\`.
 

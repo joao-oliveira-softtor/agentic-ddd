@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { SHOP_MODULE, defineShop } from './__fixtures__/shop';
 import { analyze } from './analyze';
+import { DEFAULT_CONVENTIONS } from './conventions';
 import { renderDevSkill } from './render/dev-skill';
 import type { IR, IRValueObject } from './ir';
 
@@ -51,6 +52,31 @@ describe('renderDevSkill', () => {
       '| `method:Product.publish` | `invariant:Product/publicacao-exige-estoque`, `method:Product.publish` |',
     );
     expect(skill).not.toMatch(/\bpendente|\bpendência/i);
+  });
+
+  test('a text module is extended in the `.agentic` file, and only that module', () => {
+    const extend = (textModules?: string[]) =>
+      renderDevSkill(ir, ir.modules[0]!, 'hash-fixo', {
+        conventions: { ...DEFAULT_CONVENTIONS, textModules },
+      }).get('SKILL.md')!;
+    const text = extend(['shop']);
+    const section = text.slice(text.indexOf('## How to extend'));
+    expect(section).toContain('| `entity <Name> "<description>" { ... }`');
+    expect(section).toContain('uses <Entity>.<method>');
+    expect(section).toContain(
+      '`src/compiler/__fixtures__/application/<name>.ts`',
+    );
+    expect(section).toContain(
+      'run `bun run agentic generate` and then `bun run agentic compile --draft-change <slug>`',
+    );
+    expect(section).not.toContain('@Agent');
+    expect(section).not.toContain('@Operator');
+    // Everything above the section, and any module without text, stay as they were.
+    expect(text.slice(0, text.indexOf('## How to extend'))).toBe(
+      skill.slice(0, skill.indexOf('## How to extend')),
+    );
+    expect(extend(['other'])).toBe(skill);
+    expect(extend()).toBe(skill);
   });
 
   test('explica como estender usando o caminho do módulo', () => {

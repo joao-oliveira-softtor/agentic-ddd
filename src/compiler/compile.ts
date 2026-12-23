@@ -7,7 +7,7 @@ import { writeDraft } from './changes/draft';
 import { listProposals } from './changes/proposal';
 import { reconcile } from './changes/reconcile';
 import { loadConfig, type ResolvedConfig } from './config';
-import { DEFAULT_CONVENTIONS } from './conventions';
+import { DEFAULT_CONVENTIONS, type ResolvedConventions } from './conventions';
 import type { DiffItem } from './diff';
 import {
   AgenticError,
@@ -108,6 +108,15 @@ const snapshotPlace = (config: ResolvedConfig, configPath: string) => ({
 
 const byPath = (a: Drift, b: Drift): number => compareStrings(a.path, b.path);
 
+/** The project's conventions plus which modules are written in text, for the skills and the MCP. */
+function moduleConventions(config: ResolvedConfig): ResolvedConventions {
+  const conventions = config.conventions ?? DEFAULT_CONVENTIONS;
+  const texts = config.modules.filter((m) => m.text !== undefined);
+  return texts.length === 0
+    ? conventions
+    : { ...conventions, textModules: texts.map((m) => m.name) };
+}
+
 export async function compile(options: CompileOptions): Promise<CompileResult> {
   // Sources are read before importing: editing during compile leaves the MCP
   // snapshot stale, never falsely current. A failure here only skips the snapshot;
@@ -203,11 +212,12 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
       drafted,
     };
 
+  const conventions = moduleConventions(config);
   const rendered = renderAll(ir, config.out, {
     rules,
     history: plan.nextLock?.changes ?? [],
     changesDir: config.changesDir,
-    conventions: config.conventions,
+    conventions,
     textModules: textModulesOf(config.modules),
   });
   const lint = lintRendered(rendered);
@@ -281,7 +291,7 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
         ...snapshotPlace(config, options.configPath),
         lock: config.out.lock,
         modules: ir.modules,
-        conventions: config.conventions ?? DEFAULT_CONVENTIONS,
+        conventions,
         rules: rules.map((r) =>
           r.file === null
             ? {

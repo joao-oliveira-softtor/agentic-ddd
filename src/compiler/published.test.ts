@@ -100,7 +100,13 @@ describe('published lock', () => {
   });
 
   test('missing or malformed conventions fail with malformed', () => {
-    for (const value of [undefined, null, 'x', { layers: {} }]) {
+    for (const value of [
+      undefined,
+      null,
+      'x',
+      { layers: {} },
+      { ...DEFAULT_CONVENTIONS, textModules: 'orders' },
+    ]) {
       const bad = edit((o) => (o.conventions = value));
       expect(codeOf(() => parsePublishedLock(bad, PATH))).toBe(
         'published.malformed',
