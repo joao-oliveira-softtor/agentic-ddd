@@ -1,4 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import {
+  AgentEntity,
+  AgentMethod,
+  createRegistry,
+  withRegistry,
+} from '@agentic-ddd/decorators';
+import { buildIR } from '../ir';
 import { DEFAULT_CONVENTIONS } from '../conventions';
 import { renderText } from '../delta/render';
 import { validateDelta, type Delta } from '../delta/schema';
@@ -67,7 +74,13 @@ const entity = (name: string, methods: Record<string, string>) =>
 describe('the order of the work', () => {
   test('a method comes after the one it uses, of another entity', () => {
     expect(textWaves(ok(ZOO).ir)).toEqual([
-      ['entity:Gate', 'entity:Zoo', 'valueobject:Reason', 'valueobject:Sign', 'valueobject:Unused'],
+      [
+        'entity:Gate',
+        'entity:Zoo',
+        'valueobject:Reason',
+        'valueobject:Sign',
+        'valueobject:Unused',
+      ],
       ['method:Zoo.shut'],
       ['method:Gate.close'],
     ]);
@@ -79,7 +92,10 @@ describe('the order of the work', () => {
       'b()': '',
       'static make()': 'usa A.other, B.make',
       'static other()': '',
-    })}${entity('B', { 'static make()': '' })}`.replaceAll('entity', 'entidade');
+    })}${entity('B', { 'static make()': '' })}`.replaceAll(
+      'entity',
+      'entidade',
+    );
     expect(dependsOn(text)).toEqual({
       'entity:A': ['entity:B'],
       'entity:B': [],
@@ -91,6 +107,30 @@ describe('the order of the work', () => {
   test('without `uses` the IR has no such key', () => {
     const { ir } = ok(ZOO.replace('    uses Zoo.shut\n', ''));
     expect(JSON.stringify(ir)).not.toContain('"uses"');
+  });
+
+  test('the order they are written in is not part of the IR, from the text or from decorators', () => {
+    const uses = (text: string) =>
+      ok(ZOO.replace('uses Zoo.shut', text)).ir.entities[0]!.methods[0]!.uses;
+    const sorted = ['method:Zoo.build', 'method:Zoo.shut'];
+    expect(uses('uses Zoo.shut, Zoo.build')).toEqual(sorted);
+    const registry = createRegistry();
+    withRegistry(registry, () => {
+      @AgentEntity({ description: 'The gate.' })
+      class Gate {
+        @AgentMethod({ description: 'Closes.', uses: sorted.toReversed() })
+        close(): void {}
+        @AgentMethod({ description: 'Rests.' })
+        rest(): void {}
+      }
+      void Gate;
+    });
+    const [close, rest] = buildIR(registry, {
+      root: process.cwd(),
+      modules: [],
+    }).ir.entities[0]!.methods;
+    expect(close!.uses).toEqual(sorted);
+    expect(rest).not.toHaveProperty('uses');
   });
 
   test('a changed contract changes the hash of who uses it, as in a use case', () => {
@@ -128,23 +168,31 @@ describe('what is refused, and where', () => {
 
   test('a cycle names its members, and only them', () => {
     const text = `module m\n${entity('A', { 'z()': 'uses A.a', 'a()': 'uses B.b' })}${entity('B', { 'b()': 'uses A.c', 'c()': '' })}`;
-    expect(errorsOf(text.replace("A.c", 'A.a'))).toEqual([
+    expect(errorsOf(text.replace('A.c', 'A.a'))).toEqual([
       '4:3 validate.method-uses-cycle these methods use each other in a loop, so none can be done first: A.a -> B.b -> A.a',
     ]);
-    expect(errorsOf(`módulo m\n${entity('A', { 'a()': 'usa A.b', 'b()': 'usa A.a' })}`)).toEqual([
+    expect(
+      errorsOf(
+        `módulo m\n${entity('A', { 'a()': 'usa A.b', 'b()': 'usa A.a' })}`,
+      ),
+    ).toEqual([
       '3:3 validate.method-uses-cycle estes métodos usam uns aos outros em círculo, então nenhum pode ser feito primeiro: A.a -> A.b -> A.a',
     ]);
   });
 
   test('static methods of one entity in a cycle', () => {
     expect(
-      errorsOf(`module m\n${entity('A', { 'static a()': 'uses A.b', 'static b()': 'uses A.a' })}`)[0],
+      errorsOf(
+        `module m\n${entity('A', { 'static a()': 'uses A.b', 'static b()': 'uses A.a' })}`,
+      )[0],
     ).toContain('A.a -> A.b -> A.a');
   });
 
   test('a cycle through the entity that delivers a static method', () => {
     expect(
-      errorsOf(`module m\n${entity('A', { 'static a()': 'uses B.b', 'static c()': '' })}${entity('B', { 'b()': 'uses A.c' })}`),
+      errorsOf(
+        `module m\n${entity('A', { 'static a()': 'uses B.b', 'static c()': '' })}${entity('B', { 'b()': 'uses A.c' })}`,
+      ),
     ).toEqual([
       '2:1 validate.method-uses-cycle these methods use each other in a loop, so none can be done first (a static method is done with its entity): A -> B.b -> A',
     ]);
@@ -263,7 +311,9 @@ describe('the code and the Delta', () => {
     return renderText(delta, extras, { conventions: DEFAULT_CONVENTIONS });
   };
   test('the decorator lists them sorted, and only when there are any', () => {
-    const files = rendered(ZOO.replace('uses Zoo.shut', 'uses Zoo.shut, Zoo.build'));
+    const files = rendered(
+      ZOO.replace('uses Zoo.shut', 'uses Zoo.shut, Zoo.build'),
+    );
     const of = (name: string) =>
       files.find((f) => f.path.endsWith(`/${name}.ts`))!.content;
     expect(of('gate')).toContain(
@@ -285,7 +335,13 @@ describe('the code and the Delta', () => {
           entity: 'Gate',
           invariants: [],
           methods: [
-            { name: 'lock', description: 'Locks.', params: [], returns: 'void', uses },
+            {
+              name: 'lock',
+              description: 'Locks.',
+              params: [],
+              returns: 'void',
+              uses,
+            },
           ],
         },
       ],
@@ -302,9 +358,15 @@ describe('the code and the Delta', () => {
       ],
     });
     // Gate.close is of the base and uses Zoo.shut, which emits.
-    expect(validateDelta(delta(['method:Gate.close'], ['ZooShut']), { base }).ok).toBe(true);
-    expect(validateDelta(delta(['method:Gate.close'], []), { base }).ok).toBe(false);
-    expect(validateDelta(delta(['method:Gate.nope'], []), { base })).toMatchObject({
+    expect(
+      validateDelta(delta(['method:Gate.close'], ['ZooShut']), { base }).ok,
+    ).toBe(true);
+    expect(validateDelta(delta(['method:Gate.close'], []), { base }).ok).toBe(
+      false,
+    );
+    expect(
+      validateDelta(delta(['method:Gate.nope'], []), { base }),
+    ).toMatchObject({
       ok: false,
       errors: [{ path: 'entityAdditions[0].methods[0].uses[0]' }],
     });
