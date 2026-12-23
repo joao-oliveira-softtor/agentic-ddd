@@ -3,7 +3,7 @@
   "sourceRef": "HEAD",
   "skillDatasets": [
     {
-      "path": "evals/skills/orders.yaml",
+      "path": "evals/skills/orders.text.yaml",
       "contextRoots": {
         "dev": ["AGENTS.md", ".agents/skills/orders-dev"],
         "runtime": [".agentic/runtime/order-operator"]

@@ -20,6 +20,8 @@ export interface ResolvedConventions {
   readonly forbiddenImports: Readonly<
     Record<'domain' | 'application', readonly ImportTarget[]>
   >;
+  /** Modules written in a `.agentic` file; absent when there is none. `compile` fills it from `modules[].text`. */
+  readonly textModules?: readonly string[];
 }
 
 export const DEFAULT_CONVENTIONS: ResolvedConventions = {
@@ -53,9 +55,12 @@ export function isResolvedConventions(x: unknown): x is ResolvedConventions {
     isObject(suffixes) &&
     typeof suffixes!.events === 'string' &&
     typeof suffixes!.operator === 'string' &&
-    isStrings(o.infrastructure) &&
     isObject(forbiddenImports) &&
-    isStrings(forbiddenImports!.domain) &&
-    isStrings(forbiddenImports!.application)
+    [
+      o.infrastructure,
+      forbiddenImports!.domain,
+      forbiddenImports!.application,
+      o.textModules ?? [],
+    ].every(isStrings)
   );
 }
