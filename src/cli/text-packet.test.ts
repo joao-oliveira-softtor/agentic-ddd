@@ -112,6 +112,20 @@ test(
   CLI_TEST_TIMEOUT_MS,
 );
 
+test.each([
+  ['a parameter', 'close(reason: Reason)', 'close(reason: Reason, by: string)'],
+  ['a return type', 'close(reason: Reason)', 'close(reason: Reason): string'],
+  ['a value field', 'code: string', 'level: number\n  code: string'],
+])(
+  'a text where only %s differs from the code gives no packet, as in compile',
+  async (_, from, to) => {
+    const { write, configPath } = await project(TEXT);
+    await write(TEXT.replace(from, to));
+    await expect(packet({ configPath, item })).rejects.toThrow('[lang.drift]');
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
 test(
   'with an open proposal whose criterion has the old example, the packet says that the text wins',
   async () => {

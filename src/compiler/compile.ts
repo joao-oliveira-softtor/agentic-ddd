@@ -134,7 +134,12 @@ export async function compile(options: CompileOptions): Promise<CompileResult> {
     drafted: null,
   };
   if (errors.length > 0) return { ...empty, ok: false, errors };
-  const lang = await langErrors(config.root, config.modules, ir);
+  const lang = await langErrors(
+    config.root,
+    config.modules,
+    ir,
+    config.conventions ?? DEFAULT_CONVENTIONS,
+  );
   if (lang.errors.length > 0)
     return { ...empty, ok: false, errors: lang.errors };
 

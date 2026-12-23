@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
+import * as fs from 'node:fs/promises';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
@@ -9,8 +10,14 @@ import { EMPTY_IR } from '../diff';
 import { regionsOf } from '../delta/splice';
 import { renderText } from '../delta/render';
 import { pascalOfSnake } from '../delta/schema';
-import { generateModule, loadModuleText } from './generate';
+import {
+  generateModule,
+  loadModuleText,
+  moduleFiles,
+  untrackedDrift,
+} from './generate';
 import { isSkeleton } from './remove';
+import { sameCode } from './signature';
 import type { IR } from '../../contracts/ir';
 
 const module = { name: 'shop', path: 'shop', text: 'shop.agentic' };
@@ -284,6 +291,22 @@ describe('generateModule over code', () => {
   });
 });
 
+const driftOf = (
+  code: ReturnType<typeof codeOfText>,
+  text: string,
+  files: ReadonlyMap<string, string> = code.files,
+) =>
+  untrackedDrift({
+    module,
+    text: checked(text),
+    codeIR: code.ir,
+    files,
+    conventions: DEFAULT_CONVENTIONS,
+  });
+
+/** What the schemas of a text say, which move with the fields of the values they use. */
+const pick = ({ events, useCases }: IR) => ({ events, useCases });
+
 describe('generateModule over code, regions', () => {
   const CART = 'shop/domain/cart.ts';
   const rule =
@@ -340,6 +363,25 @@ describe('generateModule over code, regions', () => {
     expect(out).toContain('open(id: string): Cart {');
   });
 
+  test.each([
+    ['public static async open', 'public async open', 'open(id'],
+    ['static override open', 'override open', 'open(id'],
+    ['public async close', 'public static async close', 'static close('],
+    ['close', 'static close', 'static close('],
+  ])('static flips alone: %s', (hand, want, method) => {
+    const code = codeOfText(SHOP_MONEY);
+    const name = hand.split(' ').at(-1)!;
+    const files = withFile(code, CART, (c) =>
+      c.replace(new RegExp(`(static )?${name}\\(`), `${hand}(`),
+    );
+    const text = SHOP_MONEY.replace(
+      new RegExp(`(static )?${name}\\(`),
+      method.replace(/\(.*/, '('),
+    );
+    const out = contentOf(over(code, text, files), CART);
+    expect(out).toContain(`  ${want}(`);
+  });
+
   describe('parameters follow the text', () => {
     const OPEN =
       'static open(id: string): Cart {\n    return notImplemented();\n  }';
@@ -365,13 +407,167 @@ describe('generateModule over code, regions', () => {
       expect(over(next, text, new Map(files).set(CART, out)).write).toEqual([]);
     });
 
-    test('a parameter the body uses that the text drops leaves the file alone and says so', () => {
+    test('a parameter the body uses that the text renames: the list follows, the body stays, and a hint says what is left', () => {
       const text = SHOP_MONEY.replace('open(id: string)', 'open(key: string)');
-      const r = over(code, text, handFiles(code));
-      expect(r.write).toEqual([]);
+      const files = handFiles(code);
+      const r = over(code, text, files);
+      const out = contentOf(r, CART);
+      expect(out).toBe(
+        files.get(CART)!.replace('open(id: string)', 'open(key: string)'),
+      );
       expect(r.hints).toEqual([
-        'hint: method:Cart.open parameters differ from the text; code (id: string) text (key: string); the body uses id, edit it by hand',
+        'hint: method:Cart.open parameters changed; the body still uses id, fix it',
       ]);
+      const again = over(code, text, new Map(files).set(CART, out));
+      expect(again).toMatchObject({ write: [], hints: [] });
+    });
+
+    test.each([
+      ['removed', '', ''],
+      ['retyped', 'id: Money', 'id: Money'],
+    ])('a parameter %s in the text', (_, params, want) => {
+      const text = SHOP_MONEY.replace('open(id: string)', `open(${params})`);
+      const r = over(code, text);
+      const out = contentOf(r, CART);
+      expect(out).toContain(`static open(${want}): Cart {`);
+      expect(out.includes("import { type Money } from './money';")).toBe(
+        params !== '',
+      );
+      expect(r.hints).toEqual([]);
+      expect(over(code, text, new Map(code.files).set(CART, out)).write).toEqual(
+        [],
+      );
+    });
+
+    const openAs = (params: string) =>
+      SHOP_MONEY.replace('open(id: string)', `open(${params})`);
+    const methodLine = (out: string) => /^.*\bopen\(.*$/m.exec(out)?.[0].trim();
+    /** `open` written by hand, then generated from a text with other parameters. */
+    const rewritten = (hand: string, params: string) => {
+      const files = withFile(code, CART, (c) => c.replace(OPEN, hand));
+      const text = openAs(params);
+      const r = over(code, text, files);
+      const out = r.write.find((w) => w.path === CART)?.content ?? files.get(CART)!;
+      const after = new Map(files).set(CART, out);
+      expect(driftOf(code, text, after)).toEqual([]);
+      return { line: methodLine(out), hints: r.hints, wrote: r.write.length };
+    };
+
+    test.each([
+      // hand-written method, parameters of the text, the line after
+      ["static open(id: string = 'x'): Cart { return f(id); }", 'id: string', undefined],
+      ["static open(id: string = 'x'): Cart { return f(id); }", 'id?: string', undefined],
+      ['static open({ a }: Money): Cart { return f(a); }', 'props: Money', undefined],
+      [
+        'static open({ a }: Money): Cart { return f(a); }',
+        'props: Line',
+        'static open({ a }: Line): Cart { return f(a); }',
+      ],
+      [
+        "static open(/* key */ id: string = 'x'): Cart { return f(id); }",
+        'id: string, n?: number',
+        "static open(/* key */ id: string = 'x', n?: number): Cart { return f(id); }",
+      ],
+      [
+        'static open(id = 1): Cart { return f(id); }',
+        'id?: number',
+        'static open(id: number = 1): Cart { return f(id); }',
+      ],
+      [
+        'static open(b: number, a: string): Cart { return f(a, b); }',
+        'a: string, b: number',
+        'static open(a: string, b: number): Cart { return f(a, b); }',
+      ],
+      [
+        'static open(id: string): Cart { return f(id); }',
+        'id?: string',
+        'static open(id?: string): Cart { return f(id); }',
+      ],
+    ])('%s with (%s) loses nothing', (hand, params, line) => {
+      const r = rewritten(hand, params);
+      expect(r).toEqual({
+        line: line ?? hand,
+        hints: [],
+        wrote: line === undefined ? 0 : 1,
+      });
+    });
+
+    test.each([
+      [
+        'static open({ a, b: [c] }: Money): Cart { return f(a, c); }',
+        '',
+        'gone from the code: { a, b: [c] }: Money; the body still uses a, c, fix it',
+      ],
+      [
+        "static open(id: string, by = 'x'): Cart { return f(id); }",
+        'id: string',
+        "gone from the code: by = 'x'",
+      ],
+      [
+        "static open(id: string, by = 'x'): Cart { return f(id, by); }",
+        'id: string',
+        "gone from the code: by = 'x'; the body still uses by, fix it",
+      ],
+      [
+        'static open(/* key */ id: string): Cart { return new Cart(); }',
+        '',
+        'gone from the code: /* key */ id: string',
+      ],
+      [
+        'static open(...ids: string[]): Cart { return f(ids); }',
+        'ids: string[]',
+        'gone from the code: ...ids: string[]',
+      ],
+      [
+        'static open(id: string | null): Cart { return f(id); }',
+        'id: string',
+        'gone from the code: id: string | null',
+      ],
+    ])('%s with (%s): the hint says what went', (hand, params, hint) => {
+      expect(rewritten(hand, params).hints).toEqual([
+        `hint: method:Cart.open parameters changed; ${hint}`,
+      ]);
+    });
+
+    test.each([
+      ['this.id', false],
+      ['{ id: 1 }', false],
+      ['id.trim()', true],
+      ['{ x: id }', true],
+      ['{ id }', true],
+    ])('%s in the body uses the parameter id: %p', (body, uses) => {
+      const hand = `static open(id: string): Cart { return ${body}; }`;
+      expect(rewritten(hand, 'key: string').hints).toHaveLength(uses ? 1 : 0);
+    });
+
+    test('a decorator between those of the framework does not stop the comparison', () => {
+      const files = withFile(code, CART, (c) =>
+        c.replace(
+          /( {2}@AgentMethod\(\{[^@]*?\}\)\n)( {2}static open)/,
+          "$1  @Log()\n  @Invariant({ id: 'x', text: 'y' })\n$2",
+        ),
+      );
+      expect(files.get(CART)).toContain('@Log()');
+      expect(driftOf(code, SHOP_MONEY, files)).toEqual([]);
+      expect(driftOf(code, openAs('key: string'), files)).toEqual([
+        'method:Cart.open parameters',
+      ]);
+      expect(
+        contentOf(over(code, openAs('key: string'), files), CART),
+      ).toContain('static open(key: string): Cart {');
+    });
+
+    test('the parameters of a port method follow the text', () => {
+      const withPort = (params: string) =>
+        `${SHOP_MONEY}\nport Carts of Cart "Guarda." {\n  find(${params}): Cart "Acha."\n}\n`;
+      const port = codeOfText(withPort('id: string'));
+      const r = over(port, withPort('key: string, price: Money'));
+      expect(r.write).toHaveLength(1);
+      expect(r.write[0]!.content).toContain(
+        'abstract find(key: string, price: Money): Promise<Cart>;',
+      );
+      expect(r.write[0]!.content).toContain("from './money';");
+      expect(r.hints).toEqual([]);
     });
 
     test('the same parameters formatted differently write nothing', () => {
@@ -415,6 +611,87 @@ describe('generateModule over code, regions', () => {
     });
   });
 
+  describe('the return type follows the text', () => {
+    const port = (returns: string) =>
+      `\nport Carts of Cart "Guarda." {\n  find(id: string)${returns} "Acha."\n}\n`;
+    const TOTAL = '  close() "Fecha o carrinho." {';
+    const text = (open: string, total: string, find = ': Cart') =>
+      SHOP_MONEY.replace('open(id: string): Cart', `open(id: string)${open}`)
+        .replace(TOTAL, `  total()${total} "Soma."\n${TOTAL}`) + port(find);
+    const code = codeOfText(text(': Cart', ': number'));
+    const CARTS = [...code.files.keys()].find((p) => p.includes('carts'))!;
+
+    test('of a method and of a port, named by the drift and then written', () => {
+      const next = text(': Cart[]', ': string', ': Money');
+      expect(driftOf(code, next)).toEqual([
+        'method:Cart.open return',
+        'method:Cart.total return',
+        'port:Carts.find return',
+      ]);
+      const r = over(code, next);
+      const cart = contentOf(r, CART);
+      expect(cart).toContain('static open(id: string): Cart[] {');
+      expect(cart).toContain('total(): string {');
+      const carts = contentOf(r, CARTS);
+      expect(carts).toContain('abstract find(id: string): Promise<Money>;');
+      expect(carts).toContain("import { type Money } from './money';");
+      expect(r.hints).toEqual([]);
+      const after = new Map(code.files).set(CART, cart).set(CARTS, carts);
+      expect(driftOf(code, next, after)).toEqual([]);
+      expect(over(code, next, after).write).toEqual([]);
+    });
+
+    test.each([
+      // the method by hand, the return in the text, the method after
+      ['async total(): Promise<number>', ': number', undefined],
+      ['async total(): Promise<number>', ': string', 'async total(): Promise<string>'],
+      ['public total(): number', ': string', 'public total(): string'],
+      ['total()', ': number', 'total(): number'],
+      ['async total()', ': number', 'async total(): Promise<number>'],
+      ['total()', '', undefined],
+      ['async total(): Promise<void>', '', undefined],
+      ['total(): number', '', 'total(): void'],
+    ])('%s with "%s" in the text', (hand, returns, want) => {
+      const files = withFile(code, CART, (c) =>
+        c.replace('total(): number', hand),
+      );
+      const next = text(': Cart', returns);
+      const r = over(code, next, files);
+      expect(r.write).toHaveLength(want === undefined ? 0 : 1);
+      const out = r.write[0]?.content ?? files.get(CART)!;
+      expect(out).toContain(`  ${want ?? hand} {\n    return notImplemented();`);
+      expect(r.hints).toEqual([]);
+      expect(driftOf(code, next, new Map(files).set(CART, out))).toEqual([]);
+    });
+
+    test.each([
+      ['find(id: string): Cart;', 'find(id: string): Money;'],
+      ['find(id: string);', 'find(id: string): Promise<Money>;'],
+      [
+        'find(id: string): Promise<Cart | null>;',
+        'find(id: string): Promise<Money | null>;',
+      ],
+    ])('a port with %s', (hand, want) => {
+      const files = withFile(code, CARTS, (c) =>
+        c.replace('find(id: string): Promise<Cart>;', hand),
+      );
+      const next = text(': Cart', ': number', ': Money');
+      if (hand.includes('Cart'))
+        expect(driftOf(code, text(': Cart', ': number'), files)).toEqual([]);
+      expect(contentOf(over(code, next, files), CARTS)).toContain(want);
+    });
+
+    test('a type the text cannot say is named in the hint', () => {
+      const files = withFile(code, CARTS, (c) =>
+        c.replace('Promise<Cart>', 'Promise<Cart | Line>'),
+      );
+      const r = over(code, text(': Cart', ': number'), files);
+      expect(r.hints).toEqual([
+        'hint: port:Carts.find return changed; gone from the code: Cart | Line',
+      ]);
+    });
+  });
+
   test('an unparsable file of the module is named in the error', () => {
     const code = codeOfText(SHOP_MONEY);
     const files = withFile(code, CART, () => 'class {{{');
@@ -432,6 +709,229 @@ describe('generateModule over code, regions', () => {
     const out = contentOf(over(code, text), 'shop/domain/money.ts');
     expect(out).toContain('readonly currency: string;');
     expect(out).toContain("description: 'Valor.'");
+  });
+
+  describe('the fields of a value follow the text when nothing else of it changed', () => {
+    const MONEY = 'shop/domain/money.ts';
+    const code = codeOfText(SHOP_MONEY);
+    const NOTE = '  note?: string\n';
+
+    test.each([
+      ['renamed', '  remark?: string\n', 'readonly remark?: string;'],
+      ['retyped', '  note?: Tag[]\n', 'readonly note?: Tag[];'],
+      ['made required', '  note: string\n', 'readonly note: string;'],
+      ['added', `${NOTE}  code: string\n`, 'readonly code: string;'],
+      ['removed', '', undefined],
+    ])('a field %s', (_, fields, line) => {
+      const tag = '\nvalue Tag "Etiqueta." {\n  name: string\n}\n';
+      const base = codeOfText(SHOP_MONEY + tag);
+      const text = SHOP_MONEY.replace(NOTE, fields) + tag;
+      // as when no schema uses the value: the IRs are equal
+      const same = { ...base, ir: { ...base.ir, ...pick(codeOfText(text).ir) } };
+      const hand = '\n\nexport const mine = 1;\n';
+      const files = withFile(base, MONEY, (c) => c + hand);
+      const r = over(same, text, files);
+      const out = contentOf(r, MONEY);
+      expect(r.changed).toEqual([]);
+      expect(r.write.map((w) => w.path)).toEqual([MONEY]);
+      expect(out.endsWith(hand)).toBe(true);
+      if (line) expect(out).toContain(line);
+      expect(out.includes('note?: string')).toBe(fields.includes(NOTE));
+      expect(out.includes("from './tag';")).toBe(fields.includes('Tag'));
+      expect(over(same, text, new Map(files).set(MONEY, out)).write).toEqual(
+        [],
+      );
+    });
+
+    test('the same fields without semicolons write nothing', () => {
+      const files = withFile(code, MONEY, (c) => c.replaceAll(';', ''));
+      expect(over(code, SHOP_MONEY, files).write).toEqual([]);
+    });
+
+    // --- where the class says its fields are ---
+    const PROPS = /export interface MoneyProps \{[^}]*\}\n\n/;
+    const FIELDS = 'amount: number; note?: string';
+    const shapes: [string, (c: string) => string][] = [
+      ['a type', (c) => c.replace(PROPS, `type MoneyProps = { ${FIELDS} };\n\n`)],
+      [
+        'inline',
+        (c) => c.replace(PROPS, '').replaceAll('MoneyProps', `{ ${FIELDS} }`),
+      ],
+      [
+        'a type of a type',
+        (c) =>
+          c.replace(PROPS, `type Other = { x: 1 };\ntype Raw = { ${FIELDS} };\ntype MoneyProps = Raw;\n\n`),
+      ],
+    ];
+    const ADDED = SHOP_MONEY.replace(NOTE, `${NOTE}  code: string\n`);
+    /** Generates, checks that nothing is left to do, and returns the money file. */
+    const settle = (text: string, files: Map<string, string>) => {
+      const r = over(code, text, files);
+      const after = new Map(files);
+      r.write.forEach((w) => after.set(w.path, w.content));
+      expect(driftOf(code, text, after)).toEqual([]);
+      expect(over(code, text, after).write).toEqual([]);
+      return { out: after.get(MONEY)!, after, hints: r.hints };
+    };
+
+    test.each(shapes)('fields declared as %s are read and written there', (_, edit) => {
+      const files = withFile(code, MONEY, edit);
+      expect(driftOf(code, SHOP_MONEY, files)).toEqual([]);
+      expect(over(code, SHOP_MONEY, files).write).toEqual([]);
+      expect(driftOf(code, ADDED, files)).toEqual(['valueobject:Money fields']);
+      const { out, hints } = settle(ADDED, files);
+      expect(out).toContain(`${FIELDS}\n  readonly code: string;\n}`);
+      expect(out).not.toContain('interface');
+      expect(hints).toEqual([]);
+    });
+
+    test('inline fields change in the constructor too', () => {
+      const files = withFile(code, MONEY, shapes[1]![1]);
+      const { out } = settle(ADDED, files);
+      const now = `{ ${FIELDS}\n  readonly code: string;\n}`;
+      expect(out).toContain(`extends ValueObject<${now}>`);
+      expect(out).toContain(`constructor(props: ${now}) {`);
+    });
+
+    test('a description that changes keeps inline fields', () => {
+      const files = withFile(code, MONEY, shapes[1]![1]);
+      const text = SHOP_MONEY.replace('"Um valor."', '"Valor."');
+      const out = contentOf(over(code, text, files), MONEY);
+      expect(out).toContain("description: 'Valor.'");
+      expect(out).toContain(`extends ValueObject<{ ${FIELDS} }>`);
+    });
+
+    test('fields declared in another file of the module are written there', () => {
+      const PROPS_FILE = 'shop/domain/money.props.ts';
+      const props = 'export interface MoneyProps {\n  amount: number;\n  note?: string;\n}\n';
+      const files = withFile(
+        code,
+        MONEY,
+        (c) => `import { type MoneyProps } from './money.props';\n${c.replace(PROPS, '')}`,
+      )
+        .set('shop/domain/a.ts', 'interface MoneyProps { other: string }\n')
+        .set('shop/domain/b.ts', 'export interface MoneyProps { other: string }\n')
+        .set(PROPS_FILE, props);
+      expect(driftOf(code, SHOP_MONEY, files)).toEqual([]);
+      const written = over(code, ADDED, files).write.map((w) => w.path);
+      expect(written).toContain(PROPS_FILE);
+      expect(written).not.toContain(MONEY);
+      expect(settle(ADDED, files).after.get(PROPS_FILE)).toBe(
+        props.replace('string;\n}', 'string;\n  readonly code: string;\n}'),
+      );
+    });
+
+    test('fields that cannot be read as a list give place to one, and the hint says what was there', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace(PROPS, 'type MoneyProps = Readonly<Base>;\n\n'),
+      );
+      const { out, hints } = settle(SHOP_MONEY, files);
+      expect(out).toContain(
+        'type MoneyProps = {\n  readonly amount: number;\n  readonly note?: string;\n};',
+      );
+      expect(hints).toEqual([
+        'hint: valueobject:Money fields changed; gone from the code: Readonly<Base>',
+      ]);
+    });
+
+    test('fields imported through an index are found by their export; one with no type takes the one of the text', () => {
+      const files = withFile(
+        code,
+        MONEY,
+        (c) => `import { type MoneyProps } from './index';\n${c.replace(PROPS, '')}`,
+      )
+        .set('shop/domain/a.ts', 'interface MoneyProps { other: string }\n')
+        .set('shop/domain/z.ts', 'export interface MoneyProps { amount; note?; }\n');
+      expect(settle(SHOP_MONEY, files).after.get('shop/domain/z.ts')).toBe(
+        'export interface MoneyProps { amount: number; note?: string; }\n',
+      );
+    });
+
+    test('types that name each other end in a list of fields', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace(PROPS, 'type Raw = MoneyProps;\ntype MoneyProps = Raw;\n\n'),
+      );
+      expect(settle(SHOP_MONEY, files).out).toContain('readonly amount: number;');
+    });
+
+    test('a type two values share is not changed for one of them', () => {
+      const tag = '\nvalue Tag "Etiqueta." {\n  amount: number\n  note?: string\n}\n';
+      const both = codeOfText(SHOP_MONEY + tag);
+      const files = new Map(both.files).set(
+        'shop/domain/tag.ts',
+        both.files
+          .get('shop/domain/tag.ts')!
+          .replace(/export interface TagProps \{[^}]*\}/, "import { type MoneyProps } from './money';")
+          .replaceAll('TagProps', 'MoneyProps'),
+      );
+      const text = SHOP_MONEY + tag;
+      expect(driftOf(both, text, files)).toEqual([]);
+      const r = over(both, text.replace('"Etiqueta." {\n', '"Etiqueta." {\n  code: string\n'), files);
+      expect(r.write.map((w) => w.path)).toEqual(['shop/domain/tag.ts']);
+      expect(r.write[0]!.content).toContain('extends ValueObject<{\n');
+      expect(r.write[0]!.content).toContain('constructor(props: {\n');
+    });
+
+    test('a class that names no type for its fields is left alone, and the hint says so', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace('extends ValueObject<MoneyProps>', 'extends Base'),
+      );
+      expect(driftOf(code, SHOP_MONEY, files)).toEqual([]);
+      const r = over(code, SHOP_MONEY, files);
+      expect(r.write).toEqual([]);
+      expect(r.hints).toEqual([
+        'hint: valueobject:Money fields not compared: the class does not say its fields in `extends ValueObject<...>`',
+      ]);
+    });
+
+    // --- what is written by hand ---
+    test('the order of the fields is not drift', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace(
+          /( {2}readonly amount: number;\n)( {2}readonly note\?: string;\n)/,
+          '$2$1',
+        ),
+      );
+      expect(files.get(MONEY)).not.toBe(code.files.get(MONEY));
+      expect(driftOf(code, SHOP_MONEY, files)).toEqual([]);
+      expect(over(code, SHOP_MONEY, files).write).toEqual([]);
+    });
+
+    test('comments on the fields that stay are kept; what goes is named in the hint', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace(
+          PROPS,
+          `export interface MoneyProps extends Base {
+  /** In cents. */
+  readonly amount: string | null; // never negative
+  // Shown to the customer.
+  readonly note?: string; // short
+  /** By hand. */
+  format(): string;
+}
+
+`,
+        ),
+      );
+      const text = SHOP_MONEY.replace(NOTE, '');
+      const { out, hints } = settle(text, files);
+      expect(PROPS.exec(out)![0]).toBe(`export interface MoneyProps {
+  /** In cents. */
+  readonly amount: number; // never negative
+}
+
+`);
+      expect(hints).toEqual([
+        'hint: valueobject:Money fields changed; gone from the code: extends Base, // Shown to the customer. readonly note?: string; // short, /** By hand. */ format(): string, readonly amount: string | null',
+      ]);
+    });
+
+    test('a file with CRLF lines stays so', () => {
+      const files = withFile(code, MONEY, (c) => c.replaceAll('\n', '\r\n'));
+      const { out } = settle(ADDED, files);
+      expect(out).toContain('readonly code: string;\r\n}');
+      expect(out.replaceAll('\r\n', '')).not.toContain('\n');
+    });
   });
 
   test('a port and an operator get their decorators replaced', () => {
@@ -1006,6 +1506,39 @@ describe('generateModule, removal', () => {
       expect(refused(() => run(SHOP_MONEY, code.files, ir, allow))).toContain(
         'entity:Extra',
       );
+  });
+});
+
+describe('sameCode', () => {
+  test.each([
+    ["f({ a: 'x' })", 'f({\n  a: "x",\n});', true],
+    ['[a, b]', '[a b]', false],
+    ["'x'", 'x', false],
+  ])('%s and %s: %p', (a, b, same) => {
+    expect(sameCode(a, b)).toBe(same);
+  });
+});
+
+describe('moduleFiles', () => {
+  test('a file that cannot be read is refused with its path, never taken as empty', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'module-files-'));
+    try {
+      await mkdir(join(root, 'shop'));
+      await writeFile(join(root, 'shop/cart.ts'), 'x');
+      expect(await moduleFiles(root, 'shop')).toEqual(
+        new Map([['shop/cart.ts', 'x']]),
+      );
+      const read = spyOn(fs, 'readFile').mockRejectedValue(new Error('EACCES'));
+      await expect(moduleFiles(root, 'shop')).rejects.toThrow(
+        'shop/cart.ts: cannot be read',
+      );
+      read.mockRestore();
+      await expect(moduleFiles(root, 'ghost')).rejects.toThrow(
+        'ghost: cannot be read',
+      );
+    } finally {
+      await rm(root, { recursive: true });
+    }
   });
 });
 

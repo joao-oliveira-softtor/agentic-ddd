@@ -1,9 +1,10 @@
 import { posix } from 'node:path';
 import type { CompileError, IR } from '../../contracts/ir';
 import type { ModuleConfig } from '../config';
+import type { ResolvedConventions } from '../conventions';
 import type { Delta } from '../delta/schema';
 import { semanticDiff, type DiffItem } from '../diff';
-import { loadModuleText } from './generate';
+import { loadModuleText, moduleFiles, untrackedDrift } from './generate';
 import type { Written } from './parse';
 
 /**
@@ -16,11 +17,12 @@ export function textDrift(codeIR: IR, textIR: IR, module: string): DiffItem[] {
   );
 }
 
-/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code; `texts` is the Delta read from each text that checked, and `written` the declarations of all of them, as written. */
+/** The `compile` gate: for each module with `text`, a text error or the drift between it and the code (value fields and method parameters included, which the IR does not carry); `texts` is the Delta read from each text that checked, and `written` the declarations of all of them, as written. */
 export async function langErrors(
   root: string,
   modules: readonly ModuleConfig[],
   codeIR: IR,
+  conventions: ResolvedConventions,
 ): Promise<{
   readonly errors: CompileError[];
   readonly texts: ReadonlyMap<string, Delta>;
@@ -44,13 +46,22 @@ export async function langErrors(
     }
     texts.set(module.name, text.delta);
     for (const [id, source] of text.written) written.set(id, source);
-    const drift = textDrift(codeIR, text.ir, module.name);
+    const drift = [
+      ...textDrift(codeIR, text.ir, module.name).map((d) => `${d.kind} ${d.id}`),
+      ...untrackedDrift({
+        module,
+        text,
+        codeIR,
+        files: await moduleFiles(root, module.path),
+        conventions,
+      }).map((label) => `modified ${label}`),
+    ];
     if (drift.length > 0)
       errors.push({
         code: 'lang.drift',
         message: [
           `the code of module "${module.name}" differs from its text; to match the text, the code needs:`,
-          ...drift.map((d) => `${d.kind} ${d.id}`),
+          ...drift,
           'run `bun run agentic generate`',
         ].join('\n'),
         source: file,

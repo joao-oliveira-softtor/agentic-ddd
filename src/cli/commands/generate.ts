@@ -1,5 +1,5 @@
-import { readdir, readFile, realpath, mkdir, rm } from 'node:fs/promises';
-import { dirname, join, posix, resolve } from 'node:path';
+import { realpath, mkdir, rm } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { analyzeProject } from '../../compiler/compile';
 import type { IR } from '../../contracts/ir';
 import { DEFAULT_CONVENTIONS, type ModuleConfig } from '../../compiler/config';
@@ -7,6 +7,7 @@ import { inside, realInside, replaceFile } from '../../compiler/bundle/index';
 import {
   generateModule,
   loadModuleText,
+  moduleFiles,
   sourcesOf,
   type CheckOk,
   type GenerateResult,
@@ -26,22 +27,6 @@ const fail = (message: string): number => {
   console.error(`agentic-ddd: ${message}`);
   return 2;
 };
-
-/** The .ts files of the module folder, by path relative to the root. */
-async function moduleFiles(
-  root: string,
-  modulePath: string,
-): Promise<Map<string, string>> {
-  const names = await readdir(resolve(root, modulePath), {
-    recursive: true,
-  }).catch(() => []);
-  const files = new Map<string, string>();
-  for (const name of names.filter((n) => n.endsWith('.ts'))) {
-    const path = posix.join(modulePath, name.split('\\').join('/'));
-    files.set(path, await readFile(join(root, path), 'utf8').catch(() => ''));
-  }
-  return files;
-}
 
 /** Prints the errors of the text of a module; the exit code. */
 function reportText(
@@ -115,8 +100,10 @@ const THEN =
 function printNext(module: ModuleConfig, result: GenerateResult): void {
   if (result.write.length + result.remove.length + result.removed.length === 0)
     return console.log(`${module.name}: nothing to generate`);
+  const draft = `--draft-change ${module.name}-from-text`;
+  // Value fields and method parameters are not in the IR: alone they give no proposal (ADR-0014).
   console.log(
-    `next: bun run agentic compile --draft-change ${module.name}-from-text`,
+    `next: bun run agentic compile ${result.changed.length > 0 ? draft : `(with ${draft} if a change is still without a proposal)`}`,
   );
   if (result.removed.length > 0) console.log(THEN);
 }

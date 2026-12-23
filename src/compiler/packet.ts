@@ -1,4 +1,5 @@
 import { stableStringify } from './canonical';
+import { DEFAULT_CONVENTIONS } from './conventions';
 import { isClassScopeItem } from './graph';
 import { AgenticError, formatCoded } from './ir';
 import {
@@ -108,6 +109,7 @@ export async function writtenOf(
     config.root,
     config.modules.filter((m) => modules.has(m.name)),
     ir,
+    config.conventions ?? DEFAULT_CONVENTIONS,
   );
   if (errors.length > 0)
     throw new AgenticError(
