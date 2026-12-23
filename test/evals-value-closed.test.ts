@@ -536,14 +536,20 @@ describe.skipIf(process.platform !== 'linux')(
       await session('1', 'build', [init(), answer(5000), answer(9000)], files);
       await session('2', 'build', [init('orders-dev'), answer(5200)], {});
       await session('3', 'change', [init()], {});
+      // It died before the CLI said anything.
+      await session('4', 'change', [], {});
       const openings = await openingsOf('F', outDir);
+      expect(openings.map((o) => o.filesChars)).toEqual([0, 800, 40, 0]);
       const text = openingText(openings);
       for (const row of [
         '| F 1 | sonnet | 8002 | 7002 | 0 | none |',
         '| F 2 | sonnet | 8202 | 7202 | 200 | orders-dev |',
         '| F 3 | sonnet | - | - | 10 | none |',
+        '| F 4 | sonnet | - | - | 0 | none |',
       ])
         expect(text).toContain(row);
+      // Before any run.
+      expect(openingText([])).toContain('Tokens of the first request');
     });
   },
 );
@@ -572,7 +578,13 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     });
     const runs: Runs = (slot, number, attempt) => ({
       files: { 'src/app.ts': `wrong: ${wrongOf(slot)}\n` },
-      costs: slot.arm === 'H' ? [0.25, 0.75] : [1, slot.run],
+      // Run 5 has two sessions in the build and one in the change.
+      costs:
+        slot.arm === 'H'
+          ? [0.25, 0.75]
+          : number === 5
+            ? [0.5, 0.5, slot.run]
+            : [1, slot.run],
       outside: number === 4 && attempt === 1 ? 'service error: 500' : undefined,
       cut: number === 5,
       log: number === 6 ? week : undefined,
@@ -594,7 +606,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
         complete: 0,
         completeAfterBuild: 0,
         dead: 0,
-        cutByTime: { build: 1, change: 1 },
+        cutByTime: { build: 2, change: 1 },
       },
       H: { runs: 1, final: [25], swing: null },
       missedByEveryRun: ['A'],
@@ -624,7 +636,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
     });
     const text = pilotText(report);
     for (const line of [
-      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 | 1 and 1 |',
+      '| p1 | P | 75.0, 50.0, 50.0, 25.0 | 75.0, 50.0, 50.0, 25.0 | 50.0 | 20.4 | 0 of 4 | 0 | 2 and 1 |',
       '- p1: P averages 50.0%, inside the target of 40% to 70%; it swings by 20.4 points, more than the 12 of the design.',
       '- p1: of its 4 rules, every run missed 1 (A).',
       '- p2: of its 6 rules, every run missed 0.',
@@ -632,7 +644,7 @@ describe.skipIf(process.platform !== 'linux')('the report of the pilot', () => {
       'Missing: none.',
       '| P | 1 | US$ 2.00 | US$ 2.00 |',
       'Each of S and F did not run on these projects, and counts as P times 1.11, the distance',
-      '| 5. p1 P 2 | at least US$ 3.00 | 0.03 | - |',
+      '| 5. p1 P 2 | at least US$ 3.00 | 0.05 | - |',
       '| 6. p2 P 2 | US$ 3.00 | 0.03 | 42% |',
       '| H change prepare (haiku) | 2 | US$ 0.75 | 1.0 |',
       'About US$ 122.50 for the 40 runs; from US$ 74.29',
