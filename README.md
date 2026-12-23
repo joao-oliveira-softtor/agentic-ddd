@@ -213,7 +213,7 @@ O `verify` roda a suíte com reporter JUnit e cruza cada teste marcado com `cove
 
 ## Declaração primeiro e coordenação
 
-Declare decorators completos e corpos com `notImplemented()`, abra a proposta e compile. O estado é calculado a partir dos corpos e dos testes, sem arquivo de estado e sem alterar IR, lock ou skills ao implementar um corpo.
+Escreva o domínio no `.agentic`, rode `generate` (que gera os decorators e os corpos com `notImplemented()`), abra a proposta com `compile --draft-change <slug>` e compile. Só num módulo sem `text` os decorators completos e os corpos com `notImplemented()` são declarados à mão. O estado é calculado a partir dos corpos e dos testes, sem arquivo de estado e sem alterar IR, lock ou skills ao implementar um corpo.
 
 ```bash
 bun run agentic status --json                    # executa a suíte uma vez
