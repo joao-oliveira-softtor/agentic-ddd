@@ -1,4 +1,5 @@
 import { stableStringify } from './canonical';
+import { isClassScopeItem } from './graph';
 import { AgenticError, formatCoded } from './ir';
 import {
   additionObligations,
@@ -11,14 +12,14 @@ import { writtenItem } from './lang/written';
 import { collectStatus, stateContext, type StateContext } from './project-state';
 import type { WorkItemStatus } from './state';
 
+export { isClassScopeItem };
+
 export interface PacketOptions {
   readonly configPath: string;
   readonly item: string;
   /** @deprecated No effect: packet never runs tests. */
   readonly static?: boolean;
 }
-export const isClassScopeItem = (id: string): boolean =>
-  /^(valueobject|adapter):/.test(id);
 
 export const shellQuote = (value: string): string =>
   /^[a-zA-Z0-9_./:-]+$/.test(value)
