@@ -5,9 +5,9 @@ import type { ErrorCode, IREntity, IRMethod } from '../contracts/ir';
 type Finder = (lock: DomainLock, id: string) => object | undefined;
 
 const usedBy = (lock: DomainLock, methodId: string): string[] =>
-  lock.ir.useCases
-    .filter((u) => u.uses.includes(methodId))
-    .map((u) => u.id)
+  [...lock.ir.useCases, ...lock.ir.entities.flatMap((e) => e.methods)]
+    .filter((x) => x.uses?.includes(methodId))
+    .map((x) => x.id)
     .sort();
 
 const findMethod = (

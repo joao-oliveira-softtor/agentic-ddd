@@ -39,6 +39,8 @@ export interface NeutralMethod {
   readonly inputs: readonly NeutralField[];
   readonly returns: string;
   readonly emits: readonly string[];
+  /** The operations it calls; absent when there are none. */
+  readonly uses?: readonly string[];
   readonly transition: {
     readonly from: readonly string[];
     readonly to: string;
@@ -223,6 +225,7 @@ function neutralMethod(
     inputs: fields(m.params),
     returns: neutralType(m.returns),
     emits: orEmpty(m.emits),
+    ...(m.uses?.length && { uses: m.uses.map(stripKind) }),
     transition: m.transition ?? null,
     invariants: registerInvariants(into, owner, m.name, m.invariants),
   };
@@ -391,6 +394,7 @@ function methodLines(m: NeutralMethod): string[] {
           `State change: from ${m.transition.from.map(echo).join(' or ')} to ${echo(m.transition.to)}`,
         ]
       : []),
+    ...(m.uses ? [`Calls operations: ${m.uses.map(echo).join(', ')}`] : []),
     ...(m.emits.length
       ? [`Announces events: ${m.emits.map(echo).join(', ')}`]
       : []),

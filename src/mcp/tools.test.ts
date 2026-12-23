@@ -58,6 +58,16 @@ describe('element', () => {
     });
   });
 
+  test('usedBy names the methods that use a method, next to the use-cases', () => {
+    const using = structuredClone(lock) as any;
+    using.ir.entities[0].methods.find(
+      (m: { name: string }) => m.name === 'confirm',
+    ).uses = ['method:Order.cancel'];
+    expect(element(using, 'method:Order.cancel')).toMatchObject({
+      value: { usedBy: ['method:Order.confirm', 'usecase:cancel_order'] },
+    });
+  });
+
   test('value object invariant is found and returns the owning VO', () => {
     const invariant = {
       id: 'invariant:Dinheiro/nao-negativo',

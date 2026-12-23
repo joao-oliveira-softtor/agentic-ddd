@@ -484,6 +484,17 @@ describe('the neutral briefs', () => {
     expect(order).not.toContain('order-close-open');
   });
 
+  test('a method says the operations it calls, only when there are any', () => {
+    const calling = twinDelta();
+    calling.entities
+      .at(-1)!
+      .methods.find((m) => m.name === 'cancel')!.uses = ['method:Order.close'];
+    expect(briefOf(calling, 'method:Order.cancel')).toContain(
+      'Calls operations: Order.close',
+    );
+    expect(briefOf(calling, 'method:Order.close')).not.toContain('Calls');
+  });
+
   test('a use-case brief is the one asked for, new or extending', () => {
     const order = briefOf(delta, 'usecase:close_order');
     expect(order).toContain(
