@@ -1,6 +1,6 @@
 # Does our framework help, and what can proofs add? A plan written before the data
 
-**Draft of 2026-12-23. The experiment has not run. Section 5 is empty on purpose.** The owner of the repository has not approved this plan yet: numbers marked **(proposed)** may still change.
+**Draft of 2026-12-23. The experiment has not run. The results in section 5 are empty on purpose.** The owner of the repository has not approved this plan yet: numbers marked **(proposed)** may still change.
 
 Part of [#359](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/359). Written at commit `580c150`. There is a [summary in Portuguese](#resumo-em-português) at the end.
 
@@ -36,7 +36,7 @@ This text has the shape of a *registered report*: question, hypotheses and metho
 | **Signed** | approved by the owner, in writing, before the campaign. After that nothing changes |
 | **Verdict formula** | how scores and costs become a printed sentence, such as "helps" |
 | **Current formula** | the one in the repository's code today. It has known mistakes |
-| **Proposed formula** | its replacement, described in section 3. It exists only as two sketches, `r06/rule.ts` and `r06/joined.py` |
+| **Proposed formula** | its replacement, described in section 3. At this commit it exists only as two sketches, `r06/rule.ts` and `r06/joined.py`. Open drafts are building it (section 5.5) |
 | **"Worth it"** | the sentence that the current formula prints when the framework seems a better deal than Sonnet alone |
 | **R01 to R06, ADR-0017** | our research notes, in this folder, and the proposed decision that came from them |
 | **Sonnet, Haiku** | two AI models of the same company. Sonnet is the expensive one |
@@ -66,7 +66,7 @@ The 10 points are a choice, not a calculation: 5 rules in 50.
 | *No gain of 10*: P clearly beats F once it gets 10 bonus points in every run. That would be rare if F really gained 10 points in every run | contradicts it. A smaller gain stays possible |
 | *Small gain*: F did clearly better, by less than 10 points | contradicts the size, not the direction |
 | *Inconclusive* | decides nothing. It is not reported as support |
-| *Helps*: F did clearly better, and the average we saw is at least 10 points higher | supports it, on these two projects. It does not show that the real gain is 10 |
+| *Helps*: F did clearly better, and the average we saw is at least 10 points higher | supports it, on these two projects. It does not show that the real gain is 10, and it can be wrong (threat 6) |
 
 Section 3 says how "clearly" is decided. Two weaknesses, from simulated campaigns ([R06](r06-adversarial-review.md#its-rates)) with a swing of 12 points:
 
@@ -120,7 +120,7 @@ We already had evidence when we wrote this one down. So today it is a descriptio
 
 **Why the tests missed the false sentences.** The program that prints the verdict had 28 tests. A reviewer also compared it with 36,000 random campaigns, and found no wrong outcome for complete input ([#368](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/368)). All of that asked: "does the code do what the design says?" It did. The design was wrong. A test against a wrong text passes.
 
-**How H3 can fail from now on (proposed).** The verdict formula will be rebuilt in [#381](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/381) to [#385](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/385). Reading and tests go first, then listing, then the solver. That order is hard on H3 on purpose. Each new mistake is written down with what found it, before it is fixed.
+**How H3 can fail from now on (proposed).** The verdict formula is being rebuilt in [#381](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/381) to [#385](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/385). Reading and tests go first, then listing, then the solver. That order is hard on H3 on purpose. Each new mistake is written down with what found it, before it is fixed.
 
 - The solver runs on the final formula, with a list of sentences written before. If it does not run, H3 was not tested.
 - If it is the first to find a mistake, that supports H3.
@@ -229,8 +229,8 @@ The price is what the companies' price list would charge for the same use. A per
 | --- | --- |
 | What "finished" means; whether the pilot also runs S; the 4 of 5; whether F may finish one system fewer; the draw; whether a sentence about size may contradict the average; who approves the table of the formula | [ADR-0017](../../adr/ADR-0017.md), Q1 to Q7 |
 | 10 points, 80%, 85%, time limits, budgets | design, "(proposed)" |
-| The program that applies the proposed formula. **The one in the repository today applies the current formula, with mistakes 1 to 7 of appendix A** | [#381](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/381) to [#385](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/385) |
-| The program that conducts the campaign | draft [#402](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/402) |
+| The program that applies the proposed formula. **The one in the repository today applies the current formula, with mistakes 1 to 7 of appendix A** | drafts [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405), [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407), [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) and [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409), and [#385](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/385) |
+| The programs that conduct the campaign and prepare its reading | drafts [#402](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/402) and [#404](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/404) |
 
 The signed values will be in a separate document, the pre-registration ([#388](https://github.com/joao-oliveira-softtor/agentic-ddd/issues/388)). Where this paper and that text disagree, that text wins.
 
@@ -271,7 +271,7 @@ These campaigns also showed faults of the framework, by reading what the models 
 
 ## 5. Results
 
-**EMPTY. No run of the pilot or of the campaign exists.** The tables and texts below were written before any of those runs.
+**EMPTY. No run of the pilot or of the campaign exists.** The tables and texts below were written before any of those runs. Only 5.5 has entries, because it is about the formula and not about the framework.
 
 ### 5.1 Pilot
 
@@ -315,9 +315,19 @@ The count of broken rules is a minimum. If the change request alters part of a r
 
 ### 5.5 H3: new mistakes found while rebuilding the formula
 
-| Mistake | First found by | Date |
+The new formula is in open drafts: [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405), [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407), [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) and [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409). These are five of the wrong or misleading sentences that they record, all from 22 December 2026 (UTC). The reviews found smaller ones too.
+
+| Mistake in the new formula or its words | Record | First found by |
 | --- | --- | --- |
-| none recorded yet | | |
+| "Not enough evidence", alone, next to 50 duels won out of 50 | [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405) | not recorded |
+| "No difference shown" next to an average gain of 12 points | [#405](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/405) | not recorded |
+| "450 of 900 rules broke" as a fact, where the judge saw 500 of 1,000 | [#407](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/407) | a review; how is not recorded |
+| A count of 48 exchanges, without saying that a tie is worth half. Counting only the duels won, it is 112 | [#408](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/408) | a review that counted again (commit `dd9d6a8`) |
+| "Cheaper" when a whole project of F has cost zero, that is, not measured | [#409](https://github.com/joao-oliveira-softtor/agentic-ddd/pull/409) | a review; how is not recorded |
+
+**This does not decide H3 yet.** #405 says that no solver was used, and the other three mention none. So far, H3 has gained no support.
+
+**The protocol of section 1 has not been followed yet.** The two mistakes of #405 were recorded before it was published. The other three are in drafts opened after it, but they were written down only once corrected, and mostly without how they were found.
 
 ### 5.6 The texts, one for each ending (proposed)
 
@@ -361,7 +371,7 @@ If H1 is contradicted in any of the three ways, that is the first sentence of th
 6. **An unreliable framework can look like a good one.** If F is often good and sometimes a disaster, with the same average as P, *helps* came out wrongly in 15.3% of simulated campaigns, in the worst shape we tried. It can be higher. Five runs cannot show this.
 7. **Lost runs can help F.** A run lost to an outside failure is repeated, and F has more sessions that can fail. In a simulation where that saved bad runs of F more often, *helps* was wrong in 7.5% of campaigns, not 3.8% (R04). The money spent on a lost run is not in the total either.
 8. **Failing early can look cheap.** A run of F that dies at once costs little, and lowers the total. R06 has a case where two dead runs turn *no claim* into *cheaper*.
-9. **Some steps help only F.** A finished task of F that later work broke runs again by itself, and one of P does not. This is a choice of our script. The [list of what stays different](../../superpowers/validation/2026-12-22-value-measurement/PROMPTS.md#differences-that-stay) has others, in both directions.
+9. **Some steps help only F.** A finished task of F that later work broke runs again by itself. At this commit, one of P does not. That was a choice of our script. We plan to repeat the checks of P too, but no pull request does it yet. The [list of what stays different](../../superpowers/validation/2026-12-22-value-measurement/PROMPTS.md#differences-that-stay) has other differences, in both directions.
 10. **Whoever wrote part of the texts knew the hypothesis.** The coordinator wrote some sentences that the teams receive, and answered the reader's list of advantages.
 11. **Sonnet may write more of the code in F than in P.** Then part of a gain would come from Sonnet. We publish both shares, and a warning if they differ by more than 15 points (proposed).
 12. **We do not fix the framework first, but our script helps it.** For example, it sends F the acceptance criteria that the framework leaves out of its own package. It also asks Sonnet, in F and in P, to list what must be redone, and that hides mistake 11. The other known faults stay, and they count against F.
