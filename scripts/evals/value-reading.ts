@@ -428,11 +428,6 @@ function averagesOf(own: readonly Run[], arm: Arm) {
   if (!isWhole(own))
     return { sonnetShare: null, costPerRunUsd: null, msPerRun: null };
   const sessions = own.flatMap((r) => r.record.sessions);
-  const spent = (list: typeof sessions) => ({
-    costUsd: sum(list.map((s) => billionths(s.costUsd))) / 1e9 / own.length,
-    ms: sum(list.map((s) => s.durationMs)) / own.length,
-  });
-  const all = spent(sessions);
   const costIn = (project: string) =>
     sum(
       of(own, arm, project).flatMap((r) =>
@@ -441,9 +436,16 @@ function averagesOf(own: readonly Run[], arm: Arm) {
     );
   // A project that cost nothing was not measured, and an average with it would be too low.
   const measured = own.every((r) => costIn(r.record.project) > 0);
+  const spent = (list: typeof sessions) => ({
+    costUsd: measured
+      ? sum(list.map((s) => billionths(s.costUsd))) / 1e9 / own.length
+      : null,
+    ms: sum(list.map((s) => s.durationMs)) / own.length,
+  });
+  const all = spent(sessions);
   return {
     sonnetShare: mean(sharesOf(own, arm)),
-    costPerRunUsd: measured ? all.costUsd : null,
+    costPerRunUsd: all.costUsd,
     msPerRun: all.ms,
     /** Per run, by step and model. */
     sessions: Object.fromEntries(

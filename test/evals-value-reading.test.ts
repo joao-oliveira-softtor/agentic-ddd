@@ -343,6 +343,9 @@ test('a project that cost nothing was not measured', () => {
   const inAlpha = readValue(priced({ F: [0, 0.35], S: [0.5, 0.5] })).official;
   expect(inAlpha.money.detail).toBe('cost-in-part');
   expect(inAlpha.teams.F.costPerRunUsd).toBeNull();
+  const byStep = Object.values(inAlpha.teams.F.sessions!);
+  expect(byStep.map((s) => s.costUsd)).toEqual(byStep.map(() => null));
+  expect(byStep.length).toBeGreaterThan(0);
   expect(inAlpha.teams.S.costPerRunUsd).toBe(1);
   // S may have cost more than what was seen: no saving is not shown.
   const ofS = readValue(priced({ F: [0.35, 0.35], S: [0.5, 0] })).official
