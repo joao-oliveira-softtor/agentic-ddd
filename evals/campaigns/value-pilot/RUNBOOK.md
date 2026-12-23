@@ -6,7 +6,7 @@ Until the end you see only the status and the cost of each run. Do not open the 
 
 ## 1. What must exist first
 
-1. The owner's decision, in `campaign.json` since 2026-12-23: up to US$ 60, with Sonnet alone in the pilot, and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's skill and agents, and of the skills it generates for the modules of the project, in view (see the check after the practice).
+1. The owner's decision, in `campaign.json` since 2026-12-23: up to US$ 60, with Sonnet alone in the pilot (`budgetUsd` is 57.90, because a first practice that was thrown away spent US$ 2.02), and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's skill and agents, and of the skills it generates for the modules of the project, in view (see the check after the practice).
 2. The prompts on `main` with the fingerprint of `promptsSha256`. If they changed, the first command refuses, and the pull request that changed them has to update it.
 3. CLI 2.1.354 in a file of its own, with the fingerprint of `campaign.json`. The one on the machine updates itself and deletes the old versions, so look for a copy that was kept, before anything else.
 4. A new token of the subscription.
@@ -63,7 +63,7 @@ The budget is checked before each session, not inside it, so the total can pass 
 bun run evals:value practice --campaign "$CAMPAIGN"
 ```
 
-It shows, from the raw output of the CLI, what each session on the public sample started with, and no score. `conduct` does not go on until you run it. `compile` writes a `CLAUDE.md` and an `AGENTS.md` in the project of F, and the prompts say that no file is loaded by itself. Go on only if:
+It shows, from the raw output of the CLI, what each session on the public sample started with, and no score. `conduct` does not go on until you run it. `compile` writes a `CLAUDE.md` and an `AGENTS.md` in the project of F, and the prompts say that no file is loaded by itself: every session starts with `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, since the first practice showed that they were loaded. Go on only if:
 
 1. the number of tokens in bold is far from "the two files" of the row of F that prepares the change. If it is near, or higher, they are being loaded. A "?" there is a doubt;
 2. the last column has, for F, only `agentic-ddd`, names that begin with `agentic-ddd-`, and, in any session after the first, names that end with `-dev`. They are the skill and the agents that the framework installs or generates, and the owner accepted them. `none` is right too. The `-dev` names add a little to the number of item 1.

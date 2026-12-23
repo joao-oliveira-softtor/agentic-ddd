@@ -272,7 +272,12 @@ export const cliAdapter = (executable: string, token: string) =>
       authentication: 'oauth-token',
       parameters: {},
     },
-    { executable, credentials: { CLAUDE_CODE_OAUTH_TOKEN: token } },
+    {
+      executable,
+      credentials: { CLAUDE_CODE_OAUTH_TOKEN: token },
+      // `compile` writes a CLAUDE.md for F; no team starts with a file that its prompt does not name.
+      env: { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1' },
+    },
   );
 /** The token of the file, which must be away from what is kept or shown to a model. */
 export const tokenOf = (

@@ -9,7 +9,6 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createClaudeAdapter } from '../scripts/evals/adapters/claude';
 import { createScriptedAdapter } from '../scripts/evals/adapters/scripted';
 import {
   available,
@@ -25,6 +24,7 @@ import {
   settle,
   writableIn,
 } from '../scripts/evals/value-files';
+import { cliAdapter } from '../scripts/evals/value-bench';
 import { inForce, judgeSystem, parseRules } from '../scripts/evals/value-judge';
 import { PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
@@ -594,7 +594,7 @@ describe.skipIf(!sandboxed)('a run', () => {
     CLI_TEST_TIMEOUT_MS,
   );
   test(
-    'with the adapter of the campaign: a long output, and a home that nobody can remove',
+    'with the adapter of the campaign: no file of instructions, a long output, and a home that nobody can remove',
     async () => {
       const executable = join(await temp('cli'), 'claude');
       const end = JSON.stringify({
@@ -615,20 +615,15 @@ describe.skipIf(!sandboxed)('a run', () => {
         executable,
         `#!/bin/sh
 if [ "$1" = '--version' ]; then echo 1; exit 0; fi
+[ "$CLAUDE_CODE_DISABLE_CLAUDE_MDS" = 1 ] || exit 9
 mkdir "$HOME/kept"; echo 1 > "$HOME/kept/a"; chmod 0555 "$HOME/kept"
-echo '{"type":"system","subtype":"init","session_id":"s","model":"${HAIKU}"}'
+echo '{"type":"system","subtype":"init","session_id":"s","apiKeySource":"none","model":"${HAIKU}"}'
 printf '{"type":"user","text":"'; head -c 9000000 /dev/zero | tr '\\0' x; echo '"}'
 echo '${end}'
 `,
         { mode: 0o700 },
       );
-      const adapter = createClaudeAdapter(
-        { id: 'h', adapter: 'claude-cli', model: HAIKU, parameters: {} },
-        {
-          executable,
-          credentials: { ANTHROPIC_API_KEY: 'offline-key-of-a-test' },
-        },
-      );
+      const adapter = cliAdapter(executable, 'offline-token-of-a-test');
       const played = await run([], { arm: 'H', adapter });
       expect(recordOf(played).sessions).toMatchObject(
         Array(4).fill({ model: 'haiku', cutByTime: false }),
