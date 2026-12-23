@@ -76,7 +76,7 @@ export function elementsOf(ir: IR): Map<string, DomainElement> {
           description: m.description,
           transition: m.transition,
           emits: m.emits,
-          ...(m.uses?.length ? { uses: m.uses } : {}),
+          uses: m.uses, // undefined when absent: not part of the hash
         },
       });
     }

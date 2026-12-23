@@ -12,6 +12,7 @@ import {
   type IR,
   type IRInvariant,
   type IRMethod,
+  type IRUseCase,
 } from './ir';
 
 export const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -54,6 +55,65 @@ function abstractMethods(
         ),
     ),
   };
+}
+
+type Methods = ReadonlyMap<string, IRMethod>;
+
+/** Methods that use each other in a cycle. Between methods first, whose members say more; then between items, where an entity carries its static methods. */
+function usesCycle(ir: IR, methodsById: Methods): CompileError[] {
+  const direct = cycleOf(
+    new Map([...methodsById].map(([id, m]) => [id, m.uses ?? []] as const)),
+  );
+  const cycle =
+    direct ?? cycleOf(new Map(workItems(ir).map((i) => [i.id, i.dependsOn])));
+  if (!cycle) return [];
+  const id = cycle[0]!;
+  const declared = methodsById.get(id) ?? ir.entities.find((e) => e.id === id);
+  return [
+    {
+      code: 'validate.method-uses-cycle',
+      message: `uses cycle between ${direct ? 'methods' : 'items'}: ${cycle.join(' -> ')}`,
+      source: declared!.source,
+    },
+  ];
+}
+
+/** The methods a use-case calls exist, and its `emits` is exactly the events they cause. */
+function checkCalls(
+  useCase: IRUseCase,
+  methodsById: Methods,
+  err: (code: ErrorCode, message: string, source: string) => void,
+): void {
+  for (const use of useCase.uses.filter((id) => !methodsById.has(id)))
+    err(
+      'validate.uses-unknown',
+      `${useCase.id}: uses cites ${use}, which does not exist`,
+      useCase.source,
+    );
+  // A method causes the events of the ones it uses too.
+  const called = closureOf(
+    useCase.uses,
+    (id) => methodsById.get(id)?.uses ?? [],
+  );
+  const reachable = new Set<string>();
+  for (const { id, emits } of [...called].flatMap(
+    (use) => methodsById.get(use) ?? [],
+  ))
+    for (const emitted of emits) {
+      reachable.add(emitted);
+      if (!useCase.emits.includes(emitted))
+        err(
+          'validate.emit-undeclared',
+          `${useCase.id}: ${id} emits ${emitted}, which is missing from emits (the runtime would refuse to publish it)`,
+          useCase.source,
+        );
+    }
+  for (const emitted of useCase.emits.filter((e) => !reachable.has(e)))
+    err(
+      'validate.emit-unreachable',
+      `${useCase.id}: emits ${emitted}, but no method in uses emits that event`,
+      useCase.source,
+    );
 }
 
 export function validate(
@@ -229,25 +289,8 @@ export function validate(
     if (!state.has(entity.id)) visit(entity.id);
   }
 
-  // Between methods first, whose members say more; then between items, where an entity carries its static methods.
-  if (!errors.some((e) => e.code === 'validate.contains-cycle')) {
-    const usesOf = [...methodsById].map(
-      ([id, m]) => [id, m.uses ?? []] as const,
-    );
-    const direct = cycleOf(new Map(usesOf));
-    const cycle =
-      direct ??
-      cycleOf(new Map(workItems(ir).map((i) => [i.id, i.dependsOn])));
-    if (cycle) {
-      const id = cycle[0]!;
-      err(
-        'validate.method-uses-cycle',
-        `uses cycle between ${direct ? 'methods' : 'items'}: ${cycle.join(' -> ')}`,
-        (methodsById.get(id) ?? ir.entities.find((e) => e.id === id))?.source ??
-          null,
-      );
-    }
-  }
+  if (!errors.some((e) => e.code === 'validate.contains-cycle'))
+    errors.push(...usesCycle(ir, methodsById));
 
   const entityNames = new Set(ir.entities.map((e) => e.name));
   for (const vo of ir.valueObjects ?? []) {
@@ -415,42 +458,7 @@ export function validate(
     required(useCase.description, `${useCase.id}: description`, useCase.source);
     required(useCase.whenToUse, `${useCase.id}: whenToUse`, useCase.source);
     for (const invariant of useCase.invariants ?? []) checkInvariant(invariant);
-    const reachable = new Set<string>();
-    const declared = new Set(useCase.emits);
-    // A method causes the events of the ones it uses too.
-    const called = closureOf(
-      useCase.uses,
-      (id) => methodsById.get(id)?.uses ?? [],
-    );
-    for (const use of called) {
-      const method = methodsById.get(use);
-      if (!method) {
-        // One that only a method cites is reported on the method.
-        if (useCase.uses.includes(use))
-          err(
-            'validate.uses-unknown',
-            `${useCase.id}: uses cites ${use}, which does not exist`,
-            useCase.source,
-          );
-      } else
-        for (const emitted of method.emits) {
-          reachable.add(emitted);
-          if (!declared.has(emitted))
-            err(
-              'validate.emit-undeclared',
-              `${useCase.id}: ${method.id} emits ${emitted}, which is missing from emits (the runtime would refuse to publish it)`,
-              useCase.source,
-            );
-        }
-    }
-    for (const emitted of useCase.emits) {
-      if (!reachable.has(emitted))
-        err(
-          'validate.emit-unreachable',
-          `${useCase.id}: emits ${emitted}, but no method in uses emits that event`,
-          useCase.source,
-        );
-    }
+    checkCalls(useCase, methodsById, err);
   }
 
   for (const operator of ir.operators) {
