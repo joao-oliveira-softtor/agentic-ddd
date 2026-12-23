@@ -266,15 +266,24 @@ const paramsRule: MethodRule = (have, want) => {
   };
 };
 
-/** `Cart` of `Promise<Cart>`: the text does not say what is asynchronous. */
 const promised = (t: ts.TypeNode | undefined): ts.TypeNode | undefined =>
   t && ts.isTypeReferenceNode(t) && t.typeName.getText() === 'Promise'
     ? t.typeArguments?.[0]
     : undefined;
 
+/** `Cart` of `Promise<Cart | null>`: the text has no word for what is asynchronous or may be missing, so both are the code's. */
+function returned(t: ts.TypeNode | undefined): ts.TypeNode | undefined {
+  const type = promised(t) ?? t;
+  if (!type || !ts.isUnionTypeNode(type)) return type;
+  const present = type.types.filter(
+    (x) => !['null', 'undefined'].includes(x.getText()),
+  );
+  return present.length === 1 ? present[0] : type;
+}
+
 const returnRule: MethodRule = (have, want) => {
-  const mine = promised(have.type) ?? have.type;
-  const wanted = typeText(promised(want.type) ?? want.type);
+  const mine = returned(have.type);
+  const wanted = typeText(returned(want.type));
   // nothing written, and the text says nothing either
   if (mine ? sameCode(typeText(mine), wanted) : wanted === 'void')
     return undefined;

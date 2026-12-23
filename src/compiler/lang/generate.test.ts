@@ -651,21 +651,27 @@ describe('generateModule over code, regions', () => {
     test.each([
       ['find(id: string): Cart;', 'find(id: string): Money;'],
       ['find(id: string);', 'find(id: string): Promise<Money>;'],
+      [
+        'find(id: string): Promise<Cart | null>;',
+        'find(id: string): Promise<Money | null>;',
+      ],
     ])('a port with %s', (hand, want) => {
       const files = withFile(code, CARTS, (c) =>
         c.replace('find(id: string): Promise<Cart>;', hand),
       );
       const next = text(': Cart', ': number', ': Money');
+      if (hand.includes('Cart'))
+        expect(driftOf(code, text(': Cart', ': number'), files)).toEqual([]);
       expect(contentOf(over(code, next, files), CARTS)).toContain(want);
     });
 
     test('a type the text cannot say is named in the hint', () => {
       const files = withFile(code, CARTS, (c) =>
-        c.replace('Promise<Cart>', 'Promise<Cart | null>'),
+        c.replace('Promise<Cart>', 'Promise<Cart | Line>'),
       );
       const r = over(code, text(': Cart', ': number'), files);
       expect(r.hints).toEqual([
-        'hint: port:Carts.find return changed; gone from the code: Cart | null',
+        'hint: port:Carts.find return changed; gone from the code: Cart | Line',
       ]);
     });
   });
