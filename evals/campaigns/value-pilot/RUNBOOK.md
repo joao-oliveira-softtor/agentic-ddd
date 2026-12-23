@@ -6,7 +6,7 @@ Until the end you see only the status and the cost of each run. Do not open the 
 
 ## 1. What must exist first
 
-1. The owner's decision, written in `campaign.json` through a pull request: `"authorization": { "by": "...", "date": "2026-..-..", "budgetUsd": 60 }`, and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's own skill and agents in view (see the check after the practice).
+1. The owner's decision, written in `campaign.json` through a pull request: `"authorization": { "by": "...", "date": "2026-..-..", "budgetUsd": 60 }`, and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's skill and agents, and of the skills it generates for the modules of the project, in view (see the check after the practice).
 2. The prompts on `main` with the fingerprint of `promptsSha256`. If they changed, the first command refuses, and the pull request that changed them has to update it.
 3. CLI 2.1.354 in a file of its own, with the fingerprint of `campaign.json`. The one on the machine updates itself and deletes the old versions, so look for a copy that was kept, before anything else.
 4. A new token of the subscription.
@@ -43,7 +43,7 @@ bun run evals:value conduct --campaign "$CAMPAIGN"
 bun run evals:value status --campaign "$CAMPAIGN"   # from another terminal, at any time
 ```
 
-`conduct` plays one run after another. It ends with 0 when every run is done, and with 3 when it stopped and says why:
+`conduct` plays one run after another. It ends with 0 when every run is done, and with 3 when it stopped and says why (`bun run` then prints an error with that code, which is normal):
 
 | It says                                       | What to do                                                                                 |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------ |
@@ -66,7 +66,7 @@ bun run evals:value practice --campaign "$CAMPAIGN"
 It shows, from the raw output of the CLI, what each session on the public sample started with, and no score. `conduct` does not go on until you run it. `compile` writes a `CLAUDE.md` and an `AGENTS.md` in the project of F, and the prompts say that no file is loaded by itself. Go on only if:
 
 1. the number of tokens in bold is far from "the two files" of the row of F that prepares the change. If it is near, or higher, they are being loaded. A "?" there is a doubt;
-2. the last column has, for F, only `agentic-ddd`, names that begin with `agentic-ddd-`, and in the change names that end with `-dev`. They are the skill and the agents that the framework installs or generates, and the owner accepted them. `none` is right too. The `-dev` names add a little to the number of item 1.
+2. the last column has, for F, only `agentic-ddd`, names that begin with `agentic-ddd-`, and, in any session after the first, names that end with `-dev`. They are the skill and the agents that the framework installs or generates, and the owner accepted them. `none` is right too. The `-dev` names add a little to the number of item 1.
 
 If one of them fails, or you are in doubt, stop and tell the owner: F would start with more than what was accepted.
 
