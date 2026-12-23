@@ -679,6 +679,22 @@ export default defineConfig({ modules: [{ name: 'shop', path: 'shop', text: 'sho
     }
   });
 
+  test('a value field and a method parameter that differ from the text fail by name, though no hash moves', async () => {
+    await edit('shop/shop.agentic', (s) =>
+      s.replace('open(id: string)', 'open(id: string, owner: string)'),
+    );
+    await edit('shop/domain/money.ts', (s) =>
+      s.replace('readonly note?: string', 'readonly remark?: string'),
+    );
+    const r = check();
+    expect(r.code).toBe(1);
+    expect(r.text).toContain('[lang.drift]');
+    expect(r.text).toContain('modified valueobject:Money fields\n');
+    expect(r.text).toContain('modified method:Cart.open parameters\n');
+    expect(r.text).not.toContain('Cart.close');
+    expect(r.text).toContain('run `bun run agentic generate`');
+  });
+
   // Same line numbers: the lock records them, so a shifted line is a lock drift, not a lang one.
   test('a method body, formatting and a new import are not drift', async () => {
     await edit(

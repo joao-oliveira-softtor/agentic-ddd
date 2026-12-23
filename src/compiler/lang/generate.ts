@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { posix, resolve } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { join, posix, resolve } from 'node:path';
 import { DEFAULT_LIMITS } from '@agentic-ddd/decorators';
 import ts from 'typescript';
 import { AgenticError } from '../../contracts/codes';
@@ -64,6 +64,22 @@ export async function loadModuleText(
       `${file}: the text declares module "${checked.ir.modules[0]?.name}" but agentic.config.ts names it "${module.name}"`,
     );
   return checked;
+}
+
+/** The .ts files of the module folder, by path relative to the root. */
+export async function moduleFiles(
+  root: string,
+  modulePath: string,
+): Promise<Map<string, string>> {
+  const names = await readdir(resolve(root, modulePath), {
+    recursive: true,
+  }).catch(() => []);
+  const files = new Map<string, string>();
+  for (const name of names.filter((n) => n.endsWith('.ts'))) {
+    const path = posix.join(modulePath, name.split('\\').join('/'));
+    files.set(path, await readFile(join(root, path), 'utf8').catch(() => ''));
+  }
+  return files;
 }
 
 const notExpressible = (what: string): AgenticError =>
@@ -173,7 +189,7 @@ function analyze(path: string, content: string): Rendered {
 
 // --- Comparing regions ---
 
-/** The tokens of a region: layout, quotes and trailing commas (what prettier changes) are not part of them. */
+/** The tokens of a region: layout, quotes, semicolons and trailing commas (what prettier changes) are not part of them. */
 function tokens(text: string): string[] {
   const scanner = ts.createScanner(
     ts.ScriptTarget.Latest,
@@ -192,7 +208,9 @@ function tokens(text: string): string[] {
         ? JSON.stringify(scanner.getTokenValue())
         : scanner.getTokenText(),
     );
-  return out.filter((t, i) => t !== ',' || !CLOSERS.has(out[i + 1] ?? ''));
+  return out.filter(
+    (t, i) => t !== ';' && (t !== ',' || !CLOSERS.has(out[i + 1] ?? '')),
+  );
 }
 const CLOSERS = new Set([')', '}', ']']);
 
@@ -773,9 +791,8 @@ const renameHints = (
     (pair) => `hint: to keep the body, run generate --rename ${pair}`,
   );
 
-// --- Parameters ---
+// --- What the IR does not carry: the fields of a value and the parameters of a method ---
 
-/** The IR has no parameters: they are compared as written, in the files. */
 function methodOf(content: string, id: string): ts.MethodDeclaration {
   const [cls, name] = id.split('.') as [string, string];
   const file = ts.createSourceFile(
@@ -804,65 +821,136 @@ const identifiersOf = (
   return out;
 };
 
-const paramNames = (m: ts.MethodDeclaration): string[] =>
-  m.parameters.map((p) => p.name.getText());
+const paramNames = (
+  params: readonly ts.ParameterDeclaration[],
+): string[] => params.map((p) => p.name.getText());
 
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
-/**
- * Makes the parameter list of each method follow the text. The list alone is replaced, unless the
- * body uses a parameter the text drops: then the method is left alone and a hint says so.
- */
-function followParams(ctx: Context, text: IR): string[] {
-  return text.entities
-    .flatMap((e) => e.methods)
-    .flatMap((m) => {
-      const file = (ctx.sources.get(m.id) ?? '').split(':')[0]!;
-      const content = ctx.out.get(file);
-      if (content === undefined) return [];
-      const name = nameOf(m.id);
-      const [cls, method] = name.split('.') as [string, string];
-      const key = `method:${cls}.${method}:params` as const;
-      const r = renderedOf(ctx, cls);
-      const want = r.regions.get(key);
-      const have = regionsOf(content, file).get(key);
-      // in parentheses, so a trailing comma is not part of the tokens
-      if (!want || !have || sameCode(`(${have.text})`, `(${want.text})`))
-        return [];
-      const mine = methodOf(content, name);
-      const kept = paramNames(methodOf(r.content, name));
-      const used = paramNames(mine).filter(
-        (n) => !kept.includes(n) && identifiersOf(mine.body ?? mine).has(n),
-      );
-      if (used.length === 0) {
-        const imports = importsFor(ctx, r, file, [want.text]);
-        apply(ctx, file, {
-          imports,
-          target: null,
-          replace: [{ key, text: want.text }],
-        });
-        return [];
-      }
-      return [
-        `hint: ${m.id} parameters differ from the text; code (${flat(have.text)}) text (${flat(want.text)}); the body uses ${used.join(', ')}, edit it by hand`,
-      ];
-    });
+/** A region the text writes whole and the IR has no place for. */
+interface Untracked {
+  /** What `compile` and the hints call it: the element, and which part of it. */
+  readonly label: string;
+  readonly cls: string;
+  /** The method, when the region is its parameter list. */
+  readonly method?: string;
+  readonly key: RegionKey;
+}
+
+const untrackedOf = (text: IR): Untracked[] => {
+  const params = (id: string, cls: string, method: string): Untracked => ({
+    label: `${id} parameters`,
+    cls,
+    method,
+    key: `method:${cls}.${method}:params`,
+  });
+  return [
+    ...(text.valueObjects ?? []).map((v) => ({
+      label: `${v.id} fields`,
+      cls: v.name,
+      key: `interface:${v.name}Props` as const,
+    })),
+    ...text.entities.flatMap((e) =>
+      e.methods.map((m) => params(m.id, e.name, m.name)),
+    ),
+    ...(text.ports ?? []).flatMap((p) =>
+      p.methods.map((m) => params(`${p.id}.${m.name}`, p.name, m.name)),
+    ),
+  ];
+};
+
+interface Behind extends Untracked {
+  readonly file: string;
+  /** Undefined: the file has no such region. */
+  readonly have: string | undefined;
+  readonly want: string;
+}
+
+// in parentheses, so the trailing comma of a parameter list is not part of the tokens
+const sameRegion = (a: string, b: string): boolean =>
+  sameCode(`(${a})`, `(${b})`);
+
+/** The untracked regions of the code that do not say what the text says. */
+function behindOf(ctx: Context, text: IR): Behind[] {
+  return untrackedOf(text).flatMap((u) => {
+    const file = ctx.where.get(u.cls) ?? '';
+    const content = ctx.out.get(file);
+    if (content === undefined) return [];
+    const have = regionsOf(content, file).get(u.key)?.text;
+    const want = renderedOf(ctx, u.cls).regions.get(u.key)!.text;
+    // a method the file no longer declares has no list to follow the text
+    if (have === undefined ? u.method : sameRegion(have, want)) return [];
+    return [{ ...u, file, have, want }];
+  });
+}
+
+/** The parameters the text drops and the body of the method still uses. */
+function orphansOf(ctx: Context, b: Behind): string[] {
+  if (b.method === undefined) return [];
+  const name = `${b.cls}.${b.method}`;
+  const { parameters, body } = methodOf(ctx.out.get(b.file)!, name);
+  if (!body) return [];
+  const kept = paramNames(methodOf(renderedOf(ctx, b.cls).content, name).parameters);
+  const used = identifiersOf(body);
+  return paramNames(parameters).filter((n) => !kept.includes(n) && used.has(n));
 }
 
 /**
- * The files to write so the code of a text module matches its text: new items added, the generated
- * regions of changed items replaced, hand-written bodies kept. Pure: the command does the writing.
+ * Makes the untracked regions follow the text. A body is never touched: when it uses a parameter the
+ * text drops, a hint says what is left to fix in it.
  */
-export function generateModule(input: {
+function followText(ctx: Context, text: IR): string[] {
+  return behindOf(ctx, text).flatMap((b) => {
+    const orphans = orphansOf(ctx, b);
+    apply(ctx, b.file, {
+      imports: importsFor(ctx, renderedOf(ctx, b.cls), b.file, [b.want]),
+      target: null,
+      replace: [{ key: b.key, text: b.want }],
+    });
+    return orphans.length === 0
+      ? []
+      : [
+          `hint: ${b.label} changed from (${flat(b.have!)}) to (${flat(b.want)}); the body still uses ${orphans.join(', ')}, fix it`,
+        ];
+  });
+}
+
+interface ModuleInput {
   readonly module: ModuleConfig;
   readonly text: CheckOk;
   readonly codeIR: IR;
   /** Contents of the .ts files of the module folder, by path relative to the root. */
   readonly files: ReadonlyMap<string, string>;
-  readonly allowRemove: boolean;
   readonly conventions: ResolvedConventions;
-}): GenerateResult {
-  const { module, text, codeIR, files, conventions } = input;
+}
+
+function contextOf(input: ModuleInput): Context {
+  const { module, text, files, conventions } = input;
+  const sources = sourcesOf(input.codeIR);
+  return {
+    module,
+    files,
+    out: new Map(files),
+    rendered: renderText(text.delta, text.extras, { conventions }).map((f) =>
+      analyze(posix.join(module.path, f.path), f.content),
+    ),
+    sources,
+    where: placesOf(sources),
+  };
+}
+
+/** Which value fields and method parameters of the code differ from the text: the IR, and so `semanticDiff`, has neither. */
+export const untrackedDrift = (input: ModuleInput): string[] =>
+  behindOf(contextOf(input), input.text.ir).map((b) => b.label);
+
+/**
+ * The files to write so the code of a text module matches its text: new items added, the generated
+ * regions of changed items replaced, hand-written bodies kept. Pure: the command does the writing.
+ */
+export function generateModule(
+  input: ModuleInput & { readonly allowRemove: boolean },
+): GenerateResult {
+  const { module, text, codeIR, files } = input;
   const diff = semanticDiff(codeIR, text.ir).filter(
     (d) => d.module === module.name && !hasKind(d.id, 'adapter'),
   );
@@ -870,28 +958,16 @@ export function generateModule(input: {
   const gone = diff
     .filter((d) => d.kind === 'removed' && !isRule(d.id))
     .map((d) => d.id);
-  const out: Files = new Map(files);
-  const rendered = renderText(text.delta, text.extras, { conventions }).map(
-    (f) => analyze(posix.join(module.path, f.path), f.content),
-  );
-  const sources = sourcesOf(codeIR);
-  const ctx: Context = {
-    module,
-    files,
-    out,
-    rendered,
-    sources,
-    where: placesOf(sources),
-  };
+  const ctx = contextOf(input);
   const dropped = topRemoved(gone);
   const { added, modified } = changesOf(diff, text.ir, codeIR, new Set(gone));
   checkRemovable(ctx, dropped, codeIR, input.allowRemove, added);
   addAll(ctx, added);
   replaceAll(ctx, modified);
   const remove = removeAll(ctx, dropped);
-  const hints = [...renameHints(gone, added), ...followParams(ctx, text.ir)];
+  const hints = [...renameHints(gone, added), ...followText(ctx, text.ir)];
   return {
-    write: [...out]
+    write: [...ctx.out]
       .filter(([path, content]) => files.get(path) !== content)
       .map(([path, content]) => ({ path, content }))
       .sort((a, b) => (a.path < b.path ? -1 : 1)),

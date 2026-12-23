@@ -284,6 +284,9 @@ describe('generateModule over code', () => {
   });
 });
 
+/** What the schemas of a text say, which move with the fields of the values they use. */
+const pick = ({ events, useCases }: IR) => ({ events, useCases });
+
 describe('generateModule over code, regions', () => {
   const CART = 'shop/domain/cart.ts';
   const rule =
@@ -365,13 +368,49 @@ describe('generateModule over code, regions', () => {
       expect(over(next, text, new Map(files).set(CART, out)).write).toEqual([]);
     });
 
-    test('a parameter the body uses that the text drops leaves the file alone and says so', () => {
+    test('a parameter the body uses that the text renames: the list follows, the body stays, and a hint says what is left', () => {
       const text = SHOP_MONEY.replace('open(id: string)', 'open(key: string)');
-      const r = over(code, text, handFiles(code));
-      expect(r.write).toEqual([]);
+      const files = handFiles(code);
+      const r = over(code, text, files);
+      const out = contentOf(r, CART);
+      expect(out).toBe(
+        files.get(CART)!.replace('open(id: string)', 'open(key: string)'),
+      );
       expect(r.hints).toEqual([
-        'hint: method:Cart.open parameters differ from the text; code (id: string) text (key: string); the body uses id, edit it by hand',
+        'hint: method:Cart.open parameters changed from (id: string) to (key: string); the body still uses id, fix it',
       ]);
+      const again = over(code, text, new Map(files).set(CART, out));
+      expect(again).toMatchObject({ write: [], hints: [] });
+    });
+
+    test.each([
+      ['removed', '', ''],
+      ['retyped', 'id: Money', 'id: Money'],
+    ])('a parameter %s in the text', (_, params, want) => {
+      const text = SHOP_MONEY.replace('open(id: string)', `open(${params})`);
+      const r = over(code, text);
+      const out = contentOf(r, CART);
+      expect(out).toContain(`static open(${want}): Cart {`);
+      expect(out.includes("import { type Money } from './money';")).toBe(
+        params !== '',
+      );
+      expect(r.hints).toEqual([]);
+      expect(over(code, text, new Map(code.files).set(CART, out)).write).toEqual(
+        [],
+      );
+    });
+
+    test('the parameters of a port method follow the text', () => {
+      const withPort = (params: string) =>
+        `${SHOP_MONEY}\nport Carts of Cart "Guarda." {\n  find(${params}): Cart "Acha."\n}\n`;
+      const port = codeOfText(withPort('id: string'));
+      const r = over(port, withPort('key: string, price: Money'));
+      expect(r.write).toHaveLength(1);
+      expect(r.write[0]!.content).toContain(
+        'abstract find(key: string, price: Money): Promise<Cart>;',
+      );
+      expect(r.write[0]!.content).toContain("from './money';");
+      expect(r.hints).toEqual([]);
     });
 
     test('the same parameters formatted differently write nothing', () => {
@@ -432,6 +471,53 @@ describe('generateModule over code, regions', () => {
     const out = contentOf(over(code, text), 'shop/domain/money.ts');
     expect(out).toContain('readonly currency: string;');
     expect(out).toContain("description: 'Valor.'");
+  });
+
+  describe('the fields of a value follow the text when nothing else of it changed', () => {
+    const MONEY = 'shop/domain/money.ts';
+    const code = codeOfText(SHOP_MONEY);
+    const NOTE = '  note?: string\n';
+
+    test.each([
+      ['renamed', '  remark?: string\n', 'readonly remark?: string;'],
+      ['retyped', '  note?: Tag[]\n', 'readonly note?: Tag[];'],
+      ['made required', '  note: string\n', 'readonly note: string;'],
+      ['added', `${NOTE}  code: string\n`, 'readonly code: string;'],
+      ['removed', '', undefined],
+    ])('a field %s', (_, fields, line) => {
+      const tag = '\nvalue Tag "Etiqueta." {\n  name: string\n}\n';
+      const base = codeOfText(SHOP_MONEY + tag);
+      const text = SHOP_MONEY.replace(NOTE, fields) + tag;
+      // as when no schema uses the value: the IRs are equal
+      const same = { ...base, ir: { ...base.ir, ...pick(codeOfText(text).ir) } };
+      const hand = '\n\nexport const mine = 1;\n';
+      const files = withFile(base, MONEY, (c) => c + hand);
+      const r = over(same, text, files);
+      const out = contentOf(r, MONEY);
+      expect(r.changed).toEqual([]);
+      expect(r.write.map((w) => w.path)).toEqual([MONEY]);
+      expect(out.endsWith(hand)).toBe(true);
+      if (line) expect(out).toContain(line);
+      expect(out.includes('note?: string')).toBe(fields.includes(NOTE));
+      expect(out.includes("from './tag';")).toBe(fields.includes('Tag'));
+      expect(over(same, text, new Map(files).set(MONEY, out)).write).toEqual(
+        [],
+      );
+    });
+
+    test('the same fields without semicolons write nothing', () => {
+      const files = withFile(code, MONEY, (c) => c.replaceAll(';', ''));
+      expect(over(code, SHOP_MONEY, files).write).toEqual([]);
+    });
+
+    test('a value whose props interface is gone is refused by name', () => {
+      const files = withFile(code, MONEY, (c) =>
+        c.replace('export interface MoneyProps {', 'export type MoneyProps = {'),
+      );
+      expect(messageOf(() => over(code, SHOP_MONEY, files))).toBe(
+        `${MONEY} has no region interface:MoneyProps`,
+      );
+    });
   });
 
   test('a port and an operator get their decorators replaced', () => {
