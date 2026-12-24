@@ -7,7 +7,7 @@ Until the end you see only the status and the cost of each run. Do not open the 
 ## 1. What must exist first
 
 1. The owner's decision, in `campaign.json` since 2026-12-23: up to US$ 60, with Sonnet alone in the pilot (`budgetUsd` is 57.90, because a first practice that was thrown away spent US$ 2.02), and the acceptance of two things: the two security limits of section 6 of the design, and that the sessions of F may start with the names and descriptions of the framework's skill and agents, and of the skills it generates for the modules of the project, in view (see the check after the practice).
-2. The prompts on `main` with the fingerprint of `promptsSha256`. If they changed, the first command refuses, and the pull request that changed them has to update it.
+2. The prompts on `main` with the fingerprint of `promptsSha256`. If they changed, the first command refuses, and the pull request that changed them has to update it. The texts of F changed in #418 and ask for the `data` of an entity and the `uses` of a method, which the framework of `frameworkCommit` does not have: before the pilot opens, move it to a commit of `main` that has both (#415, #416).
 3. CLI 2.1.354 in a file of its own, with the fingerprint of `campaign.json`. The one on the machine updates itself and deletes the old versions, so look for a copy that was kept, before anything else.
 4. A new token of the subscription.
 5. `tmux`. Everything below runs inside it: if the terminal closes or the connection falls without it, the run that is going is lost and paid for.

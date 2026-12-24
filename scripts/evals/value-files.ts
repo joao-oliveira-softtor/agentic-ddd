@@ -9,6 +9,7 @@ import {
   readlink,
   rename,
   rm,
+  rmdir,
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -89,27 +90,35 @@ async function contentOf(path: string): Promise<string> {
     ? `link ${await readlink(path)}`
     : `file ${await readFile(path, 'latin1')}`;
 }
-/** Leaves what a session may not write as it was in `before`, the copy made when it started. */
+/** Leaves what a session may not write as it was in `before`, the copy made when it started. Returns the paths it undid. */
 export async function confine(
   root: string,
   before: string,
   mayWrite: MayWrite,
-) {
+): Promise<string[]> {
   const kept = (await listFiles(before)).filter((path) => !mayWrite(path));
   const found = (await listFiles(root)).filter((path) => !mayWrite(path));
-  for (const path of found)
-    if (!kept.includes(path)) await rm(join(root, path));
+  const undone = found.filter((path) => !kept.includes(path));
+  for (const path of undone) await rm(join(root, path));
   for (const path of kept)
     if (
       !found.includes(path) ||
       (await contentOf(join(root, path))) !==
         (await contentOf(join(before, path)))
     ) {
+      undone.push(path);
       await clear(root, path);
       await cp(join(before, path), join(root, path), {
         verbatimSymlinks: true,
       });
     }
+  // An empty folder is something too: one in `changes/` is a proposal without its file. The inner ones first.
+  const folders = (await walk(root)).filter((path) => path.endsWith('/'));
+  const there = await walk(before);
+  for (const folder of folders.reverse())
+    if (!there.includes(folder) && !mayWrite(`${folder}file`))
+      await rmdir(join(root, folder)).catch(() => {});
+  return undone;
 }
 
 /** Links are copied as they are: a relative one keeps its text, and none is followed. */

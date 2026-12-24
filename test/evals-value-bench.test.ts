@@ -144,11 +144,11 @@ test.skipIf(!sandboxed)(
         expect(
           checks.filter((c) => c.includes(stage) && c.endsWith('-again')),
         ).not.toEqual([]);
-      // Two long sessions a stage cost as Sonnet, and in P one more as Haiku.
+      // Two long sessions a stage cost as Sonnet, and one more as Haiku.
       const [long, short] = [0.003, 0.00015];
       const cost = (n: number) => places[n]!.finished!.measuredUsd;
-      expect(cost(0)).toBeCloseTo(4 * long, 9);
-      expect(cost(1)).toBeCloseTo(4 * long + 2 * short, 9);
+      for (const n of [0, 1])
+        expect(cost(n)).toBeCloseTo(4 * long + 2 * short, 9);
 
       expect(
         await command('allow', tools, '--reason', 'yes', '--budget-usd', '70'),
@@ -157,9 +157,9 @@ test.skipIf(!sandboxed)(
       expect(await state()).toMatchObject({ practiceSeen: false });
       expect(await command('practice')).toBe(0);
       expect(await state()).toMatchObject({ practiceSeen: true });
-      // Two sessions of F and three of P a stage; nothing but the CLI's own names.
+      // Three sessions of F and of P a stage; nothing but the CLI's own names.
       expect(said.at(-1)!.match(/\| (F|P) 0\d\d-.* \| none +\|/g)).toHaveLength(
-        10,
+        12,
       );
       expect(await command('status')).toBe(0);
       expect(said.at(-1)).toContain('2. sample P 1 (block 1): finished');

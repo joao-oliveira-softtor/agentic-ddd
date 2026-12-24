@@ -216,7 +216,32 @@ describe('the files between sessions', () => {
     });
     await symlink('changed.ts', join(root, 'link'));
     await symlink('/nowhere', join(root, 'gone'));
-    await confine(root, before, (path) => path.startsWith('src/'));
+    for (const folder of ['a/b', 'src/c', 'same'])
+      await mkdir(join(root, folder), { recursive: true });
+    await mkdir(join(before, 'same'));
+    const undone = await confine(root, before, (path) =>
+      path.startsWith('src/'),
+    );
+    expect(undone.sort()).toEqual([
+      'changed.ts',
+      'folder.ts',
+      'folder.ts/x.ts',
+      'gone',
+      'gone/a.ts',
+      'link',
+      'new/b.ts',
+    ]);
+    // A new folder goes too, unless it is where the session may write.
+    expect((await readdir(root)).sort()).toEqual([
+      'changed.ts',
+      'folder.ts',
+      'gone',
+      'link',
+      'same',
+      'same.ts',
+      'src',
+    ]);
+    expect(await readdir(join(root, 'src'))).toContain('c');
     expect((await listFiles(root)).sort()).toEqual([
       'changed.ts',
       'folder.ts',

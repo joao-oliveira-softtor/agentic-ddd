@@ -45,32 +45,38 @@ Each run has two stages, *build* and *change*. No arm hears of the change before
 
 | Step | F | P | S and H |
 | --- | --- | --- | --- |
-| 1. Prepare | Sonnet writes the proposal, the declarations and the wiring, and compiles | Sonnet writes the shared code it wants and one file per task | one session does all the work, tests included |
-| 2. Work | Haiku, one session per item | Haiku, one session per task | (in step 1) |
+| 1. Prepare | Sonnet writes the domain in the business language, one `.agentic` file; the harness makes the code and the proposal from it | Sonnet writes the shared code it wants and one file per task | one session does all the work, tests included |
+| 2. Work | Haiku, one session per item: its tests, its body and, for now, `src/app.ts` (#419 gives the tests and the wiring sessions of their own) | Haiku, one session per task | (in step 1) |
 | 3. Own check | `verify --item` | typecheck and the task's own test command | (in step 1) |
-| 4. Second look | Sonnet, new session: reads requirements, code and test results, fixes the contract, lists what to redo | the same, on the plan | the same model, new session: compares the work with the requirements and fixes it |
+| 4. Second look | Sonnet, new session: reads requirements, code and test results, corrects the text, lists what to redo; the harness makes the code again | the same, on the plan, and it may correct code and tests | the same model, new session: compares the work with the requirements and fixes it |
 | 5. Redo | Haiku: what is unfinished or listed | the same | (in step 4) |
 
 **The same rules for F and P in steps 2, 3 and 5:** the check runs whatever the model answers, except "blocked"; a failed check gives one correction, with its output; "blocked" gives none and waits for step 4; work that depends on something unfinished also waits; a finished task or item whose check no longer passes, because later work broke it, runs again without being listed; what is unfinished after step 5 stays so, and the judge scores the system as it is.
 
-**Who writes the rules.** Both Sonnet prompts have the same sentence: declare shapes, types and field validation; leave the other rules to Haiku. The harness publishes, for F and P, how much of the final code inside function and method bodies (tests and the wiring file apart) came from a Sonnet session. If the two shares differ by more than 15 points **(proposed)**, the first sentence adds: "part of the difference may come from Sonnet writing more of the code in F" (or in P). The outcome does not change.
+**From the text to the code, only in F (#418).** The owner decided on 2026-12-23 that what is measured is the business language: Sonnet writes only `src/system/domain.agentic` and `work/redo.txt`, and reviews. The rest that it writes in the project is undone, and the number of files is in the record; the code that exists is read-only for it, so an attempt to alter it fails and is not counted. After each of its long sessions the harness runs, in the closed area, `generate --allow-remove`, `compile --draft-change`, a fixed text in `## Motivo`, and `compile`; only the files that these commands write come back, and only if all of them end well.
+- An error goes back to Sonnet, in at most 2 short sessions **(proposed)** after each long one. So does a warning that asks for code by hand (`code is missing`, `not compared with the text`), because nobody writes it. When the sessions or the time end, the run goes on with the last code that was made, and the second look is told why.
+- The bodies that went away because the text no longer has their method or class are counted in the record.
+- A field or a parameter that changes reopens no item, and neither does a rule or a `uses` that is taken out, though a test may still name it. So the harness then runs the typecheck and looks for those tests. An item with an error in its code or in its tests runs again, and Haiku is told the error; what is of no item goes to the second look.
+- An item whose code does not load, after its correction, is put back as it was: it would stop all the others, and nobody else may correct it.
+
+**Who writes the rules.** In P, Sonnet declares shapes, types and field validation, and leaves the other rules to Haiku. In F it writes no code: field validation is a rule like the others, and its share of the code is zero. The harness publishes, for F and P, how much of the final code inside function and method bodies (tests and the wiring file apart) came from a Sonnet session. If the two shares differ by more than 15 points **(proposed)**, the first sentence adds: "part of the difference may come from Sonnet writing more of the code in F" (or in P). The outcome does not change.
 
 **Coordination.** In F and P a script passes the work along, with no model call. A person whose Claude session coordinates would pay more than we measure. Everything Sonnet does to declare, compile, review and repair is counted.
 
 **Same for the four:** `docs/requirements.md` (prose) and `src/contract.ts` (section 3), both read-only; a starter with TypeScript, Zod, `bun test` and typecheck; `bun run smoke`, three sample calls, so that nobody loses for wiring; the tools of cycle 24 (read, search, edit, shell); no `CLAUDE.md` or `AGENTS.md` loaded by the CLI, not even the ones the framework writes for F (the owner's decision of 2026-12-23); Sonnet 5.6 (`claude-sonnet-5-6`, chosen by the owner on 2026-12-23) at `medium` effort and Haiku 5.5 with none; and the sentence that hidden tests will call the contract and only behaviour counts.
 
-**Only in F:** the project layout that `skills:example` creates, with `src/` in place of `app/` and without the sample domain, its test-title rule and its `AGENTS.md` text: the framework from the measured commit, its `skills/agentic-ddd` installed, and an `agentic.config.ts` whose modules Sonnet fills in. The prompt says to read the skill file. We do not use the npm package: the skill inside it names `@agentic-ddd/*` and `bun run agentic`, which an outside project does not have, so we would be measuring that mismatch. The first sentence of the result says "in this repository's layout, not the npm install".
+**Only in F:** the project layout that `skills:example` creates, with `src/` in place of `app/` and without the sample domain, its test-title rule and its `AGENTS.md` text: the framework from the measured commit, its `skills/agentic-ddd` installed, and an `agentic.config.ts` with one module, `system`, whose text has only its first line. The prompt says to read the guide of the language that comes with the skill. We do not use the npm package: the skill inside it names `@agentic-ddd/*` and `bun run agentic`, which an outside project does not have, so we would be measuring that mismatch. The first sentence of the result says "in this repository's layout, not the npm install".
 
-**What Haiku may write:** in F, the item's file and its tests (`references/manager.md` is stricter: only the body; other edits in that file are kept and judged); in P, anything under `src/`.
+**What Haiku may write:** in F, the item's file, any test and `src/app.ts` (`references/manager.md` is stricter: only the body; other edits in that file are kept and judged); in P, anything under `src/`.
 
-**Limits (proposed), equal for all:** 60 min per long session, 10 min per item or task session, 180 min for the build and 90 for the change. There is no cap on items or tasks, because the framework fixes F's number and P chooses its own.
+**Limits (proposed), equal for all:** 60 min per long session, 10 min per item, task or correction session, 180 min for the build and 90 for the change. There is no cap on items or tasks, because the framework fixes F's number and P chooses its own.
 
 **Fairness of the arms without the framework.** A separate agent writes the prompts of P, S and H, told to make those arms as strong as it can within the steps above. Another, who does not know what we expect, lists every advantage it sees among the four prompts. The coordinator fixes each one or says why not, and the list is published. No prompt changes after the pilot, except for a defect that stops a session from running.
 
-**Asymmetries that remain:** F reads the skill and the generated files, inside its cost, and can open the skill's three sample skeletons; F has the framework's checks and P only its own, which is what we measure; S and H keep the whole project in one session, while F and P restart per item; and the models have probably seen many plain TypeScript projects and none with this framework, as a new user's model would.
+**Asymmetries that remain:** F reads the guide of the language and the generated files, inside its cost, and can open the skill's three sample skeletons; Sonnet corrects code and tests in P and cannot in F; F has the framework's checks and P only its own, which is what we measure; S and H keep the whole project in one session, while F and P restart per item; and the models have probably seen many plain TypeScript projects and none with this framework, as a new user's model would.
 
-**Known flaws of the framework.** None is fixed first; each can only lower F's score. The README calls the decorated code the source, and the text language does not declare adapters or use-case rules yet (#275, #276), so F takes the decorator path.
-- **#351:** the missing fields do not reach F, because Sonnet writes the skeleton by hand. The criteria missing from the packet do; the script sends them along, as `references/manager.md` tells the manager to.
+**Known flaws of the framework.** None is fixed first; each can only lower F's score. The text language does not declare adapters or use-case rules yet (#275, #276); the projects have no infrastructure, and a rule can be on a method.
+- **#351:** the criteria of a change that was archived are missing from the packet; the script sends them along, as `references/manager.md` tells the manager to.
 - **#355:** if Sonnet forgets a `uses`, Haiku tends to return the item (8 of 8 attempts in cycle 24). Step 4 can fix it. We count how often it happens.
 - **A changed rule that keeps its ID** leaves an implemented item `done` for `next` (from reading `src/compiler/state.ts`, not executed). So the prompt of the change stage asks Sonnet, in F and P, to list what to redo.
 
@@ -198,7 +204,7 @@ Even if it is favourable:
 - that it holds for other sizes, subjects or languages, for existing code, or for people: these are two invented projects of about 50 rules, in the shape the framework was made for (areas that depend on each other, no HTTP or database);
 - that it holds for other models, or for the next version of these;
 - that it holds for who installs from npm, where the skill names things the project does not have;
-- anything about the operators, the runtime, the MCP servers or the text language;
+- anything about the operators, the runtime or the MCP servers, nor about declaring a domain with decorators by hand;
 - that the code is easier to read or maintain, beyond one change made right after the build;
 - which part of the framework helps: declarations, briefs, checks and skill are measured together;
 - that `verify` `done` means correct (#274, #318).

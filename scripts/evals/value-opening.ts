@@ -31,6 +31,8 @@ const started = z.object({
   model: z.string(),
   started: z.string(),
   promptChars: z.number(),
+  /** The copy of the project as the session began. The runs before #418 do not tell it. */
+  from: z.string().optional(),
 });
 const names = z.array(z.string()).catch([]);
 const usage = z.object({
@@ -74,14 +76,17 @@ export async function openingsOf(
   const openings: Opening[] = [];
   for (const [
     i,
-    { id, stage, step, model, promptChars },
+    { id, stage, step, model, promptChars, from },
   ] of sessions.entries()) {
     const before = sessions[i - 1];
     // The copy that the runner kept just before.
-    const project =
-      before?.stage === stage
-        ? join(outDir, 'sessions', before.id, 'project')
-        : join(outDir, `${stage}-start`);
+    const project = join(
+      outDir,
+      from ??
+        (before?.stage === stage
+          ? join('sessions', before.id, 'project')
+          : `${stage}-start`),
+    );
     const stdout = await readFile(
       join(outDir, 'sessions', id, 'stdout.log'),
       'utf8',

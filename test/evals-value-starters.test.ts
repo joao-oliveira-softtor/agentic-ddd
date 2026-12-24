@@ -14,6 +14,7 @@ import { inForce, judgeSystem, parseRules } from '../scripts/evals/value-judge';
 import { reply } from '../scripts/evals/value-reply';
 import {
   loadDocuments,
+  MODULE_TEXT,
   PACKAGES,
   prepareStarters,
   readOnlyFiles,
@@ -288,7 +289,14 @@ describe.skipIf(!sandboxed)('the starters', () => {
       const layout = [...(await readTree(example))].filter(
         ([path]) => !sample.test(path),
       );
-      const paths = new Set([...trees.P.keys(), ...layout.map(([p]) => p)]);
+      // And the text of its one module, which says nothing yet.
+      expect(trees.F.get(MODULE_TEXT)!.content).toBe('module system\n');
+      const paths = new Set([
+        ...trees.P.keys(),
+        ...layout.map(([p]) => p),
+        'src/system',
+        MODULE_TEXT,
+      ]);
       expect([...trees.F.keys()].sort()).toEqual([...paths].sort());
 
       const here = join(import.meta.dir, '..');
@@ -311,7 +319,10 @@ describe.skipIf(!sandboxed)('the starters', () => {
       expect(text('agentic.config.ts')).toBe(
         inExample
           .get('agentic.config.ts')!
-          .content.replace("[{ name: 'tasks', path: 'app' }]", '[]'),
+          .content.replace(
+            "{ name: 'tasks', path: 'app' }",
+            '{"name":"system","path":"src/system","text":"domain.agentic"}',
+          ),
       );
       // The two shared files: the common ones, plus one entry of the example each.
       const json = (content: string) => JSON.parse(content);
@@ -408,54 +419,42 @@ describe.skipIf(!sandboxed)('the starters', () => {
     CLI_TEST_TIMEOUT_MS * 2,
   );
   test(
-    'compile runs in F after a module is declared, and the project works in the judge',
+    'with no text and no test yet F has nothing to do and no error, and its text becomes a project that works in the judge',
     async () => {
-      const files = {
-        'agentic.config.ts': trees.F.get('agentic.config.ts')!.content.replace(
-          'modules: []',
-          "modules: [{ name: 'parking', path: 'src/parking' }]",
-        ),
-        'changes/0001-parking/proposal.md': `---
-id: "0001"
-title: Car park
-status: proposed
-origin: proposal-first
-delta:
-  added:
-    - "entity:Visit"
-    - "invariant:Visit/plate"
-  modified: []
-  removed: []
-acceptance:
-  - id: plate
-    covers: ["invariant:Visit/plate"]
-    given: an empty plate
-    when: a visit starts
-    then: it is refused
----
+      const agentic = (command: string, files = {}) =>
+        inArea('F', ['sh', '-c', `bun run --silent agentic ${command}`], files);
+      expect(await agentic('next')).toMatchObject({ code: 0 });
+      const status = await agentic('status --json 2>/dev/null');
+      expect(status.code).toBe(0);
+      expect(JSON.parse(status.said).items).toEqual([]);
+      const written = {
+        [MODULE_TEXT]: `module system
 
-## Motivo
-
-The build.
+entity Visit "A car inside the car park." {
+  data { plate: text }
+  rule plate "A visit has a plate."
+    example given "an empty plate" when "a visit starts" then "it is refused"
+}
 `,
-        'src/parking/domain/visit.ts': `import { AggregateRoot } from '@agentic-ddd/core';
-import { AgentEntity, Invariant } from '@agentic-ddd/decorators';
-
-@AgentEntity({ description: 'A car inside the car park.' })
-@Invariant({ id: 'plate', text: 'A visit has a plate.' })
-export class Visit extends AggregateRoot<string> {}
-`,
-        'src/app.ts': `import { Visit } from './parking/domain/visit';\nnew Visit('x');\n${await readFile(join(SAMPLE, 'build/src/app.ts'), 'utf8')}`,
       };
-      const compiled = await inArea(
-        'F',
-        ['bun', 'run', 'agentic', 'compile'],
-        files,
+      const compiled = await agentic(
+        'generate && bun run agentic compile --draft-change build',
+        written,
       );
       expect(compiled).toMatchObject({ code: 0 });
       const made = [...compiled.tree.keys()];
-      expect(made).toContain('.agents/skills/parking-dev/SKILL.md');
-      expect(made).toContain('changes/archive/0001-parking/proposal.md');
+      expect(made).toContain('.agents/skills/system-dev/SKILL.md');
+      expect(made).toContain('changes/0001-build/proposal.md');
+      const visit = 'src/system/domain/visit.ts';
+      const files = {
+        ...written,
+        [visit]: compiled.tree.get(visit)!.content,
+        'src/app.ts': `import { Visit } from './system/domain/visit';\nnew Visit('x', { plate: 'x' });\n${await readFile(join(SAMPLE, 'build/src/app.ts'), 'utf8')}`,
+      };
+      // Items and still no test: they are work, and not an error.
+      const items = await agentic('status --json 2>/dev/null', files);
+      expect(items.code).toBe(0);
+      expect(JSON.parse(items.said).items).toHaveLength(1);
 
       const submission = await temp('submission');
       await writeFiles(submission, files);
