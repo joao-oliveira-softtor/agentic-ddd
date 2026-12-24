@@ -74,7 +74,12 @@ export const SCRIPTS: Prompts = {
     },
   },
   F: {
-    build: { prepare: text, correct: idle, work: tested + build, secondLook: idle },
+    build: {
+      prepare: text,
+      correct: idle,
+      work: tested + build,
+      secondLook: idle,
+    },
     change: { prepare: redo, correct: idle, work: final, secondLook: idle },
   },
 };
