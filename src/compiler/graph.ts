@@ -81,6 +81,12 @@ export type Unholdable = 'foreign-root' | 'foreign-child' | 'vo-outside-contains
 
 const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
 
+/** An entity and everything its `contains` brings, by name. */
+const reach = (
+  containsOf: ReadonlyMap<string, readonly string[]>,
+  from: string,
+): Set<string> => closureOf([from], (name) => containsOf.get(name) ?? []);
+
 /** Why an entity cannot hold a value of a type of the domain (gate T), by the name of the type; null when it can. */
 export function holding(
   ir: IR,
@@ -89,14 +95,12 @@ export function holding(
   const containsOf = new Map(
     ir.entities.map((e) => [e.name, (e.contains ?? []).map(nameOf)]),
   );
-  const reach = (from: string): Set<string> =>
-    closureOf([from], (name) => containsOf.get(name) ?? []);
   const roots = [...aggregateRoots(ir)].map(nameOf);
-  const ownRoots = roots.filter((r) => reach(r).has(entity));
+  const ownRoots = roots.filter((r) => reach(containsOf, r).has(entity));
   // The entity itself, also when a cycle of `contains` leaves no root.
   const own = new Set([
     entity,
-    ...ownRoots.flatMap((r) => [...reach(r)]),
+    ...ownRoots.flatMap((r) => [...reach(containsOf, r)]),
   ]);
   const values = new Set((ir.valueObjects ?? []).map((v) => v.name));
   return (type) => {
