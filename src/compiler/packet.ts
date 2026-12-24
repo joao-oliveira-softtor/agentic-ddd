@@ -32,6 +32,24 @@ export const shellQuote = (value: string): string =>
 const DATA_NOTE =
   '`data` is what the entity holds. The code has it as one type, `<Entity>Data`, with the current `state` when the entity has states; read it in `this.#data` and replace it whole. No code checks `min`, `integer` or `values` of a `data` field when it runs: a rule does. The constructor checks no rule either: it only rebuilds an entity that already exists, and a new one is created by a `static` method.';
 
+/** Each entity whole only in the first method that carries it: with many methods of one entity, the packet would be mostly copies. */
+function entitiesOnce({ declaration, contracts }: ItemSpecification): {
+  declaration: unknown;
+  contracts: unknown[];
+} {
+  const shown = new Map<string, string>();
+  const once = (value: unknown): unknown => {
+    const { id, entity } = value as { id: string; entity?: { id: string } };
+    if (entity === undefined) return value;
+    const first = shown.get(entity.id);
+    if (first === undefined) shown.set(entity.id, id);
+    return first === undefined
+      ? value
+      : { ...(value as object), entity: `${entity.id}, as in ${first}` };
+  };
+  return { declaration: once(declaration), contracts: contracts.map(once) };
+}
+
 export function renderPacket(
   item: WorkItemStatus,
   specification: ItemSpecification,
@@ -56,10 +74,15 @@ export function renderPacket(
     'Declaration, construction rules and referenced contracts:',
     '',
     '```json',
-    stableStringify({
-      declaration: specification.declaration,
-      contracts: specification.contracts,
-    }).trimEnd(),
+    // Without `text` the packet stays as it was, byte for byte (#414).
+    stableStringify(
+      text === undefined
+        ? {
+            declaration: specification.declaration,
+            contracts: specification.contracts,
+          }
+        : entitiesOnce(specification),
+    ).trimEnd(),
     '```',
     '',
     '## Test obligations',

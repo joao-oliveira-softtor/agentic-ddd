@@ -194,8 +194,55 @@ describe('what is refused, and where', () => {
         `module m\n${entity('A', { 'static a()': 'uses B.b', 'static c()': '' })}${entity('B', { 'b()': 'uses A.c' })}`,
       ),
     ).toEqual([
-      '2:1 validate.method-uses-cycle these methods use each other in a loop, so none can be done first (a static method is done with its entity): A -> B.b -> A',
+      '2:1 validate.method-uses-cycle these items wait for each other in a loop, so none can be done first: A.a (static, done with A) uses B.b; B.b uses A.c (static, done with A). Take one of these links out: a use case can call the methods in turn',
     ]);
+  });
+
+  const steps = (text: string) => errorsOf(text).map((e) => e.split(/first: |primeiro: /)[1]);
+  const CAGE = `entity Cage "c." {
+  contains Zoo
+  static make(id: string): Cage "Makes."
+}
+entity Zoo "z." {
+  static build(id: string): Zoo "Builds." {
+    uses Cage.make
+  }
+}
+`;
+  test('a cycle of `contains` and a static method says which link each step is', () => {
+    expect(steps(`module m\n${CAGE}`)).toEqual([
+      'Cage contains Zoo; Zoo.build (static, done with Zoo) uses Cage.make (static, done with Cage). Take one of these links out: a use case can call the methods in turn',
+    ]);
+    expect(steps(`módulo m\n${CAGE}`)).toEqual([
+      'Cage contém Zoo; Zoo.build (estático, feito com Zoo) usa Cage.make (estático, feito com Cage). Tire uma destas ligações: um caso de uso pode chamar os métodos um depois do outro',
+    ]);
+  });
+
+  test('static methods with no loop of calls, whose entities wait for each other', () => {
+    const text = `${entity('A', { 'static a()': 'uses B.b', 'static c()': '' })}${entity('B', { 'static b()': '', 'static d()': 'uses A.c' })}`;
+    expect(steps(`module m\n${text}`)[0]).toStartWith(
+      'A.a (static, done with A) uses B.b (static, done with B); B.d (static, done with B) uses A.c (static, done with A).',
+    );
+  });
+
+  test('a static method that uses one of its own entity that is not', () => {
+    const text = entity('A', { 'static a()': 'uses A.b', 'b()': '' });
+    expect(steps(`module m\n${text}`)[0]).toStartWith(
+      'A.a (static, done with A) uses A.b; A.b is done after A.',
+    );
+    expect(steps(`módulo m\n${text}`)[0]).toStartWith(
+      'A.a (estático, feito com A) usa A.b; A.b é feito depois de A.',
+    );
+  });
+
+  test('two links between the same items are both named', () => {
+    const text = CAGE.replace('Makes."', 'Makes." {\n    uses Zoo.other\n  }').replace(
+      'uses Cage.make\n  }',
+      'uses Cage.make\n  }\n  static other() "Other."',
+    );
+    expect(steps(`module m\n${text}`)[0]).toStartWith(
+      'Cage contains Zoo and Cage.make (static, done with Cage) uses Zoo.other (static, done with Zoo); Zoo.build',
+    );
   });
 
   test('a `contains` cycle is reported alone', () => {
@@ -320,6 +367,35 @@ usecase build_zoo "Builds." {
     expect(section).toContain('value Sign');
     expect(section).toContain('value Unused');
     expect(section).not.toContain('value Reason');
+  });
+});
+
+describe('the JSON of the packet', () => {
+  test('shows an entity once when several of its methods are used', () => {
+    const many = ZOO.replace('uses Zoo.shut', 'uses Zoo.shut, Zoo.open').replace(
+      '  shut(reason',
+      '  open() "Opens."\n  shut(reason',
+    );
+    const { ir, written } = ok(many);
+    const json = textPacket(ir, 'method:Gate.close', written)
+      .split('```json\n')[1]!
+      .split('\n```')[0]!;
+    const { contracts } = JSON.parse(json) as { contracts: { id: string; entity?: unknown }[] };
+    const of = (id: string) => contracts.find((c) => c.id === id)!.entity;
+    expect(of('method:Zoo.open')).toMatchObject({ id: 'entity:Zoo' });
+    expect(of('method:Zoo.shut')).toBe('entity:Zoo, as in method:Zoo.open');
+  });
+
+  test('a sibling points at the entity of the declaration', () => {
+    const { ir, written } = ok(
+      ZOO.replace('close(zoo: Zoo)', 'lock() "Locks."\n  close(zoo: Zoo)').replace(
+        'uses Zoo.shut',
+        'uses Gate.lock',
+      ),
+    );
+    expect(textPacket(ir, 'method:Gate.close', written)).toContain(
+      '"entity": "entity:Gate, as in method:Gate.close"',
+    );
   });
 });
 
