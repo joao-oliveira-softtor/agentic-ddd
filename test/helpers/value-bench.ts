@@ -50,6 +50,12 @@ const text =
     'src/system/domain.agentic',
     'module system\n\nvalue Fee "What a stay costs." { amount: number }',
   ) + idle;
+const tested = write(
+  'src/fee.test.ts',
+  `import { covers } from '@agentic-ddd/testing';
+import { test } from 'bun:test';
+test(covers(['valueobject:Fee'], 'a fee'), () => {});`,
+);
 const redo = `echo valueobject:Fee > work/redo.txt; ${idle}`;
 /** Every team ends with the reference; in P and F it is Haiku who writes it. */
 const alone = {
@@ -68,7 +74,7 @@ export const SCRIPTS: Prompts = {
     },
   },
   F: {
-    build: { prepare: text, correct: idle, work: build, secondLook: idle },
+    build: { prepare: text, correct: idle, work: tested + build, secondLook: idle },
     change: { prepare: redo, correct: idle, work: final, secondLook: idle },
   },
 };

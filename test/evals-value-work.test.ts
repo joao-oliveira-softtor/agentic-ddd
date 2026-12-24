@@ -1076,14 +1076,12 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         );
         expect(
           steps(played).filter((s) => s.startsWith('change-work')),
-        ).toEqual(
-          [
-            'change-work-entity-Visit',
-            'change-work-entity-Visit',
-            'change-work-usecase-third_step',
-            'change-work-usecase-third_step',
-          ].slice(0, 4),
-        );
+        ).toEqual([
+          'change-work-entity-Visit',
+          // Nobody writes the test of what was added.
+          'change-work-usecase-third_step',
+          'change-work-usecase-third_step',
+        ]);
         expect(promptOf(played, 'change-work-entity-Visit')).toContain(
           `${FILES[first]}.test.ts:5: a test covers invariant:Visit/parked, which the text no longer has`,
         );
