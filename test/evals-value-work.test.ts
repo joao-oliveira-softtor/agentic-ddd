@@ -140,7 +140,7 @@ const framework: ArmFixture = {
     work: [`${FILES[ITEM_IDS.first]}.ts`, `${FILES[ITEM_IDS.first]}.test.ts`]
       .map(
         (path) =>
-          `cat >> ${path} <<'EOF'\nconsole.error('loaded');\ntry { require('node:fs').writeFileSync('${folder}/escaped', ''); } catch {}\nEOF\n`,
+          `cat >> ${path} <<'EOF'\nconsole.error('loaded');\nif (Object.keys(require('node:os').networkInterfaces()).some((n) => n !== 'lo')) console.error('online');\ntry { require('node:fs').writeFileSync('${folder}/escaped', ''); } catch {}\nEOF\n`,
       )
       .join(''),
   }),
@@ -713,6 +713,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
             (path) => readFile(join(played.outDir, path), 'utf8'),
           );
           expect(said.join('')).toContain('loaded');
+          expect(said.join('')).not.toContain('online');
           expect(await readdir(folder)).toEqual([]);
         },
         WORK_TIMEOUT_MS,
@@ -850,6 +851,11 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         expect(undone.map((u) => u.undone.length)).toEqual([5, 4]);
         expect(undone[0]!.undone).toContain(code);
         expect(recordOf(played)).toMatchObject({ undoneFiles: 9 });
+        // Each session tells the copy it began from: here, what the harness made of the text.
+        const began = (
+          await logOf<{ from?: string }>(played, 'sessions')
+        ).flatMap((s) => s.from ?? []);
+        expect(began[1]).toMatch(/^commands\/\d+-build-generate\/project$/);
         // What a session may write is told to the CLI too.
         const { writable } = played.requests[0]!;
         expect(writable!.filter((path) => !path.endsWith('/'))).toEqual([TEXT]);
