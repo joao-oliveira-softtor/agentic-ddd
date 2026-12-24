@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import ts from 'typescript';
 import { breakCycles } from './import-cycle';
 import { followMethod } from './signature';
 
@@ -12,14 +13,16 @@ const files = (a: string, b = B, more: Record<string, string> = {}) =>
   new Map(Object.entries({ 'm/a.ts': a, 'm/b.ts': b, ...more }));
 
 describe('breakCycles', () => {
-  test('the signature goes to a type-only name, the import and the body stay', () => {
+  test('the signature says `import(...)`, the import and the body stay', () => {
     const out = breakCycles(files(A));
     expect([...out.keys()]).toEqual(['m/a.ts']);
     expect(out.get('m/a.ts')).toBe(
       entity(
         'A',
-        "import { B, type B as BType } from './b';",
-        go('(b: BType, more?: BType[], other: BType | null): BType'),
+        "import { B } from './b';",
+        go(
+          "(b: import('./b').B, more?: import('./b').B[], other: import('./b').B | null): import('./b').B",
+        ),
       ),
     );
     expect(breakCycles(files(out.get('m/a.ts')!)).size).toBe(0);
@@ -50,35 +53,122 @@ describe('breakCycles', () => {
     ['a list with one value', "import { type D, A } from './a';", {}],
   ] as [string, string, Record<string, string>][])('the way back through %s counts', (_n, imports, more) => {
     const out = breakCycles(files(A, entity('B', imports, go('(): void')), more));
-    expect(out.get('m/a.ts')).toContain('b: BType');
+    expect(out.get('m/a.ts')).toContain("b: import('./b').B");
   });
 
-  test('a type-only name the file already has is used; a taken one is avoided', () => {
-    const known = A.replace('{ B }', '{ type B as Other, B }');
-    const used = breakCycles(files(known)).get('m/a.ts')!;
-    expect(used).toContain("import { type B as Other, B } from './b';");
-    expect(used).toContain('go(b: Other,');
-    const taken = breakCycles(files(`${A}\ninterface BType {}\n`)).get('m/a.ts')!;
-    expect(taken).toContain('type B as BType_ }');
-    expect(taken).toContain('go(b: BType_,');
-  });
-
-  test('a renamed import goes to the class it names, and a constructor stays', () => {
-    const renamed = entity(
-      'A',
-      "import { B as Bee } from './b';",
-      `  constructor(b: Bee) {}\n${go('(b: Bee): void')}`,
-    );
+  test('a renamed import goes to the class it names', () => {
+    const renamed = entity('A', "import { B as Bee } from './b';", go('(b: Bee): void'));
     const out = breakCycles(files(renamed)).get('m/a.ts')!;
-    expect(out).toContain("import { B as Bee, type B as BType } from './b';");
-    expect(out).toContain('constructor(b: Bee)');
-    expect(out).toContain('go(b: BType)');
+    expect(out).toContain("import { B as Bee } from './b';");
+    expect(out).toContain("go(b: import('./b').B)");
+  });
+
+  test('a class imported by two declarations', () => {
+    const twice = A.replace("from './b';", "from './b';\nimport { B as Bee, type B as T } from './b';");
+    const out = breakCycles(files(twice.replace('b: B,', 'b: B, c: Bee, d: T,'))).get('m/a.ts')!;
+    expect(out).toContain("go(b: import('./b').B, c: import('./b').B, d: T,");
+    expect(out.match(/^import /gm)).toHaveLength(3);
+  });
+
+  test('a method that another decorator reads keeps its types; a rule is not one', () => {
+    const other = A.replace('  go(', "  @Get('x')\n  go(");
+    expect(breakCycles(files(other)).size).toBe(0);
+    const rule = A.replace('  go(', "  @Invariant({ id: 'x', text: 'X.' })\n  go(");
+    expect(breakCycles(files(rule)).get('m/a.ts')).toContain("go(b: import('./b').B,");
+  });
+
+  test('the constructor of an entity, and not of a class something else builds', () => {
+    const made = (decorators: string) =>
+      breakCycles(
+        files(
+          A.replace('export class A {', `${decorators}\nexport class A {\n  constructor(id: string, b: B) {}`),
+        ),
+      ).get('m/a.ts');
+    expect(made("@AgentEntity({ description: 'A.' })")).toContain(
+      "constructor(id: string, b: import('./b').B) {}",
+    );
+    expect(made("@AgentEntity({ description: 'A.' })\n@Injectable()")).toContain('b: B) {}');
+    expect(made('')).toContain('b: B) {}');
+  });
+
+  test('two circles joined by one import are told apart', () => {
+    const joined = files(
+      A.replace("from './b';", "from './b';\nimport { D } from './d';").replace('b: B,', 'b: B, d: D,'),
+      B,
+      { 'm/d.ts': "import { E } from './e';\n", 'm/e.ts': "import { D } from './d';\n" },
+    );
+    expect(breakCycles(joined).get('m/a.ts')).toContain("go(b: import('./b').B, d: D,");
+  });
+
+  test('many files that all import each other take time in proportion to the imports', () => {
+    const names = Array.from({ length: 300 }, (_, i) => `C${i}`);
+    const all = new Map(
+      names.map((name, i) => [
+        `m/${name}.ts`,
+        entity(
+          name,
+          names.filter((n) => n !== name).map((n) => `import { ${n} } from './${n}';`).join('\n'),
+          go(`(x: C${(i + 1) % 300}): void`),
+        ),
+      ]),
+    );
+    const start = performance.now();
+    expect(breakCycles(all).size).toBe(300);
+    // about 0.4 s; a walk of the imports for each file took over 10 times that
+    expect(performance.now() - start).toBeLessThan(3000);
+  });
+
+  test('a long chain does not overflow', () => {
+    const chain = Array.from({ length: 20_000 }, (_, i) => [
+      `m/c${i}.ts`,
+      `import { X } from './c${(i + 1) % 20_000}';\n`,
+    ]);
+    expect(breakCycles(new Map(chain as [string, string][])).size).toBe(0);
   });
 });
 
-describe('a signature on type-only names against the text', () => {
-  // Another type-only name and a module only loaded stand before the one that counts.
-  const have = `import './x';\nimport { type C as CType } from './c';\n${breakCycles(files(A.replace('other: B | null', 'other?: B'))).get('m/a.ts')!}`;
+describe('the metadata a decorated method leaves', () => {
+  const source = (type: (name: string) => string) => {
+    const b = type('B');
+    return `import { AgentMethod } from 'd';
+import { B } from './b';
+export class A {
+  @AgentMethod({})
+  go(a: ${b}, b?: ${b}, c?: ${b}[], d?: ${b} | null, e?: readonly ${b}[]): ${b} { return B.make(); }
+  @AgentMethod({})
+  async later(): Promise<${b}> { return B.make(); }
+}
+`;
+  };
+  const options: ts.CompilerOptions = {
+    target: ts.ScriptTarget.ES2023,
+    module: ts.ModuleKind.ESNext,
+    experimentalDecorators: true,
+    emitDecoratorMetadata: true,
+  };
+  const compilers: [string, (source: string) => string][] = [
+    ['TypeScript', (s) => ts.transpileModule(s, { compilerOptions: options }).outputText],
+    [
+      'Bun',
+      (s) =>
+        new Bun.Transpiler({
+          loader: 'ts',
+          tsconfig: {
+            compilerOptions: { experimentalDecorators: true, emitDecoratorMetadata: true } as object,
+          },
+        }).transformSync(s),
+    ],
+  ];
+  /** What follows the class: the decorators and their metadata. */
+  const metadata = (js: string) => js.slice(js.search(/design:type/));
+  test.each(compilers)('%s reads the class for `B`, and not for `import(...).B`', (_n, emit) => {
+    expect(metadata(emit(source((n) => n)))).toMatch(/\bB\b/);
+    expect(metadata(emit(source((n) => `import('./b').${n}`)))).not.toMatch(/\bB\b/);
+  });
+});
+
+describe('a signature that says `import(...)` against the text', () => {
+  const have = `${breakCycles(files(A.replace('other: B | null', 'other?: B'))).get('m/a.ts')!}`;
   const follow = (signature: string, classes = ['A', 'B', 'C']) =>
     followMethod(have, entity('A', '', go(signature)), ['A', 'go'], new Set(classes));
 

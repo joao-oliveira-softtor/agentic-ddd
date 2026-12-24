@@ -41,7 +41,7 @@ function reportText(
   return 1;
 }
 
-type Config = Awaited<ReturnType<typeof analyzeProject>>['config'];
+type Config = Awaited<ReturnType<typeof loadConfig>>;
 type Planned = { module: ModuleConfig; result: GenerateResult };
 
 /** The result of every module, or the exit code after printing the first text error: nothing is written yet. */
@@ -324,24 +324,41 @@ async function renameCommand(
     : renameThenGenerate(config.root, renamed, args);
 }
 
-/**
- * Classes of a module with `text` that import each other may not load, and `generate` reads the
- * code by loading it: their signatures are mended first. No body changes.
- */
-async function mendCycles(configPath: string): Promise<void> {
-  const { root, modules } = await loadConfig(configPath);
-  const results: Planned[] = [];
-  for (const module of modules.filter((m) => m.text !== undefined)) {
-    const mended = breakCycles(await moduleFiles(root, module.path));
-    const write = [...mended].map(([path, content]) => ({ path, content }));
-    results.push({
-      module,
-      result: { write, remove: [], changed: [], removed: [], hints: [] },
-    });
-  }
-  for (const t of await resolveTargets(root, results.filter((r) => r.result.write.length > 0))) {
+/** The files of the module whose signatures keep it from loading (import-cycle.ts), mended. */
+async function mendedOf(root: string, module: ModuleConfig): Promise<Planned> {
+  const mended = breakCycles(await moduleFiles(root, module.path));
+  const write = [...mended].map(([path, content]) => ({ path, content }));
+  return {
+    module,
+    result: { write, remove: [], changed: [], removed: [], hints: [] },
+  };
+}
+
+/** `generate` reads the code by loading it, and classes that import each other may not load: their signatures are mended first. No body changes. */
+async function mendCycles(
+  root: string,
+  modules: readonly ModuleConfig[],
+): Promise<void> {
+  const plan = await Promise.all(modules.map((m) => mendedOf(root, m)));
+  for (const t of await resolveTargets(root, plan.filter((p) => p.result.write.length > 0))) {
     await replaceFile(t.target, t.content!);
-    console.log(`wrote ${t.path} (it is in an import cycle: signatures use type-only names)`);
+    console.log(
+      `wrote ${t.path} (it is in an import cycle: its signatures say \`import('...')\`)`,
+    );
+  }
+}
+
+/** A module left out by `--module` is loaded too, and is not written: says when it may be the one that does not load. */
+async function hintCycles(
+  { root, modules }: Config,
+  chosen: readonly ModuleConfig[],
+): Promise<void> {
+  for (const module of modules.filter((m) => m.text !== undefined)) {
+    if (chosen.includes(module)) continue;
+    if ((await mendedOf(root, module)).result.write.length > 0)
+      console.error(
+        `hint: classes of module "${module.name}" import each other and may not load; run generate without --module`,
+      );
   }
 }
 
@@ -358,10 +375,16 @@ export async function generateCommand(
     return 2;
   }
   const configPath = parsed.values.get('--config') ?? 'agentic.config.ts';
-  await mendCycles(configPath);
-  const { config, ir, errors } = await analyzeProject({ configPath });
-  const modules = selectModules(config, parsed.values.get('--module'));
+  const early = await loadConfig(configPath);
+  const modules = selectModules(early, parsed.values.get('--module'));
   if (typeof modules === 'number') return modules;
+  await mendCycles(early.root, modules);
+  const { config, ir, errors } = await analyzeProject({ configPath }).catch(
+    async (error: unknown) => {
+      await hintCycles(early, modules);
+      throw error;
+    },
+  );
   for (const e of errors)
     console.error(`${e.source ?? '-'}: ${formatCoded(e)}`);
   if (errors.length > 0) return 1;

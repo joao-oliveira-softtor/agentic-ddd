@@ -105,7 +105,18 @@ describe('entities that import each other load', () => {
         both('  references Beta\n  go(b: Beta): Beta "Goes."', '  references Alpha\n  go(a: Alpha) "Goes."'),
       );
       expect((await p.cli('generate')).code).toBe(0);
-      expect(await p.read(A)).toContain('go(b: BetaType): BetaType {');
+      expect(await p.read(A)).toContain("go(b: import('./beta').Beta): import('./beta').Beta {");
+      await expectSound(p, [A, B]);
+      // A constructor by hand: the decorator of the class leaves its types too.
+      await p.edit(A, (s) =>
+        s.replace(
+          'extends AggregateRoot<string> {',
+          'extends AggregateRoot<string> {\n  constructor(id: string, b: Beta) {\n    super(id);\n    void b;\n  }\n',
+        ),
+      );
+      expect((await p.loadsFrom(B)).out).toContain('before initialization');
+      expect((await p.cli('generate')).code).toBe(0);
+      expect(await p.read(A)).toContain("constructor(id: string, b: import('./beta').Beta) {");
       await expectSound(p, [A, B]);
     },
     CLI_TEST_TIMEOUT_MS,
@@ -146,8 +157,8 @@ usecase run_all "Runs." {
       await expectSound(p, [A, B]);
 
       const now = await p.read(B);
-      const older = now.replace(', type Alpha as AlphaType', '').replace('a: AlphaType', 'a: Alpha');
-      expect(older).not.toContain('AlphaType');
+      const older = now.replace("a: import('./alpha').Alpha", 'a: Alpha');
+      expect(older).not.toBe(now);
       await p.edit(B, () => older);
       expect((await p.loadsFrom(A)).out).toContain('before initialization');
       const mended = await p.cli('generate');
@@ -179,9 +190,112 @@ usecase run_all "Runs." {
       await expectSound(p, [A, B, C]);
       await p.text(circle.replace('go(x: Beta): Beta', 'go(x: Beta, y?: Gamma): Beta'));
       expect((await p.cli('generate')).code).toBe(0);
-      expect(await p.read(A)).toContain('go(x: BetaType, y?: Gamma): BetaType {');
+      expect(await p.read(A)).toContain(
+        "go(x: import('./beta').Beta, y?: Gamma): import('./beta').Beta {",
+      );
       expect(await p.read(A)).toContain("return x ?? Beta.make('1');");
       await expectSound(p, [A, B, C]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  const pair = (go: string, take: string, more = '') =>
+    `module m
+
+entity Kind "K." {
+${STATIC('Kind')}  take(p: Payment${take}) "Takes." { uses Payment.make }
+}
+
+entity Payment "P." {
+${STATIC('Payment')}  go(${go}) "Goes." { uses Kind.make }
+}
+${more}`;
+  const KIND = 'domain/kind.ts';
+  const PAYMENT = 'domain/payment.ts';
+
+  test(
+    'a value named as the class plus `Type` comes later',
+    async () => {
+      const p = await project(pair('k: Kind', ''));
+      expect((await p.cli('generate')).code).toBe(0);
+      await p.text(
+        pair('k: Kind', ', t: PaymentType', '\nvalue PaymentType "T." { code: text }\n').replace(
+          'entity Kind "K." {',
+          'entity Kind "K." {\n  contains PaymentType',
+        ),
+      );
+      expect((await p.cli('generate')).code).toBe(0);
+      expect(await p.read(KIND)).toContain(
+        "take(p: import('./payment').Payment, t: PaymentType): void {",
+      );
+      await expectSound(p, [KIND, PAYMENT, 'domain/payment-type.ts']);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'an entity of the cycle renamed, also to the other name plus `Type`',
+    async () => {
+      const text = pair('k: Kind', '');
+      const p = await project(text);
+      expect((await p.cli('generate')).code).toBe(0);
+      await write(p, PAYMENT, 'go', "void [k, Kind.make('1')];");
+      await p.text(text.replaceAll('Kind', 'PaymentType'));
+      const renamed = await p.cli('generate', '--rename', 'entity:Kind=entity:PaymentType');
+      expect(renamed).toMatchObject({ code: 0 });
+      const out = await p.read(PAYMENT);
+      expect(out).toContain("go(k: import('./kind').PaymentType): void {");
+      expect(out).toContain("void [k, PaymentType.make('1')];");
+      await expectSound(p, [KIND, PAYMENT]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    'an entity of the cycle leaves the text',
+    async () => {
+      const p = await project(pair('k: Kind', ''));
+      expect((await p.cli('generate')).code).toBe(0);
+      await p.text(`module m
+
+entity Payment "P." {
+${STATIC('Payment')}  go(k: string) "Goes."
+}
+`);
+      const removed = await p.cli('generate', '--allow-remove');
+      expect(removed.code).toBe(0);
+      expect(removed.out).not.toContain('warning');
+      expect(await p.read(PAYMENT)).toContain('go(k: string): void {');
+      expect(await p.read(PAYMENT)).not.toContain('Kind');
+      await expectSound(p, [PAYMENT]);
+    },
+    CLI_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    '`--module` writes only that module, and says which other one may not load',
+    async () => {
+      const p = await project(ONE_SIDE);
+      expect((await p.cli('generate')).code).toBe(0);
+      await write(p, A, 'go', "void Beta.make('1');");
+      await write(p, B, 'take', "void [a, Alpha.make('1')];");
+      await p.edit(B, (s) => s.replace("import('./alpha').Alpha", 'Alpha'));
+      const older = await p.read(B);
+      await mkdir(p.at('../n'));
+      await writeFile(p.at('../n/n.agentic'), 'module n\n\nentity Other "O." {\n  go() "Goes."\n}\n');
+      await writeFile(
+        p.at('../agentic.config.ts'),
+        "export default { modules: [{ name: 'm', path: 'm', text: 'm.agentic' }, { name: 'n', path: 'n', text: 'n.agentic' }] };\n",
+      );
+      const other = await p.cli('generate', '--module', 'n');
+      expect(other.code).not.toBe(0);
+      expect(other.out).toContain(
+        'hint: classes of module "m" import each other and may not load; run generate without --module',
+      );
+      expect((await p.cli('generate', '--module', 'ghost')).out).toContain('no module "ghost"');
+      expect(await p.read(B)).toBe(older);
+      expect((await p.cli('generate')).code).toBe(0);
+      expect(await p.read(B)).toContain("take(a: import('./alpha').Alpha)");
     },
     CLI_TEST_TIMEOUT_MS,
   );

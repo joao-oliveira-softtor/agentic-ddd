@@ -87,6 +87,7 @@ export const isMemberName = (id: ts.Identifier): boolean => {
   return (
     (ts.isPropertyAccessExpression(p) && p.name === id) ||
     (ts.isQualifiedName(p) && p.right === id) ||
+    (ts.isImportTypeNode(p) && p.qualifier === id) ||
     (NAMED_MEMBERS.some((is) => is(p)) && (p as ts.NamedDeclaration).name === id)
   );
 };
@@ -103,20 +104,9 @@ export const identifiersOf = (
 
 // --- Types ---
 
-/** The text of a type, with the name `A` for the `AType` of `import { type A as AType }` (see import-cycle.ts). */
-function textOf(t: ts.TypeNode): string {
-  const imported = t
-    .getSourceFile()
-    .statements.filter(ts.isImportDeclaration)
-    .flatMap((st) => {
-      const named = st.importClause?.namedBindings;
-      return named && ts.isNamedImports(named) ? [...named.elements] : [];
-    });
-  return t.getText().replace(/^\w+/, (name) => {
-    const el = imported.find((e) => e.isTypeOnly && e.name.text === name);
-    return el?.propertyName?.text ?? name;
-  });
-}
+/** The text of a type, with the name `A` for `import('./a').A` (see import-cycle.ts). */
+const textOf = (t: ts.TypeNode): string =>
+  t.getText().replace(/\bimport\(\s*(['"])\.[^'"]*\1\s*\)\s*\.\s*(?=\w)/g, '');
 
 /** The type as the text writes it: a list is `T[]`, whatever the code calls it. */
 function plain(t: ts.TypeNode): string {
@@ -132,7 +122,7 @@ function plain(t: ts.TypeNode): string {
 
 /** How many lists of the type are read-only. */
 const readOnlyLists = (t: ts.TypeNode): number =>
-  t.getText().match(/\b(readonly|ReadonlyArray)\b/g)?.length ?? 0;
+  textOf(t).match(/\b(readonly|ReadonlyArray)\b/g)?.length ?? 0;
 
 /** The same type, with every list that has to be read-only being so. */
 const isSame = (have: ts.TypeNode, want: ts.TypeNode): boolean =>

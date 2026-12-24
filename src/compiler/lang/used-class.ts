@@ -34,8 +34,6 @@ const importsNamed = (file: ts.SourceFile, name: string): Imported[] =>
       ...(clause.name?.text === name ? [{ clause }] : []),
       ...els
         .filter((el) => (el.propertyName ?? el.name).text === name)
-        // `type A as AType` is for the signatures, not for the bodies
-        .filter((el) => !(el.isTypeOnly && el.propertyName))
         .map((el) => ({ clause, el })),
     ];
   });

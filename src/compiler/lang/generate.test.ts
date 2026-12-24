@@ -2481,15 +2481,6 @@ usecase shut_all "Shuts all." {
     expect(zoo(out)).toEqual([want]);
   });
 
-  test('a type-only name of the signatures is not made a value: the class comes beside it', () => {
-    const files = gateFile((s) =>
-      s.replace(TYPE_ONLY, "import { type Zoo as ZooType } from './zoo';").replace('zoo: Zoo', 'zoo: ZooType'),
-    );
-    const out = after(gateUses('Zoo.build'), files)(GATE);
-    expect(zoo(out)).toEqual(["import { Zoo, type Zoo as ZooType } from './zoo';"]);
-    expect(out).toContain('open(zoo: ZooType, name: string)');
-  });
-
   test('imported under another name, or declared in the same file, it is not imported again', () => {
     const alias = "import { type Zoo, Zoo as Park } from './zoo';";
     expect(
