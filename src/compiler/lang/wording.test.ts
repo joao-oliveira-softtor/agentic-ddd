@@ -522,8 +522,8 @@ describe('localize: dictionaries of expected and found', () => {
     ['a text in double quotes', 'um texto entre aspas'],
     ['of', 'de'],
     [
-      'states, rule, contains, references or a method',
-      'estados, regra, contém, referencia ou um método',
+      'states, data, rule, contains, references or a method',
+      'estados, dados, regra, contém, referencia ou um método',
     ],
     ['example', 'exemplo'],
     ['given', 'dado'],
@@ -614,6 +614,7 @@ describe('localize: dictionaries of expected and found', () => {
 
   test.each([
     ['states', 'estados'],
+    ['data', 'dados'],
     ['the transition', 'a transição'],
     ['emits', 'emite'],
     ['contains', 'contém'],

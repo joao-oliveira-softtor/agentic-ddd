@@ -77,6 +77,39 @@ export function contractsOf(ir: IR, id: string): string[] {
   );
 }
 
+export type Unholdable = 'foreign-root' | 'foreign-child' | 'vo-outside-contains';
+
+const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
+
+/** Why an entity cannot hold a value of a type of the domain (gate T), by the name of the type; null when it can. */
+export function holding(
+  ir: IR,
+  entity: string,
+): (type: string) => Unholdable | null {
+  const containsOf = new Map(
+    ir.entities.map((e) => [e.name, (e.contains ?? []).map(nameOf)]),
+  );
+  const reach = (from: string): Set<string> =>
+    closureOf([from], (name) => containsOf.get(name) ?? []);
+  const roots = [...aggregateRoots(ir)].map(nameOf);
+  const ownRoots = roots.filter((r) => reach(r).has(entity));
+  // The entity itself, also when a cycle of `contains` leaves no root.
+  const own = new Set([
+    entity,
+    ...ownRoots.flatMap((r) => [...reach(r)]),
+  ]);
+  const values = new Set((ir.valueObjects ?? []).map((v) => v.name));
+  return (type) => {
+    if (containsOf.has(type)) {
+      if (own.has(type)) return null;
+      return roots.includes(type) ? 'foreign-root' : 'foreign-child';
+    }
+    return values.has(type) && !containsOf.get(entity)?.includes(type)
+      ? 'vo-outside-contains'
+      : null;
+  };
+}
+
 export function workItems(ir: IR): WorkItem[] {
   const items: WorkItem[] = [];
   const dependencies = (id: string, own: readonly string[] = []): string[] =>

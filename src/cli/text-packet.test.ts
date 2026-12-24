@@ -101,6 +101,26 @@ test(
 );
 
 test(
+  'the data of the entity is in the packet of the entity and of each method, with what the code does not check',
+  async () => {
+    const { configPath } = await project(
+      TEXT.replace('  static open', '  data { total: number min 0 }\n  static open'),
+    );
+    const { configPath: plain } = await project(TEXT);
+    for (const id of ['entity:Cart', item]) {
+      const text = await packet({ configPath, item: id });
+      expect(text).toContain('data { total: number min 0 }');
+      expect(text).toContain('No code checks `min`, `integer` or `values`');
+      expect(text).toContain('created by a `static` method');
+      const without = await packet({ configPath: plain, item: id });
+      expect(without).not.toContain('No code checks');
+      expect(hashOf(text)).toBe(hashOf(without));
+    }
+  },
+  CLI_TEST_TIMEOUT_MS,
+);
+
+test(
   'a text that differs from the code, or is invalid, gives no packet',
   async () => {
     const { write, configPath } = await project(TEXT);

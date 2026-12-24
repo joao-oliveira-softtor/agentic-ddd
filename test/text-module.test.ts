@@ -17,6 +17,7 @@ import { tokenize } from '../src/compiler/lang/tokens';
 import { parsePublishedLock } from '../src/compiler/published';
 import { checkSnapshot } from '../src/compiler/snapshot';
 import { catalogue } from '../src/mcp/skills';
+import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const REFERENCE = await readFile(
@@ -111,5 +112,5 @@ export default defineConfig({ modules: [{ name: 'library', path: 'library', text
         docs.find((d) => d.uri === 'skill://library-dev/SKILL.md')!.content,
       ).toBe(generated);
     }
-  });
+  }, CLI_TEST_TIMEOUT_MS);
 });

@@ -6,6 +6,7 @@ export type Keyword =
   | 'event'
   | 'of'
   | 'states'
+  | 'data'
   | 'rule'
   | 'example'
   | 'given'
@@ -40,6 +41,7 @@ export const KEYWORDS: Readonly<Record<Keyword, readonly string[]>> = {
   event: ['event', 'evento'],
   of: ['of', 'de'],
   states: ['states', 'estados'],
+  data: ['data', 'dados'],
   rule: ['rule', 'regra'],
   example: ['example', 'exemplo'],
   given: ['given', 'dado'],

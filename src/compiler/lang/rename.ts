@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import ts from 'typescript';
 import { AgenticError } from '../../contracts/codes';
 import { literal } from '../delta/render';
+import { dataName } from '../delta/schema';
 import { nameOf, ownedRegions } from './generate';
 import { derivedNames } from './remove';
 
@@ -192,7 +193,10 @@ const namesOf = (id: string): string[] => {
   return [cls, ...derivedNames(id, cls)];
 };
 
-function stepsOf({ from, to }: RenamePair): Step[] {
+function stepsOf(
+  { from, to }: RenamePair,
+  withData: ReadonlySet<string>,
+): Step[] {
   if (kindOf(from) === 'method')
     return [
       {
@@ -202,7 +206,13 @@ function stepsOf({ from, to }: RenamePair): Step[] {
       },
     ];
   const target = namesOf(to);
-  return namesOf(from).map((name, i) => ({ from: name, to: target[i]! }));
+  const data = kindOf(to) === 'entity' && withData.has(nameOf(to));
+  return [
+    ...namesOf(from).map((name, i) => ({ from: name, to: target[i]! })),
+    ...(data
+      ? [{ from: dataName(nameOf(from)), to: dataName(nameOf(to)) }]
+      : []),
+  ];
 }
 
 /** The string literals of `key: ...` in the decorators of the classes and their methods (`only`: just those of that class). */
@@ -294,16 +304,17 @@ function renameOne(
   pair: RenamePair,
   sources: Sources,
   options: ts.CompilerOptions,
+  withData: ReadonlySet<string>,
 ): Map<string, string> {
   const file = sources.get(pair.from)!.split(':')[0]!;
   let out = new Map(files);
-  const [first] = stepsOf(pair);
+  const [first, ...rest] = stepsOf(pair, withData);
   if (!found(files.get(file)!, file, first!))
     throw new AgenticError(
       'lang.rename-invalid',
       `${pair.from}: its declaration is not in ${file} (rename it by hand)`,
     );
-  for (const step of stepsOf(pair))
+  for (const step of [first!, ...rest])
     out = renameIn(out, file, step.from, step.to, step.cls, options);
   if (named(kindOf(pair.from))) out.set(file, renameName(out.get(file)!, pair));
   const uses = usesMap(pair);
@@ -315,15 +326,16 @@ function renameOne(
   return out;
 }
 
-/** The module files after each pair is renamed (declaration, derived names, uses, imports, tests); `sources` is the code's id -> `file:line`. */
+/** The module files after each pair is renamed (declaration, derived names, uses, imports, tests); `sources` is the code's id -> `file:line`, `withData` the new names of the entities whose text declares `data`. */
 export function renameModule(
   files: Files,
   pairs: readonly RenamePair[],
   sources: Sources,
   options: ts.CompilerOptions = FALLBACK_OPTIONS,
+  withData: ReadonlySet<string> = new Set(),
 ): Map<string, string> {
   return pairs.reduce(
-    (current, pair) => renameOne(current, pair, sources, options),
+    (current, pair) => renameOne(current, pair, sources, options, withData),
     new Map(files),
   );
 }

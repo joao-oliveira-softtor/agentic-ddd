@@ -285,4 +285,27 @@ describe('renameModule', () => {
       "export default class {}\n@AgentUseCase({ description: 'close_cart', name: 'seal_cart' })\nexport class SealCart {}\n",
     );
   });
+
+  test('the data interface follows an entity whose text declares data, and only then', () => {
+    const m = new Map([
+      [
+        'm/domain/cart.ts',
+        'export interface CartData {}\nexport class Cart {\n  #data: CartData;\n}\n',
+      ],
+    ]);
+    const run = (data?: ReadonlySet<string>) =>
+      renameModule(
+        m,
+        [{ from: 'entity:Cart', to: 'entity:Basket' }],
+        new Map([['entity:Cart', 'm/domain/cart.ts:2']]),
+        undefined,
+        data,
+      ).get('m/domain/cart.ts');
+    expect(run(new Set(['Basket']))).toBe(
+      'export interface BasketData {}\nexport class Basket {\n  #data: BasketData;\n}\n',
+    );
+    expect(run()).toBe(
+      'export interface CartData {}\nexport class Basket {\n  #data: CartData;\n}\n',
+    );
+  });
 });

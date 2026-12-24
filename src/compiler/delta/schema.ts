@@ -226,6 +226,9 @@ export function parseType(source: string): TypeExpr | null {
   return base;
 }
 
+/** The interface with the data of an entity whose text declares `data`. */
+export const dataName = (entity: string): string => `${entity}Data`;
+
 export const lcFirst = (s: string): string => s[0]!.toLowerCase() + s.slice(1);
 
 export function kebab(pascal: string): string {
@@ -262,25 +265,40 @@ export function validateDelta(
 ): { ok: true; delta: Delta } | { ok: false; errors: DeltaError[] } {
   const parsed = deltaSchema.safeParse(input);
   if (!parsed.success)
-    return {
-      ok: false,
-      errors: parsed.error.issues
-        .map((i): DeltaError => ({
-          code: 'delta.schema-invalid',
-          path: pathOf(i.path),
-          message:
-            i.code === 'unrecognized_keys'
-              ? `unrecognized keys: ${i.keys.slice(0, 5).map(show).join(', ')}${
-                  i.keys.length > 5 ? ` and ${i.keys.length - 5} more` : ''
-                }`
-              : i.message,
-        }))
-        .sort(compareErrors),
-    };
+    return { ok: false, errors: shapeErrors(parsed.error) };
   const errors = new SemanticChecks(parsed.data, base).run();
   return errors.length === 0
     ? { ok: true, delta: parsed.data }
     : { ok: false, errors };
+}
+
+const shapeErrors = (
+  error: z.ZodError,
+  at: readonly PropertyKey[] = [],
+): DeltaError[] =>
+  error.issues
+    .map((i): DeltaError => ({
+      code: 'delta.schema-invalid',
+      path: pathOf([...at, ...i.path]),
+      message:
+        i.code === 'unrecognized_keys'
+          ? `unrecognized keys: ${i.keys.slice(0, 5).map(show).join(', ')}${
+              i.keys.length > 5 ? ` and ${i.keys.length - 5} more` : ''
+            }`
+          : i.message,
+    }))
+    .sort(compareErrors);
+
+/** The problems of fields a text declares outside the Delta, found as the ones of a value object of `delta`. */
+export function fieldErrors(
+  delta: Delta,
+  path: string,
+  fields: readonly FieldDecl[],
+): DeltaError[] {
+  const parsed = list(field, LIMITS.fields).safeParse(fields);
+  return parsed.success
+    ? new SemanticChecks(delta, null).only(path, fields)
+    : shapeErrors(parsed.error, [path]);
 }
 
 /** A client string for an error message: quoted, and cut so a hostile value cannot bloat the report. */
@@ -463,6 +481,12 @@ class SemanticChecks {
     d.events.forEach((e, i) => this.event(e, i));
     d.useCases.forEach((u, i) => this.useCase(u, i));
     orEmpty(d.useCaseAdditions).forEach((u, i) => this.useCaseAddition(u, i));
+    return this.#errors.sort(compareErrors);
+  }
+
+  /** The checks of one list of fields, and nothing else. */
+  only(path: string, fields: readonly FieldDecl[]): DeltaError[] {
+    this.fields(path, fields, FIELD, 'field name');
     return this.#errors.sort(compareErrors);
   }
 

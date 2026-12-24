@@ -101,7 +101,7 @@ function printNext(module: ModuleConfig, result: GenerateResult): void {
   if (result.write.length + result.remove.length + result.removed.length === 0)
     return console.log(`${module.name}: nothing to generate`);
   const draft = `--draft-change ${module.name}-from-text`;
-  // Value fields and method parameters are not in the IR: alone they give no proposal (ADR-0014).
+  // Value fields, entity data and method parameters are not in the IR: alone they give no proposal (ADR-0014).
   console.log(
     `next: bun run agentic compile ${result.changed.length > 0 ? draft : `(with ${draft} if a change is still without a proposal)`}`,
   );
@@ -225,7 +225,8 @@ async function renameAll(
     const files = await moduleFiles(config.root, module.path);
     let after: Map<string, string>;
     try {
-      after = renameModule(files, list, sourcesOf(ir), options);
+      const withData = new Set(texts.get(module.name)!.extras.data.keys());
+      after = renameModule(files, list, sourcesOf(ir), options, withData);
     } catch (error) {
       if (error instanceof AgenticError) return invalid(error.message);
       throw error;

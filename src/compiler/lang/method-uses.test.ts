@@ -268,6 +268,24 @@ value Reason "Why." { code: string }
     expect(json).toContain('"id": "invariant:Zoo/once"');
   });
 
+  test('a method shows the data of its entity and what it uses, and a value both cite once', () => {
+    const text = ZOO.replace(
+      'entity Gate "The gate." {',
+      'entity Gate "The gate." {\n  contains Reason\n  data { closedFor?: Reason }',
+    );
+    const section = sectionOf(text, 'method:Gate.close');
+    const at = [
+      'close(zoo: Zoo) "Closes the gate."',
+      'data { closedFor?: Reason }',
+      '// Zoo.shut',
+      'value Reason "Why."',
+    ].map((s) => section.indexOf(s));
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(at).not.toContain(-1);
+    expect(section.split('value Reason').length - 1).toBe(1);
+    expect(section).not.toContain('value Sign');
+  });
+
   test('an entity shows what its static methods use, but not its own again', () => {
     const text = ZOO.replace(
       '  close(zoo',

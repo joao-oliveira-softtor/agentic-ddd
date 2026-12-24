@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { checkLang } from './check';
-import { writtenItem } from './written';
+import { declaresData, writtenItem } from './written';
 
 const TEXT = `module shop
 
@@ -98,6 +98,26 @@ value Line "A line." {
 }
 
 ${MONEY}`);
+  });
+
+  test('a method brings the data of its entity, with the values it cites; an entity has it in place', () => {
+    const DATA = 'data {\n  // In cents.\n  total: Money\n}';
+    const text = TEXT.replace(
+      '  states open',
+      `  contains Money\n  ${DATA.replaceAll('\n', '\n  ')}\n  states open`,
+    );
+    expect(written('method:Cart.empty', text)).toBe(
+      `empty() "Empties."\n\n${DATA}\n\n${MONEY}`,
+    );
+    expect(written('entity:Cart', text)!.split('total: Money')).toHaveLength(2);
+    expect(written('usecase:close_cart', text)).not.toContain('data {');
+  });
+
+  test('declaresData: only the section, not a method, a field, a text or a comment of that word', () => {
+    for (const yes of ['data { }', 'x() "d"\n\ndados{\n}', 'entity A "a" { data {} }'])
+      expect(declaresData(yes)).toBe(true);
+    for (const no of ['data() "d" { }', 'input { data: text }', '// data {', 'x() "data {"', 'metadata { }'])
+      expect(declaresData(no)).toBe(false);
   });
 
   test('use case, value and operator', () => {

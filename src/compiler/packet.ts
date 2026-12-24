@@ -9,7 +9,7 @@ import {
 } from './item-spec';
 import { langErrors } from './lang/drift';
 import type { Written } from './lang/parse';
-import { writtenItem } from './lang/written';
+import { declaresData, writtenItem } from './lang/written';
 import { collectStatus, stateContext, type StateContext } from './project-state';
 import type { WorkItemStatus } from './state';
 
@@ -28,6 +28,9 @@ export const shellQuote = (value: string): string =>
   /^[a-zA-Z0-9_./:-]+$/.test(value)
     ? value
     : `'${value.replaceAll("'", "'\\''")}'`;
+
+const DATA_NOTE =
+  '`data` is what the entity holds. The code has it as one type, `<Entity>Data`, with the current `state` when the entity has states; read it in `this.#data` and replace it whole. No code checks `min`, `integer` or `values` of a `data` field when it runs: a rule does. The constructor checks no rule either: it only rebuilds an entity that already exists, and a new one is created by a `static` method.';
 
 export function renderPacket(
   item: WorkItemStatus,
@@ -92,8 +95,9 @@ export function renderPacket(
       : [
           '## Business text',
           '',
-          'The item as its `.agentic` file says it now, then the methods it `uses`, the ports it `needs` and the `value` types all of them cite; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.',
+          'The item as its `.agentic` file says it now, then, for a method, the `data` of its entity, then the methods it `uses`, the ports it `needs` and the `value` types all of them cite; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.',
           '',
+          ...(declaresData(text) ? [DATA_NOTE, ''] : []),
           '```text',
           text,
           '```',

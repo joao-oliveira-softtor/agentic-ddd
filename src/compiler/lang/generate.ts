@@ -21,6 +21,7 @@ import {
 import { checkLang, type CheckResult } from './check';
 import {
   edited,
+  followData,
   followFields,
   followMethod,
   identifiersOf,
@@ -777,15 +778,16 @@ const renameHints = (
 interface Untracked {
   readonly id: string;
   readonly cls: string;
-  /** The method, or undefined for the fields of a value. */
+  /** The method, or undefined for the fields of a value and the data of an entity. */
   readonly method?: string;
 }
 
 const untrackedOf = (text: IR): Untracked[] => [
   ...(text.valueObjects ?? []).map((v) => ({ id: v.id, cls: v.name })),
-  ...text.entities.flatMap((e) =>
-    e.methods.map((m) => ({ id: m.id, cls: e.name, method: m.name })),
-  ),
+  ...text.entities.flatMap((e) => [
+    { id: e.id, cls: e.name },
+    ...e.methods.map((m) => ({ id: m.id, cls: e.name, method: m.name })),
+  ]),
   ...(text.ports ?? []).flatMap((p) =>
     p.methods.map((m) => ({
       id: `${p.id}.${m.name}`,
@@ -802,6 +804,8 @@ function followedOf(ctx: Context, u: Untracked): Followed[] {
   if (content === undefined) return [];
   const rendered = renderedOf(ctx, u.cls).content;
   const classes = new Set(ctx.where.keys());
+  if (hasKind(u.id, 'entity'))
+    return [followData(content, file, rendered, u.cls, classes)];
   return u.method === undefined
     ? [followFields(ctx.out, file, rendered, u.cls, classes)]
     : followMethod(content, rendered, [u.cls, u.method], classes);
@@ -810,7 +814,8 @@ function followedOf(ctx: Context, u: Untracked): Followed[] {
 const warningsOf = (id: string, found: readonly Followed[]): string[] =>
   found
     .flatMap((f) => f.skipped)
-    .map(({ what, why }) => {
+    .map(({ what, why, missing }) => {
+      if (missing) return `code is missing in ${id.replace(':', ' ')}: ${why}`;
       const many = what === 'fields' || what.includes(' and ');
       return `${what} of ${id.replace(/^valueobject:/, 'value ').replace(':', ' ')} ${many ? 'are' : 'is'} not compared with the text: ${why}; check ${many ? 'them' : 'it'} by hand`;
     });

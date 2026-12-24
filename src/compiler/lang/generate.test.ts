@@ -2010,3 +2010,389 @@ usecase reclose_cart "Fecha de novo." {
     expect(left).toEqual([]);
   });
 });
+
+describe('generateModule, the data of an entity', () => {
+  const CART = 'shop/domain/cart.ts';
+  const DATA = '  data {\n    total: number min 0 "Sum"\n    note?: text\n  }\n';
+  const withData = (data: string) =>
+    SHOP_MONEY.replace(
+      '  contains Line\n',
+      `  contains Line${data.includes('Money') ? ', Money' : ''}\n${data}`,
+    );
+  const TEXT = withData(DATA);
+  const BODY = 'close(): void {\n    this.#data = { ...this.#data, total: 0 };';
+  const MEMBERS = `  #data: CartData;
+
+  constructor(id: string, data: CartData) {
+    super(id);
+    this.#data = data;
+  }
+
+  get data(): CartData {
+    return this.#data;
+  }
+`;
+  const change = (
+    files: ReadonlyMap<string, string>,
+    from: string,
+    to: string,
+  ) => {
+    const before = files.get(CART)!;
+    expect(before).toContain(from);
+    return new Map(files).set(CART, before.replace(from, to));
+  };
+  const written = (code: ReturnType<typeof codeOfText>) =>
+    change(code.files, 'close(): void {\n    return notImplemented();', BODY);
+  const removing = (files: Map<string, string>, allowRemove: boolean) => {
+    const code = codeOfText(TEXT);
+    const text = SHOP_MONEY.replace(/entity Cart [\s\S]*?\n}\n/, '')
+      .replace(/event CartClosed [\s\S]*?\n}\n/, '')
+      .replace(/usecase close_cart [\s\S]*/, '');
+    return generateModule({
+      module,
+      text: checked(text),
+      codeIR: code.ir,
+      files,
+      allowRemove,
+      conventions: DEFAULT_CONVENTIONS,
+    });
+  };
+
+  test('a new entity gets one interface, with the current state, and the members that hold it', () => {
+    const out = codeOfText(TEXT).files.get(CART)!;
+    expect(out).toContain(`export interface CartData {
+  readonly note?: string;
+  readonly state: 'open' | 'closed';
+  readonly total: number;
+}
+
+@AgentEntity({`);
+    expect(out).toContain(
+      `export class Cart extends AggregateRoot<string> {\n${MEMBERS}\n  @AgentMethod({`,
+    );
+    expect(settle(codeOfText(TEXT), TEXT).wrote).toEqual([]);
+  });
+
+  test('an entity without states has no state; empty data still holds the state of one that has them', () => {
+    const line = (data: string, states: string) =>
+      codeOfText(
+        SHOP_MONEY.replace('  states active\n', `${states}${data}`),
+      ).files.get('shop/domain/line.ts')!;
+    expect(line(DATA, '')).not.toContain('state');
+    expect(line('  data { }\n', '  states active\n')).toContain(
+      "export interface LineData {\n  readonly state: 'active';\n}",
+    );
+    expect(line('  data { }\n', '')).toContain('export interface LineData {\n\n}');
+  });
+
+  test('the section does not change the IR, so no hash changes', () => {
+    const noSource = (ir: IR) =>
+      JSON.parse(JSON.stringify(ir, (k, v) => (k === 'source' ? '' : v)));
+    expect(noSource(checked(TEXT).ir)).toEqual(noSource(checked(SHOP_MONEY).ir));
+  });
+
+  test.each([
+    ['added', `${DATA.slice(0, -4)}    lines: list of Money\n  }\n`, 'readonly lines: readonly Money[];'],
+    ['retyped', DATA.replace('note?: text', 'note?: Money'), 'readonly note?: Money;'],
+    ['made required', DATA.replace('note?', 'note'), 'readonly note: string;'],
+    ['renamed', DATA.replace('note', 'remark'), 'readonly remark?: string;'],
+    ['removed', DATA.replace('    note?: text\n', ''), undefined],
+  ])('a field %s reaches the code and the bodies stay', (_, data, line) => {
+    const code = codeOfText(TEXT);
+    const files = written(code);
+    const text = withData(data);
+    expect(driftOf(code, text, files)).toEqual(['entity:Cart data']);
+    const { after, wrote } = settle(code, text, files);
+    const out = after.get(CART)!;
+    expect(wrote).toEqual([CART]);
+    expect(out).toContain(BODY);
+    if (line) expect(out).toContain(line);
+    expect(out.includes('note?: string')).toBe(data.includes('note?: text'));
+    expect(out.includes("from './money';")).toBe(data.includes('Money'));
+  });
+
+  test('a state added to the entity reaches the data; the same states in another layout or order do not', () => {
+    const code = codeOfText(TEXT);
+    const text = TEXT.replace('open | closed', "open | closed | lost");
+    const { after } = settle(code, text, written(code));
+    expect(after.get(CART)).toContain(
+      "readonly state: 'open' | 'closed' | 'lost';",
+    );
+    const same = change(
+      code.files,
+      "state: 'open' | 'closed';",
+      "state:\n    | 'closed'\n    | \"open\";",
+    );
+    expect(settle(code, TEXT, same).wrote).toEqual([]);
+  });
+
+  test('states that go take the state with them', () => {
+    const text = TEXT.replace('  states open | closed\n', '').replace(
+      '    open -> closed\n',
+      '',
+    );
+    const { after } = settle(codeOfText(TEXT), text);
+    expect(after.get(CART)).not.toContain('readonly state');
+  });
+
+  test('the only state of an entity is renamed', () => {
+    const text = SHOP_MONEY.replace(
+      '  states active\n',
+      `  states active\n${DATA}`,
+    );
+    const { after } = settle(
+      codeOfText(text),
+      text.replace('states active', 'states idle'),
+    );
+    expect(after.get('shop/domain/line.ts')).toContain(
+      "readonly state: 'idle';",
+    );
+  });
+
+  test.each([
+    ['an alias', 'state: CartStatus;', 'the text cannot say `CartStatus`'],
+    [
+      'a name and an alias',
+      "state: 'open' | Closed;",
+      "the text cannot say `'open' | Closed`",
+    ],
+    ['nothing', 'state;', 'it has no type'],
+  ])('a state typed by hand as %s is left alone, and said', (_, line, why) => {
+    const code = codeOfText(TEXT);
+    const files = change(code.files, "state: 'open' | 'closed';", line);
+    expect(untracked(code, TEXT, files)).toEqual({
+      drift: [],
+      warnings: [
+        `field state of entity Cart is not compared with the text: ${why}; check it by hand`,
+      ],
+    });
+  });
+
+  test('a class its file no longer declares is left alone, with data or without', () => {
+    const files = new Map(codeOfText(SHOP_MONEY).files).set(CART, '');
+    for (const text of [TEXT, SHOP_MONEY])
+      expect(
+        driftOf(codeOfText(SHOP_MONEY), text, files),
+      ).not.toContain('entity:Cart data');
+  });
+
+  test('data added to a class with no written code gives it the whole shape', () => {
+    const code = codeOfText(SHOP_MONEY);
+    expect(untracked(code, TEXT)).toEqual({
+      drift: ['entity:Cart data'],
+      warnings: [],
+    });
+    const { after, hints } = settle(code, TEXT);
+    expect(hints).toEqual([]);
+    expect(after.get(CART)).toBe(codeOfText(TEXT).files.get(CART)!);
+  });
+
+  test('data added to an entity with no methods', () => {
+    const text = SHOP_MONEY.replace('  states active\n', `  states active\n${DATA}`);
+    const { after } = settle(codeOfText(SHOP_MONEY), text);
+    expect(after.get('shop/domain/line.ts')).toBe(
+      codeOfText(text).files.get('shop/domain/line.ts')!,
+    );
+  });
+
+  const missing = (what = 'keeps state of its own') =>
+    `warning: code is missing in entity Cart: its class ${what}, so generate did not write the members that hold the data of the text. Write them by hand: \`#data: CartData;\`, a constructor \`(id: string, data: CartData)\` that sets it, and \`get data(): CartData\``;
+  const inClass = (files: ReadonlyMap<string, string>, code: string) =>
+    change(
+      files,
+      'AggregateRoot<string> {\n',
+      `AggregateRoot<string> {\n${code}\n`,
+    );
+  const bodyBefore = (files: ReadonlyMap<string, string>, body: string) =>
+    change(files, 'close(): void {\n    return notImplemented();', body);
+
+  test.each([
+    ['a body', 'close(): void {\n    this.#log();', '  #log(): void {}\n'],
+    ['a comment', 'close(): void {\n    // todo\n    return notImplemented();', '  // todo\n'],
+    ['a getter and a static field', 'close(): void {', '  static total = 0;\n\n  static {}\n\n  get size(): number {\n    return 1;\n  }\n'],
+  ])('data added to a class with %s by hand: the members go in and the rest stays', (_, body, more) => {
+    const code = codeOfText(SHOP_MONEY);
+    const hand = inClass(
+      body.endsWith('{') ? code.files : bodyBefore(code.files, body),
+      more,
+    );
+    const { after, hints } = settle(code, TEXT, hand);
+    const out = after.get(CART)!;
+    expect(hints).toEqual([]);
+    expect(out).toContain(
+      `export class Cart extends AggregateRoot<string> {\n${MEMBERS}\n${more}`,
+    );
+    expect(out).toContain(body);
+    expect(out.replace(`${MEMBERS}\n`, '').replace(/export interface CartData [^}]*}\n\n/, '')).toBe(
+      hand.get(CART)!,
+    );
+  });
+
+  test.each(MEMBERS.trimEnd().split('\n\n'))(
+    'a member deleted by hand comes back: %s',
+    (member) => {
+      const code = codeOfText(TEXT);
+      const files = change(written(code), `${member}\n`, '');
+      expect(driftOf(code, TEXT, files)).toEqual(['entity:Cart data']);
+      const { after, hints } = settle(code, TEXT, files);
+      expect(hints).toEqual([]);
+      expect(after.get(CART)).toContain(member);
+      expect(after.get(CART)).toContain(BODY);
+    },
+  );
+
+  test.each([
+    ['a constructor', '  constructor(id: string, readonly total: number) {\n    super(id);\n  }\n'],
+    ['an instance property', '  total = 0;\n'],
+    ['a member named data', '  get data(): number {\n    return 1;\n  }\n'],
+    ['a field named #data', '  #data = 1;\n'],
+  ])('data added to a class with %s by hand: only the interface, and what to write', (_, member) => {
+    const code = codeOfText(SHOP_MONEY);
+    const hand = change(
+      inClass(code.files, member),
+      '@AgentEntity({',
+      '// The cart.\n@AgentEntity({',
+    );
+    const { after, hints } = settle(code, TEXT, hand);
+    const [head, rest] = hand.get(CART)!.split('// The cart.');
+    expect(after.get(CART)).toStartWith(`${head}export interface CartData {`);
+    expect(after.get(CART)).toEndWith(`}\n\n// The cart.${rest}`);
+    expect(hints).toEqual([missing()]);
+    expect(untracked(code, TEXT, after).drift).toEqual([]);
+  });
+
+  test.each([1, 2])('a field of its own does not stop a deleted member (%i) from coming back', (n) => {
+    const code = codeOfText(TEXT);
+    const getter = MEMBERS.trimEnd().split('\n\n')[n]!;
+    const files = change(
+      inClass(written(code), '  #log: string[] = [];\n'),
+      `${getter}\n`,
+      '',
+    );
+    const { after, hints } = settle(code, TEXT, files);
+    expect(hints).toEqual([]);
+    expect(after.get(CART)).toContain(getter);
+    expect(after.get(CART)).toContain('#log: string[] = [];');
+  });
+
+  test('a class on another base is by hand too', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = change(
+      code.files,
+      'extends AggregateRoot<string>',
+      'extends Tracked<string>',
+    );
+    expect(settle(code, TEXT, files).hints).toEqual([
+      missing('does not extend `AggregateRoot<string>`'),
+    ]);
+  });
+
+  test('a class that holds the data in a shape of its own is left alone, without a warning', () => {
+    const { files } = codeOfText(TEXT);
+    const code = codeOfText(TEXT);
+    for (const held of [
+      change(files, 'super(id);', 'super(id.trim());'),
+      change(files, MEMBERS, '  constructor(id: string, private state: CartData) {\n    super(id);\n  }\n'),
+    ])
+      expect(untracked(code, TEXT, held)).toEqual({ drift: [], warnings: [] });
+  });
+
+  test('a list is read-only, at every level, and stays so', () => {
+    const code = codeOfText(
+      withData('  data {\n    tags: list of list of text\n    lines: list of Money\n  }\n'),
+    );
+    expect(code.files.get(CART)).toContain(
+      'readonly tags: readonly (readonly string[])[];',
+    );
+    const text = withData('  data {\n    tags: list of list of text\n    lines: list of Money\n  }\n');
+    expect(settle(code, text).wrote).toEqual([]);
+    const loose = change(code.files, 'lines: readonly Money[]', 'lines: Money[]');
+    expect(settle(code, text, loose).after.get(CART)).toContain(
+      'lines: readonly Money[];',
+    );
+    const inner = change(code.files, '(readonly string[])[]', 'string[][]');
+    expect(settle(code, text, inner).after.get(CART)).toContain(
+      'tags: readonly (readonly string[])[];',
+    );
+    const same = change(code.files, 'lines: readonly Money[]', 'lines: ReadonlyArray<Money>');
+    expect(settle(code, text, same).wrote).toEqual([]);
+  });
+
+  test.each([
+    ['a type', "export type CartData = { total: number };"],
+    ['an import', "import type { CartData } from './cart-data';"],
+    ['an interface on another', 'interface Base {}\nexport interface CartData extends Base {}'],
+  ])('%s of that name is by hand: nothing is written', (_, line) => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = change(code.files, '@AgentEntity({', `${line}\n\n@AgentEntity({`);
+    const { wrote, hints } = settle(code, TEXT, files);
+    expect(wrote).toEqual([]);
+    expect(hints).toEqual([
+      'warning: data of entity Cart is not compared with the text: `CartData` is not one plain interface in shop/domain/cart.ts; check it by hand',
+    ]);
+  });
+
+  test('another type built on the interface does not stop it from following the text', () => {
+    const code = codeOfText(TEXT);
+    const files = new Map(written(code)).set(
+      'shop/infra/row.ts',
+      "import type { CartData } from '../domain/cart';\nexport type Row = CartData & { id: string };\n",
+    );
+    expect(driftOf(code, withData(DATA.replace('note', 'remark')), files)).toEqual([
+      'entity:Cart data',
+    ]);
+  });
+
+  test('a section that leaves the text is said, and the code stays', () => {
+    const code = codeOfText(TEXT);
+    const { wrote, hints } = settle(code, SHOP_MONEY);
+    expect(wrote).toEqual([]);
+    expect(hints).toEqual([
+      'warning: data of entity Cart is not compared with the text: the text declares none and the class still holds `CartData`; check it by hand',
+    ]);
+  });
+
+  test('a section that leaves with a rename of the entity is said too', () => {
+    const code = codeOfText(SHOP_MONEY.replace(/\bCart\b/g, 'Basket'));
+    const BASKET = 'shop/domain/basket.ts';
+    const files = new Map(code.files).set(
+      BASKET,
+      code.files
+        .get(BASKET)!
+        .replace('AggregateRoot<string> {\n', `AggregateRoot<string> {\n${MEMBERS}\n`),
+    );
+    expect(
+      untracked(code, SHOP_MONEY.replace(/\bCart\b/g, 'Basket'), files).warnings,
+    ).toEqual([
+      'data of entity Basket is not compared with the text: the text declares none and the class still holds `CartData`; check it by hand',
+    ]);
+  });
+
+  test('without the section, a type of that name written by hand says nothing', () => {
+    const code = codeOfText(SHOP_MONEY);
+    const files = change(
+      code.files,
+      '@AgentEntity({',
+      'export interface CartData {\n  a: string;\n}\n\n@AgentEntity({',
+    );
+    expect(untracked(code, SHOP_MONEY, files)).toEqual({ drift: [], warnings: [] });
+  });
+
+  test('an entity as generated goes with its interface; one whose constructor changed is refused', () => {
+    const { files } = codeOfText(TEXT);
+    expect(removing(files, false).remove).toContain(CART);
+    const hand = change(files, 'super(id);', 'super(id.trim());');
+    expect(codeOf(() => removing(hand, false))).toBe('lang.remove-implemented');
+  });
+
+  test('an entity with written code but no data in it keeps an interface of that name when it goes', () => {
+    const files = change(
+      codeOfText(SHOP_MONEY).files,
+      '@AgentEntity({',
+      'export interface CartData {\n  a: string;\n}\n\n@AgentEntity({',
+    );
+    const out = removing(files, true).write.find((w) => w.path === CART)!;
+    expect(out.content).toContain('interface CartData');
+    expect(out.content).not.toContain('class Cart');
+  });
+});

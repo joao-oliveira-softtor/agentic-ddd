@@ -1,13 +1,15 @@
 import ts from 'typescript';
-import { parseType } from '../delta/schema';
+import { dataName, parseType } from '../delta/schema';
+import { dataMembers, literal } from '../delta/render';
+import { declaredNames } from '../delta/splice';
 
 /**
- * The fields of a value, the parameters and the return type of a method are not in the IR: they are
+ * The fields of a value, the data of an entity, the parameters and the return type of a method are not in the IR: they are
  * read in the code, and only in the shape `generate` itself writes. Any other shape is written by
  * hand: it is neither compared nor touched, and `skipped` says why.
  */
 export interface Followed {
-  readonly part: 'fields' | 'static' | 'parameters' | 'return';
+  readonly part: 'fields' | 'data' | 'static' | 'parameters' | 'return';
   /** What the code needs to say what the text says. */
   readonly edits: readonly Edit[];
   /** Code the edits drop that the text could not say. */
@@ -20,6 +22,8 @@ export interface Followed {
 export interface Skipped {
   readonly what: string;
   readonly why: string;
+  /** Code that has to be written by hand, not a part that was not compared. */
+  readonly missing?: true;
 }
 
 interface Edit {
@@ -103,12 +107,21 @@ export const identifiersOf = (
 function plain(t: ts.TypeNode): string {
   if (ts.isTypeOperatorNode(t) && t.operator === ts.SyntaxKind.ReadonlyKeyword)
     return plain(t.type);
+  if (ts.isParenthesizedTypeNode(t)) return plain(t.type);
   if (ts.isArrayTypeNode(t)) return `${plain(t.elementType)}[]`;
   if (ts.isTypeReferenceNode(t) && t.typeArguments?.length === 1)
     if (['Array', 'ReadonlyArray'].includes(t.typeName.getText()))
       return `${plain(t.typeArguments[0]!)}[]`;
   return t.getText();
 }
+
+/** How many lists of the type are read-only. */
+const readOnlyLists = (t: ts.TypeNode): number =>
+  t.getText().match(/\b(readonly|ReadonlyArray)\b/g)?.length ?? 0;
+
+/** The same type, with every list that has to be read-only being so. */
+const isSame = (have: ts.TypeNode, want: ts.TypeNode): boolean =>
+  plain(have) === plain(want) && readOnlyLists(have) >= readOnlyLists(want);
 
 /** A primitive or a class of the domain, or a list of them: the types the text has a word for. */
 function hasWord(text: string, classes: ReadonlySet<string>): boolean {
@@ -124,7 +137,7 @@ type Typed = { edits: Edit[]; lost: string[]; nullable: boolean };
 /** What `have` needs to be the type `want` of the text; undefined when the text has no word for it. */
 function retype(
   have: ts.TypeNode | undefined,
-  want: string,
+  want: ts.TypeNode,
   classes: ReadonlySet<string>,
 ): Typed | undefined {
   if (!have) return undefined;
@@ -134,11 +147,11 @@ function retype(
   const type = some.length === 1 ? some[0]! : have;
   const nullable = some.length < all.length;
   if (!hasWord(plain(type), classes)) return undefined;
-  if (plain(type) === want) return { edits: [], lost: [], nullable };
+  if (isSame(type, want)) return { edits: [], lost: [], nullable };
   // nothing is returned, so nothing may be missing
-  const at = want === 'void' ? have : type;
+  const at = want.getText() === 'void' ? have : type;
   return {
-    edits: [{ start: at.getStart(), end: at.end, text: want }],
+    edits: [{ start: at.getStart(), end: at.end, text: want.getText() }],
     lost: at.getText() === plain(type) ? [] : [flat(at.getText())],
     nullable,
   };
@@ -156,25 +169,54 @@ const noWord = (what: string, type: ts.TypeNode | undefined): Skipped => ({
 type Pair = { edits: Edit[]; lost: string[]; skipped: Skipped[] };
 const NOTHING: Pair = { edits: [], lost: [], skipped: [] };
 
+/** The names of a type that is only names in quotes, as the current state of an entity; undefined for any other. */
+function quoted(t: ts.TypeNode | undefined): string[] | undefined {
+  const all = !t ? [] : ts.isUnionTypeNode(t) ? t.types : [t];
+  const names = all.flatMap((x) =>
+    ts.isLiteralTypeNode(x) && ts.isStringLiteral(x.literal)
+      ? [x.literal.text]
+      : [],
+  );
+  return names.length > 0 && names.length === all.length ? names : undefined;
+}
+
+/** The current state against the declared ones, in any order; undefined when either is another type. */
+function followState(have: Named, type: ts.TypeNode): Pair | undefined {
+  const [mine, want] = [quoted(have.type), quoted(type)];
+  if (!mine || !want) return undefined;
+  const same = JSON.stringify(mine.sort()) === JSON.stringify([...want].sort());
+  const at = have.type!;
+  const text = want.map(literal).join(' | ');
+  return {
+    ...NOTHING,
+    edits: same ? [] : [{ start: at.getStart(), end: at.end, text }],
+  };
+}
+
+/** `| null` already says what a `?` only of the text says; a `?` only of the code goes. */
+function followMark(have: Named, want: Named, nullable: boolean): Edit[] {
+  const mark = have.questionToken;
+  if (!mark === !want.questionToken || (nullable && !mark)) return [];
+  const at = have.name.end;
+  return [{ start: at, end: mark?.end ?? at, text: mark ? '' : '?' }];
+}
+
 /** A field or a parameter of the code against the one of the same name in the text. */
 function follow(
   have: Named,
   want: Named,
   classes: ReadonlySet<string>,
 ): Pair {
-  const typed = retype(have.type, want.type!.getText(), classes);
+  const state = followState(have, want.type!);
+  if (state) return state;
+  const typed = retype(have.type, want.type!, classes);
   if (!typed) {
     const kind = ts.isParameter(have) ? 'parameter' : 'field';
     const what = `${kind} ${have.name.getText()}`;
     return { ...NOTHING, skipped: [noWord(what, have.type)] };
   }
-  const mark = have.questionToken;
-  // `| null` already says what a `?` only of the text says; a `?` only of the code goes
-  const same = !mark === !want.questionToken || (typed.nullable && !mark);
-  const at = have.name.end;
-  const optional = { start: at, end: mark?.end ?? at, text: mark ? '' : '?' };
   return {
-    edits: [...(same ? [] : [optional]), ...typed.edits],
+    edits: [...followMark(have, want, typed.nullable), ...typed.edits],
     lost: typed.lost,
     skipped: [],
   };
@@ -269,9 +311,9 @@ function followReturn(
   want: ts.MethodDeclaration,
   classes: ReadonlySet<string>,
 ): Partial<Followed> {
-  const wanted = (promised(want.type) ?? want.type!).getText();
+  const result = promised(want.type) ?? want.type!;
   const type = promised(have.type) ?? have.type;
-  return retype(type, wanted, classes) ?? { skipped: [noWord('return', type)] };
+  return retype(type, result, classes) ?? { skipped: [noWord('return', type)] };
 }
 
 const methodsOf = (
@@ -361,13 +403,25 @@ function propsOf(
   const file = parse(files.get(path)!);
   if (baseOf(file, cls) !== `extends ValueObject<${name}>`)
     return `the class is not \`${cls} extends ValueObject<${name}>\``;
+  return isShared(files, name)
+    ? `another class or type is built on \`${name}\``
+    : plainInterface(file, path, name);
+}
+
+/** The interface of that name when the file has it once and it stands alone, or why not. */
+function plainInterface(
+  file: ts.SourceFile,
+  path: string,
+  name: string,
+): ts.InterfaceDeclaration | string {
   const [found, ...more] = file.statements
     .filter(ts.isInterfaceDeclaration)
     .filter((i) => i.name.text === name);
-  if (!found || more.length > 0 || found.heritageClauses || found.typeParameters)
-    return `\`${name}\` is not one plain interface in ${path}`;
-  return isShared(files, name)
-    ? `another class or type is built on \`${name}\``
+  return !found ||
+    more.length > 0 ||
+    found.heritageClauses ||
+    found.typeParameters
+    ? `\`${name}\` is not one plain interface in ${path}`
     : found;
 }
 
@@ -378,6 +432,15 @@ const isField = (m: ts.TypeElement): m is ts.PropertySignature =>
 const nameOf = (f: ts.PropertySignature): string =>
   (f.name as ts.Identifier | ts.StringLiteral).text;
 
+/** Where the node starts, with the comments on the lines above it. */
+const beginOf = (n: ts.Node): number => {
+  const text = n.getSourceFile().text;
+  const own = ts
+    .getLeadingCommentRanges(text, n.pos)
+    ?.find((c) => text.slice(n.pos, c.pos).includes('\n'));
+  return own?.pos ?? n.getStart();
+};
+
 /** The name of any member, without the quotes and brackets it may have. */
 const bareName = (m: ts.TypeElement): string =>
   (m.name?.getText() ?? '').replace(/^\[?['"`]?|['"`]?\]?$/g, '');
@@ -385,10 +448,7 @@ const bareName = (m: ts.TypeElement): string =>
 /** The field with its comments, up to the end of its line when only a comment follows. */
 function cut(f: ts.PropertySignature): Edit {
   const text = f.getSourceFile().text;
-  const own = ts
-    .getLeadingCommentRanges(text, f.pos)
-    ?.find((c) => text.slice(f.pos, c.pos).includes('\n'));
-  const begin = own?.pos ?? f.getStart();
+  const begin = beginOf(f);
   const start = begin - /\s*$/.exec(text.slice(0, begin))![0].length;
   const tail = /^[ \t]*\/\/[^\r\n]*/.exec(text.slice(f.end))?.[0] ?? '';
   return { start, end: f.end + tail.length, text: '' };
@@ -404,7 +464,7 @@ function append(node: ts.Node, fields: readonly ts.Node[]): Edit[] {
   return [{ start, end, text: `${text}\n` }];
 }
 
-/** What the fields of a value need to be the ones of `rendered`, in any order; other members are the code's. */
+/** What the fields of a value need to be the ones of `rendered`. */
 export function followFields(
   files: ReadonlyMap<string, string>,
   path: string,
@@ -412,25 +472,37 @@ export function followFields(
   cls: string,
   classes: ReadonlySet<string>,
 ): Followed {
-  const skip = (why: string) =>
-    followed('fields', { skipped: [{ what: 'fields', why }] });
   const have = propsOf(files, path, cls);
-  if (typeof have === 'string') return skip(have);
+  if (typeof have === 'string')
+    return followed('fields', { skipped: [{ what: 'fields', why: have }] });
   const want = propsOf(new Map([['r', rendered]]), 'r', cls);
+  return followInterface('fields', have, want as ts.InterfaceDeclaration, classes);
+}
+
+/** What `have` needs to have the fields of `want`, in any order; other members are the code's. */
+function followInterface(
+  part: Followed['part'],
+  have: ts.InterfaceDeclaration,
+  want: ts.InterfaceDeclaration,
+  classes: ReadonlySet<string>,
+): Followed {
   const mine = new Map(have.members.filter(isField).map((f) => [nameOf(f), f]));
-  const pairs = (want as ts.InterfaceDeclaration).members
+  const pairs = want.members
     .filter(isField)
     .map((w) => ({ w, h: mine.get(nameOf(w)) }));
   const taken = have.members.find(
     (m) => !isField(m) && pairs.some(({ w }) => nameOf(w) === bareName(m)),
   );
-  if (taken) return skip(`\`${flat(taken.getText())}\` is not \`name: type\``);
+  if (taken) {
+    const why = `\`${flat(taken.getText())}\` is not \`name: type\``;
+    return followed(part, { skipped: [{ what: part, why }] });
+  }
   const kept = pairs.flatMap(({ h, w }) => (h ? [follow(h, w, classes)] : []));
   const cuts = [...mine.values()]
     .filter((f) => !pairs.some(({ h }) => h === f))
     .map(cut);
-  const source = files.get(path)!;
-  return followed('fields', {
+  const source = have.getSourceFile().text;
+  return followed(part, {
     edits: [
       ...cuts,
       ...kept.flatMap((k) => k.edits),
@@ -442,4 +514,130 @@ export function followFields(
     ],
     skipped: kept.flatMap((k) => k.skipped),
   });
+}
+
+// --- Entities ---
+
+const bare = (text: string): string => text.replace(/[\s;]/g, '');
+
+/** The member is one of those `generate` writes to hold the data of the entity. */
+export const isDataMember = (m: ts.ClassElement, entity: string): boolean =>
+  dataMembers(entity).some((x) => bare(x) === bare(m.getText()));
+
+/** The interface of data the class holds with the members `generate` writes, for whatever entity it was. */
+export function heldData(content: string, cls: string): string | undefined {
+  const members = classOf(parse(content), cls)?.members ?? [];
+  const names = members.flatMap(
+    (m) => /^#data:(\w+)Data$/.exec(bare(m.getText()))?.slice(1) ?? [],
+  );
+  const entity = names.find(
+    (n) =>
+      members.filter((m) => isDataMember(m, n)).length ===
+      dataMembers(n).length,
+  );
+  return entity && dataName(entity);
+}
+
+/** A constructor or a property of the class uses the interface, whatever its shape. */
+const usesData = (cls: ts.ClassDeclaration, name: string): boolean =>
+  cls.members
+    .filter((m) => ts.isConstructorDeclaration(m) || ts.isPropertyDeclaration(m))
+    .some((m) => identifiersOf(m).has(name));
+
+const isStatic = (m: ts.ClassElement): boolean =>
+  !!(ts.getCombinedModifierFlags(m) & ts.ModifierFlags.Static);
+
+/** The class keeps state its own way: a constructor, a `data` or, with none of the members `generate` writes, a property by hand. */
+function ownState(cls: ts.ClassDeclaration, name: string): boolean {
+  const hand = cls.members.filter((m) => !isStatic(m) && !isDataMember(m, name));
+  const built = cls.members.some((m) => isDataMember(m, name));
+  return hand.some(
+    (m) =>
+      ts.isConstructorDeclaration(m) ||
+      /^#?data$/.test(m.name?.getText() ?? '') ||
+      (ts.isPropertyDeclaration(m) && !built),
+  );
+}
+
+const namesIn = (st: ts.Statement): readonly string[] =>
+  ts.isImportDeclaration(st) ? [...identifiersOf(st)] : declaredNames(st);
+
+/** The interface, or a new one before the class when nothing in the file has its name. */
+function followDataInterface(
+  own: ts.ClassDeclaration,
+  path: string,
+  want: ts.InterfaceDeclaration,
+  classes: ReadonlySet<string>,
+): Followed {
+  const name = want.name.text;
+  const file = own.getSourceFile();
+  if (!file.statements.some((st) => namesIn(st).includes(name))) {
+    const at = beginOf(own);
+    const text = `${want.getText()}\n\n`;
+    return followed('data', { edits: [{ start: at, end: at, text }] });
+  }
+  const have = plainInterface(file, path, name);
+  return typeof have === 'string'
+    ? followed('data', { skipped: [{ what: 'data', why: have }] })
+    : followInterface('data', have, want, classes);
+}
+
+/** The members that hold the data: the ones that lack are written, unless the class keeps state its own way. */
+function followHolder(
+  own: ts.ClassDeclaration,
+  cls: string,
+): Pick<Followed, 'edits' | 'skipped'> {
+  const name = dataName(cls);
+  const base = 'extends AggregateRoot<string>';
+  const extended = baseOf(own.getSourceFile(), cls) === base;
+  if (extended && !ownState(own, cls)) {
+    const have = own.members.map((m) => bare(m.getText()));
+    const lack = dataMembers(cls).filter((m) => !have.includes(bare(m)));
+    const at = own.members.pos;
+    const text = `\n${lack.join('\n\n')}\n`;
+    return {
+      edits: lack.length > 0 ? [{ start: at, end: at, text }] : [],
+      skipped: [],
+    };
+  }
+  if (usesData(own, name)) return NOTHING;
+  const why = extended ? 'keeps state of its own' : `does not extend \`${base.slice(8)}\``;
+  return {
+    edits: [],
+    skipped: [
+      {
+        what: 'data',
+        missing: true,
+        why: `its class ${why}, so generate did not write the members that hold the data of the text. Write them by hand: \`#data: ${name};\`, a constructor \`(id: string, data: ${name})\` that sets it, and \`get data(): ${name}\``,
+      },
+    ],
+  };
+}
+
+/** What the file of an entity needs to hold the data of `rendered`. */
+export function followData(
+  content: string,
+  path: string,
+  rendered: string,
+  cls: string,
+  classes: ReadonlySet<string>,
+): Followed {
+  const name = dataName(cls);
+  const want = plainInterface(parse(rendered), path, name);
+  if (typeof want === 'string') {
+    const left = heldData(content, cls);
+    const why = `the text declares none and the class still holds \`${left}\``;
+    return followed('data', { skipped: left ? [{ what: 'data', why }] : [] });
+  }
+  const own = classOf(parse(content), cls);
+  if (!own) return followed('data', {});
+  const shape = followDataInterface(own, path, want, classes);
+  // a name taken by something else is settled first
+  if (shape.skipped.some((s) => s.what === 'data')) return shape;
+  const holder = followHolder(own, cls);
+  return {
+    ...shape,
+    edits: [...shape.edits, ...holder.edits],
+    skipped: [...shape.skipped, ...holder.skipped],
+  };
 }

@@ -267,6 +267,7 @@ describe('parseLang: the Delta', () => {
 
   test('orders.agentic gives the expected extras: the operator, one entity with the OrderItem relation and the field rules', () => {
     expect(parsed(ordersSource).extras).toEqual({
+      data: new Map(),
       relations: [{ contains: ['OrderItem'], references: [] }],
       operators: [
         {
@@ -433,7 +434,7 @@ describe('parseLang: errors', () => {
     ['module m value V "d" { , }', 'expected a name or "}", found ","', 1, 24],
     [
       'module m entity E "d" {',
-      'expected states, rule, contains, references or a method, found the end of the file',
+      'expected states, data, rule, contains, references or a method, found the end of the file',
       1,
       24,
     ],
@@ -481,13 +482,13 @@ describe('parseLang: errors', () => {
     [ent('m() "d" { a | }'), 'expected a name, found "}"', 3, 15],
     [
       ent('foo'),
-      'expected states, rule, contains, references or a method, found "foo"',
+      'expected states, data, rule, contains, references or a method, found "foo"',
       3,
       1,
     ],
     [
       ent('static foo "x"'),
-      'expected states, rule, contains, references or a method, found "static"',
+      'expected states, data, rule, contains, references or a method, found "static"',
       3,
       1,
     ],
@@ -997,6 +998,7 @@ const SHOP_EXTRAS = {
     },
   ],
   fieldRules: new Map(),
+  data: new Map(),
 };
 // An operator at line 2; `body` starts on line 3, column 1.
 const op = (body: string) => `module m\noperator O "d" {\n${body}\n}`;
@@ -1018,6 +1020,7 @@ describe('parseLang: relations and operator', () => {
       relations: [{ contains: [], references: [] }],
       operators: [],
       fieldRules: new Map(),
+      data: new Map(),
     });
   });
 
@@ -1288,5 +1291,43 @@ describe('parseLang: names in messages', () => {
     const e = errorOf(`module m\n\n${'x'.repeat(100000)}\n`);
     expect(e.message.length).toBeLessThan(200);
     expect(e.message.endsWith('..."')).toBe(true);
+  });
+});
+
+describe('parseLang: the data of an entity', () => {
+  test('goes to the extras, with its rules, and not to the Delta', () => {
+    for (const source of [
+      'data { total: number min 0 "Sum"\n note?: text }',
+      'dados { total: número mín 0 "Sum"\n note?: texto }',
+    ]) {
+      const r = parsed(ent(source));
+      expect([...r.extras.data]).toEqual([
+        [
+          'E',
+          [
+            { name: 'total', type: 'number' },
+            { name: 'note?', type: 'string' },
+          ],
+        ],
+      ]);
+      expect(r.extras.fieldRules.get('entity:E/data/total')).toEqual({
+        min: 0,
+        description: 'Sum',
+      });
+      expect(JSON.stringify(r.delta)).not.toContain('total');
+    }
+  });
+
+  test('a method named data is a method', () => {
+    const r = parsed(ent('data() "Reads."'));
+    expect(r.extras.data.size).toBe(0);
+    expect(r.delta).toMatchObject({
+      entities: [{ methods: [{ name: 'data' }] }],
+    });
+  });
+
+  test('is declared once', () => {
+    const r = parseLang(ent('data { } data { }'));
+    expect(r.ok ? '' : r.errors[0]!.message).toBe('data is declared twice');
   });
 });
