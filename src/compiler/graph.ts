@@ -12,6 +12,9 @@ export interface WorkItem {
   readonly obligations: string[];
 }
 
+export const isClassScopeItem = (id: string): boolean =>
+  /^(valueobject|adapter):/.test(id);
+
 export function itemOfMethod(ir: IR, methodId: string): string {
   for (const entity of ir.entities) {
     const method = entity.methods.find((m) => m.id === methodId);

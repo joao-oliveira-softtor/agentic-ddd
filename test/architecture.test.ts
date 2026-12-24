@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve, sep } from 'node:path';
 import { FRAMEWORK_PREFIX, FRAMEWORK_RUNTIME } from '../scripts/boundary-gates';
+import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 
 const ROOT = resolve(import.meta.dir, '..');
 const IMPORT =
@@ -166,3 +167,17 @@ describe('arquitetura', () => {
     expect(filesIn('examples', { includeTests: true }).length > 0).toBe(true);
   });
 });
+
+// A cycle through the packet left KEYWORDS and TYPE_WORDS uninitialized (#414); an in-process import would hide it.
+test.each(['keywords', 'parse'])(
+  'src/compiler/lang/%s loads as the first module of a process',
+  (name) => {
+    const run = Bun.spawnSync(
+      [process.execPath, '-e', `await import('./src/compiler/lang/${name}.ts')`],
+      { cwd: ROOT, stdout: 'pipe', stderr: 'pipe' },
+    );
+    expect(run.stderr.toString()).toBe('');
+    expect(run.exitCode).toBe(0);
+  },
+  CLI_TEST_TIMEOUT_MS,
+);

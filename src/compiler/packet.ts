@@ -1,21 +1,28 @@
 import { stableStringify } from './canonical';
-import { AgenticError } from './ir';
+import { DEFAULT_CONVENTIONS } from './conventions';
+import { isClassScopeItem } from './graph';
+import { AgenticError, formatCoded } from './ir';
 import {
   additionObligations,
   itemSpecification,
   type ItemSpecification,
 } from './item-spec';
-import { collectStatus, stateContext } from './project-state';
+import { langErrors } from './lang/drift';
+import type { Written } from './lang/parse';
+import { writtenItem } from './lang/written';
+import { collectStatus, stateContext, type StateContext } from './project-state';
 import type { WorkItemStatus } from './state';
+
+export { isClassScopeItem };
 
 export interface PacketOptions {
   readonly configPath: string;
   readonly item: string;
   /** @deprecated No effect: packet never runs tests. */
   readonly static?: boolean;
+  /** Called with each part of the code that could not be compared with the module's text. */
+  readonly onWarning?: (warning: string) => void;
 }
-export const isClassScopeItem = (id: string): boolean =>
-  /^(valueobject|adapter):/.test(id);
 
 export const shellQuote = (value: string): string =>
   /^[a-zA-Z0-9_./:-]+$/.test(value)
@@ -26,6 +33,8 @@ export function renderPacket(
   item: WorkItemStatus,
   specification: ItemSpecification,
   configPath: string,
+  /** The item in the business language, when its module has `text`: context, never part of the `specHash`. */
+  text?: string,
 ): string {
   const state = `${item.baseState} (static: tests not run; never certifies done)`;
   return [
@@ -78,7 +87,40 @@ export function renderPacket(
     `bun run agentic verify --item ${shellQuote(item.id)} --spec-hash ${item.specHash} --config ${shellQuote(configPath)} --json`,
     '```',
     '',
+    ...(text === undefined
+      ? []
+      : [
+          '## Business text',
+          '',
+          'The item as its `.agentic` file says it now, with the `value` types it cites; the `specHash` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.',
+          '',
+          '```text',
+          text,
+          '```',
+          '',
+        ]),
   ].join('\n');
+}
+
+/** What the texts of `modules` say, for `renderPacket`; refuses a text that is invalid or differs from the code, since the packet would contradict itself. */
+export async function writtenOf(
+  { project: { config, ir } }: StateContext,
+  modules: ReadonlySet<string>,
+  onWarning?: (warning: string) => void,
+): Promise<Written> {
+  const { errors, written, warnings } = await langErrors(
+    config.root,
+    config.modules.filter((m) => modules.has(m.name)),
+    ir,
+    config.conventions ?? DEFAULT_CONVENTIONS,
+  );
+  if (errors.length > 0)
+    throw new AgenticError(
+      'state.domain-invalid',
+      `the business language text cannot give a packet:\n${errors.map((e) => `${e.source}: ${formatCoded(e)}`).join('\n')}`,
+    );
+  for (const warning of warnings) onWarning?.(warning);
+  return written;
 }
 
 export async function packet(options: PacketOptions): Promise<string> {
@@ -104,5 +146,9 @@ export async function packet(options: PacketOptions): Promise<string> {
       ),
     ),
     options.configPath,
+    writtenItem(
+      await writtenOf(context, new Set([item.module]), options.onWarning),
+      item.id,
+    ),
   );
 }

@@ -136,5 +136,38 @@ Declaration, construction rules and referenced contracts:
 \`\`\`bash
 bun run agentic verify --item entity:Order --spec-hash 7cb81d7d93f895a19cc536ebed88cc68dacbbe041619a85444497192301ab031 --config agentic.config.ts --json
 \`\`\`
+
+## Business text
+
+The item as its \`.agentic\` file says it now, with the \`value\` types it cites; the \`specHash\` does not cover this section. The rules are in the written order, which is the order of the checks. Where an acceptance criterion differs from this text, the text is right.
+
+\`\`\`text
+entity Order "Pedido de compra de um cliente, com itens e ciclo de vida pendente, confirmado ou cancelado." {
+  states pending | confirmed | cancelled
+  contains OrderItem
+
+  rule ao-menos-um-item "Um pedido precisa ter ao menos um item."
+    example given "um pedido sem itens" when "ele é criado" then "a criação é rejeitada"
+
+  rule total-nao-negativo "O total do pedido (soma de quantidade × preço unitário) nunca pode ser negativo."
+    example given "itens cuja soma é negativa" when "o pedido é criado" then "a criação é rejeitada"
+
+  static create(props: CreateOrderProps): Order "Cria um pedido pendente para um cliente." {
+    emits OrderCreated
+  }
+}
+
+value OrderItem "Item de um pedido." {
+  sku: string
+  quantity: number
+  unitPrice: number
+}
+
+value CreateOrderProps "Dados para criar um pedido." {
+  id: string
+  customerId: string
+  items: OrderItem[]
+}
+\`\`\`
 "
 `;

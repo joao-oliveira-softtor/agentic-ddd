@@ -135,7 +135,7 @@ describe('orders.agentic', () => {
       expect(ids).toContain('method:Order.cancel');
       expect(ids).toContain('operator:order-operator');
       for (const id of ids) {
-        expect(hashOf(textPacket(result.ir, id)), id).toBe(
+        expect(hashOf(textPacket(result.ir, id, result.written)), id).toBe(
           hashOf(await packet({ configPath, item: id })),
         );
       }

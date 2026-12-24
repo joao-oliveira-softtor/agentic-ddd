@@ -15,4 +15,4 @@ If an executor returns a pending dependency, a hash mismatch, a need to edit out
 
 Handoff format: item; full packet; original hash; config and root; file/body/test limits; automatic criteria; the packet's verify command. Result: status; command and exit code; gates/findings/collection; changed files and diff; blocker or next item.
 
-- In a text module, the draft lists every example of an added or changed rule as a criterion; edit it, or mark it `manual: true`, before implementing if it cannot be tested.
+- In a text module, the draft lists every example of an added or changed rule as a criterion; edit it, or mark it `manual: true`, before implementing if it cannot be tested. If your edit says something else than the example, change the example in the `.agentic` file too: the packet tells the executor that the text is right.

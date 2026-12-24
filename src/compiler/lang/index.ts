@@ -16,6 +16,7 @@ export {
   type LangOperator,
   type ParseResult,
   type Positions,
+  type Written,
 } from './parse';
 export {
   tokenize,

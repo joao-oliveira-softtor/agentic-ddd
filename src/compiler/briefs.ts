@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { sha256 } from './canonical';
 import { DEFAULT_RULES_MAX_TOKENS } from './config';
+// From graph, not packet: packet reads the business language, whose keywords load this file.
+import { isClassScopeItem } from './graph';
 import { approxTokens } from './lint';
-import { isClassScopeItem } from './packet';
 import type { Rule } from './rules';
 
 export { sha256 };

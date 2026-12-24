@@ -1063,6 +1063,7 @@ describe('a module with text (#264: the fragment joins the .agentic and generate
       const text = run.stdout.toString().replaceAll('\r\n', '\n');
       expect(text).toContain(`specHash: \`${item.specHash}\``);
       expect(text).toBe(file(settled, item.packet)!);
+      expect(text).toContain('## Business text');
     }
   }, 240_000);
 

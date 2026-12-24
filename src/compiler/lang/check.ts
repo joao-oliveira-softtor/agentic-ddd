@@ -10,12 +10,19 @@ import {
   positionOf,
   type LangExtras,
   type Positions,
+  type Written,
 } from './parse';
 import { shown, tokenize, type LangError, type Position } from './tokens';
 import { languageOf, localize } from './wording';
 
 export type CheckResult =
-  | { ok: true; delta: Delta; ir: IR; extras: LangExtras }
+  | {
+      ok: true;
+      delta: Delta;
+      ir: IR;
+      extras: LangExtras;
+      written: Written;
+    }
   | { ok: false; errors: LangError[] };
 
 // Same position keeps the production order: the sort is stable.
@@ -338,7 +345,7 @@ function checkCanonical(
 ): CheckResult {
   const parsed = parseLang(source);
   if (!parsed.ok) return parsed;
-  const { positions, extras } = parsed;
+  const { positions, extras, written } = parsed;
   const checked = validateDelta(parsed.delta);
   const errors = [
     ...(checked.ok ? [] : positionedErrors(checked.errors, positions)),
@@ -361,5 +368,5 @@ function checkCanonical(
   }));
   if (irErrors.length > 0)
     return { ok: false, errors: irErrors.sort(compareErrors) };
-  return { ok: true, delta: checked.delta, ir, extras };
+  return { ok: true, delta: checked.delta, ir, extras, written };
 }
