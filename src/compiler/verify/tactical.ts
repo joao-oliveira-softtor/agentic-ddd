@@ -46,6 +46,11 @@ export function typeNames(node: ts.TypeNode): string[] {
       ? [name, ...(node.typeArguments ?? []).flatMap(typeNames)]
       : [name];
   }
+  // `import('./b').B` is what `generate` writes for `B` in an import cycle.
+  if (ts.isImportTypeNode(node) && !node.isTypeOf && node.qualifier) {
+    const n = node.qualifier;
+    return [ts.isIdentifier(n) ? n.text : n.right.text];
+  }
   if (ts.isArrayTypeNode(node)) return typeNames(node.elementType);
   if (ts.isTypeOperatorNode(node))
     return node.operator === ts.SyntaxKind.ReadonlyKeyword
