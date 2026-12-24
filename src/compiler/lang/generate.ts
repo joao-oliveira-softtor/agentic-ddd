@@ -28,6 +28,7 @@ import {
   isMemberName,
   type Followed,
 } from './signature';
+import { breakCycles } from './import-cycle';
 import { isSkeleton, onlyImports, removalsOf } from './remove';
 import type { LangError } from './tokens';
 import { importedAsValue, usedClasses } from './used-class';
@@ -950,6 +951,7 @@ export function generateModule(
   const remove = removeAll(ctx, dropped);
   const hints = [...renameHints(gone, added), ...followText(ctx, text.ir)];
   importUsed(ctx, text.ir, new Set([...added, ...modified.keys()]));
+  for (const [path, content] of breakCycles(ctx.out)) ctx.out.set(path, content);
   return {
     write: [...ctx.out]
       .filter(([path, content]) => files.get(path) !== content)

@@ -2,7 +2,7 @@ import { realpath, mkdir, rm } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { analyzeProject } from '../../compiler/compile';
 import type { IR } from '../../contracts/ir';
-import { DEFAULT_CONVENTIONS, type ModuleConfig } from '../../compiler/config';
+import { DEFAULT_CONVENTIONS, loadConfig, type ModuleConfig } from '../../compiler/config';
 import { inside, realInside, replaceFile } from '../../compiler/bundle/index';
 import {
   generateModule,
@@ -12,6 +12,7 @@ import {
   type CheckOk,
   type GenerateResult,
 } from '../../compiler/lang/generate';
+import { breakCycles } from '../../compiler/lang/import-cycle';
 import {
   checkPair,
   compilerOptionsOf,
@@ -323,6 +324,27 @@ async function renameCommand(
     : renameThenGenerate(config.root, renamed, args);
 }
 
+/**
+ * Classes of a module with `text` that import each other may not load, and `generate` reads the
+ * code by loading it: their signatures are mended first. No body changes.
+ */
+async function mendCycles(configPath: string): Promise<void> {
+  const { root, modules } = await loadConfig(configPath);
+  const results: Planned[] = [];
+  for (const module of modules.filter((m) => m.text !== undefined)) {
+    const mended = breakCycles(await moduleFiles(root, module.path));
+    const write = [...mended].map(([path, content]) => ({ path, content }));
+    results.push({
+      module,
+      result: { write, remove: [], changed: [], removed: [], hints: [] },
+    });
+  }
+  for (const t of await resolveTargets(root, results.filter((r) => r.result.write.length > 0))) {
+    await replaceFile(t.target, t.content!);
+    console.log(`wrote ${t.path} (it is in an import cycle: signatures use type-only names)`);
+  }
+}
+
 export async function generateCommand(
   args: readonly string[],
 ): Promise<number> {
@@ -335,9 +357,9 @@ export async function generateCommand(
     console.error(`${parsed}\n${USAGE}`);
     return 2;
   }
-  const { config, ir, errors } = await analyzeProject({
-    configPath: parsed.values.get('--config') ?? 'agentic.config.ts',
-  });
+  const configPath = parsed.values.get('--config') ?? 'agentic.config.ts';
+  await mendCycles(configPath);
+  const { config, ir, errors } = await analyzeProject({ configPath });
   const modules = selectModules(config, parsed.values.get('--module'));
   if (typeof modules === 'number') return modules;
   for (const e of errors)

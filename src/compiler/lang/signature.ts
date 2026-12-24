@@ -103,6 +103,21 @@ export const identifiersOf = (
 
 // --- Types ---
 
+/** The text of a type, with the name `A` for the `AType` of `import { type A as AType }` (see import-cycle.ts). */
+function textOf(t: ts.TypeNode): string {
+  const imported = t
+    .getSourceFile()
+    .statements.filter(ts.isImportDeclaration)
+    .flatMap((st) => {
+      const named = st.importClause?.namedBindings;
+      return named && ts.isNamedImports(named) ? [...named.elements] : [];
+    });
+  return t.getText().replace(/^\w+/, (name) => {
+    const el = imported.find((e) => e.isTypeOnly && e.name.text === name);
+    return el?.propertyName?.text ?? name;
+  });
+}
+
 /** The type as the text writes it: a list is `T[]`, whatever the code calls it. */
 function plain(t: ts.TypeNode): string {
   if (ts.isTypeOperatorNode(t) && t.operator === ts.SyntaxKind.ReadonlyKeyword)
@@ -112,7 +127,7 @@ function plain(t: ts.TypeNode): string {
   if (ts.isTypeReferenceNode(t) && t.typeArguments?.length === 1)
     if (['Array', 'ReadonlyArray'].includes(t.typeName.getText()))
       return `${plain(t.typeArguments[0]!)}[]`;
-  return t.getText();
+  return textOf(t);
 }
 
 /** How many lists of the type are read-only. */
@@ -152,7 +167,7 @@ function retype(
   const at = want.getText() === 'void' ? have : type;
   return {
     edits: [{ start: at.getStart(), end: at.end, text: want.getText() }],
-    lost: at.getText() === plain(type) ? [] : [flat(at.getText())],
+    lost: textOf(at) === plain(type) ? [] : [flat(at.getText())],
     nullable,
   };
 }
@@ -292,7 +307,7 @@ function followParams(
     lost: [
       ...pairs.flatMap((p) => p.lost),
       ...gone
-        .filter((p) => !hasWord(p.type!.getText(), classes))
+        .filter((p) => !hasWord(textOf(p.type!), classes))
         .map((p) => flat(p.getText())),
     ],
     orphans: gone.map((p) => p.name.getText()).filter((n) => used.has(n)),
