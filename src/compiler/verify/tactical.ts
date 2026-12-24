@@ -37,11 +37,21 @@ export function hasTacticalElements(ir: IR): boolean {
   );
 }
 
+/** The name a type refers to; `import('./b').B`, which `generate` writes in an import cycle, is `B`. */
+function refersTo(
+  node: ts.TypeReferenceNode | ts.ImportTypeNode,
+): string | undefined {
+  const n = ts.isTypeReferenceNode(node) ? node.typeName : node.qualifier;
+  return n && (ts.isIdentifier(n) ? n.text : n.right.text);
+}
+
 // Nomes de tipo em posição de valor guardado. shortcut: alias, tipo inferido e Partial/Pick de genérico do usuário não são vistos; ver a doc do gate T.
 export function typeNames(node: ts.TypeNode): string[] {
-  if (ts.isTypeReferenceNode(node)) {
-    const n = node.typeName;
-    const name = ts.isIdentifier(n) ? n.text : n.right.text;
+  if (
+    ts.isTypeReferenceNode(node) ||
+    (ts.isImportTypeNode(node) && !node.isTypeOf)
+  ) {
+    const name = refersTo(node) ?? '';
     return CONTAINERS.has(name)
       ? [name, ...(node.typeArguments ?? []).flatMap(typeNames)]
       : [name];

@@ -206,6 +206,16 @@ describe('T3', () => {
 });
 
 describe('typeNames', () => {
+  test("reads the class of `import('./b').B`, as `generate` writes it in a cycle", () => {
+    const names = (type: string) => {
+      const file = ts.createSourceFile('t.ts', `type T = ${type};`, ts.ScriptTarget.Latest, true);
+      return typeNames((file.statements[0] as ts.TypeAliasDeclaration).type);
+    };
+    expect(names("import('./b').B | null")).toEqual(['B']);
+    expect(names("readonly import('./b').space.B[]")).toEqual(['B']);
+    expect(names("typeof import('./b').B")).toEqual([]);
+  });
+
   test('qualificado usa a parte direita', () => {
     const sf = ts.createSourceFile(
       'x.ts',

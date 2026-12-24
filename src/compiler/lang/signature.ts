@@ -87,6 +87,7 @@ export const isMemberName = (id: ts.Identifier): boolean => {
   return (
     (ts.isPropertyAccessExpression(p) && p.name === id) ||
     (ts.isQualifiedName(p) && p.right === id) ||
+    (ts.isImportTypeNode(p) && p.qualifier === id) ||
     (NAMED_MEMBERS.some((is) => is(p)) && (p as ts.NamedDeclaration).name === id)
   );
 };
@@ -103,6 +104,10 @@ export const identifiersOf = (
 
 // --- Types ---
 
+/** The text of a type, with the name `A` for `import('./a').A` (see import-cycle.ts). */
+const textOf = (t: ts.TypeNode): string =>
+  t.getText().replace(/\bimport\(\s*(['"])\.[^'"]*\1\s*\)\s*\.\s*(?=\w)/g, '');
+
 /** The type as the text writes it: a list is `T[]`, whatever the code calls it. */
 function plain(t: ts.TypeNode): string {
   if (ts.isTypeOperatorNode(t) && t.operator === ts.SyntaxKind.ReadonlyKeyword)
@@ -112,12 +117,12 @@ function plain(t: ts.TypeNode): string {
   if (ts.isTypeReferenceNode(t) && t.typeArguments?.length === 1)
     if (['Array', 'ReadonlyArray'].includes(t.typeName.getText()))
       return `${plain(t.typeArguments[0]!)}[]`;
-  return t.getText();
+  return textOf(t);
 }
 
 /** How many lists of the type are read-only. */
 const readOnlyLists = (t: ts.TypeNode): number =>
-  t.getText().match(/\b(readonly|ReadonlyArray)\b/g)?.length ?? 0;
+  textOf(t).match(/\b(readonly|ReadonlyArray)\b/g)?.length ?? 0;
 
 /** The same type, with every list that has to be read-only being so. */
 const isSame = (have: ts.TypeNode, want: ts.TypeNode): boolean =>
@@ -152,7 +157,7 @@ function retype(
   const at = want.getText() === 'void' ? have : type;
   return {
     edits: [{ start: at.getStart(), end: at.end, text: want.getText() }],
-    lost: at.getText() === plain(type) ? [] : [flat(at.getText())],
+    lost: textOf(at) === plain(type) ? [] : [flat(at.getText())],
     nullable,
   };
 }
@@ -292,7 +297,7 @@ function followParams(
     lost: [
       ...pairs.flatMap((p) => p.lost),
       ...gone
-        .filter((p) => !hasWord(p.type!.getText(), classes))
+        .filter((p) => !hasWord(textOf(p.type!), classes))
         .map((p) => flat(p.getText())),
     ],
     orphans: gone.map((p) => p.name.getText()).filter((n) => used.has(n)),
