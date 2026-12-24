@@ -24,8 +24,10 @@ export interface LangExtras {
   relations: { contains: string[]; references: string[] }[];
   operators: LangOperator[];
   fieldRules: Map<string, FieldRules>;
+  /** Entity name -> the fields of its `data`; an entity without the section has no entry. */
+  data: Map<string, FieldOut[]>;
 }
-/** Work item or value id -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
+/** Work item or value id, or `data:<Entity>` -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
 export type Written = ReadonlyMap<string, string>;
 export type ParseResult =
   | {
@@ -38,6 +40,7 @@ export type ParseResult =
   | { ok: false; errors: LangError[] };
 
 type Obj = Record<string, unknown>;
+type FieldOut = { name: string; type: string };
 interface MethodOut extends Obj {
   emits?: string[];
   transition?: { from: string[]; to: string };
@@ -128,6 +131,7 @@ class Parser {
     relations: [],
     operators: [],
     fieldRules: new Map(),
+    data: new Map(),
   };
   readonly written = new Map<string, string>();
 
@@ -329,6 +333,7 @@ class Parser {
         skipped.push([from, this.i]);
       }
     } else if (this.word('states')) this.states(path, e);
+    else if (this.word('data')) this.data(path, e.name as string);
     else if (this.word('rule')) {
       e.invariants.push(
         this.rule(`${path}.invariants[${e.invariants.length}]`),
@@ -347,11 +352,24 @@ class Parser {
         `${path}.references`,
         ',',
       );
-    } else this.expected('states, rule, contains, references or a method');
+    } else this.expected(
+        'states, data, rule, contains, references or a method',
+      );
   }
 
   private states(path: string, e: EntityOut): void {
     e.states = this.keywordList(e.states, 'states', `${path}.states`, '|');
+  }
+
+  private data(path: string, entity: string): void {
+    const from = this.i;
+    const taken = this.extras.data.get(entity);
+    const owner = `entity:${entity}/data`;
+    this.extras.data.set(
+      entity,
+      this.block(taken, 'data', `${path}.data`, owner),
+    );
+    this.write(`data:${entity}`, from);
   }
 
   // `keyword name sep name ...`; `taken` is the list the keyword already filled.
@@ -490,7 +508,7 @@ class Parser {
     return rules;
   }
 
-  private field(path: string, what = 'a name', owner?: string): Obj {
+  private field(path: string, what = 'a name', owner?: string): FieldOut {
     const nameTok = this.takeName(what);
     const optional = this.sign('?') ? this.next().value : '';
     this.takeSign(':');
@@ -709,7 +727,7 @@ class Parser {
     keyword: string,
     path: string,
     owner: string,
-  ): Obj[] {
+  ): FieldOut[] {
     if (taken) this.fail(`${keyword} is declared twice`);
     this.next();
     return this.fields(path, owner);
@@ -722,9 +740,9 @@ class Parser {
     return `method:${entity}.${this.takeName().value}`;
   }
 
-  private fields(path: string, owner?: string): Obj[] {
+  private fields(path: string, owner?: string): FieldOut[] {
     this.mark(path, this.takeSign('{'));
-    const list: Obj[] = [];
+    const list: FieldOut[] = [];
     while (!this.sign('}')) {
       list.push(
         this.field(`${path}[${list.length}]`, 'a name or "}"', owner),

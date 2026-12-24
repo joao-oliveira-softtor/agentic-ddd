@@ -12,6 +12,7 @@ A `.agentic` text states a domain in plain words: entities, values, rules, event
 - Texts are in double quotes, on one line; the escapes are `\"`, `\\` and `\n`. `//` starts a comment.
 - Fields inside `{ }` are separated by a space or a new line, never by a comma. Parameters and lists of names use commas.
 - Names: module, rule and operator in `kebab-case`; entity, value, event and port in `PascalCase`; use case in `snake_case`; method and parameter in `camelCase`; a field starts with a lowercase letter and may have `_`. Class names are unique in the project.
+- Reserved names, refused by the check: an entity, value, event, port or parameter cannot have a word of TypeScript or a name the generated code uses (`Map`, `Date`, `Error`, `ValueObject`, `class`). An entity method cannot be `id`, `equals`, `record`, `pullEvents`, `toString` or `constructor`; a `static` one cannot be `name`, `length`, `apply`, `call` or `bind`. A value `Money` also takes the name `MoneyProps`; an entity `Loan` with `data` takes `LoanData`.
 
 ## Constructs
 
@@ -32,9 +33,10 @@ Inside an entity:
 | English | Portuguese | Use |
 |---|---|---|
 | `states` | `estados` | `states a \| b \| c`, once |
-| `contains` | `contém` | `contains Name, Other`: values and child entities of the same aggregate, declared in this file. A child entity has one owner |
-| `references` | `referencia` | `references Name, Other`: entities of this file that are roots of other aggregates |
-| `rule` | `regra` | `rule kebab-id "The rule."`, then one or more examples |
+| `data` | `dados` | `data { field: type }`, once: the data the entity holds. See "The data of an entity" |
+| `contains` | `contém` | `contains Name, Other`: values and child entities of the same aggregate, declared in this file. A child entity has one owner. Once: every name in one list |
+| `references` | `referencia` | `references Name, Other`: entities of this file that are roots of other aggregates. Once |
+| `rule` | `regra` | `rule kebab-id "The rule."`, then one or more examples. The id is unique in the whole entity, counting the rules of its methods |
 | `example`, `given`, `when`, `then` | `exemplo`, `dado`, `quando`, `então` | `example given "x" when "y" then "z"`, after its rule |
 | a method | same | `name(param: type, other?: type): type "Description." { ... }`. Without `: type` it returns nothing; without a body, omit the `{ }` |
 | `static` | `estático` | before a method that builds the entity: `static create(id: string): Name "..."` |
@@ -44,7 +46,7 @@ Inside a method's `{ }`, in any order:
 | English | Portuguese | Use |
 |---|---|---|
 | `a -> b`, `a \| b -> c` | same | the state transition, at most one; the states are declared |
-| `emits` | `emite` | `emits EventName, Other` |
+| `emits` | `emite` | `emits EventName, Other`, once |
 | `rule` | `regra` | a rule this method guarantees, with its examples |
 
 Inside a use case, each at most once:
@@ -70,7 +72,7 @@ Inside an operator, each at most once:
 
 Types: `text` (also `string`), `number`, `boolean`, `timestamp` (also `Date`); in Portuguese `texto`, `número`, `booleano`, `data-hora`; or the name of a value or entity. A list is `list of T` (`lista de T`) or `T[]`. `field?: type` is optional, and so is a parameter with `?`.
 
-A field of a value, an event, an `input` or an `output` may have constraints after its type, in this order. Parameters may not.
+A field of a value, an event, the `data` of an entity, an `input` or an `output` may have constraints after its type, in this order. Parameters may not.
 
 | English | Portuguese | Use |
 |---|---|---|
@@ -80,6 +82,19 @@ A field of a value, an event, an `input` or an `output` may have constraints aft
 | a description | same | `"What it is."`, last |
 
 A field whose type is a value or an entity takes none of these; a list of them does (`min` and a description).
+
+### The data of an entity
+
+Declare in `data` what the entity must remember, so that everyone who writes a body uses the same shape. `generate` writes it as one type, `<Entity>Data`, and the class holds it: `this.#data` inside, `data` to read it from outside, and a constructor that takes the id and the data.
+
+- Do not declare `id`: every entity has one. Do not declare `state` in an entity with `states`: the type already has `state`, the current one, with the declared names. An entity with states and nothing else to remember declares `data { }`.
+- A field may hold a value or a child entity only when it belongs to the same aggregate: a value has to be in the `contains` of this entity. For the root of another aggregate, or something inside one, keep the id (`memberId: text`). The check refuses the rest, by the same rule as gate T.
+- A body changes the data as a whole: `this.#data = { ...this.#data, state: 'returned' }`. The framework does not make the transition: the body does. Lists are read-only: `[...this.#data.titles, title]` instead of `push`, and a copy where an event or a value wants a list of its own.
+- **The constructor checks no rule.** It is public so that an adapter can rebuild an entity that already exists. A new one is created by a `static` method, which is where its rules are.
+- `min`, `integer`, `values` and the description are read by people and agents; **nothing checks them when the code runs**. What must hold is a `rule`, with its examples.
+- A field changed, added or removed reaches the type with `generate`; the bodies stay as they are, and the typecheck shows the ones to fix. It does not change the `specHash`: items that were done are not reopened.
+- Added to an entity whose class exists, `data` also brings the members that hold it, and bodies, `#private` helpers and comments stay; one of the three deleted by hand comes back. The exception is a class with a constructor, a property or a member `data` written by hand, or on another base class: it gets only the type, and `generate` and `compile` warn `code is missing in entity <Name>`, with the members to write. Write them before you dispatch its items.
+- If the section leaves the text, the code stays and a warning names the type to remove by hand.
 
 ## Example: a whole module file
 
@@ -91,6 +106,12 @@ module library
 
 entity Loan "Books lent to a member." {
   states open | overdue | returned
+  data {
+    titles: list of text min 1 "Titles lent"
+    period: LoanPeriod
+    memberId: text
+    returnedAt?: timestamp
+  }
   contains LoanPeriod
   references Member
 
@@ -174,7 +195,7 @@ operator loan-operator "Lends books and takes them back." {
 
 There is no word for these. Do not invent one, and do not add a decorator for it in the generated code:
 
-- the data an entity holds, how a body works and the error it throws: whoever implements the item writes them inside the generated class;
+- how a body works and the error it throws: whoever implements the item writes them inside the generated class;
 - a rule on a use case or on a value: put it in the entity or method that guarantees it. By hand in the code, `compile` fails with `lang.drift` and `generate` with `lang.not-expressible`;
 - `limits` and `model` of an operator: the defaults apply;
 - constraints beyond the ones above, such as a maximum, a pattern or a format;
@@ -189,7 +210,7 @@ A module that needs a use-case rule, a value rule, `limits` or `model` cannot be
 - `text` is always an additive fragment, never the whole module: the `module` line and only the new items.
 - New entities, values, events, ports and use cases. They may cite items that already exist in the project (checked against the committed project, HEAD).
 - It cannot change an existing item: reusing the name of an existing class is `delta.name-collision`.
-- Refused with `lang.not-proposable`: `operator` and the relations `contains` and `references`. In a module written in decorators, field constraints and descriptions are refused too.
+- Refused with `lang.not-proposable`: `operator`, the relations `contains` and `references`, and the `data` of an entity. In a module written in decorators, field constraints and descriptions are refused too.
 - In a module that declares `text` in `agentic.config.ts`, the fragment is appended to the end of the module's `.agentic` file, and the bundle carries that file with the generated code. A JSON `delta` is refused there: send the change as `text`.
 
 Example proposal (it cites `Order.pay` and `OrderPaid` from the project; alone it fails with `delta.reference-unknown`, which is expected):

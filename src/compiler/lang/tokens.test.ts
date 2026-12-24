@@ -185,7 +185,7 @@ describe('keywords', () => {
         seen.set(s, keyword);
       }
     }
-    expect(Object.keys(KEYWORDS)).toHaveLength(30);
+    expect(Object.keys(KEYWORDS)).toHaveLength(31);
   });
 
   test('declares the lang error codes', () => {
