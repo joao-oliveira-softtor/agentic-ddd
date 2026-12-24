@@ -47,7 +47,7 @@ Inside a method's `{ }`, in any order:
 |---|---|---|
 | `a -> b`, `a \| b -> c` | same | the state transition, at most one; the states are declared |
 | `emits` | `emite` | `emits EventName, Other`, once |
-| `uses` | `usa` | `uses Entity.method, Other.method`, once: the methods it calls, of this entity or another one of this file. They are implemented first, and whoever implements this one sees their contract. No loops; a `static` method is implemented with its entity, so it cannot use a non-static one of the same entity |
+| `uses` | `usa` | `uses Entity.method, Other.method`, once: the methods it calls, of this entity or another one of this file. They are implemented first, and whoever implements this one sees their contract. No loops. An entity is implemented with its `static` methods and after what it `contains`, so these are loops too: a `static` method that uses a non-static one of its entity; `Cage contains Zoo` while a `static` of `Zoo` uses a `static` of `Cage`; and a `static` of `A` that uses one of `B` while another `static` of `B` uses one of `A`. A use case can call the methods in turn instead |
 | `rule` | `regra` | a rule this method guarantees, with its examples |
 
 Inside a use case, each at most once:

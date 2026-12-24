@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { defineShop, SHOP_MODULE } from './__fixtures__/shop';
 import { analyze } from './analyze';
@@ -10,12 +10,13 @@ import {
   usersOfPort,
   waves,
 } from './state';
-import { itemSpecification, specHash } from './item-spec';
-import type { IR, IRUseCase } from './ir';
+import { additionsField, itemSpecification, specHash } from './item-spec';
+import type { IR, IRMethod, IRUseCase } from './ir';
 import type { DomainLock } from './lock';
 import type { TestCaseResult } from './verify/test-run';
 import { parseProposal } from './changes/proposal';
 import { workItems } from './graph';
+import { covers, parseCovers } from '../testing/covers';
 import { implementation } from './implementation';
 import { ValueObject, notImplemented } from '@agentic-ddd/core';
 import {
@@ -528,4 +529,96 @@ Novo evento.
   const before = hash(base, [open]);
   expect(hash(plan.nextLock!, [{ ...open, archived: true }])).toBe(before);
   expect(hash(base, [])).not.toBe(before);
+});
+
+describe('what a proposal adds to a method that is done (#416)', () => {
+  const PUBLISH = 'method:Product.publish';
+  const CREATE = 'method:Product.create';
+  const withMethod = (id: string, change: Partial<IRMethod>): IR => ({
+    ...ir,
+    entities: ir.entities.map((e) => ({
+      ...e,
+      methods: e.methods.map((m) => (m.id === id ? { ...m, ...change } : m)),
+    })),
+  });
+  const proposalOf = (id: string) =>
+    parseProposal(
+      `---
+id: "0004"
+title: Mudança
+status: proposed
+origin: proposal-first
+delta:
+  modified: ["${id}"]
+acceptance: []
+---
+## Motivo
+Mudou.
+`,
+      '0004-mudanca',
+      'changes/0004-mudanca/proposal.md',
+      false,
+    ).proposal!;
+  const itemIn = (now: IR, lock: DomainLock, id: string, open = true, extra: string[] = []) =>
+    evaluateStatus({
+      ir: now,
+      implemented,
+      proposals: [{ ...proposalOf(id), archived: !open }],
+      lock,
+      evidence: {
+        cases: [...tests, { ...tests[0]!, name: 'extra', covers: extra }],
+        exitCode: 0,
+      },
+      mode: 'dynamic',
+    });
+  const lockOf = (base: IR): DomainLock => ({ lockVersion: 1, ir: base, changes: [] });
+  const missing = (r: ReturnType<typeof itemIn>, item: string) =>
+    r.items.find((i) => i.id === item)!.missingObligations;
+  const own = ir.entities.flatMap((e) => e.methods).find((m) => m.id === PUBLISH)!;
+
+  test.each([
+    ['uses', withMethod(PUBLISH, { uses: [CREATE] }), ir, [CREATE]],
+    ['emits', ir, withMethod(PUBLISH, { emits: [] }), own.emits],
+    [
+      'transition',
+      withMethod(PUBLISH, { transition: { from: ['draft', 'on hold'], to: 'published' } }),
+      withMethod(PUBLISH, { transition: { from: ['draft'], to: 'published' } }),
+      ['transition:on%20hold->published'],
+    ],
+  ] as [string, IR, IR, string[]][])('%s asks for a test and reopens it', (_n, now, base, refs) => {
+    const ids = refs.map((x) => `addition:0004/${PUBLISH}/${x}`);
+    const open = itemIn(now, lockOf(base), PUBLISH);
+    expect(refs.length).toBeGreaterThan(0);
+    expect(missing(open, PUBLISH)).toEqual(ids);
+    expect(waves(open).waves[0]).toEqual([PUBLISH]);
+    const test = covers(ids, 'x');
+    expect(parseCovers(test)).toEqual(ids);
+    expect(missing(itemIn(now, lockOf(base), PUBLISH, true, ids), PUBLISH)).toEqual([]);
+    // Applied: the lock keeps what the change added, and the hash stays.
+    const additions = additionsField(lockOf(base), now, [PUBLISH]).additions!;
+    const applied = itemIn(
+      now,
+      {
+        ...lockOf(now),
+        changes: [{ id: '0004', title: 't', path: 'p', summary: 's', hash: 'h', items: [], additions }],
+      },
+      PUBLISH,
+      false,
+    );
+    expect(missing(applied, PUBLISH)).toEqual(ids);
+    const hash = (r: typeof open) => r.items.find((i) => i.id === PUBLISH)!.specHash;
+    expect(hash(applied)).toBe(hash(open));
+  });
+
+  test('a static method reopens the entity it is done with', () => {
+    const r = itemIn(withMethod(CREATE, { emits: own.emits }), lockOf(ir), CREATE);
+    expect(missing(r, 'entity:Product')).toEqual(
+      own.emits.map((e) => `addition:0004/${CREATE}/${e}`),
+    );
+  });
+
+  test('a description changed alone asks for nothing', () => {
+    const r = itemIn(withMethod(PUBLISH, { description: 'Outra.' }), lockOf(ir), PUBLISH);
+    expect(r.items.every((i) => i.state === 'done')).toBe(true);
+  });
 });
