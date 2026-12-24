@@ -8,7 +8,7 @@ import { listFiles } from './value-files';
 import type { TextPrompts } from './value-prompts';
 import type { Run } from './value-runner';
 import { MODULE_TEXT } from './value-starters';
-import { makeCode, methodsOf, typecheck } from './value-text';
+import { makeCode, methodsOf, staleTests, typecheck } from './value-text';
 import {
   CHECK_FAILED,
   readWritten,
@@ -121,6 +121,8 @@ interface Known {
   done: string[];
   /** What is left of the last text: why it did not become code, or what the typecheck says of no item. */
   ofText?: string;
+  /** What the last text broke in each item, until Haiku is told. */
+  broken: Map<string, string>;
 }
 async function readStatus(run: Run, known: Known, ...args: string[]) {
   const result = await agentic(run, 'status', 'status', '--json', ...args);
@@ -307,6 +309,7 @@ async function verifyChange(run: Run, change: string) {
 
 /** Tries of Sonnet, after each of its long sessions, to correct a text that did not become code (proposed). */
 export const CORRECTIONS = 2;
+const BROKEN = 'the text changed, and its code or its tests no longer fit';
 const mayPlan = (path: string) => path === MODULE_TEXT || path === REDO;
 /** Makes the code from the text, with Sonnet correcting it; `undefined` when nothing is wrong with it at the end. */
 async function settleText(run: Run, prompt: string) {
@@ -333,16 +336,21 @@ async function carryOut(
   const wrong = await settleText(run, prompt);
   const now = (await methodsOf(run.root)).map((m) => m.name);
   const lost = before.map((m) => m.name).filter((n) => !now.includes(n));
+  const old = known.items;
   await readStatus(run, known, '--static');
-  const { broken, left } = await typecheck(run, known.items);
-  for (const [id, detail] of broken)
-    outcomes.set(id, {
-      finished: false,
-      why: 'it does not pass the typecheck',
-      detail,
-    });
+  const typed = await typecheck(run, known.items);
+  const tests = await staleTests(run.root, old, known.items);
+  known.broken = new Map(
+    [...new Set([...typed.broken.keys(), ...tests.stale.keys()])].map((id) => [
+      id,
+      [typed.broken.get(id), tests.stale.get(id)].filter(Boolean).join('\n'),
+    ]),
+  );
+  for (const [id, detail] of known.broken)
+    outcomes.set(id, { finished: false, why: BROKEN, detail });
+  const left = [...typed.left, ...tests.left];
   // It goes to the second look, and the work before it may have solved it.
-  const after = 'What the typecheck said just after the text became code:';
+  const after = 'What did not fit the text just after it became code:';
   known.ofText =
     [wrong ?? [], left.length ? [after, ...left] : []].flat().join('\n') ||
     undefined;
@@ -352,7 +360,7 @@ async function carryOut(
       stage: run.stage,
       wrong,
       lost,
-      broken: [...broken.keys()],
+      broken: [...known.broken.keys()],
       left,
     }) + '\n',
   );
@@ -374,7 +382,7 @@ export function frameworkItems(
   prompts: () => TextPrompts,
   outcomes: Outcomes,
 ): Items {
-  const known: Known = { items: [], done: [] };
+  const known: Known = { items: [], done: [], broken: new Map() };
   let verifyDone = false;
   const missingUses = new Set<string>();
   const verified = new Set<string>();
@@ -390,9 +398,21 @@ export function frameworkItems(
     list: (outcomes) => readItems(run, known, outcomes),
     attempt(id, step) {
       const item = known.items.find((i) => i.id === id)!;
-      return attempt({ run, item, step }, prompts().work, (text) => {
-        if (namesMissingUse(text, item, known.items)) missingUses.add(id);
-      });
+      const broken = known.broken.get(id);
+      known.broken.delete(id);
+      const news = broken
+        ? [
+            'The text changed, and code or tests of this item no longer fit:',
+            broken,
+          ]
+        : [];
+      return attempt(
+        { run, item, step },
+        [prompts().work, ...news].join('\n\n'),
+        (text) => {
+          if (namesMissingUse(text, item, known.items)) missingUses.add(id);
+        },
+      );
     },
     async verifyChanges() {
       const statuses: string[] = [];

@@ -93,6 +93,8 @@ interface Item {
   /** `src/system/domain/visit.ts:12` */
   source: string;
 }
+const quotedIn = (text: string) =>
+  [...text.matchAll(/['"`]([a-z]+:[^'"`\s]+)['"`]/g)].map(([, id]) => id!);
 /** The items whose code or test is at a line of a file. */
 export function itemsAt(
   items: readonly Item[],
@@ -106,10 +108,7 @@ export function itemsAt(
     const { source, linesOf } = sourceOf(text);
     const quoted = source.statements
       .filter((statement) => at(linesOf(statement)))
-      .flatMap((s) => [
-        ...s.getText().matchAll(/['"`]([a-z]+:[^'"`\s]+)['"`]/g),
-      ])
-      .map(([, id]) => id!);
+      .flatMap((statement) => quotedIn(statement.getText()));
     return items
       .filter((i) => [i.id, ...i.obligations].some((id) => quoted.includes(id)))
       .map((i) => i.id);
@@ -127,6 +126,43 @@ export function itemsAt(
 const startIn = ({ source }: Item, path: string) =>
   source.startsWith(`${path}:`) ? Number(source.slice(path.length + 1)) : NaN;
 
+const idsOf = (items: readonly Item[]) =>
+  items.flatMap((i) => [i.id, ...i.obligations]);
+/**
+ * The items whose tests name an id that the text no longer has, as a method taken out of `uses`: `verify` of the
+ * change refuses it, and it reopens no item.
+ */
+export async function staleTests(
+  root: string,
+  before: readonly Item[],
+  now: readonly Item[],
+) {
+  const there = idsOf(now);
+  // A criterion leaves its item when its change is archived, and still exists.
+  const gone = idsOf(before).filter(
+    (id) => !there.includes(id) && !id.startsWith('criterion:'),
+  );
+  const stale = new Map<string, string>();
+  const left: string[] = [];
+  for (const path of (await listFiles(root)).filter(isTest)) {
+    const lines = (await readWritten(root, path)).split('\n');
+    for (const [index, line] of lines.entries())
+      for (const id of gone.filter((id) => quotedIn(line).includes(id))) {
+        const at = itemsAt(now, path, index + 1, lines.join('\n'));
+        const owner = before.find((i) => i.obligations.includes(id))?.id;
+        const ids = at.length
+          ? at
+          : now.map((i) => i.id).filter((i) => i === owner);
+        const said = `${path}:${index + 1}: a test covers ${id}, which the text no longer has`;
+        for (const item of ids) add(stale, item, said);
+        if (!ids.length) left.push(said);
+      }
+  }
+  return { stale, left };
+}
+const add = (to: Map<string, string>, id: string, line: string) =>
+  to.set(id, [to.get(id), line].filter(Boolean).join('\n'));
+
 /** What the typecheck says of the code that Haiku wrote for the text before: a field that is gone breaks a body, and reopens no item. */
 export async function typecheck(run: Run, items: readonly Item[]) {
   const { passed, output } = verdictOf([
@@ -141,8 +177,7 @@ export async function typecheck(run: Run, items: readonly Item[]) {
     if (path === undefined) continue;
     const text = await readWritten(run.root, path);
     const ids = itemsAt(items, path, Number(line), text);
-    for (const id of ids)
-      broken.set(id, [broken.get(id), error].filter(Boolean).join('\n'));
+    for (const id of ids) add(broken, id, error);
     if (!ids.length) left.push(error);
   }
   // It failed, and nothing says where.

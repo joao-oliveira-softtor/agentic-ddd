@@ -8,6 +8,7 @@ import {
   itemsAt,
   makeCode,
   methodsOf,
+  staleTests,
   typecheck,
 } from '../scripts/evals/value-text';
 import { removeTemps, temp } from './helpers/value-run';
@@ -181,6 +182,40 @@ describe('what the typecheck says', () => {
       broken: {},
       left: ['no compiler'],
     });
+  });
+});
+
+test('a test of what the text no longer has goes to the item it is about', async () => {
+  const item = (id: string, ...obligations: string[]) => ({
+    id,
+    obligations,
+    source: 'src/system/domain/visit.ts:1',
+  });
+  const root = await project({
+    'src/a.test.ts': `test(covers(['method:A.b', 'rule:gone'], 'x'));\ntest(covers(['rule:gone'], 'y'));`,
+    'src/b.test.ts': `// rule:gone\ntest(covers(['criterion:0001/c', 'rule:kept'], 'z'));`,
+    'src/c.test.ts': `test(covers(["entity:Old"], 'w'));`,
+    'src/not-a-test.ts': `const a = 'rule:gone';`,
+  });
+  const before = [
+    item('method:A.b', 'rule:kept'),
+    item('entity:A', 'rule:gone', 'criterion:0001/c'),
+    item('entity:Old'),
+  ];
+  const said = (at: string, id: string) =>
+    `src/${at}: a test covers ${id}, which the text no longer has`;
+  const now = [item('method:A.b', 'rule:kept'), item('entity:A')];
+  const { stale, left } = await staleTests(root, before, now);
+  expect([...stale]).toEqual([
+    ['method:A.b', said('a.test.ts:1', 'rule:gone')],
+    // No other id in the test: it goes to the item that had it.
+    ['entity:A', said('a.test.ts:2', 'rule:gone')],
+  ]);
+  // The item is gone too.
+  expect(left).toEqual([said('c.test.ts:1', 'entity:Old')]);
+  expect(await staleTests(root, before, before)).toEqual({
+    stale: new Map(),
+    left: [],
   });
 });
 

@@ -1048,10 +1048,47 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         expect(await played.said('change-second-look')).toContain(
           `## ${first}: finished`,
         );
+        // It is told what broke, and only then.
+        const news = 'The text changed, and code or tests of this item';
+        expect(promptOf(played, 'build-work-entity-Visit')).not.toContain(news);
+        const told = promptOf(played, 'change-work-entity-Visit');
+        expect(told).toContain(news);
+        expect(told).toContain('src/system/domain/visit.ts(');
         expect(await verified(played)).toEqual([['build', '0001', 'done']]);
       },
       // With the real typecheck.
       WORK_TIMEOUT_MS * 2,
+    );
+    test(
+      'a `uses` added to a finished item reopens it, and a rule taken out goes to who wrote its test',
+      async () => {
+        const played = await run(
+          prepare,
+          solve(first),
+          solve(second),
+          solve(third),
+          'true',
+          text(
+            `entity Visit "A car inside." {\n  static first(): text "The first step."\n}\n`,
+            SECOND,
+            step('third_step', 'uses Visit.first'),
+          ),
+        );
+        expect(
+          steps(played).filter((s) => s.startsWith('change-work')),
+        ).toEqual(
+          [
+            'change-work-entity-Visit',
+            'change-work-entity-Visit',
+            'change-work-usecase-third_step',
+            'change-work-usecase-third_step',
+          ].slice(0, 4),
+        );
+        expect(promptOf(played, 'change-work-entity-Visit')).toContain(
+          `${FILES[first]}.test.ts:5: a test covers invariant:Visit/parked, which the text no longer has`,
+        );
+      },
+      WORK_TIMEOUT_MS,
     );
     test(
       'code that does not load is undone, and the other items go on',
