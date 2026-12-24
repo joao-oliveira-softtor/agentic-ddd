@@ -3,7 +3,8 @@ import { z } from 'zod';
 /** One model session. `cutByTime` says that `costUsd` and `durationMs` hold only the measured part. */
 const session = z.strictObject({
   stage: z.enum(['build', 'change']),
-  step: z.enum(['prepare', 'work', 'second-look', 'redo']),
+  /** `correct`, only in F: the text did not become code, and Sonnet gets the message (#418). */
+  step: z.enum(['prepare', 'correct', 'work', 'second-look', 'redo']),
   model: z.enum(['sonnet', 'haiku']),
   costUsd: z.number().nonnegative(),
   durationMs: z.number().nonnegative(),
@@ -32,6 +33,10 @@ export const runRecord = z.discriminatedUnion('arm', [
     verifyDone: z.boolean(),
     /** Items Haiku returned because the declaration lacked a `uses` (#355). */
     missingUses: z.int().nonnegative(),
+    /** Files that Sonnet wrote outside its two, code included, each time: all undone. The runs before #418 do not have this number, nor the next. */
+    undoneFiles: z.int().nonnegative().optional(),
+    /** Written bodies that went away because the text no longer has their method or class. */
+    lostBodies: z.int().nonnegative().optional(),
   }),
 ]);
 export type RunRecord = z.infer<typeof runRecord>;

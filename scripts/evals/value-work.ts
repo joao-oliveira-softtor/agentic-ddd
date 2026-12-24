@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { clip } from '../orchestrate';
 import type { AdapterResult, ProcessResult } from './contracts';
 import { readPrivateFile } from './private-files';
-import { clear, putBack } from './value-files';
 import type { WorkPrompts } from './value-prompts';
 import type { Run } from './value-runner';
 
@@ -43,10 +42,15 @@ export interface Tasks {
   list(outcomes: Outcomes, only?: string): Promise<TaskList>;
   /** A session, its check and, if that fails, one correction. */
   attempt(id: string, step: WorkStep): Promise<Outcome>;
+  /** Only in F: what Sonnet may write, and what the harness does with it after each session (#418). */
+  plan?: {
+    readonly mayWrite: (path: string) => boolean;
+    carryOut(): Promise<void>;
+  };
 }
 
 /** Sonnet writes here, one id per line, the finished tasks that must run again. */
-const REDO = 'work/redo.txt';
+export const REDO = 'work/redo.txt';
 /** The harness writes here, for the second look, how each task ended. */
 const RESULTS = 'work/results.md';
 
@@ -245,12 +249,13 @@ export async function plannedStage(
   tasks: Tasks,
   outcomes: Outcomes,
 ) {
-  for (const path of [REDO, RESULTS]) await clear(run.root, path);
-  await run.session({
-    step: 'prepare',
-    model: 'sonnet',
-    prompt: prompts.prepare,
-  });
+  const planner = async (step: 'prepare' | 'second-look', prompt: string) => {
+    const mayWrite = tasks.plan?.mayWrite;
+    await run.session({ step, model: 'sonnet', prompt, mayWrite });
+    await tasks.plan?.carryOut();
+  };
+  await run.put({ [REDO]: null, [RESULTS]: null });
+  await planner('prepare', prompts.prepare);
   await pass(run, tasks, outcomes, 'work');
   const { tasks: all, problem } = await tasks.list(outcomes);
   const results = all.flatMap((t) => resultLines(t, outcomes.get(t.id)));
@@ -261,14 +266,13 @@ export async function plannedStage(
       clip(problem),
       '',
     );
-  await clear(run.root, REDO);
-  await putBack(run.root, {
+  await run.put({
+    [REDO]: null,
     [RESULTS]: ['# Results of the work', '', ...results].join('\n'),
   });
-  await run.session({
-    step: 'second-look',
-    model: 'sonnet',
-    prompt: `${prompts.secondLook}\n\nThe results of the work are in ${RESULTS}.`,
-  });
+  await planner(
+    'second-look',
+    `${prompts.secondLook}\n\nThe results of the work are in ${RESULTS}.`,
+  );
   await pass(run, tasks, outcomes, 'redo');
 }

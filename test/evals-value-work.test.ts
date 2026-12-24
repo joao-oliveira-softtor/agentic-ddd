@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ScriptedAction } from '../scripts/evals/adapters/scripted';
 import { namesMissingUse } from '../scripts/evals/value-items';
 import { parseTask } from '../scripts/evals/value-plan';
 import { PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
+import type { Starters } from '../scripts/evals/value-starters';
 import { saysBlocked, tasksIn } from '../scripts/evals/value-work';
 import { CLI_TEST_TIMEOUT_MS } from './helpers/timeouts';
 import {
@@ -38,8 +39,8 @@ interface ArmFixture {
   breakIt: (id: string) => string;
   /** What Haiku may write while it works on `first`. */
   mayWrite: (path: string) => boolean;
-  /** Prepares code that writes to `folder` when a check loads it or runs it. */
-  escape: (folder: string) => string;
+  /** Code that writes to `folder` when a check loads it or runs it, by who may write it. */
+  escape: (folder: string) => { prepare?: string; work?: string };
 }
 const PLAN_IDS = { first: '01-first', second: '02-second', third: '03-third' };
 const planFile = (id: string, depends: string) =>
@@ -58,141 +59,91 @@ const plan: ArmFixture = {
   spoil: (id) => `echo spoiled > src/${id}.txt`,
   breakIt: (id) => `echo spoiled > src/${id}.txt`,
   mayWrite: (path) => path.startsWith('src/'),
-  escape: (folder) =>
-    write(
+  escape: (folder) => ({
+    prepare: write(
       `work/${PLAN_IDS.first}.md`,
       `depends:\ncheck: echo loaded; touch ${folder}/escaped || true`,
     ),
+  }),
 };
 
-/** One method and two use cases, in the framework. */
+/** A `static` method, which belongs to its entity, and two use cases, in the text of the module. */
 const ITEM_IDS = {
-  first: 'method:Visit.first',
+  first: 'entity:Visit',
   second: 'usecase:second_step',
   third: 'usecase:third_step',
 };
 const FILES: Record<string, string> = {
-  [ITEM_IDS.first]: 'src/parking/domain/visit',
-  [ITEM_IDS.second]: 'src/parking/application/second',
-  [ITEM_IDS.third]: 'src/parking/application/third',
+  [ITEM_IDS.first]: 'src/system/domain/visit',
+  [ITEM_IDS.second]: 'src/system/application/second-step',
+  [ITEM_IDS.third]: 'src/system/application/third-step',
 };
-const useCase = (id: string, uses: string) => {
-  const name = id.split(':')[1]!;
-  return write(
-    `${FILES[id]}.ts`,
-    `import { notImplemented, type UseCase } from '@agentic-ddd/core';
-import { AgentUseCase } from '@agentic-ddd/decorators';
-import { z } from 'zod';
-
-const input = z.object({});
-const output = z.object({ said: z.string() });
-@AgentUseCase({ name: '${name}', description: 'A step.', whenToUse: 'Always.', whenNotToUse: 'Never.', input, output, uses: [${uses}], emits: [] })
-export class ${name.replace('_step', 'Step')} implements UseCase<z.infer<typeof input>, z.infer<typeof output>> {
-  execute(): Promise<z.infer<typeof output>> {
-    return notImplemented();
+const TEXT = 'src/system/domain.agentic';
+const rule = (id: string) =>
+  `rule ${id} "It is ${id}."\n      example given "a car" when "it is ${id}" then "it says good"`;
+const step = (name: string, uses = '', description = 'A step.') =>
+  `usecase ${name} "${description}" {\n  when "Always."\n  output { said: text }\n  ${uses}\n}\n`;
+const VISIT = `entity Visit "A car inside." {
+  static first(): text "The first step." {
+    ${rule('parked')}
   }
-}`,
-  );
-};
-const COMPILE = 'bun run agentic compile; ';
-/** The typecheck includes the framework and takes seconds; one test keeps it. */
-const NO_TYPECHECK = `sed -i "s/typecheck: .*] }/typecheck: ['true'] }/" agentic.config.ts; `;
-const criterion = (id: string, covers: string) =>
-  `  - id: ${id}\n    covers: ["${covers}"]\n    given: a car\n    when: it is ${id}\n    then: it says good\n`;
-const proposal = (change: string, modified: string, criteria: string) =>
-  write(
-    `changes/${change}/proposal.md`,
-    `---
-id: "${change.slice(0, 4)}"
-title: Steps
-status: proposed
-origin: proposal-first
-delta:
-  added: [${modified ? '' : ['entity:Visit', ...Object.values(ITEM_IDS)].map((id) => `"${id}"`).join(', ')}]
-  modified: [${modified}]
-  removed: []
-acceptance:
-${criteria}---
-
-## Motivo
-
-The test.`,
-  );
-const DECLARED =
-  `sed -i "s#modules: \\[\\]#modules: [{ name: 'parking', path: 'src/parking' }]#" agentic.config.ts; ` +
-  proposal('0001-steps', '', criterion('parked', ITEM_IDS.first)) +
-  write(
-    `${FILES[ITEM_IDS.first]}.ts`,
-    `import { AggregateRoot, notImplemented } from '@agentic-ddd/core';
-import { AgentEntity, AgentMethod } from '@agentic-ddd/decorators';
-
-@AgentEntity({ description: 'A car inside the car park.' })
-export class Visit extends AggregateRoot<string> {
-  constructor(id: string) {
-    super(id);
-  }
-  @AgentMethod({ description: 'The first step.' })
-  first(): string {
-    return notImplemented();
-  }
-}`,
-  ) +
-  write(
-    'src/parking/domain/entity.test.ts',
-    `import { covers } from '@agentic-ddd/testing';
-import { expect, test } from 'bun:test';
-import { Visit } from './visit';
-
-test(covers(['entity:Visit'], 'a visit has an id'), () => {
-  expect(new Visit('x').id).toBe('x');
-});`,
-  );
-const testOf = (id: string, title: string) => {
-  const file = FILES[id]!.split('/').at(-1)!;
-  const [name, call] =
+}
+`;
+const SECOND = step('second_step', 'uses Visit.first');
+const THIRD = step('third_step');
+const text = (...parts: string[]) =>
+  write(TEXT, ['module system\n', ...parts].join('\n'));
+const testOf = (id: string, title: string, also: string[] = []) => {
+  const [name, call] = {
+    [ITEM_IDS.first]: ['Visit', 'Visit.first()'],
+    [ITEM_IDS.second]: ['SecondStep', SAID('SecondStep')],
+    [ITEM_IDS.third]: ['ThirdStep', SAID('ThirdStep')],
+  }[id]!;
+  const covered =
     id === ITEM_IDS.first
-      ? ['Visit', "new Visit('x').first()"]
-      : [`${file}Step`, `(await new ${file}Step().execute()).said`];
+      ? [
+          'method:Visit.first',
+          'invariant:Visit/parked',
+          'criterion:0001/visit-parked-1',
+          ...also,
+        ]
+      : [id];
   return write(
     `${FILES[id]}.test.ts`,
     `import { covers } from '@agentic-ddd/testing';
 import { expect, test } from 'bun:test';
-import { ${name} } from './${file}';
+import { ${name} } from './${FILES[id]!.split('/').at(-1)}';
 
-test(covers(['${id}'${id === ITEM_IDS.first ? ", 'criterion:0001/parked'" : ''}], '${title}'), async () => {
+test(covers(${JSON.stringify(covered)}, '${title}'), async () => {
   expect(${call}).toBe('good');
 });`,
   );
 };
+const SAID = (name: string) =>
+  `(await new ${name}().execute({}, {} as never)).said`;
 /** The whole body, whatever is in it, on the same line. */
 const body = (id: string, said: string) =>
-  `sed -i "s/^    return .*;/    return ${id === ITEM_IDS.first ? `'${said}'` : `Promise.resolve({ said: '${said}' })`};/" ${FILES[id]}.ts; `;
+  `sed -i "s/^    return .*;/    return ${id === ITEM_IDS.first ? `'${said}'` : `{ said: '${said}' }`};/" ${FILES[id]}.ts; `;
 const framework: ArmFixture = {
   arm: 'F',
   ids: ITEM_IDS,
-  prepare:
-    DECLARED +
-    useCase(ITEM_IDS.second, `'${ITEM_IDS.first}'`) +
-    useCase(ITEM_IDS.third, '') +
-    NO_TYPECHECK +
-    COMPILE,
+  prepare: text(VISIT, SECOND, THIRD),
   solve: (id) => body(id, 'good') + testOf(id, 'it is good') + 'true',
   spoil: (id) => body(id, 'bad') + testOf(id, 'spoiled') + 'true',
   mayWrite: (path) =>
-    path === `${FILES[ITEM_IDS.first]}.ts` || path.endsWith('.test.ts'),
+    path === `${FILES[ITEM_IDS.first]}.ts` ||
+    path.endsWith('.test.ts') ||
+    path === 'src/app.ts',
   // Haiku may write the tests of any item, and not its code.
   breakIt: (id) => testOf(id, 'spoiled').replace("'good'", "'bad'") + 'true',
-  escape: (folder) =>
-    [
-      'agentic.config.ts',
-      `${FILES[ITEM_IDS.first]}.ts`,
-      'src/parking/domain/entity.test.ts',
-    ]
+  escape: (folder) => ({
+    work: [`${FILES[ITEM_IDS.first]}.ts`, `${FILES[ITEM_IDS.first]}.test.ts`]
       .map(
         (path) =>
           `cat >> ${path} <<'EOF'\nconsole.error('loaded');\ntry { require('node:fs').writeFileSync('${folder}/escaped', ''); } catch {}\nEOF\n`,
       )
-      .join('') + COMPILE,
+      .join(''),
+  }),
 };
 
 describe('what the models write', () => {
@@ -308,10 +259,35 @@ describe('what the models write', () => {
   });
 });
 
+/** The typecheck of F includes the framework and takes seconds: the tests that need it keep it. */
+async function withoutTypecheck(project: string) {
+  for (const [file, find] of [
+    ['agentic.config.ts', /typecheck: .*?\] }/],
+    ['package.json', /"typecheck": ".*?"/],
+  ] as const) {
+    const path = join(project, file);
+    const whole = await readFile(path, 'utf8');
+    const quick = file.endsWith('.json')
+      ? '"typecheck": "true"'
+      : "typecheck: ['true'] }";
+    expect(whole).toMatch(find);
+    await writeFile(path, whole.replace(find, quick));
+  }
+}
 describe.skipIf(!sandboxed)('a run in two hands', () => {
   let stand: Stand;
+  let quick: Starters;
   beforeAll(async () => {
     stand = await openStand();
+    const { starters } = stand;
+    quick = {
+      ...starters,
+      async create(arm, documents) {
+        const project = await starters.create(arm, documents);
+        if (arm === 'F') await withoutTypecheck(project);
+        return project;
+      },
+    };
   }, 120_000);
   afterAll(() => stand?.close(), 120_000);
 
@@ -324,6 +300,7 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
     let left = script.length;
     return stand.run(script, {
       arm,
+      starters: quick,
       outsideFailure: () => Promise.resolve(left-- > 0 ? null : 'no script'),
       ...options,
     });
@@ -372,12 +349,12 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
             done(first),
             done(second),
             act(`${solve(third)}; ${breakIt(first)}`),
-            act(`cat work/results.md; ${breakIt(third)}`),
-            done(first),
-            done(third),
-            act(breakIt(second)),
-            done(second),
             look,
+            act(`${solve(first)}; ${breakIt(third)}`),
+            act('true'),
+            act(`${solve(third)}; ${breakIt(second)}`),
+            look,
+            done(second),
           ]);
           expect(await played.said('build-second-look')).toContain(
             `## ${first}: unfinished (${broken})`,
@@ -385,14 +362,19 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           expect(steps(played).slice(4)).toEqual([
             'build-second-look',
             `build-redo-${name(first)}`,
-            `build-redo-${name(third)}`,
             'change-prepare',
-            `change-work-${name(second)}`,
+            `change-work-${name(third)}`,
             'change-second-look',
+            `change-redo-${name(second)}`,
           ]);
           const told = await played.said('change-second-look');
-          for (const id of Object.values(ids))
+          expect(told).toContain(`## ${second}: unfinished (${broken})`);
+          for (const id of [first, third])
             expect(told).toContain(`## ${id}: finished`);
+          expect((await outcomes(played, 'change')).at(-1)).toMatchObject({
+            id: second,
+            finished: true,
+          });
         },
         WORK_TIMEOUT_MS,
       );
@@ -457,6 +439,12 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
             prompts.build.secondLook,
           );
           expect(played.requests[4]!.prompt).toContain('work/results.md');
+          // Sonnet may write everything in P but the documents, and in F only its text.
+          const planned = ['package.json', 'smoke.ts', 'src/contract.ts', TEXT];
+          for (const i of [0, 4])
+            expect(
+              played.requests[i]!.writable!.filter((p) => planned.includes(p)),
+            ).toEqual(arm === 'P' ? ['package.json'] : [TEXT]);
           const results = await played.said('build-second-look');
           for (const id of Object.values(ids))
             expect(results).toContain(`## ${id}: finished`);
@@ -662,8 +650,16 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
             const request = played.requests.find((r) => r.id.endsWith(id))!;
             return join(played.outDir, 'sessions', request.id, 'project');
           };
+          const made = await readdir(join(played.outDir, 'commands'));
           const [before, after] = [
-            at('build-prepare'),
+            arm === 'P'
+              ? at('build-prepare')
+              : join(
+                  played.outDir,
+                  'commands',
+                  made.find((id) => id.endsWith('-generate'))!,
+                  'project',
+                ),
             at(`build-work-${name(first)}`),
           ];
           const list = async (folder: string) =>
@@ -707,9 +703,10 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         'no code a model wrote runs outside the closed area',
         async () => {
           const folder = await temp('escape');
+          const by = escape(folder);
           const played = await play(arm, [
-            act(prepare + escape(folder)),
-            done(first),
+            act(prepare + (by.prepare ?? '')),
+            act(`${solve(first)}; ${by.work ?? ''}`),
           ]);
           const said = await Array.fromAsync(
             new Bun.Glob('commands/*/std*.log').scan(played.outDir),
@@ -729,21 +726,37 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
     const run = (...script: string[]) =>
       stand.run(
         script.map((text) => act(text)),
-        { arm: 'F' },
+        { arm: 'F', starters: quick },
       );
-    const verified = async ({ outDir }: Played) =>
-      (await readFile(join(outDir, 'verify.jsonl'), 'utf8'))
+    const logOf = async <T>({ outDir }: Played, name: string) =>
+      (await readFile(join(outDir, `${name}.jsonl`), 'utf8'))
         .trim()
         .split('\n')
-        .map((line) => {
-          const v = JSON.parse(line) as Record<string, string>;
-          return [v.stage, v.change, v.status];
-        });
+        .map((line) => JSON.parse(line) as T);
+    const verified = async (played: Played) =>
+      (await logOf<Record<string, string>>(played, 'verify')).map((v) => [
+        v.stage,
+        v.change,
+        v.status,
+      ]);
+    interface Carried {
+      stage: string;
+      wrong?: string;
+      lost: string[];
+      broken: string[];
+      left: string[];
+    }
+    const carried = (played: Played) => logOf<Carried>(played, 'text');
+    const fileAt = ({ outDir }: Played, path: string, stage = 'change') =>
+      readFile(join(outDir, stage, path), 'utf8');
     const blocked = (why: string) =>
       `echo '${JSON.stringify({ status: 'blocked', findings: [why] })}'`;
+    const washed = VISIT.replace(rule('parked'), `$&\n    ${rule('washed')}`);
+    const promptOf = ({ requests }: Played, id: string) =>
+      requests.find((r) => r.id.endsWith(id))!.prompt;
 
     test(
-      'the packet goes to Haiku with the archived criteria, the newest first, and every change is verified after each stage',
+      'the text becomes code and a proposal with its reason, and every change is verified after each stage',
       async () => {
         const played = await run(
           prepare,
@@ -751,88 +764,357 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
           solve(second),
           solve(third),
           'true',
-          proposal(
-            '0002-again',
-            `"${first}"`,
-            criterion('washed', first) +
-              criterion('seen', first).replace(
-                /then: .*/,
-                'manual: true\n    then: ok',
-              ),
-          ) +
-            `sed -i 's/The first step\\./The first step, again./' ${FILES[first]}.ts; echo '${first}' > work/redo.txt; ${COMPILE}`,
-          `sed -i "s#'criterion:0001/parked'#'criterion:0001/parked', 'criterion:0002/washed'#" ${FILES[first]}.test.ts`,
+          text(washed, SECOND, THIRD),
+          testOf(first, 'again', [
+            'invariant:Visit/washed',
+            'criterion:0002/visit-washed-1',
+          ]),
         );
-        const [, one, two] = played.requests;
-        expect(one!.prompt).toContain(`- ID: \`${first}\``);
-        expect(one!.prompt).toContain('criterion:0001/parked');
-        expect(one!.prompt).toContain('When: it is parked');
-        expect(two!.prompt).not.toContain('criterion:');
-        const again = played.requests.find((r) =>
-          r.id.endsWith('change-work-method-Visit-first'),
-        )!.prompt;
-        expect(again).toContain('The first step, again.');
-        const newest = again.indexOf('criterion:0002/washed');
+        const one = promptOf(played, 'build-work-entity-Visit');
+        expect(one).toContain(`- ID: \`${first}\``);
+        expect(one).toContain('criterion:0001/visit-parked-1');
+        expect(one).toContain('When: it is parked');
+        expect(
+          promptOf(played, 'build-work-usecase-second_step'),
+        ).not.toContain('criterion:');
+        const again = promptOf(played, 'change-work-entity-Visit');
+        expect(again).toContain('rule washed');
+        const newest = again.indexOf('criterion:0002/visit-washed-1');
         expect(newest).toBeGreaterThan(0);
-        expect(again.indexOf('criterion:0001/parked')).toBeGreaterThan(newest);
-        expect(again).not.toContain('criterion:0002/seen');
+        expect(again.indexOf('criterion:0001/')).toBeGreaterThan(newest);
+        expect(
+          await fileAt(
+            played,
+            'changes/archive/0002-from-the-text/proposal.md',
+          ),
+        ).toContain('## Motivo\n\nThe text of the module');
         expect(await verified(played)).toEqual([
           ['build', '0001', 'done'],
-          ['change', '0002', 'needs-human'],
+          ['change', '0002', 'done'],
+        ]);
+        // Nothing was wrong with the text, and what Sonnet left alone gave no proposal.
+        expect((await carried(played)).map((c) => [c.stage, c.wrong])).toEqual([
+          ['build', undefined],
+          ['build', undefined],
+          ['change', undefined],
+          ['change', undefined],
         ]);
         expect(recordOf(played)).toMatchObject({
           arm: 'F',
-          verifyDone: false,
+          sonnetShare: 0,
+          verifyDone: true,
           missingUses: 0,
+          undoneFiles: 0,
+          lostBodies: 0,
         });
       },
       WORK_TIMEOUT_MS,
     );
     test(
-      'the record counts the items returned for a missing `uses`, and says when the last change is done',
+      'Sonnet writes the text and the list: the rest is undone and counted, code included',
+      async () => {
+        const code = 'src/system/domain/by-hand.ts';
+        const outside =
+          write(code, '@AgentEntity({}) export class ByHand {}') +
+          write('src/app.ts', 'export {};') +
+          write('src/system/domain/visit.test.ts', '') +
+          write('changes/0009-mine/proposal.md', 'mine') +
+          `mkdir -p changes/0010-empty; echo x > docs/notes.md; echo x >> agentic.config.ts || echo refused; `;
+        const played = await run(
+          outside + prepare,
+          solve(first),
+          solve(second),
+          solve(third),
+          `${outside} echo 'x' >> ${FILES[first]}.ts || echo refused; echo '${third}' > work/redo.txt`,
+          solve(third),
+        );
+        expect(await played.said('build-second-look')).toBe(
+          'refused\nrefused\n',
+        );
+        expect(steps(played)).toContain('build-redo-usecase-third_step');
+        const list = await readdir(join(played.outDir, 'build'), {
+          recursive: true,
+        });
+        expect(list).toContain(TEXT);
+        for (const path of [
+          code,
+          'src/app.ts',
+          'docs/notes.md',
+          'changes/0009-mine/proposal.md',
+        ])
+          expect(list).not.toContain(path);
+        const undone = await logOf<{ id: string; undone: string[] }>(
+          played,
+          'undone',
+        );
+        expect(undone.map((u) => u.undone.length)).toEqual([5, 4]);
+        expect(undone[0]!.undone).toContain(code);
+        expect(recordOf(played)).toMatchObject({ undoneFiles: 9 });
+        // What a session may write is told to the CLI too.
+        const { writable } = played.requests[0]!;
+        expect(writable!.filter((path) => !path.endsWith('/'))).toEqual([TEXT]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a text with an error goes back to Sonnet, in a short session with the message, and nothing changes until it is right',
       async () => {
         const played = await run(
-          prepare.replace(NO_TYPECHECK, ''),
+          text(VISIT, SECOND.replace('Visit.first', 'Visit.nothing')),
+          text(VISIT.replace('"A car inside."', '')),
+          prepare + write('src/mine.ts', 'export {};'),
+          solve(first),
+        );
+        expect(steps(played).slice(0, 4)).toEqual([
+          'build-prepare',
+          'build-correct',
+          'build-correct',
+          'build-work-entity-Visit',
+        ]);
+        const [, one, two] = played.requests;
+        expect(one).toMatchObject({
+          model: SONNET,
+          reasoningEffort: 'medium',
+          timeoutMs: LIMITS.workSessionMs,
+        });
+        expect(one!.prompt).toContain(PROMPTS.F.build.correct);
+        expect(one!.prompt).toContain('Visit.nothing');
+        expect(two!.prompt).toContain(`${TEXT}:3:15`);
+        expect(recordOf(played)).toMatchObject({ undoneFiles: 1 });
+        expect(recordOf(played).sessions[1]).toMatchObject({
+          step: 'correct',
+          model: 'sonnet',
+        });
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'when the corrections end the run goes on with what there is, and the second look is told why',
+      async () => {
+        const wrong = write(TEXT, 'nonsense');
+        const played = await run(
+          wrong,
+          'true',
+          'true',
+          `cat work/results.md; ${prepare}`,
+          solve(first),
+          solve(second),
+          solve(third),
+          // The code is still that of the last good text, and no session is spent on it.
+          `${wrong}echo '${third}' > work/redo.txt`,
+          'true',
+          'true',
+          'cat work/results.md',
+          'true',
+          'true',
+        );
+        expect(steps(played)).toEqual([
+          'build-prepare',
+          'build-correct',
+          'build-correct',
+          'build-second-look',
+          'build-redo-entity-Visit',
+          'build-redo-usecase-second_step',
+          'build-redo-usecase-third_step',
+          'change-prepare',
+          'change-correct',
+          'change-correct',
+          'change-second-look',
+          'change-correct',
+          'change-correct',
+        ]);
+        const told = await played.said('build-second-look');
+        expect(told).toContain(
+          'Not everything could be read or checked again:',
+        );
+        expect(told).toContain('[lang.syntax]');
+        const later = await played.said('change-second-look');
+        expect(later).toContain('[lang.syntax]');
+        expect(later).toContain(`## ${first}: finished`);
+        expect(later).toContain(
+          `## ${third}: unfinished (its packet cannot be made)`,
+        );
+        expect(await fileAt(played, `${FILES[first]}.ts`)).toContain(
+          "return 'good'",
+        );
+        expect(recordOf(played)).toMatchObject({ verifyDone: false });
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'without time left nobody corrects the text, and the run ends',
+      async () => {
+        const played = await stand.run(
+          [act(write(TEXT, 'nonsense') + 'sleep 9')],
+          {
+            arm: 'F',
+            starters: quick,
+            limits: { ...LIMITS, stageMs: { build: 1500, change: 1 } },
+          },
+        );
+        expect(steps(played)).toEqual(['build-prepare']);
+        expect(recordOf(played)).toMatchObject({ verifyDone: false });
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a warning that asks for code by hand goes back to Sonnet, and what is made stays',
+      async () => {
+        const own = `sed -i "0,/  @AgentMethod/s//  constructor(id: string) { super(id); }\\n  @AgentMethod/" ${FILES[first]}.ts`;
+        const played = await run(
+          prepare,
+          `${solve(first)}; ${own}`,
+          solve(second),
+          solve(third),
+          'true',
+          text(
+            VISIT.replace('{\n', '{\n  data { plate: text }\n'),
+            SECOND,
+            THIRD,
+          ),
+          'true',
+          'true',
+          'cat work/results.md',
+        );
+        const correct = promptOf(played, 'change-correct');
+        expect(correct).toContain('warning: code is missing in entity Visit');
+        expect(await played.said('change-second-look')).toContain(
+          'code is missing in entity Visit',
+        );
+        expect(await fileAt(played, `${FILES[first]}.ts`)).toContain(
+          'interface VisitData',
+        );
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'the bodies that the text took away are counted, and those that stay are not touched',
+      async () => {
+        const played = await run(
+          prepare,
+          solve(first),
+          solve(second),
+          solve(third),
+          'true',
+          text(VISIT, SECOND.replace('A step.', 'Another step.')),
+        );
+        expect((await carried(played)).map((c) => c.lost)).toEqual([
+          [],
+          [],
+          ['ThirdStep.execute'],
+          [],
+        ]);
+        expect(recordOf(played)).toMatchObject({ lostBodies: 1 });
+        const kept = await fileAt(played, `${FILES[second]}.ts`);
+        expect(kept).toContain('Another step.');
+        expect(kept).toContain("said: 'good'");
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'a body that a field gone from the text breaks runs again, though its item is still done, and gives no proposal',
+      async () => {
+        const holding = (fields: string) =>
+          text(VISIT.replace('{\n', `{\n  data { ${fields} }\n`));
+        const file = FILES[first]!;
+        const using = (field: string) =>
+          `sed -i "s/^    return \\(notImplemented\\|new Visit\\).*;/    return new Visit('x', { ${field}: 'good' }).data.${field};/" ${file}.ts; ` +
+          testOf(first, 'it is good');
+        const played = await stand.run(
+          [
+            holding('plate: text'),
+            using('plate'),
+            'true',
+            holding('badge: text'),
+            using('badge'),
+            'cat work/results.md',
+          ].map((script) => act(script)),
+          { arm: 'F' },
+        );
+        expect(steps(played)).toEqual([
+          'build-prepare',
+          'build-work-entity-Visit',
+          'build-second-look',
+          'change-prepare',
+          'change-work-entity-Visit',
+          'change-second-look',
+        ]);
+        expect((await carried(played)).map((c) => c.broken)).toEqual([
+          [],
+          [],
+          [first],
+          [],
+        ]);
+        expect(await played.said('change-second-look')).toContain(
+          `## ${first}: finished`,
+        );
+        expect(await verified(played)).toEqual([['build', '0001', 'done']]);
+      },
+      // With the real typecheck.
+      WORK_TIMEOUT_MS * 2,
+    );
+    test(
+      'code that does not load is undone, and the other items go on',
+      async () => {
+        const broken = `echo 'nonsense(' >> ${FILES[third]}.ts`;
+        const played = await run(
+          prepare,
+          solve(first),
+          solve(second),
+          broken,
+          broken,
+          'cat work/results.md',
+          solve(third),
+        );
+        expect(steps(played).slice(1, 7)).toEqual([
+          'build-work-entity-Visit',
+          'build-work-usecase-second_step',
+          'build-work-usecase-third_step',
+          'build-work-usecase-third_step',
+          'build-second-look',
+          'build-redo-usecase-third_step',
+        ]);
+        const told = await played.said('build-second-look');
+        expect(told).toContain(`## ${first}: finished`);
+        expect(told).toContain(`## ${third}: unfinished (the check failed)`);
+        expect(told).toContain('Its code did not load, and was undone.');
+        expect(await verified(played)).toEqual([['build', '0001', 'done']]);
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
+      'the record counts the items returned for a missing `uses`',
+      async () => {
+        const played = await run(
+          prepare,
           // Not returned, whatever it says.
           `${solve(first)}; echo '\`uses\` lacks method:Visit.first'`,
           solve(second),
           blocked('`uses` does not list method:Visit.first'),
-          // Done by Sonnet, and still not checked: it runs again, as in P.
+          'true',
           solve(third),
-          `sed -i '1i // One line more.' ${FILES[third]}.ts; ${solve(third)}`,
-          proposal('0002-again', `"${first}"`, criterion('washed', first)) +
-            `sed -i 's/The first step\\./The first step, again./' ${FILES[first]}.ts; ` +
-            `sed -i "s#'criterion:0001/parked'#'criterion:0001/parked', 'criterion:0002/washed'#" ${FILES[first]}.test.ts; ` +
-            COMPILE,
         );
         expect(steps(played)).toContain('build-redo-usecase-third_step');
-        expect(await verified(played)).toEqual([
-          ['build', '0001', 'done'],
-          ['change', '0002', 'done'],
-        ]);
+        expect(await verified(played)).toEqual([['build', '0001', 'done']]);
         expect(recordOf(played)).toMatchObject({
-          verifyDone: true,
+          // The change stage had no change of its own.
+          verifyDone: false,
           missingUses: 1,
         });
       },
-      // The one with the real typecheck.
-      WORK_TIMEOUT_MS * 2,
+      WORK_TIMEOUT_MS,
     );
     test(
       'a test that does not load, and something printed while loading, hide no item',
       async () => {
         const broken = `echo "import './nothing';" > ${FILES[second]}.test.ts`;
         const played = await run(
-          prepare +
-            `echo "console.log({ loaded: ['now'] });" >> ${FILES[first]}.ts`,
-          solve(first),
+          prepare,
+          `${solve(first)}; echo "console.log({ loaded: ['now'] });" >> ${FILES[first]}.ts`,
           broken,
           broken,
           solve(third),
           'cat work/results.md',
-          solve(second),
-          `sed -i "s/return 'good';/return notImplemented();/" ${FILES[first]}.ts; ${broken}`,
-          solve(first),
           solve(second),
         );
         const told = await played.said('build-second-look');
@@ -841,42 +1123,10 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
         expect(told).toContain(
           'Not everything could be read or checked again:',
         );
-        expect(steps(played).slice(5, 9)).toEqual([
+        expect(steps(played).slice(5, 8)).toEqual([
           'build-second-look',
           'build-redo-usecase-second_step',
           'change-prepare',
-          // A body that is gone is work, though no test can tell.
-          'change-work-method-Visit-first',
-        ]);
-        // The change stage had no change of its own.
-        expect(await verified(played)).toEqual([['build', '0001', 'done']]);
-        expect(recordOf(played)).toMatchObject({ verifyDone: false });
-      },
-      WORK_TIMEOUT_MS,
-    );
-    test(
-      'an item whose packet cannot be made stays unfinished, and the second look is told why',
-      async () => {
-        const played = await run(
-          prepare,
-          solve(first),
-          solve(second),
-          solve(third),
-          write('changes/0002-broken/proposal.md', 'no frontmatter') +
-            `echo '${third}' > work/redo.txt`,
-          'true',
-          'cat work/results.md',
-        );
-        const told = await played.said('change-second-look');
-        expect(told).toContain(`## ${first}: finished`);
-        expect(told).toContain(
-          `## ${third}: unfinished (its packet cannot be made)`,
-        );
-        expect(told).toContain('proposal.frontmatter-missing');
-        expect(await verified(played)).toContainEqual([
-          'build',
-          '0002',
-          'no report',
         ]);
       },
       WORK_TIMEOUT_MS,
@@ -884,42 +1134,25 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
     test(
       'an item whose brief cannot be made stays unfinished, and the run goes on',
       async () => {
-        const long = `sed -i "s/A step\\./$(head -c 110000 /dev/zero | tr '\\0' x)/" ${FILES[second]}.ts; `;
+        const long = Array.from({ length: 12 }, (_, n) =>
+          rule(`long-${n}`).replace('It is', 'x'.repeat(9000)),
+        );
         const played = await run(
-          prepare.replace(COMPILE, long + COMPILE),
-          solve(first),
+          text(`entity Big "Big." {\n${long.join('\n')}\n}\n`, THIRD),
           solve(third),
           'cat work/results.md',
         );
         expect(await played.said('build-second-look')).toContain(
-          `## ${second}: unfinished (its brief cannot be made)`,
+          '## entity:Big: unfinished (its brief cannot be made)',
         );
-        expect(steps(played)).not.toContain('build-work-usecase-second_step');
-        expect(recordOf(played).sessions.length).toBeGreaterThan(4);
+        expect(steps(played).slice(0, 3)).toEqual([
+          'build-prepare',
+          'build-work-usecase-third_step',
+          'build-second-look',
+        ]);
+        expect(recordOf(played).sessions.length).toBeGreaterThan(3);
       },
       WORK_TIMEOUT_MS,
-    );
-    test(
-      'a project the framework cannot read has no items, and the second look is told why',
-      async () => {
-        const played = await run(
-          `echo 'nonsense(' > agentic.config.ts`,
-          `cat work/results.md`,
-        );
-        expect(steps(played)).toEqual([
-          'build-prepare',
-          'build-second-look',
-          'change-prepare',
-          'change-second-look',
-        ]);
-        const told = await played.said('build-second-look');
-        expect(told).toContain(
-          'Not everything could be read or checked again:',
-        );
-        expect(told).toContain('Unexpected end of file');
-        expect(recordOf(played)).toMatchObject({ verifyDone: false });
-      },
-      CLI_TEST_TIMEOUT_MS,
     );
   });
 

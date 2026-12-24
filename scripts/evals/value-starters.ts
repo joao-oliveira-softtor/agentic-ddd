@@ -147,7 +147,10 @@ export async function writeFiles(root: string, files: Record<string, string>) {
     await writeFile(join(root, path), text);
   }
 }
-/** What `skills:example` adds to a project, without its sample domain and its texts. */
+/** In F, the one module of the project, and the text that Sonnet writes in it (#418). */
+const MODULE = { name: 'system', path: 'src/system', text: 'domain.agentic' };
+export const MODULE_TEXT = `${MODULE.path}/${MODULE.text}`;
+/** What `skills:example` adds to a project, with an empty module in place of its sample domain and its texts. */
 async function addFramework(project: string, framework: string) {
   const edit = async (
     path: string,
@@ -167,9 +170,10 @@ async function addFramework(project: string, framework: string) {
     };
   });
   const tsc = join(framework, 'node_modules/typescript/bin/tsc');
+  await writeFiles(project, { [MODULE_TEXT]: `module ${MODULE.name}\n` });
   await writeFile(
     join(project, 'agentic.config.ts'),
-    `import { defineConfig } from '@agentic-ddd/compiler';\nexport default defineConfig({ modules: [], verify: { test: ['bun', 'test'], commands: { typecheck: ['bun', ${JSON.stringify(tsc)}, '--noEmit', '--project', 'tsconfig.json'] } } });\n`,
+    `import { defineConfig } from '@agentic-ddd/compiler';\nexport default defineConfig({ modules: [${JSON.stringify(MODULE)}], verify: { test: ['bun', 'test'], commands: { typecheck: ['bun', ${JSON.stringify(tsc)}, '--noEmit', '--project', 'tsconfig.json'] } } });\n`,
   );
   // The installer of the measured commit: the skill it links is the one next to it.
   const install = Bun.spawnSync([

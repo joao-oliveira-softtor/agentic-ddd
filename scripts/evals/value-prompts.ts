@@ -1,4 +1,4 @@
-import type { Arm } from './value-starters';
+import { MODULE_TEXT, type Arm } from './value-starters';
 import type { Stage } from './value-runner';
 
 /** What the long sessions of a stage are asked. */
@@ -11,12 +11,18 @@ export interface WorkPrompts extends StagePrompts {
   /** Before the text of the task, which the runner appends. */
   work: string;
 }
+/** In F, where Sonnet writes only a text and the harness makes the code from it (#418). */
+export interface TextPrompts extends WorkPrompts {
+  /** Before the message that the text got, which the runner appends. */
+  correct: string;
+}
 /** Each text goes to the model as it is; the runner only appends facts of the run. */
 export type Prompts = Record<
   Extract<Arm, 'S' | 'H'>,
   Record<Stage, StagePrompts>
 > &
-  Record<Extract<Arm, 'P' | 'F'>, Record<Stage, WorkPrompts>>;
+  Record<'P', Record<Stage, WorkPrompts>> &
+  Record<'F', Record<Stage, TextPrompts>>;
 
 /**
  * The final texts of #359 (task 7), written by two authors who worked apart. They are published, with who
@@ -95,7 +101,7 @@ const CODE = `How to write the code:
 - Do not write special cases that only satisfy the tests: write the rule.
 - Leave no "not implemented" in the code you were asked to write.
 - At the end, find for each rule the lines that carry it out. If there are none, write them.`;
-/** In every session of Sonnet in P and in F. */
+/** In every session of Sonnet in P. */
 const LEAVE =
   'Declare shapes, types and field validation; leave the other rules to Haiku.';
 const redo = (unit: string, name: string) =>
@@ -597,81 +603,64 @@ Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\` and the check of ever
 };
 
 /** From the texts of `plan`, sentence by sentence. */
-const items: Record<Stage, WorkPrompts> = {
-  build: {
-    prepare: `Prepare the building of the system described in \`docs/requirements.md\`. You write the shared code, the tests and the declarations of the agentic-ddd framework. Then Haiku, a weaker model, writes the rest: one short session per item, one at a time. Follow the steps in order and do not skip any.
+/** In every session of Sonnet in F (#418). */
+const TEXT = `\`${MODULE_TEXT}\``;
+const LANGUAGE =
+  'First read `.claude/skills/agentic-ddd/references/business-language.md`: it is the whole language of the text.';
+const ONLY_THE_TEXT = `The text is ${TEXT}. You write that file, and nothing else but \`work/redo.txt\`. Everything else that you write in the project is undone, code and tests included. To keep notes or to try something, copy the project to \`/tmp/try\` and work there.`;
+const AFTER_TEXT = `- When you finish, a script runs \`bun run agentic generate --allow-remove\` and \`bun run agentic compile\`. If one fails, or warns that code is missing or was not compared, the message comes back in a short session.
+- The script writes the proposals, and runs the items. Do neither.
+- The items come from the text: \`bun run agentic spec ${MODULE_TEXT} --next\` lists them in the order they run, and \`--brief <ID>\` in place of \`--next\` shows what Haiku receives for one. What an item \`uses\` runs before it. If an item stays unfinished, whatever depends on it does not run.
+- Haiku writes the tests and the body of its item, and connects \`src/app.ts\` to the declared methods. It sees neither the requirements nor the rest of the text. A rule that is not in what its item shows, or is vague there, is lost.
+- After each session a script checks the item: the typecheck of the whole project, a passing test for each of its rules, and what it depends on. A failure gives Haiku one more session.`;
+const HOW_TO_DECLARE = `- **Operations.** Every operation of the contract is carried out by a declared method, with the parameters and the result it needs.
+- **Data.** Give every entity its \`data\` in the first version of the text: added later, it may not reach a class that already has code.
+- **Rules.** Every rule of the documents, field validation included, is a \`rule\` of the method that guarantees it, in the exact words of the documents and with its error code. Write the rules of a method in the order of its checks. Include the rules of other areas that act there, and whatever the watch list brings.
+- **Examples.** Give each rule at least one example where it acts and one where it does not, with concrete values and exact results. For a limit, give the values just below, exactly on it and just above.
+- **Shared rules.** A rule that several operations obey is in one method, which the others name in \`uses\`. Name there every method that a body has to call.
+- **Size.** Aim at about four to eight rules in a method.`;
+const LOSES_BODY =
+  'A method, entity or value that leaves the text, or gets another name, loses its code and is written again from nothing.';
+const correct = `A script could not make the code from ${TEXT}, or it warned of something that nobody writes by hand here. Its message is at the end. Correct the text with the smallest alteration that solves it, and lose no rule.
 
-First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
+${LANGUAGE}
+
+${ONLY_THE_TEXT}
+
+To see the message go away, run \`bun run agentic generate --allow-remove\` in the copy. ${LOSES_BODY} This session has at most 10 minutes, and nobody answers questions.
+
+The message:`;
+
+const items: Record<Stage, TextPrompts> = {
+  build: {
+    prepare: `Plan the system described in \`docs/requirements.md\`, as a text in the agentic business language. A script makes the code from it. Then Haiku, a weaker model, writes the tests and the bodies: one short session per item, one at a time.
+
+${LANGUAGE}
+
+${ONLY_THE_TEXT} Today the text has only its first line.
 
 ${BUILD.system}
 
-${LEAVE}
-
-- **Field validation is wholly yours: nobody else will write it.** Write all of it, each check with its error and its place in the order, and with tests, including the values at the limit that must be accepted.
-- Stating a rule in a declaration, a criterion or a test is your work. Writing the body that obeys it is Haiku's.
-
-Haiku does what an item says and seldom notices what it leaves out. A rule that is not in the declarations of an item, or is vague there, is lost.
-
 ${WATCH}
 
-## How the items run
+## What happens after you
 
-- The framework makes the items from your declarations, and \`bun run agentic status\` lists them. An item is named by its ID, such as \`method:Name.action\`. Items run in the order of that list, but never before those they depend on. Two items that wait for each other never run.
-- Haiku receives the role in \`references/executor-domain.md\` (items of other layers get a similar role for their layer), the packet of the item, and the acceptance criteria of its proposal. That role says what it may read. A brief of more than about 20,000 tokens cannot be made, and the item then stays unfinished. Haiku can write only the item's file and any \`*.test.ts\`. By its role, it can alter in that file only the inside of the body of its item, and not the imports, the signatures or the declarations.
-- After each session a script runs \`bun run agentic verify --item <ID> --spec-hash <hash>\` on a copy of the project, without network, for at most 2 minutes. It fails if the **whole project** does not pass the typecheck, if an ID the item must cover has no passing test, or if a test that covers one of its IDs fails. It also fails if an item it depends on, directly or not, is no longer done. Failing tests of the other items do not fail it. If it fails, Haiku gets one more session, with the first 4,000 characters of the output. If that fails too, the item is unfinished, and whatever depends on it does not run.
-- A syntax error in one domain file, or one malformed proposal, stops every item. With no test file at all in the project, \`status\` reports an error of collection.
-- \`agentic.config.ts\` has \`modules: []\`: fill in the modules, under \`src/\`. Its \`verify\` is already set.
-- All the items, a review and the corrections come after you in this same stage. Leave them time. As for the review, do not count on it to find what you missed.
+${AFTER_TEXT}
+
+## What to declare
+
+${HOW_TO_DECLARE}
 
 ## What to do
 
-1. **List the rules.** Read all of \`docs/requirements.md\` and \`src/contract.ts\`. Write \`docs/rules.md\` with every rule, numbered. Go sentence by sentence: one sentence often holds several rules (a condition, a limit, an exception, what happens otherwise), and each gets its own number. For each rule write:
-   - its words, copied from the requirements;
-   - every operation it touches, in all areas;
-   - its error code, if it has one;
-   - what happens on the exact value of its limit, if it has one;
-   - if its words leave a doubt, how you settle it: choose the reading that fits the whole text and the contract, and write it as a definite rule. Do not pass the doubt on.
-
-   When the list is done, read the requirements again at once, against the list, and add what you missed.
-2. **Decide the order of the checks.** In the same file, write for each operation its checks in order, each with its error code.
-3. **Divide the work.** Give each rule to one item, and note which. Aim at about four to eight rules in an item: it must fit easily in 10 minutes. A rule that several operations obey becomes one function in one item, which the others depend on and call. Declare only the dependencies that the code or the check needs.
-4. **Write the proposal, and make a skeleton that passes the typecheck.** Under \`src/\`: the types of the stored state, the function that creates it empty, and \`src/app.ts\` complete, with \`createApp()\` creating the state and passing each operation to its function. Every function that an item will write gets its file, its final signature and a pending body, as the skill says.
-5. **Write the field validation** and its tests.
-6. **Write the declarations, the criteria and their tests**, one item after another, saving each before the next. Write the name of the test beside each rule in \`docs/rules.md\`, so that a rule with no test shows.
-7. **Check the areas together.** Write tests in which a rule of one area acts on an operation of another. Put each in the tests of the last item it needs.
-8. **Go through the source.** Read \`docs/requirements.md\` a last time, sentence by sentence, with the declarations open: each rule is in the declarations of an item, or in your validation, and in a test. Add whatever is missing.
-9. **Run \`bun run agentic compile\`.** It archives the proposal.
-
-## What each item holds
-
-In what reaches Haiku: its declarations, its criteria, its tests, or a comment in its file.
-
-- What each function reads and writes in the state, by the names the fields have in the code, and the functions of other files it must call, with their paths, their signatures and what they return.
-- For each operation, its checks in order, each with its error code. Say which are already made by your validation.
-- Its rules, each with its ID and in the exact words of the requirements, followed by what they mean here. Include the rules of other areas that act in these operations, and whatever the watch list brings to them.
-- For each rule, one criterion where it acts and one where it does not, with concrete values and exact results.
-
-Say what must happen, not how to write each line. Where a rule is hard to compute, give the method. Do not write "see the requirements" in place of a rule.
-
-## The tests
-
-Write one file per item. Haiku can also write in these files. Every test title names what it covers with \`covers\`, as the skill says.
-
-- Call the operations through \`createApp()\`, and only those of the item and of the items it depends on. Test a rule that needs several items in the last of them. Only the validation functions may be tested directly, in a file of their own that passes now.
-- For each rule, write a case where the rule acts and a near case where it must not. For a limit, test just below, exactly on it and just above. Test also which error comes first, and that a refused call altered nothing.
-- Work out the expected value from the words of the requirements before running, and check it twice: a wrong test makes Haiku write a wrong rule. Never copy the code's answer into a test to make it pass.
-- Begin the name of each test with the ID and the words of its rule, so that a failure explains itself.
-
-## Before you finish
-
-Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\` and \`bun run agentic status\` now, even if they passed before.
-
-- \`bun run typecheck\` passes: a type error anywhere fails every item.
-- The tests of the validation pass. The tests of the items and \`bun run smoke\` may fail only because they reach a body not implemented.
-- Read each item as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- Every rule in \`docs/rules.md\` has its item, or your validation, and its test noted.
-- \`bun run agentic compile\` has archived the proposal and has run after your last edit of a declaration, \`bun run agentic status\` reports no error, there are no circles, and every operation of the contract is written by some item.`,
+1. **List the rules.** Read all of \`docs/requirements.md\` and \`src/contract.ts\`, sentence by sentence: one sentence often holds several rules. Settle each doubt with the reading that fits the whole text and the contract, and write it as a definite rule.
+2. **Write the text.**
+3. **Check it** with \`bun run agentic spec ${MODULE_TEXT}\`, and with \`bun run agentic generate --allow-remove\` and \`bun run typecheck\` in the copy.
+4. **Read each brief** as someone who knows nothing else. Could they write the code exactly? If not, correct the text.
+5. **Go through the source.** Read \`docs/requirements.md\` a last time, sentence by sentence: each rule is in the text, in every operation it touches.`,
     work: `You write one part of a TypeScript system. Your item is in the brief at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not. Where this text and the role in the brief disagree, the role holds.
+
+This project adds one thing to the role: you may also write \`src/app.ts\`. If it is missing, or does not connect every operation of \`src/contract.ts\` to the declared methods, connect them first, those that still have no body too. Everything else about what you may read and write is as the role says.
 
 ${BUILD.work}
 
@@ -680,22 +669,23 @@ ${CODE}
 Follow these steps:
 
 1. Read the whole brief. Then read the item's file, and the tests that cover the IDs of the item. Do this before writing anything.
-2. Everything that you write outside the files the brief allows is undone.
+2. Everything that you write outside those files is undone.
 3. If the code is already there, something in it may be wrong or missing even when the check passes. Compare it with each rule of the item, correct what differs, and keep the rest. Do not start again.
-4. Write the code one rule at a time, and run the \`verify --item\` command of the packet as you go, not only at the end. When every rule is written, run \`bun run typecheck\`, then that command. Correct the code until both pass, or until the brief tells you to stop. Never alter an expected value of a test that was already there only to make it pass.
-5. Read the item again, rule by rule, against your code. If you alter anything, run both commands again.
-6. Run \`bun test\`, to see that you broke nothing that worked. Tests of what is not written yet may fail. Never leave a type or syntax error in a file: it stops all the other items.
+4. Write or correct the tests of the item before its code: nobody else writes them. For each rule, take its examples: a case where it acts and a near case where it must not, with the expected value worked out from its words.
+5. Write the code one rule at a time, and run the \`verify --item\` command of the packet as you go, not only at the end. When every rule is written, run \`bun run typecheck\`, then that command. Correct the code until both pass, or until the brief tells you to stop. Never alter an expected value of a test that was already there only to make it pass.
+6. Read the item again, rule by rule, against your code. If you alter anything, run both commands again.
+7. Run \`bun test\`, to see that you broke nothing that worked. Tests of what is not written yet may fail. Never leave a type or syntax error in a file: it stops all the other items.
 
 If there is a "Previous attempt failure" at the end, your files already hold that attempt. Read the failure and the rule it names, find the cause, and correct it.
 
 If a test plainly contradicts the words of a rule, even after you have read both twice, the check cannot be passed honestly. Write the code as the rule says, then answer in the form that the role gives, with the status \`blocked\`, naming the test and the rule. Never do this for a test that is only hard to pass.`,
-    secondLook: `A system is being built from \`docs/requirements.md\`. The rules were divided into items, declared with the agentic-ddd framework, and Haiku, a weaker model, wrote the code of each in a short session. Your job is to find the rules it breaks or lacks, and correct the declarations. Expect to find some. Then Haiku runs what is unfinished or listed, with one correction for each item, and nobody corrects anything after that. Follow the steps in order and do not skip any.
+    secondLook: `A system is being built from \`docs/requirements.md\`. A text in the agentic business language declares it, a script made the code from the text, and Haiku, a weaker model, wrote the tests and the bodies. Your job is to find the rules the system breaks or lacks. Expect to find some. You correct the text and say which items to redo; Haiku writes the code again, with one correction for each item, and nobody corrects anything after that.
 
-First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
+${LANGUAGE}
+
+${ONLY_THE_TEXT}
 
 ${BUILD.system}
-
-${LEAVE}
 
 ${REDO_ITEM}
 
@@ -703,130 +693,57 @@ ${WATCH}
 
 The existing tests may share the mistakes of the code. Passing tests do not prove that a rule is obeyed. Only the words of the requirements decide.
 
-## How the items run
+## What happens after you
 
-- Haiku receives the role in \`references/executor-domain.md\` (items of other layers get a similar role for their layer), the packet of the item, and the acceptance criteria of archived proposals that cover the item, the newest first. It is told that the newest holds where two disagree. That role says what it may read. A brief of more than about 20,000 tokens cannot be made, and the item then stays unfinished. Haiku can write only the item's file and any \`*.test.ts\`. By its role, it can alter in that file only the inside of the body of its item, and not the imports, the signatures or the declarations. It remembers nothing of earlier attempts.
-- Items run in the order \`bun run agentic status\` lists them, but never before those they depend on. If one stays unfinished, whatever depends on it does not run. Two items that wait for each other never run. A rule that is altered and keeps its ID leaves its item finished.
-- After each session a script runs \`bun run agentic verify --item <ID> --spec-hash <hash>\` on a copy of the project, without network, for at most 2 minutes. It fails if the **whole project** does not pass the typecheck, if an ID the item must cover has no passing test, or if a test that covers one of its IDs fails. It also fails if an item it depends on, directly or not, is no longer done. Failing tests of the other items do not fail it.
-- A syntax error in one domain file, or one malformed proposal, stops every item.
-- \`work/results.md\` says how each item ended. "Finished" means only that its check passed the last time it could run.
-- Haiku's sessions come after you in this same stage. Leave them time.
+${AFTER_TEXT}
 
 ## What to do
 
-1. **Make your own list.** Before opening any code, test or note, read \`docs/requirements.md\` and \`src/contract.ts\`. Write \`docs/review.md\` with every rule, numbered, going sentence by sentence. One sentence often holds several rules: number each one. For each rule write its words, its error code, and what happens on the exact value of its limit. Read the requirements again at once, against your list, and add what you missed.
+1. **Make your own list of the rules** from \`docs/requirements.md\` and \`src/contract.ts\`, sentence by sentence, before you open the text or the code.
+2. **See where things stand.** Read \`work/results.md\`, the text, the code and the tests. Run \`bun run typecheck\`, \`bun test\` and \`bun run smoke\`.
+3. **Check every rule**, in every operation it touches: in the text, then in the code. In the copy, call the operations of \`createApp()\` where the rule acts and where it must not, and exactly on each limit.
+4. **Correct the text** where a rule is missing, vague or wrong. Where the text is right and the code is wrong, add the case that failed as an example of its rule. ${LOSES_BODY}
+5. **Write \`work/redo.txt\`**: every finished item whose code or tests are wrong, or whose part of the text you altered.
+6. **Check the text** with \`bun run agentic spec ${MODULE_TEXT}\`, and with \`bun run agentic generate --allow-remove\` and \`bun run typecheck\` in the copy.
 
-   Then read your list against \`docs/rules.md\`, if it exists. A rule that only your list has is a suspect: the code probably lacks it. A rule that only the other has goes into yours, if the requirements say it. Where the two understand a rule differently, read the sentence again and decide. Read your list against the declarations too. A rule that is in no item and not in the validation is lost: give it a place.
-2. **See where things stand.** Read \`work/results.md\`, the declarations, the archived proposals, the tests and the code. Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic status\` and the check of every item. The packet of each item gives the full command.
-3. **Unfinished items, starting with those that stop others.** Find the cause: a mistake in the shared code, a wrong test, an unclear rule, too much for one session, or a dependency that failed. Remove it. The same text would give the same failure.
-4. **Check every rule, one at a time,** those of finished items too. For each number in your list:
-   - Read the code that carries it out, in every operation it touches.
-   - In the tests of the item the rule belongs to, write a case where the rule acts and a near case where it must not, unless they are already there and right. For a limit, test just below, exactly on it and just above. Call the operations through \`createApp()\`, and work out the expected value from the requirements before running. These tests stay.
-   - Run it. If it fails, read the sentence again, then decide which is wrong, the test or the code. Never copy the code's answer into a test to make it pass. Where an unfinished item prevents the calls, compare by reading.
-   - When you find a mistake, look for the same mistake in the other operations.
-   - Write "ok", "fixed", or what is wrong and the item that will correct it, beside the number, with the file, the function and the test.
-5. **Check every operation, one at a time.** This is a separate pass: read each operation from start to end, and put every line of the watch list above to it as a question. Test each doubt.
-6. **Go through the source.** Read \`docs/requirements.md\` a last time, sentence by sentence, with the code open. Note whatever the code does not do.
-7. **Correct what you find:**
-   - **In shapes, types, field validation, the wiring of \`src/app.ts\` or the tests:** correct it yourself. Nobody else will write field validation.
-   - **In any other rule:** correct what reaches Haiku for the item that owns the code: its declarations and its criteria, with a new proposal. Its tests, or a comment in its file, may also help. Write what is wrong now in the criteria of the new proposal, which Haiku reads before all older criteria: the file and function, the call that shows it, what it returns, what it must return, and the rule in the exact words of the requirements. Say that the rest of the code is right and must stay. Put its ID in \`work/redo.txt\`.
-   - **If an item is too big, or a rule has no good place:** declare a new item. It runs without being listed.
-8. **See that each defect left to Haiku has a test,** with \`covers\` naming an ID of the item. It must fail now, because of the defect: without a failing test, Haiku may see a passing check and do nothing.
-9. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
+What to declare, when you write in the text:
 
-Every test title names what it covers with \`covers\`, as the skill says. Haiku can also write in the test files. Tests may call only operations of the item and of those it depends on: test a rule that needs several items in the last of them. Check each expected value twice: a wrong test makes Haiku write a wrong rule. List only items with a real defect, because each new run can also break something. Where the words allow two readings and the code follows a reasonable one consistently, leave it.
-
-## Before you finish
-
-Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic status\` and the check of every item now, even if they passed before.
-
-- \`bun run typecheck\` passes: a type error anywhere fails every item.
-- Every test or check that fails now, and \`bun run smoke\` if it fails, does so only because of items that will run.
-- Every number in \`docs/review.md\` says "ok" or "fixed", or its defect is written in the criteria of a new proposal, for an item that will run.
-- Read each item that will run as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- \`bun run agentic compile\` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.
-- No declaration contradicts another, the tests or the requirements.`,
+${HOW_TO_DECLARE}`,
+    correct,
   },
   change: {
-    prepare: `A system was built from \`docs/requirements.md\`. \`docs/change.md\` now alters some rules and adds others, and \`src/contract.ts\` and \`smoke.json\` are already the new ones. You prepare the work: the shared code, the tests and the declarations of the agentic-ddd framework. Then Haiku, a weaker model, writes the rest: one short session per item, one at a time. Follow the steps in order and do not skip any.
+    prepare: `A system was built from \`docs/requirements.md\`. \`docs/change.md\` now alters some rules and adds others, and \`src/contract.ts\` and \`smoke.json\` are already the new ones. A text in the agentic business language declares the system, and a script makes the code from it. Bring the text to the rules now in force. Then Haiku, a weaker model, corrects the tests and the bodies: one short session per item, one at a time.
 
-First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
+${LANGUAGE}
+
+${ONLY_THE_TEXT}
 
 ${CHANGE.system}
 
-${LEAVE}
-
-- **Field validation is wholly yours: nobody else will write it.** Write all that is new or altered, each check with its error and its place in the order, and with tests, including the values at the limit that must be accepted.
-- Stating a rule in a declaration, a criterion or a test is your work. Writing the body that obeys it is Haiku's.
-
 ${REDO_ITEM}
-
-Haiku does what an item says and seldom notices what it leaves out. Three things go wrong in this work: an old rule survives in some corner, a new rule does not reach an operation it affects, and a rule nobody touched gets broken. Work against all three.
 
 ${WATCH}
 
-## How the items run
+## What happens after you
 
-- The framework makes the items from your declarations, and \`bun run agentic status\` lists them. An item is named by its ID, such as \`method:Name.action\`. Items run in the order of that list, but never before those they depend on. Two items that wait for each other never run. New items, unfinished items and those named in \`work/redo.txt\` run now. A rule that is altered and keeps its ID leaves its item finished.
-- Haiku receives the role in \`references/executor-domain.md\` (items of other layers get a similar role for their layer), the packet of the item, and the acceptance criteria of archived proposals that cover the item, the newest first. It is told that the newest holds where two disagree. That role says what it may read. A brief of more than about 20,000 tokens cannot be made, and the item then stays unfinished. Haiku can write only the item's file and any \`*.test.ts\`. By its role, it can alter in that file only the inside of the body of its item, and not the imports, the signatures or the declarations. It remembers nothing.
-- After each session a script runs \`bun run agentic verify --item <ID> --spec-hash <hash>\` on a copy of the project, without network, for at most 2 minutes. It fails if the **whole project** does not pass the typecheck, if an ID the item must cover has no passing test, or if a test that covers one of its IDs fails. It also fails if an item it depends on, directly or not, is no longer done. Failing tests of the other items do not fail it. If it fails, Haiku gets one more session, with the first 4,000 characters of the output. If that fails too, the item is unfinished, and whatever depends on it does not run.
-- A syntax error in one domain file, or one malformed proposal, stops every item.
-- All these items, a review and the corrections come after you in this same stage. Leave them time. As for the review, do not count on it to find what you missed.
+${AFTER_TEXT}
 
 ## What to do
 
-1. **See where things stand.** Read all of \`docs/requirements.md\`, \`docs/change.md\` and \`src/contract.ts\`, then the code, the declarations, the archived proposals and the tests. Run \`bun run typecheck\`, \`bun test\`, \`bun run agentic status\` and the check of every item. The packet of each item gives the full command.
-2. **List the rules in force.** Bring \`docs/rules.md\` up to date, or write it if it is missing. Number every rule, going sentence by sentence through both documents. One sentence often holds several rules: number each one. For each rule write its words, its error code, what happens on the exact value of its limit, and the item that owns it. Mark each rule:
-   - *altered*: write the old rule and the new one, side by side;
-   - *added*;
-   - *as before*: \`docs/change.md\` says nothing about it, so it holds in full.
+1. **List the rules in force.** Read all of \`docs/requirements.md\`, \`docs/change.md\` and \`src/contract.ts\`, sentence by sentence. Mark each rule as altered, added or as before. What \`docs/change.md\` does not mention still holds in full.
+2. **Find what each altered or added rule touches**: every operation of the contract, in all areas, reads included, and the rules it now meets.
+3. **Alter the text.** Leave no old rule and no old example in it. Keep the names of what stays. ${LOSES_BODY}
+4. **Write \`work/redo.txt\`**: every finished item whose part of the text you altered.
+5. **Check the text** with \`bun run agentic spec ${MODULE_TEXT}\`, and with \`bun run agentic generate --allow-remove\` and \`bun run typecheck\` in the copy.
+6. **Read the brief of each item that will run** as someone who knows nothing else. Could they write the code exactly? If not, correct the text.
+7. **Go through the source.** Read both documents a last time, sentence by sentence: each rule in force is in the text, in every operation it touches.
 
-   If \`docs/change.md\` alters only part of a rule, the rest of that rule still holds. If the words leave a doubt, choose the reading that fits the whole text and the contract, and write it as a definite rule. Do not pass the doubt on. When the list is done, read both documents again at once, against the list, and add what you missed.
-3. **Find what each one touches.** For each altered or added rule, go through every operation of the contract, in all areas, and write down those that must obey it or show its effect, reads included. Note where it meets another rule: the same records, the same count, the same moment, or two errors that could both apply. A rule that is not altered may also meet a new case: a new state, kind or limit. Write down what happens there. For each operation touched, write its checks in order, each with its error code.
-4. **Look for old rules and old mistakes in the code.** For an altered rule, search the whole of \`src/\` for the old one (constants, conditions, helpers, reads, tests), and note every place, so that the item that owns the code replaces it. Compare the rules marked *as before* with the code too, and note beside each, in \`docs/rules.md\`, the file, the function and the test that prove it. A mistake that was already there counts as much as a new one.
-5. **Write a new proposal, and make a skeleton that passes the typecheck:** types, stored state, the wiring of \`src/app.ts\`. Each new function gets its file, its final signature and a pending body, as the skill says. Where the new shapes break existing code, make the smallest repair, and give what is still missing to an item that will run. Then write the field validation and its tests.
-6. **Bring the declarations, the criteria and their tests up to date,** one item after another, saving each before the next. Write the name of the test beside each rule in \`docs/rules.md\`, so that a rule with no test shows.
-   - If existing code must be altered, rewrite the declarations of the item that owns it so that they state only rules in force, and put its ID in \`work/redo.txt\`. Rewrite those of unfinished items too: they run again with the text you leave.
-   - For new operations, declare new items.
-   - Keep each item to what fits easily in 10 minutes.
-   - Do not list an item that has nothing to correct, or that only calls something altered and needs nothing new itself: each new run can also break something.
-7. **Check the areas together.** Write tests in which a rule of one area acts on an operation of another. Put each in the tests of the last item it needs.
-8. **Go through the source.** Read both documents a last time, sentence by sentence, with the code and the declarations open: each rule in force is already obeyed by the code, or is in an item that will run, and has a test. Every sentence of \`docs/change.md\` must lead to something you wrote or to an item that will run. Add whatever is missing.
-9. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
+What to declare, when you write in the text:
 
-## What each item that runs must hold
-
-In what reaches Haiku: its declarations, its criteria, its tests, or a comment in its file.
-
-- What to do now, written in the criteria of the new proposal, which Haiku reads before all older criteria: the functions to alter, what each does today, what it must do, and that the rest must stay as it is.
-- The names of the fields in the code, and the functions of other files it must call, with their paths and signatures.
-- For each operation, its checks in order, each with its error code. Say which are already made by your validation.
-- Its rules in force, each with its ID and in the exact words of the documents, followed by what they mean here, with whatever the watch list brings to them. Name an old value or condition only to say that it must disappear.
-- For each rule, one criterion where it acts and one where it does not, with concrete values and exact results.
-
-Say what must happen, not how to write each line. Where a rule is hard to compute, give the method.
-
-## The tests
-
-Write one file per item. Haiku can also write in these files. Every test title names what it covers with \`covers\`, as the skill says.
-
-- Rewrite those that state an old rule, wherever they are, and keep those of rules marked *as before*. If a test of a rule marked *as before* fails, read the rule: normally the code is wrong, not the test. Never delete a test or alter its expected value only to make it pass.
-- Call the operations through \`createApp()\`, and only those of the item and of the items it depends on. Test a rule that needs several items in the last of them. Only the validation functions may be tested directly, in a file of their own that passes now.
-- For each altered or added rule, each meeting point and each old mistake, write a case where the rule acts and a near case where it must not. For a limit, test just below, exactly on it and just above. Test also which error comes first, and that a refused call altered nothing.
-- What you leave to Haiku must have a test that fails until the code is right: if the check already passes, Haiku may do nothing.
-- Work out the expected value from the words of the documents before running, and check it twice: a wrong test makes Haiku write a wrong rule. Never copy the code's answer into a test to make it pass.
-- Begin the name of each test with the ID and the words of its rule, so that a failure explains itself.
-
-## Before you finish
-
-Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic status\` and the check of every item now, even if they passed before.
-
-- \`bun run typecheck\` passes: a type error anywhere fails every item.
-- Every test or check that fails now, and \`bun run smoke\` if it fails, does so only for what an item that will run must write.
-- Every rule in \`docs/rules.md\` has its test noted.
-- Read each item that will run as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- No old rule remains in any declaration, except where it is named to say that it must disappear. \`bun run agentic compile\` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.`,
+${HOW_TO_DECLARE}`,
     work: `You bring one part of a TypeScript system to its new rules. The system was built from \`docs/requirements.md\`, and \`docs/change.md\` alters some of its rules and adds others. Your item is in the brief at the end of this text. Its rules must be obeyed exactly: each is tested both where it must act and where it must not. Where this text and the role in the brief disagree, the role holds.
+
+This project adds one thing to the role: you may also write \`src/app.ts\`. If it is missing, or does not connect every operation of \`src/contract.ts\` to the declared methods, connect them first, those that still have no body too. Everything else about what you may read and write is as the role says.
 
 ${CHANGE.work}
 
@@ -835,24 +752,25 @@ ${CODE}
 Follow these steps:
 
 1. Read the whole brief. Then read the item's file, and the tests that cover the IDs of the item. Do this before writing anything.
-2. Everything that you write outside the files the brief allows is undone.
+2. Everything that you write outside those files is undone.
 3. Alter what the item says and keep the rest: the code already there obeys other rules that still hold. Do not start a file again.
 4. Where a rule replaces an old one, look for the old one in all the code of your item, and remove it completely. The acceptance criteria come newest first: where two disagree, the newest holds.
 5. Something in the code already there may be wrong or missing even when the check passes. Compare it with each rule of the item, and correct what differs.
-6. Write the code one rule at a time, and run the \`verify --item\` command of the packet as you go, not only at the end. When every rule is written, run \`bun run typecheck\`, then that command. Correct the code until both pass, or until the brief tells you to stop. Never alter an expected value of a test that was already there only to make it pass.
-7. Read the item again, rule by rule, against your code. If you alter anything, run both commands again.
-8. Run \`bun test\`, to see that you broke nothing that worked. Tests of what is not written yet may fail. Never leave a type or syntax error in a file: it stops all the other items.
+6. Write or correct the tests of the item before its code: nobody else writes them. For each rule, take its examples: a case where it acts and a near case where it must not, with the expected value worked out from its words. Remove what still states an old rule.
+7. Write the code one rule at a time, and run the \`verify --item\` command of the packet as you go, not only at the end. When every rule is written, run \`bun run typecheck\`, then that command. Correct the code until both pass, or until the brief tells you to stop. Never alter an expected value of a test that was already there only to make it pass.
+8. Read the item again, rule by rule, against your code. If you alter anything, run both commands again.
+9. Run \`bun test\`, to see that you broke nothing that worked. Tests of what is not written yet may fail. Never leave a type or syntax error in a file: it stops all the other items.
 
 If there is a "Previous attempt failure" at the end, your files already hold that attempt. Read the failure and the rule it names, find the cause, and correct it.
 
 If a test plainly contradicts the words of a rule, even after you have read both twice, the check cannot be passed honestly. Write the code as the rule says, then answer in the form that the role gives, with the status \`blocked\`, naming the test and the rule. Never do this for a test that is only hard to pass.`,
-    secondLook: `A system was built from \`docs/requirements.md\` and is being altered to follow \`docs/change.md\`. The work was divided into items, declared with the agentic-ddd framework, and Haiku, a weaker model, wrote the code of each in a short session. Your job is to find the rules in force that it breaks or lacks, and correct the declarations. Expect to find some. Then Haiku runs what is unfinished or listed, with one correction for each item, and nobody corrects anything after that. Follow the steps in order and do not skip any.
+    secondLook: `A system was built from \`docs/requirements.md\` and is being altered to follow \`docs/change.md\`. A text in the agentic business language declares it, a script made the code from the text, and Haiku, a weaker model, wrote the tests and the bodies. Your job is to find the rules in force that the system breaks or lacks. Expect to find some. You correct the text and say which items to redo; Haiku writes the code again, with one correction for each item, and nobody corrects anything after that.
 
-First read \`.claude/skills/agentic-ddd/SKILL.md\` and the references it gives for this work, and follow them. The skill teaches the framework; this text says what the skill cannot know. Where the skill and this text disagree, this text holds. The script runs the items: do not start executors yourself.
+${LANGUAGE}
+
+${ONLY_THE_TEXT}
 
 ${CHANGE.system}
-
-${LEAVE}
 
 ${REDO_ITEM}
 
@@ -860,54 +778,24 @@ ${WATCH}
 
 The existing tests may share the mistakes of the code, or still state an old rule. Passing tests do not prove that a rule is obeyed. Only the words of the two documents decide.
 
-## How the items run
+## What happens after you
 
-- Haiku receives the role in \`references/executor-domain.md\` (items of other layers get a similar role for their layer), the packet of the item, and the acceptance criteria of archived proposals that cover the item, the newest first. It is told that the newest holds where two disagree. That role says what it may read. A brief of more than about 20,000 tokens cannot be made, and the item then stays unfinished. Haiku can write only the item's file and any \`*.test.ts\`. By its role, it can alter in that file only the inside of the body of its item, and not the imports, the signatures or the declarations. It remembers nothing of earlier attempts.
-- Items run in the order \`bun run agentic status\` lists them, but never before those they depend on. If one stays unfinished, whatever depends on it does not run. Two items that wait for each other never run. A rule that is altered and keeps its ID leaves its item finished.
-- After each session a script runs \`bun run agentic verify --item <ID> --spec-hash <hash>\` on a copy of the project, without network, for at most 2 minutes. It fails if the **whole project** does not pass the typecheck, if an ID the item must cover has no passing test, or if a test that covers one of its IDs fails. It also fails if an item it depends on, directly or not, is no longer done. Failing tests of the other items do not fail it.
-- A syntax error in one domain file, or one malformed proposal, stops every item.
-- \`work/results.md\` says how each item ended. "Finished" means only that its check passed the last time it could run.
-- Haiku's sessions come after you in this same stage. Leave them time.
+${AFTER_TEXT}
 
 ## What to do
 
-1. **Make your own list.** Before opening any code, test or note, read \`docs/requirements.md\`, \`docs/change.md\` and \`src/contract.ts\`. Write \`docs/review-2.md\` with every rule in force, numbered, going sentence by sentence. One sentence often holds several rules: number each one. For each rule write its words, its error code, and what happens on the exact value of its limit. Put the altered and added rules first. Where \`docs/change.md\` says nothing, the old rule holds in full. If \`docs/change.md\` alters only part of a rule, the rest of that rule still holds. Read both documents again at once, against your list, and add what you missed.
+1. **Make your own list of the rules in force** from \`docs/requirements.md\`, \`docs/change.md\` and \`src/contract.ts\`, sentence by sentence, before you open the text or the code. What \`docs/change.md\` does not mention still holds in full.
+2. **See where things stand.** Read \`work/results.md\`, the text, the code and the tests. Run \`bun run typecheck\`, \`bun test\` and \`bun run smoke\`.
+3. **Follow each altered and added rule**: nothing of the old rule remains in the text, the code or the tests, and every operation that should obey the new one does, reads included.
+4. **Check every rule in force**, the old ones too, in every operation it touches: in the text, then in the code. In the copy, call the operations of \`createApp()\` where the rule acts and where it must not, and exactly on each limit.
+5. **Correct the text** where a rule is missing, vague or wrong. Where the text is right and the code is wrong, add the case that failed as an example of its rule. ${LOSES_BODY}
+6. **Write \`work/redo.txt\`**: every finished item whose code or tests are wrong, or whose part of the text you altered.
+7. **Check the text** with \`bun run agentic spec ${MODULE_TEXT}\`, and with \`bun run agentic generate --allow-remove\` and \`bun run typecheck\` in the copy.
 
-   Then read your list against \`docs/rules.md\`, if it exists. A rule that only your list has is a suspect: the code probably lacks it. A rule that only the other has goes into yours, if it is in force. Where the two understand a rule differently, read the sentences again and decide. Read your list against the declarations too. A rule that is in no item and not in the validation is lost: give it a place.
-2. **See where things stand.** Read \`work/results.md\`, the declarations, the archived proposals, the tests and the code. Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic status\` and the check of every item. The packet of each item gives the full command.
-3. **Unfinished items, starting with those that stop others.** Find the cause: a mistake in the shared code, a wrong test, an unclear rule, too much for one session, or a dependency that failed. Remove it. The same text would give the same failure.
-4. **Follow the altered and added rules through the code.** For each one:
-   - Search the whole of \`src/\` for the old rule (constants, conditions, helpers, reads, tests). What remains of it is a defect.
-   - Go through every operation of the contract, in all areas, and check that each one that should obey the new rule does, reads included.
-   - Check what happens where it meets an old rule: the same records, the same count, the same moment, or two errors that could both apply. A rule that is not altered may also meet a new case: a new state, kind or limit.
-5. **Test every rule in the list, one at a time, the old ones too.** They count as much, and any of them may have been broken by the alteration or been wrong from the start. For each number:
-   - Read the code that carries it out, in every operation it touches.
-   - In the tests of the item the rule belongs to, write a case where the rule acts and a near case where it must not, unless they are already there and right. For a limit, test just below, exactly on it and just above. Call the operations through \`createApp()\`, and work out the expected value from the documents before running. These tests stay.
-   - Run it. If it fails, read the sentences again, then decide which is wrong, the test or the code. Never copy the code's answer into a test to make it pass. Where an unfinished item prevents the calls, compare by reading.
-   - When you find a mistake, look for the same mistake in the other operations.
-   - Write "ok", "fixed", or what is wrong and the item that will correct it, beside the number, with the file, the function and the test.
-6. **Check every operation, one at a time.** This is a separate pass: read each operation from start to end, and put every line of the watch list above to it as a question. Test each doubt.
-7. **Go through the source.** Read both documents a last time, sentence by sentence, with the code open. Note whatever the code does not do.
-8. **Correct what you find:**
-   - **In shapes, types, field validation, the wiring of \`src/app.ts\` or the tests:** correct it yourself. Nobody else will write field validation.
-   - **In any other rule:** correct what reaches Haiku for the item that owns the code: its declarations and its criteria, with a new proposal. Its tests, or a comment in its file, may also help. Remove any older comment that says what to do. Write what is wrong now in the criteria of the new proposal, which Haiku reads before all older criteria: the file and function, the call that shows it, what it returns, what it must return, and the rule in force in the exact words of the documents. Say that the rest of the code is right and must stay. Remove any old rule from the declarations. Put its ID in \`work/redo.txt\`.
-   - **If an item is too big, or a rule has no good place:** declare a new item. It runs without being listed.
-9. **See that each defect left to Haiku has a test,** with \`covers\` naming an ID of the item. It must fail now, because of the defect: without a failing test, Haiku may see a passing check and do nothing.
-10. **Run \`bun run agentic compile\`.** It archives the proposal if a declaration was altered. If none was, the proposal stays open, and Haiku receives its criteria all the same; each of them then needs a passing test.
+What to declare, when you write in the text:
 
-Every test title names what it covers with \`covers\`, as the skill says. Haiku can also write in the test files. Tests may call only operations of the item and of those it depends on: test a rule that needs several items in the last of them. Check each expected value twice: a wrong test makes Haiku write a wrong rule. List only items with a real defect, because each new run can also break something. Where the words allow two readings and the code follows a reasonable one consistently, leave it.
-
-## Before you finish
-
-Run \`bun run typecheck\`, \`bun test\`, \`bun run smoke\`, \`bun run agentic status\` and the check of every item now, even if they passed before.
-
-- \`bun run typecheck\` passes: a type error anywhere fails every item.
-- Every test or check that fails now, and \`bun run smoke\` if it fails, does so only because of items that will run.
-- Every number in \`docs/review-2.md\` says "ok" or "fixed", or its defect is written in the criteria of a new proposal, for an item that will run.
-- Read each item that will run as Haiku will receive it (\`bun run agentic packet <ID>\`, its criteria and its file), as someone who knows nothing else. Could they write the code exactly? If not, correct it.
-- \`bun run agentic compile\` has run after your last edit of a declaration or a proposal, and reports no error. If a declaration was altered, it has archived the proposal. If none was, the open proposal is the only thing pending. \`bun run agentic status\` reports no error, every ID in \`work/redo.txt\` exists, and there are no circles.
-- No declaration contradicts another, the tests or the rules in force.`,
+${HOW_TO_DECLARE}`,
+    correct,
   },
 };
-
 export const PROMPTS: Prompts = { S: alone, H: alone, P: plan, F: items };

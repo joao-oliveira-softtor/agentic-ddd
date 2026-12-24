@@ -1,5 +1,5 @@
 import { appendFile, mkdir, mkdtemp } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { match } from 'ts-pattern';
 import type {
   AdapterRequest,
@@ -18,6 +18,7 @@ import { COMMAND_TIMEOUT_MS } from './commands';
 import { runProcess, verifierInfraError } from './process';
 import { writeJson } from './value-evidence';
 import {
+  clear,
   confine,
   copyProject,
   putBack,
@@ -106,14 +107,26 @@ export interface Run {
   session(request: SessionRequest): Promise<AdapterResult | null>;
   /** Runs a command over a copy of the project, in the closed area and with no network. */
   command(name: string, argv: readonly string[]): Promise<ProcessResult>;
+  /** As `command`; when it ends well, the files that `made` names become in the project what they are in the copy. */
+  make(
+    name: string,
+    argv: readonly string[],
+    made: (path: string) => boolean,
+  ): Promise<ProcessResult>;
+  /** Writes files of the harness, or takes one away with `null`, before the next session. */
+  put(files: Record<string, string | null>): Promise<void>;
+  /** Returns what puts the project back as the last session or change of the harness left it. */
+  mark(): () => Promise<void>;
 }
 /** The run, and what `runProject` tells of it at the end. */
 interface OpenRun extends Run {
   /** Gives the project the documents of a stage and starts its time. */
   begin(stage: Stage): Promise<void>;
   readonly sessions: Session[];
-  /** The project at the start of each stage and after each session. */
+  /** The project at the start of each stage and after each session, and each time the harness changes it. */
   readonly copies: Copy[];
+  /** What sessions wrote where they may not, each time. */
+  readonly undone: { model: Session['model']; path: string }[];
 }
 
 /** For a folder name: the name of a task comes from a model. */
@@ -124,9 +137,9 @@ const folderName = (parts: (string | undefined)[]) =>
     .replaceAll(/[^\w-]+/g, '-')
     .slice(0, 100);
 const limitOf = (step: Session['step'], limits: Limits) =>
-  step === 'work' || step === 'redo'
-    ? limits.workSessionMs
-    : limits.longSessionMs;
+  step === 'prepare' || step === 'second-look'
+    ? limits.longSessionMs
+    : limits.workSessionMs;
 
 function openRun(
   input: RunInput,
@@ -137,6 +150,7 @@ function openRun(
   const { root } = workspace;
   const sessions: Session[] = [];
   const copies: Copy[] = [];
+  const undone: OpenRun['undone'] = [];
   let stage: Stage = 'build';
   let given: Record<string, string> = {};
   let deadline = 0;
@@ -145,6 +159,8 @@ function openRun(
     await copyProject(root, folder);
     copies.push({ folder, by });
   };
+  const keepOurs = () =>
+    keep(join(outDir, 'harness', String(copies.length)), 'harness');
   /** The bill, one line at a time, so that a run that stops anywhere still tells what it spent. */
   const bill = (id: string, spec: SessionRequest, event: object) =>
     appendFile(
@@ -175,6 +191,44 @@ function openRun(
     await bill(id, spec, { transport: result.transport, ...session, problem });
     return problem;
   }
+  /** Over a copy of the project; `after` sees it before it goes. */
+  async function inCopy(
+    name: string,
+    argv: readonly string[],
+    after?: (copy: string, evidenceDir: string) => Promise<void>,
+  ) {
+    const area = {
+      ...workspace,
+      root: join(await mkdtemp(join(dirname(root), 'check-')), 'workspace'),
+    };
+    const evidenceDir = join(
+      outDir,
+      'commands',
+      folderName([String(++commands).padStart(3, '0'), stage, name]),
+    );
+    try {
+      await copyProject(root, area.root);
+      const result = await runProcess(
+        {
+          argv: await sandboxCommand(area, argv, { network: false }),
+          cwd: area.root,
+          env: { PATH: '/tools:/usr/bin:/bin', HOME: '/home/eval' },
+          timeoutMs: limits.commandMs,
+          evidenceDir,
+          statusChannel: true,
+        },
+        { signal },
+      );
+      signal.throwIfAborted();
+      if (verifierInfraError(result))
+        throw Error(`value runner: ${name}: ${result.diagnostic}`);
+      if (result.transport === 'finished' && result.exitCode === 0)
+        await after?.(area.root, evidenceDir);
+      return result;
+    } finally {
+      await disposeWorkspace(area);
+    }
+  }
   return {
     get stage() {
       return stage;
@@ -183,6 +237,7 @@ function openRun(
     outDir,
     sessions,
     copies,
+    undone,
     async begin(next) {
       stage = next;
       given = readOnlyFiles(documents, stage);
@@ -209,6 +264,7 @@ function openRun(
       await bill(id, spec, {
         started: new Date().toISOString(),
         promptChars: spec.prompt.length,
+        from: relative(outDir, copies.at(-1)!.folder),
       });
       const result = await input.adapter.run(
         {
@@ -227,7 +283,13 @@ function openRun(
       );
       const problem = await account(id, spec, result);
       await settle(root);
-      await confine(root, copies.at(-1)!.folder, mayWrite);
+      const outside = await confine(root, copies.at(-1)!.folder, mayWrite);
+      undone.push(...outside.map((path) => ({ model: spec.model, path })));
+      if (outside.length)
+        await appendFile(
+          join(outDir, 'undone.jsonl'),
+          JSON.stringify({ id, model: spec.model, undone: outside }) + '\n',
+        );
       await keep(join(evidenceDir, 'project'), spec.model);
       signal.throwIfAborted();
       if (problem) throw Error(`value runner: ${id}: ${problem}`);
@@ -235,35 +297,26 @@ function openRun(
       if (cause) throw new OutsideFailure(cause);
       return result;
     },
-    async command(name, argv) {
-      const area = {
-        ...workspace,
-        root: join(await mkdtemp(join(dirname(root), 'check-')), 'workspace'),
+    command: (name, argv) => inCopy(name, argv),
+    make: (name, argv, made) =>
+      inCopy(name, argv, async (copy, evidenceDir) => {
+        await settle(copy);
+        await confine(root, copy, (path) => !made(path));
+        await keep(join(evidenceDir, 'project'), 'harness');
+      }),
+    async put(files) {
+      for (const [path, text] of Object.entries(files))
+        await (text === null
+          ? clear(root, path)
+          : putBack(root, { [path]: text }));
+      await keepOurs();
+    },
+    mark() {
+      const { folder } = copies.at(-1)!;
+      return async () => {
+        await confine(root, folder, () => false);
+        await keepOurs();
       };
-      try {
-        await copyProject(root, area.root);
-        const result = await runProcess(
-          {
-            argv: await sandboxCommand(area, argv, { network: false }),
-            cwd: area.root,
-            env: { PATH: '/tools:/usr/bin:/bin', HOME: '/home/eval' },
-            timeoutMs: limits.commandMs,
-            evidenceDir: join(
-              outDir,
-              'commands',
-              folderName([String(++commands).padStart(3, '0'), stage, name]),
-            ),
-            statusChannel: true,
-          },
-          { signal },
-        );
-        signal.throwIfAborted();
-        if (verifierInfraError(result))
-          throw Error(`value runner: ${name}: ${result.diagnostic}`);
-        return result;
-      } finally {
-        await disposeWorkspace(area);
-      }
     },
   };
 }
@@ -302,7 +355,7 @@ function workOf({ arm, prompts }: RunInput, run: OpenRun): Work {
     })
     .with('F', () => {
       const outcomes: Outcomes = new Map();
-      const items = frameworkItems(run, () => prompts.F[run.stage].work);
+      const items = frameworkItems(run, () => prompts.F[run.stage], outcomes);
       return {
         async stage(stage: Stage) {
           await plannedStage(run, prompts.F[stage], items, outcomes);
@@ -312,6 +365,8 @@ function workOf({ arm, prompts }: RunInput, run: OpenRun): Work {
           sonnetShare: await sonnetShare(run.copies),
           verifyDone: items.verifyDone,
           missingUses: items.missingUses,
+          undoneFiles: run.undone.filter((u) => u.model === 'sonnet').length,
+          lostBodies: items.lostBodies,
         }),
       };
     })
@@ -322,7 +377,13 @@ const NO_MEASURES: Record<keyof Prompts, object> = {
   S: {},
   H: {},
   P: { sonnetShare: 0 },
-  F: { sonnetShare: 0, verifyDone: false, missingUses: 0 },
+  F: {
+    sonnetShare: 0,
+    verifyDone: false,
+    missingUses: 0,
+    undoneFiles: 0,
+    lostBodies: 0,
+  },
 };
 
 export async function runProject(input: RunInput): Promise<RunResult> {

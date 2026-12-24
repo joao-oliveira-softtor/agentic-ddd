@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { sha256 } from '../scripts/evals/isolation';
+import { CORRECTIONS } from '../scripts/evals/value-items';
 import { parseTask } from '../scripts/evals/value-plan';
 import { PROMPTS } from '../scripts/evals/value-prompts';
 import { LIMITS } from '../scripts/evals/value-runner';
+import { MODULE_TEXT } from '../scripts/evals/value-starters';
 
 const PUBLISHED =
   'docs/superpowers/validation/2026-12-22-value-measurement/PROMPTS.md';
@@ -28,7 +31,8 @@ const saying = (...words: string[]) =>
 
 const LONG = named(/prepare|secondLook/);
 const HAIKU_WORK = named(/work/);
-const SONNET_PLANS = named(/^[PF].*(prepare|secondLook)/);
+const SONNET_PLANS = named(/^P.*(prepare|secondLook)/);
+const SONNET_IN_F = named(/^F.*(prepare|secondLook|correct)/);
 const paragraph = (text: string, start: string) =>
   text.split('\n\n').find((part) => part.startsWith(start));
 
@@ -47,7 +51,14 @@ describe('the texts of the four arms (#359)', () => {
         ),
       ),
     ).toEqual(texts);
-    expect(names).toHaveLength(20);
+    expect(names).toHaveLength(22);
+  });
+
+  test('the texts of P, S and H are those of before F wrote only its text (#418)', () => {
+    const { P, S, H } = PROMPTS;
+    expect(sha256(JSON.stringify([S, H, P]))).toBe(
+      '910a66d0910c1ecbc50b363b9cdc92897246a24aae3d7fdd6a01db08331d6ea0',
+    );
   });
 
   test('S and H differ only in the model', () => {
@@ -83,7 +94,7 @@ describe('the texts of the four arms (#359)', () => {
       saying(
         `This session has at most ${minutes(LIMITS.workSessionMs)} minutes`,
       ),
-    ).toEqual(HAIKU_WORK);
+    ).toEqual(named(/work|correct/));
     expect(
       saying(
         `without network, for at most ${minutes(LIMITS.commandMs)} minutes`,
@@ -102,7 +113,7 @@ describe('the texts of the four arms (#359)', () => {
     expect(new Set(code).size).toBe(1);
   });
 
-  test('P and F divide the rules in the same words, and nobody else does', () => {
+  test('only P leaves field validation to Sonnet, and P and F list what to redo in the same words', () => {
     expect(
       saying(
         'Declare shapes, types and field validation; leave the other rules to Haiku.',
@@ -110,7 +121,11 @@ describe('the texts of the four arms (#359)', () => {
     ).toEqual(SONNET_PLANS);
     expect(
       saying('runs again only if `work/redo.txt` names it, even when'),
-    ).toEqual(SONNET_PLANS.filter((name) => !name.includes('build prepare')));
+    ).toEqual(
+      names.filter((name) =>
+        /^[PF] (build secondLook|change (prepare|secondLook))/.test(name),
+      ),
+    );
     expect(saying('`{"status":"blocked"}`')).toEqual(HAIKU_WORK);
     expect(named(/^[SH]/).filter((n) => /Haiku/.test(texts[n]!))).toEqual([]);
     expect(names.filter((n) => /Sonnet/.test(texts[n]!))).toEqual([]);
@@ -130,22 +145,45 @@ describe('the texts of the four arms (#359)', () => {
     expect(saying('100 KiB')).toEqual(named(/^P.*(prepare|secondLook)/));
   });
 
-  test('F is sent to the skill and warned of what can stop it, and only F', () => {
-    const inF = named(/^F.*(prepare|secondLook)/);
-    expect(saying('First read `.claude/skills/agentic-ddd/SKILL.md`')).toEqual(
-      inF,
-    );
-    expect(saying('A syntax error in one domain file')).toEqual(inF);
-    expect(saying('acceptance criteria', 'archived proposals')).toEqual(
-      inF.filter((name) => name !== 'F build prepare'),
-    );
-    expect(names.filter((n) => /agentic/.test(texts[n]!))).toEqual(inF);
-    // The ways around its limits that the first texts had did not come back.
+  test('Sonnet in F is sent to the guide of the language, and told what is undone and what comes back', () => {
     expect(
-      names.filter((n) => /`uses`|use-case|lines/.test(texts[n]!)),
-    ).toEqual(
-      names.filter((n) => /the lines that carry it out/.test(texts[n]!)),
+      saying(
+        'First read `.claude/skills/agentic-ddd/references/business-language.md`',
+        `The text is \`${MODULE_TEXT}\`. You write that file, and nothing else but \`work/redo.txt\``,
+        'is undone, code and tests included',
+      ),
+    ).toEqual(SONNET_IN_F);
+    expect(saying('Give every entity its `data` in the first version')).toEqual(
+      named(/^F.*(prepare|secondLook)/),
     );
+    expect(names.filter((n) => /agentic/.test(texts[n]!))).toEqual(SONNET_IN_F);
+    expect(PROMPTS.F.build.correct).toBe(PROMPTS.F.change.correct);
+    // It is shorter than what P gets for the same step.
+    for (const stage of STAGES)
+      for (const step of ['prepare', 'secondLook'] as const)
+        expect(PROMPTS.F[stage][step].length).toBeLessThan(
+          PROMPTS.P[stage][step].length,
+        );
+  });
+
+  test('the design publishes how many times Sonnet corrects its text', () => {
+    const design = readFileSync(
+      join(
+        import.meta.dir,
+        '../docs/superpowers/specs/2026-12-22-value-measurement-design.md',
+      ),
+      'utf8',
+    );
+    expect(design).toContain(
+      `at most ${CORRECTIONS} short sessions **(proposed)**`,
+    );
+  });
+
+  test('Haiku in F writes the tests and, for now, the wiring', () => {
+    const inF = named(/^F.*work/);
+    expect(
+      saying('you may also write `src/app.ts`', 'nobody else writes them'),
+    ).toEqual(inF);
   });
 
   test('no word of the public sample, and no build text says the word "change"', () => {

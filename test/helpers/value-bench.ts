@@ -45,7 +45,13 @@ const task = (name: string) =>
     `work/${name}.md`,
     'depends: none\ncheck: grep -q createApp src/app.ts',
   );
-/** Every team ends with the reference; in P it is Haiku who writes it. */
+const text =
+  write(
+    'src/system/domain.agentic',
+    'module system\n\nvalue Fee "What a stay costs." { amount: number }',
+  ) + idle;
+const redo = `echo valueobject:Fee > work/redo.txt; ${idle}`;
+/** Every team ends with the reference; in P and F it is Haiku who writes it. */
 const alone = {
   build: { prepare: build, secondLook: idle },
   change: { prepare: final, secondLook: idle },
@@ -62,8 +68,8 @@ export const SCRIPTS: Prompts = {
     },
   },
   F: {
-    build: { ...alone.build, work: idle },
-    change: { ...alone.change, work: idle },
+    build: { prepare: text, correct: idle, work: build, secondLook: idle },
+    change: { prepare: redo, correct: idle, work: final, secondLook: idle },
   },
 };
 
