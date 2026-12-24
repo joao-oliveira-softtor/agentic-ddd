@@ -115,6 +115,15 @@ const listWordPt = (word: string): string =>
     : Object.hasOwn(HAND_PT, word)
       ? HAND_PT[word]
       : word;
+const LINK_PT: Readonly<Record<string, string>> = {
+  ' contains ': ' contém ',
+  ' uses ': ' usa ',
+  ' is done after ': ' é feito depois de ',
+  ' and ': ' e ',
+  '(static, done with ': '(estático, feito com ',
+};
+const linksPt = (steps: string): string =>
+  Object.entries(LINK_PT).reduce((s, [en, pt]) => s.replaceAll(en, pt), steps);
 const BAD_NAME = 'delta.invalid-identifier';
 const COLLISION = 'delta.name-collision';
 const SCHEMA = 'delta.schema-invalid';
@@ -546,9 +555,10 @@ const ROWS: readonly Row[] = [
   ),
   row(
     'validate.method-uses-cycle',
-    'uses cycle between items: (.*)',
-    'these methods use each other in a loop, so none can be done first (a static method is done with its entity): $1',
-    'estes métodos usam uns aos outros em círculo, então nenhum pode ser feito primeiro (um método estático é feito com a entidade dele): $1',
+    String.raw`uses cycle between items: (.*)\. Take one of these links out`,
+    'these items wait for each other in a loop, so none can be done first: $1. Take one of these links out: a use case can call the methods in turn',
+    ([steps = '']) =>
+      `estes itens esperam uns pelos outros em círculo, então nenhum pode ser feito primeiro: ${linksPt(steps)}. Tire uma destas ligações: um caso de uso pode chamar os métodos um depois do outro`,
   ),
   row(
     'validate.port-root-not-aggregate',

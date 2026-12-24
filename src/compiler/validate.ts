@@ -4,7 +4,7 @@ import { AggregateRoot, ValueObject } from '@agentic-ddd/core';
 import type { Registry } from '@agentic-ddd/decorators';
 import { limitsError } from '../contracts/limits';
 import { findDecoratedClass } from './ast';
-import { aggregateRoots, closureOf, cycleOf, workItems } from './graph';
+import { aggregateRoots, closureOf, cycleOf, itemOfMethod, workItems } from './graph';
 import {
   sourceOf,
   type CompileError,
@@ -59,6 +59,31 @@ function abstractMethods(
 
 type Methods = ReadonlyMap<string, IRMethod>;
 
+/** Why the item `from` waits for the item `to`, one reason per link of the declarations. */
+function linkOf(ir: IR, from: string, to: string): string {
+  const named = (method: string): string => {
+    const item = itemOfMethod(ir, method);
+    return item === method ? method : `${method} (static, done with ${item})`;
+  };
+  const uses = ir.entities
+    .flatMap((e) => e.methods)
+    .filter((m) => itemOfMethod(ir, m.id) === from)
+    .flatMap((m) => (m.uses ?? []).map((used) => [m.id, used] as const))
+    .filter(([, used]) => itemOfMethod(ir, used) === to)
+    .map(([id, used]) => `${named(id)} uses ${named(used)}`);
+  const holds = ir.entities.some(
+    (e) => e.id === from && e.contains?.includes(to),
+  );
+  const own = ir.entities.some(
+    (e) => e.id === to && e.methods.some((m) => m.id === from),
+  );
+  return [
+    ...(holds ? [`${from} contains ${to}`] : []),
+    ...(own ? [`${from} is done after ${to}`] : []),
+    ...uses,
+  ].join(' and ');
+}
+
 /** Methods that use each other in a cycle. Between methods first, whose members say more; then between items, where an entity carries its static methods. */
 function usesCycle(ir: IR, methodsById: Methods): CompileError[] {
   const direct = cycleOf(
@@ -72,7 +97,12 @@ function usesCycle(ir: IR, methodsById: Methods): CompileError[] {
   return [
     {
       code: 'validate.method-uses-cycle',
-      message: `uses cycle between ${direct ? 'methods' : 'items'}: ${cycle.join(' -> ')}`,
+      message: direct
+        ? `uses cycle between methods: ${cycle.join(' -> ')}`
+        : `uses cycle between items: ${cycle
+            .slice(1)
+            .map((to, i) => linkOf(ir, cycle[i]!, to))
+            .join('; ')}. Take one of these links out`,
       source: declared!.source,
     },
   ];
