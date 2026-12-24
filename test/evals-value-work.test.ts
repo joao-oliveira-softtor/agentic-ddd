@@ -942,6 +942,28 @@ describe.skipIf(!sandboxed)('a run in two hands', () => {
       WORK_TIMEOUT_MS,
     );
     test(
+      'nothing comes back when the code is made and the last command refuses it',
+      async () => {
+        const refused = `echo "if (process.argv.includes('compile')) throw Error('not now');" >> ${FILES[first]}.ts`;
+        const played = await run(
+          prepare,
+          `${solve(first)}; ${refused}`,
+          solve(second),
+          solve(third),
+          // The second look and its two corrections.
+          'true',
+          'true',
+          'true',
+          text(VISIT, SECOND.replace('A step.', 'Another step.'), THIRD),
+        );
+        expect(promptOf(played, 'change-correct')).toContain('not now');
+        const kept = await fileAt(played, `${FILES[second]}.ts`);
+        expect(kept).toContain("said: 'good'");
+        expect(kept).not.toContain('Another step.');
+      },
+      WORK_TIMEOUT_MS,
+    );
+    test(
       'without time left nobody corrects the text, and the run ends',
       async () => {
         const played = await stand.run(
