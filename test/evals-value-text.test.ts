@@ -7,6 +7,7 @@ import {
   isMade,
   itemsAt,
   makeCode,
+  methodsIn,
   methodsOf,
   staleTests,
   typecheck,
@@ -125,6 +126,14 @@ test('the methods of the system, and which have a body: no test, no link, nothin
   ]);
 });
 
+test('a class with no name and a method with no body are read too', () => {
+  const text = `export default class { a(): void; a() { notImplemented(); } }`;
+  expect(methodsIn(text).map((m) => [m.name, m.written])).toEqual([
+    ['undefined.a', true],
+    ['undefined.a', false],
+  ]);
+});
+
 describe('the item of a line', () => {
   test.each([
     ['a method that is an item', 13, 'method:Visit.leave'],
@@ -174,6 +183,13 @@ describe('what the typecheck says', () => {
         'entity:Visit': four!,
       },
       left: [three!],
+    });
+  });
+  test('only to an item, when all of it has one', async () => {
+    const error = `${PATH}(12,1): error TS1: Nor here.`;
+    expect(await said(2, error)).toEqual({
+      broken: { 'method:Visit.leave': error },
+      left: [],
     });
   });
   test('nothing when it passes, and all of it when it says no place', async () => {

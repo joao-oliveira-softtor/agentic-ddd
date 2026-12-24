@@ -141,6 +141,48 @@ const limitOf = (step: Session['step'], limits: Limits) =>
     ? limits.longSessionMs
     : limits.workSessionMs;
 
+type After = (copy: string, evidenceDir: string) => Promise<void>;
+/** Over a copy of the project, in the closed area; `after` sees the copy of a command that ended well before it goes. */
+async function runInCopy(
+  of: { workspace: AttemptWorkspace; limits: Limits; signal: AbortSignal },
+  command: { name: string; argv: readonly string[]; evidenceDir: string },
+  after?: After,
+) {
+  const { name, argv, evidenceDir } = command;
+  const { workspace, limits, signal } = of;
+  const { root } = workspace;
+  const area = {
+    ...workspace,
+    root: join(await mkdtemp(join(dirname(root), 'check-')), 'workspace'),
+  };
+  try {
+    await copyProject(root, area.root);
+    const result = await runProcess(
+      {
+        argv: await sandboxCommand(area, argv, { network: false }),
+        cwd: area.root,
+        env: { PATH: '/tools:/usr/bin:/bin', HOME: '/home/eval' },
+        timeoutMs: limits.commandMs,
+        evidenceDir,
+        statusChannel: true,
+      },
+      { signal },
+    );
+    signal.throwIfAborted();
+    if (verifierInfraError(result))
+      throw Error(`value runner: ${name}: ${result.diagnostic}`);
+    if (result.transport === 'finished' && result.exitCode === 0)
+      await after?.(area.root, evidenceDir);
+    return result;
+  } finally {
+    await disposeWorkspace(area);
+  }
+}
+async function putAll(root: string, files: Record<string, string | null>) {
+  for (const [path, text] of Object.entries(files))
+    await (text === null ? clear(root, path) : putBack(root, { [path]: text }));
+}
+
 function openRun(
   input: RunInput,
   limits: Limits,
@@ -191,44 +233,22 @@ function openRun(
     await bill(id, spec, { transport: result.transport, ...session, problem });
     return problem;
   }
-  /** Over a copy of the project; `after` sees it before it goes. */
-  async function inCopy(
-    name: string,
-    argv: readonly string[],
-    after?: (copy: string, evidenceDir: string) => Promise<void>,
-  ) {
-    const area = {
-      ...workspace,
-      root: join(await mkdtemp(join(dirname(root), 'check-')), 'workspace'),
-    };
-    const evidenceDir = join(
-      outDir,
-      'commands',
-      folderName([String(++commands).padStart(3, '0'), stage, name]),
+  const inCopy = (name: string, argv: readonly string[], after?: After) => {
+    const number = String(++commands).padStart(3, '0');
+    return runInCopy(
+      { workspace, limits, signal },
+      {
+        name,
+        argv,
+        evidenceDir: join(
+          outDir,
+          'commands',
+          folderName([number, stage, name]),
+        ),
+      },
+      after,
     );
-    try {
-      await copyProject(root, area.root);
-      const result = await runProcess(
-        {
-          argv: await sandboxCommand(area, argv, { network: false }),
-          cwd: area.root,
-          env: { PATH: '/tools:/usr/bin:/bin', HOME: '/home/eval' },
-          timeoutMs: limits.commandMs,
-          evidenceDir,
-          statusChannel: true,
-        },
-        { signal },
-      );
-      signal.throwIfAborted();
-      if (verifierInfraError(result))
-        throw Error(`value runner: ${name}: ${result.diagnostic}`);
-      if (result.transport === 'finished' && result.exitCode === 0)
-        await after?.(area.root, evidenceDir);
-      return result;
-    } finally {
-      await disposeWorkspace(area);
-    }
-  }
+  };
   return {
     get stage() {
       return stage;
@@ -305,10 +325,7 @@ function openRun(
         await keep(join(evidenceDir, 'project'), 'harness');
       }),
     async put(files) {
-      for (const [path, text] of Object.entries(files))
-        await (text === null
-          ? clear(root, path)
-          : putBack(root, { [path]: text }));
+      await putAll(root, files);
       await keepOurs();
     },
     mark() {
