@@ -32,7 +32,7 @@ const EXPECTED: Readonly<Record<string, string>> = {
   'a name or ")"': 'um nome ou ")"',
   '"," or ")"': '"," ou ")"',
   '":" or a text in double quotes': '":" ou um texto entre aspas',
-  'a transition, emits or rule': 'uma transição, emite ou regra',
+  'a transition, emits, uses or rule': 'uma transição, emite, usa ou regra',
   '"|" or "->"': '"|" ou "->"',
   'a name or "}"': 'um nome ou "}"',
   'a method or "}"': 'um método ou "}"',
@@ -115,6 +115,15 @@ const listWordPt = (word: string): string =>
     : Object.hasOwn(HAND_PT, word)
       ? HAND_PT[word]
       : word;
+const LINK_PT: Readonly<Record<string, string>> = {
+  ' contains ': ' contém ',
+  ' uses ': ' usa ',
+  ' is done after ': ' é feito depois de ',
+  ' and ': ' e ',
+  '(static, done with ': '(estático, feito com ',
+};
+const linksPt = (steps: string): string =>
+  Object.entries(LINK_PT).reduce((s, [en, pt]) => s.replaceAll(en, pt), steps);
 const BAD_NAME = 'delta.invalid-identifier';
 const COLLISION = 'delta.name-collision';
 const SCHEMA = 'delta.schema-invalid';
@@ -419,6 +428,12 @@ const ROWS: readonly Row[] = [
   ),
   row(
     NOT_DECLARED,
+    '"method:(.*)" cannot use itself',
+    '"$1" cannot use itself',
+    '"$1" não pode usar a si mesmo',
+  ),
+  row(
+    NOT_DECLARED,
     String.raw`"method:(.*)" emits (".*"), which is missing from emits`,
     '"$1" emits $2, so this use case must list $2 in emits',
     '"$1" emite $2, então este caso de uso precisa listar $2 em emite',
@@ -531,6 +546,19 @@ const ROWS: readonly Row[] = [
     'entity:(.*): contains cycle between entities',
     '"$1" is part of a contains loop: an entity cannot contain itself, directly or through other entities',
     '"$1" faz parte de um ciclo de contém: uma entidade não pode conter a si mesma, nem direto nem por outras entidades',
+  ),
+  row(
+    'validate.method-uses-cycle',
+    'uses cycle between methods: (.*)',
+    'these methods use each other in a loop, so none can be done first: $1',
+    'estes métodos usam uns aos outros em círculo, então nenhum pode ser feito primeiro: $1',
+  ),
+  row(
+    'validate.method-uses-cycle',
+    String.raw`uses cycle between items: (.*)\. Take one of these links out`,
+    'these items wait for each other in a loop, so none can be done first: $1. Take one of these links out: a use case can call the methods in turn',
+    ([steps = '']) =>
+      `estes itens esperam uns pelos outros em círculo, então nenhum pode ser feito primeiro: ${linksPt(steps)}. Tire uma destas ligações: um caso de uso pode chamar os métodos um depois do outro`,
   ),
   row(
     'validate.port-root-not-aggregate',

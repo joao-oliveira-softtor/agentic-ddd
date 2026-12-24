@@ -30,7 +30,7 @@ export function textPacket(ir: IR, id: string, written: Written): string {
     item,
     itemSpecification(ir, item, []),
     'agentic.config.ts',
-    writtenItem(written, id),
+    writtenItem(written, ir, id),
   );
 }
 

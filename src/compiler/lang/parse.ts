@@ -27,7 +27,7 @@ export interface LangExtras {
   /** Entity name -> the fields of its `data`; an entity without the section has no entry. */
   data: Map<string, FieldOut[]>;
 }
-/** Work item or value id, or `data:<Entity>` -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
+/** Id of an item, value, port or method, or `data:<Entity>` -> its declaration as the author wrote it. An entity comes without its non-static methods: each one is an item of its own. */
 export type Written = ReadonlyMap<string, string>;
 export type ParseResult =
   | {
@@ -43,6 +43,7 @@ type Obj = Record<string, unknown>;
 type FieldOut = { name: string; type: string };
 interface MethodOut extends Obj {
   emits?: string[];
+  uses?: string[];
   transition?: { from: string[]; to: string };
   invariants?: Obj[];
 }
@@ -271,7 +272,8 @@ class Parser {
         ),
       );
     } else if (this.word('event')) d.events.push(this.event(d.events.length));
-    else if (this.word('port')) d.ports.push(this.port(d.ports.length));
+    else if (this.word('port'))
+      d.ports.push(this.kept('port', () => this.port(d.ports.length)));
     else if (this.word('usecase')) {
       d.useCases.push(
         this.kept('usecase', () => this.useCase(d.useCases.length)),
@@ -328,10 +330,8 @@ class Parser {
       const from = this.i;
       const m = this.method(`${path}.methods[${e.methods.length}]`);
       e.methods.push(m);
-      if (!m.static) {
-        this.write(`method:${e.name}.${m.name}`, from);
-        skipped.push([from, this.i]);
-      }
+      this.write(`method:${e.name}.${m.name}`, from);
+      if (!m.static) skipped.push([from, this.i]);
     } else if (this.word('states')) this.states(path, e);
     else if (this.word('data')) this.data(path, e.name as string);
     else if (this.word('rule')) {
@@ -553,10 +553,11 @@ class Parser {
     ) {
       this.transition(`${path}.transition`, m);
     } else if (this.word('emits')) this.emits(path, m);
+    else if (this.word('uses')) this.uses(path, m);
     else if (this.word('rule')) {
       const invariants = (m.invariants ??= []);
       invariants.push(this.rule(`${path}.invariants[${invariants.length}]`));
-    } else this.expected('a transition, emits or rule');
+    } else this.expected('a transition, emits, uses or rule');
   }
 
   private transition(path: string, m: MethodOut): void {
@@ -569,6 +570,12 @@ class Parser {
 
   private emits(path: string, m: MethodOut): void {
     m.emits = this.keywordList(m.emits, 'emits', `${path}.emits`, ',');
+  }
+
+  private uses(path: string, out: { uses?: string[] }): void {
+    out.uses = this.keywordList(out.uses, 'uses', `${path}.uses`, ',', (p) =>
+      this.methodRef(p),
+    );
   }
 
   // The keyword at `path`, then the declared name.
@@ -662,11 +669,8 @@ class Parser {
         `${path}.output`,
         `usecase:${name}/output`,
       );
-    } else if (this.word('uses')) {
-      u.uses = this.keywordList(u.uses, 'uses', `${path}.uses`, ',', (p) =>
-        this.methodRef(p),
-      );
-    } else if (this.word('emits')) {
+    } else if (this.word('uses')) this.uses(path, u);
+    else if (this.word('emits')) {
       u.emits = this.keywordList(u.emits, 'emits', `${path}.emits`, ',');
     } else if (this.word('needs')) {
       u.ports = this.keywordList(u.ports, 'needs', `${path}.ports`, ',');

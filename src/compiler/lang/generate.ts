@@ -30,6 +30,7 @@ import {
 } from './signature';
 import { isSkeleton, onlyImports, removalsOf } from './remove';
 import type { LangError } from './tokens';
+import { importedAsValue, usedClasses } from './used-class';
 
 /** The ok branch of `checkLang`. */
 export type CheckOk = Extract<CheckResult, { ok: true }>;
@@ -424,8 +425,9 @@ function scanFile(source: string): {
   return { scope, used, values };
 }
 
+/** A name inside a string (`'method:Zoo.shut'`, a description) is not used by the code. */
 const mentions = (text: string, name: string): boolean =>
-  new RegExp(`\\b${name}\\b`).test(text);
+  tokens(text).includes(name);
 
 /** The import to write for a rendered one: used by a written region, or by kept code whose import is gone (a value use cannot be type-only). */
 function wantedImport(
@@ -858,6 +860,30 @@ function followText(ctx: Context, text: IR): string[] {
   });
 }
 
+/** Each changed item, or one that uses a changed method, imports the classes its body calls: whoever writes the body may not touch the imports. */
+function importUsed(ctx: Context, text: IR, changed: ReadonlySet<string>): void {
+  for (const { id, uses, classes } of usedClasses(text)) {
+    if (![id, ...uses].some((i) => changed.has(i))) continue;
+    const file = ctx.where.get(classOfId(id));
+    if (file === undefined || !ctx.out.has(file)) continue;
+    for (const name of classes) importClass(ctx, file, name);
+  }
+}
+
+function importClass(ctx: Context, file: string, name: string): void {
+  const source = ctx.out.get(file)!;
+  const there = ctx.where.get(name);
+  const as = importedAsValue(source, name);
+  if (as !== undefined) ctx.out.set(file, as);
+  else if (there !== undefined && !scanFile(source).scope.has(name))
+    apply(ctx, file, {
+      imports: [
+        { spec: relativeTo(file, there.replace(/\.ts$/, '')), name, typeOnly: false },
+      ],
+      target: null,
+    });
+}
+
 interface ModuleInput {
   readonly module: ModuleConfig;
   readonly text: CheckOk;
@@ -923,6 +949,7 @@ export function generateModule(
   replaceAll(ctx, modified);
   const remove = removeAll(ctx, dropped);
   const hints = [...renameHints(gone, added), ...followText(ctx, text.ir)];
+  importUsed(ctx, text.ir, new Set([...added, ...modified.keys()]));
   return {
     write: [...ctx.out]
       .filter(([path, content]) => files.get(path) !== content)

@@ -31,21 +31,61 @@ export function aggregateRoots(ir: IR): Set<string> {
   );
 }
 
+/** `ids` and everything `next` leads to from them, each once. */
+export function closureOf(
+  ids: Iterable<string>,
+  next: (id: string) => readonly string[],
+): Set<string> {
+  const seen = new Set(ids);
+  // A Set visits what is added during the loop.
+  for (const id of seen) for (const n of next(id)) seen.add(n);
+  return seen;
+}
+
+/** A path that ends where it starts, or `undefined` when the edges have no cycle. Not recursive: a chain can have thousands of methods. */
+export function cycleOf(
+  edges: ReadonlyMap<string, readonly string[]>,
+): string[] | undefined {
+  const done = new Set<string>();
+  for (const start of edges.keys()) {
+    const path = [start];
+    while (path.length > 0) {
+      const next = edges.get(path.at(-1)!)?.find((id) => !done.has(id));
+      if (next === undefined) done.add(path.pop()!);
+      else if (path.includes(next))
+        return [...path.slice(path.indexOf(next)), next];
+      else path.push(next);
+    }
+  }
+  return undefined;
+}
+
+/** The methods the item itself declares that it calls: an entity item carries its static methods. */
+const methodUses = (ir: IR, id: string): string[] =>
+  ir.entities.flatMap((e) =>
+    e.methods
+      .filter((m) => (m.static ? e.id : m.id) === id)
+      .flatMap((m) => m.uses ?? []),
+  );
+
+/** The methods and ports whose contract the item works with, without the static methods it carries itself. */
+export function contractsOf(ir: IR, id: string): string[] {
+  const useCase = ir.useCases.find((u) => u.id === id);
+  if (useCase) return [...useCase.uses, ...(useCase.ports ?? [])];
+  return [...new Set(methodUses(ir, id))].filter(
+    (m) => itemOfMethod(ir, m) !== id,
+  );
+}
+
 export type Unholdable = 'foreign-root' | 'foreign-child' | 'vo-outside-contains';
 
 const nameOf = (id: string): string => id.slice(id.indexOf(':') + 1);
 
 /** An entity and everything its `contains` brings, by name. */
-function reach(
+const reach = (
   containsOf: ReadonlyMap<string, readonly string[]>,
   from: string,
-): Set<string> {
-  const seen = new Set([from]);
-  // A Set visits what is added during the loop.
-  for (const cur of seen)
-    for (const c of containsOf.get(cur) ?? []) seen.add(c);
-  return seen;
-}
+): Set<string> => closureOf([from], (name) => containsOf.get(name) ?? []);
 
 /** Why an entity cannot hold a value of a type of the domain (gate T), by the name of the type; null when it can. */
 export function holding(
@@ -76,6 +116,13 @@ export function holding(
 
 export function workItems(ir: IR): WorkItem[] {
   const items: WorkItem[] = [];
+  const dependencies = (id: string, own: readonly string[] = []): string[] =>
+    [
+      ...new Set([
+        ...own,
+        ...contractsOf(ir, id).map((m) => itemOfMethod(ir, m)),
+      ]),
+    ].sort();
   for (const entity of ir.entities) {
     const statics = new Set(
       entity.methods.filter((m) => m.static).map((m) => m.id),
@@ -88,7 +135,7 @@ export function workItems(ir: IR): WorkItem[] {
       layer: 'domain',
       module: entity.module,
       source: entity.source,
-      dependsOn: [...(entity.contains ?? [])].sort(),
+      dependsOn: dependencies(entity.id, entity.contains),
       obligations: [...ownedByEntity, ...statics].sort(),
     });
     for (const method of entity.methods.filter((m) => !m.static)) {
@@ -97,7 +144,7 @@ export function workItems(ir: IR): WorkItem[] {
         layer: 'domain',
         module: entity.module,
         source: method.source,
-        dependsOn: [entity.id],
+        dependsOn: dependencies(method.id, [entity.id]),
         obligations: [
           method.id,
           ...entity.invariants

@@ -43,6 +43,7 @@ const EXTRA_BASE = (): IR => {
   ir.entities[0]!.invariants = [
     rule('invariant:Product/r', 'method:Product.publish'),
   ];
+  ir.entities[0]!.methods[0]!.uses = ['method:Product.publish'];
   ir.valueObjects![0]!.invariants = [rule('invariant:Price/r', null)];
   return ir;
 };
@@ -69,6 +70,7 @@ const FIELDS = [
   'entities.0.methods.0.transition.from',
   'entities.0.methods.0.transition.to',
   'entities.0.methods.0.emits',
+  'entities.0.methods.0.uses',
   'valueObjects.0.id',
   'valueObjects.0.name',
   'valueObjects.0.module',
@@ -222,6 +224,7 @@ const KEYS = [
       description: true,
       transition: true,
       emits: true,
+      uses: true,
       source: true,
     } satisfies Record<keyof IRMethod, true>,
   ],

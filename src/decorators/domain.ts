@@ -69,6 +69,8 @@ export interface AgentMethodOptions {
   readonly description: string;
   readonly emits?: readonly ClassRef[];
   readonly transition?: TransitionSpec;
+  /** Ids of the methods this one calls, as `method:Entity.method`; they are implemented first. */
+  readonly uses?: readonly string[];
 }
 
 export function AgentMethod(options: AgentMethodOptions): MethodDecorator {
@@ -82,6 +84,7 @@ export function AgentMethod(options: AgentMethodOptions): MethodDecorator {
       description: options.description,
       emits: options.emits ?? [],
       transition: options.transition ?? null,
+      ...(options.uses && { uses: options.uses }),
       fn: descriptor.value as unknown as Function,
       source,
     });

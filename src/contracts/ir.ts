@@ -3,6 +3,7 @@ import { z, type ZodType } from 'zod';
 import {
   canonicalPath,
   type ClassRef,
+  type MethodRecord,
   type Registry,
   type SourceLoc,
 } from '@agentic-ddd/decorators';
@@ -44,6 +45,8 @@ export interface IRMethod {
   readonly description: string;
   readonly transition: IRTransition | null;
   readonly emits: string[];
+  /** Ids of the methods it calls; absent when there are none. */
+  readonly uses?: string[];
   readonly source: string;
 }
 
@@ -170,6 +173,10 @@ export function sourceOf(root: string, loc: SourceLoc): string {
 export function irHash(ir: IR): string {
   return sha256(stableStringify(ir));
 }
+
+/** Absent when empty, like every key added to the IR (ADR-0006 D2). */
+const usesOf = ({ uses }: MethodRecord): Pick<IRMethod, 'uses'> =>
+  uses?.length ? { uses: [...uses].sort() } : {};
 
 export function buildIR(
   registry: Registry,
@@ -315,6 +322,7 @@ export function buildIR(
               ? { from: [...m.transition.from], to: m.transition.to }
               : null,
             emits: m.emits.map((e) => eventId(e, m.source)).sort(),
+            ...usesOf(m),
             source: loc(m.source),
           }))
           .sort(byId),

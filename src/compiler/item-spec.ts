@@ -1,6 +1,6 @@
 import { sha256, stableStringify, byId } from './canonical';
 import type { AcceptanceCriterion, Proposal } from './changes/proposal';
-import type { WorkItem } from './graph';
+import { contractsOf, itemOfMethod, type WorkItem } from './graph';
 import type { IR, IREntity, IRMethod, IRUseCase } from './ir';
 import type { DomainLock } from './lock';
 
@@ -57,19 +57,38 @@ export function applicableCriteria(
     .sort((a, b) => a.obligation.localeCompare(b.obligation));
 }
 
-/** `uses`/`emits` each of `useCaseIds` has in `ir` and did not have in `baseIr`; use-cases with none are left out. */
+// An obligation id goes into the title of a test: no blank, comma or bracket in the name of a state.
+const stateId = (state: string): string =>
+  state.replace(/[\s,\]%]/g, (c) => encodeURIComponent(c));
+
+/** What a use-case or a method calls, emits and, for a method, the states it goes through; `undefined` for any other id. */
+function refsOf(ir: IR | null | undefined, id: string): string[] | undefined {
+  const useCase = ir?.useCases.find((u) => u.id === id);
+  if (useCase) return [...useCase.uses, ...useCase.emits];
+  const method = ir?.entities
+    .flatMap((e) => e.methods)
+    .find((m) => m.id === id);
+  if (!method) return undefined;
+  const { uses = [], emits, transition } = method;
+  return [
+    ...uses,
+    ...emits,
+    ...(transition?.from ?? []).map(
+      (from) => `transition:${stateId(from)}->${stateId(transition!.to)}`,
+    ),
+  ];
+}
+
+/** The refs each use-case or method of `ids` has in `ir` and did not have in `baseIr`; the ones with none are left out. */
 export function addedRefs(
   baseIr: IR | null | undefined,
   ir: IR,
-  useCaseIds: readonly string[],
+  ids: readonly string[],
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
-  for (const id of useCaseIds) {
-    const now = ir.useCases.find((u) => u.id === id);
-    if (!now) continue;
-    const before = baseIr?.useCases.find((u) => u.id === id);
-    const old = new Set([...(before?.uses ?? []), ...(before?.emits ?? [])]);
-    const added = [...now.uses, ...now.emits].filter((x) => !old.has(x));
+  for (const id of ids) {
+    const old = new Set(refsOf(baseIr, id));
+    const added = (refsOf(ir, id) ?? []).filter((x) => !old.has(x));
     if (added.length) result[id] = added;
   }
   return result;
@@ -79,9 +98,9 @@ export function addedRefs(
 export function additionsField(
   lock: DomainLock | null | undefined,
   ir: IR,
-  useCaseIds: readonly string[],
+  ids: readonly string[],
 ): { additions?: Record<string, string[]> } {
-  const additions = addedRefs(lock?.ir, ir, useCaseIds);
+  const additions = addedRefs(lock?.ir, ir, ids);
   return Object.keys(additions).length ? { additions } : {};
 }
 
@@ -90,19 +109,16 @@ function stillInIr(
   ir: IR,
   additions: Record<string, string[]>,
 ): Record<string, string[]> {
-  const live = (uc: string, refs: string[]) => {
-    const now = ir.useCases.find((u) => u.id === uc);
-    return refs.filter((r) =>
-      [...(now?.uses ?? []), ...(now?.emits ?? [])].includes(r),
-    );
-  };
   return Object.fromEntries(
-    Object.entries(additions).map(([uc, refs]) => [uc, live(uc, refs)]),
+    Object.entries(additions).map(([id, refs]) => {
+      const now = new Set(refsOf(ir, id));
+      return [id, refs.filter((r) => now.has(r))];
+    }),
   );
 }
 
 /**
- * `addition:<change>/<use-case>/<ref>` obligations (#179): what an open proposal added since the lock,
+ * `addition:<change>/<use-case or method>/<ref>` obligations (#179, #416), by the item that owes them: what an open proposal added since the lock,
  * plus what each applied change recorded in the lock. The only producer of these ids.
  */
 export function additionObligations(
@@ -112,11 +128,13 @@ export function additionObligations(
 ): Map<string, string[]> {
   const result = new Map<string, string[]>();
   const add = (change: string, additions: Record<string, string[]>) => {
-    for (const [uc, refs] of Object.entries(additions))
-      result.set(uc, [
-        ...(result.get(uc) ?? []),
-        ...refs.map((r) => `addition:${change}/${uc}/${r}`),
+    for (const [id, refs] of Object.entries(additions)) {
+      const item = itemOfMethod(ir, id);
+      result.set(item, [
+        ...(result.get(item) ?? []),
+        ...refs.map((r) => `addition:${change}/${id}/${r}`),
       ]);
+    }
   };
   for (const c of lock?.changes ?? [])
     add(c.id, stillInIr(ir, c.additions ?? {}));
@@ -189,6 +207,7 @@ export function itemSpecification(
     declaration = construction(entity);
     contracts.push(...relations(entity));
     entity.methods.filter((m) => m.static).forEach(addEvents);
+    contractsOf(ir, entity.id).forEach(addMethod);
   } else if (valueObject) {
     declaration = valueObject;
   } else if (adapter) {
@@ -213,6 +232,7 @@ export function itemSpecification(
     addEvents(m);
     m.entity.methods.forEach(addEvents);
     contracts.push(...relations(m.entity));
+    contractsOf(ir, m.id).forEach(addMethod);
   }
   contracts.push(...ir.events.filter((e) => eventIds.has(e.id)));
   const criteria = applicableCriteria(item, proposals);

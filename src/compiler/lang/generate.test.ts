@@ -27,10 +27,10 @@ function checked(source: string) {
   return r;
 }
 
-function generate(codeIR: IR, files = new Map<string, string>()) {
+function generate(codeIR: IR, files = new Map<string, string>(), text = SHOP_MONEY) {
   return generateModule({
     module,
-    text: checked(SHOP_MONEY),
+    text: checked(text),
     codeIR,
     files,
     allowRemove: false,
@@ -2394,5 +2394,118 @@ describe('generateModule, the data of an entity', () => {
     const out = removing(files, true).write.find((w) => w.path === CART)!;
     expect(out.content).toContain('interface CartData');
     expect(out.content).not.toContain('class Cart');
+  });
+});
+
+describe('generateModule, the class of a static method that `uses` names', () => {
+  const PARK = `module shop
+
+entity Zoo "A zoo." {
+  static build(id: string): Zoo "Builds a zoo."
+  shut() "Shuts it."
+}
+
+entity Gate "The gate." {
+  open(zoo: Zoo, name: string) "Opens."
+  static make(id: string): Gate "Makes a gate."
+}
+
+usecase shut_all "Shuts all." {
+  when "At night."
+}
+`;
+  const GATE = 'shop/domain/gate.ts';
+  const SHUT = 'shop/application/shut-all.ts';
+  const gateUses = (uses: string) =>
+    PARK.replace('"Opens."', `"Opens." {\n    uses ${uses}\n  }`);
+  const code = codeOfText(PARK);
+  const after = (text: string, files = code.files, from = code) => {
+    const r = over(from, text, files);
+    return (path: string) =>
+      r.write.find((w) => w.path === path)?.content ?? files.get(path)!;
+  };
+  /** The import lines that bring `Zoo`. */
+  const zoo = (source: string) =>
+    source.split('\n').filter((l) => l.startsWith('import') && /\bZoo\b/.test(l));
+  const gateFile = (edit: (s: string) => string) =>
+    new Map(code.files).set(GATE, edit(code.files.get(GATE)!));
+  const TYPE_ONLY = "import { type Zoo } from './zoo';";
+  const VALUE = "import { Zoo } from './zoo';";
+
+  test('a new file brings it as a value, also for a use case', () => {
+    const text = gateUses('Zoo.build').replace(
+      'when "At night."',
+      'when "At night."\n  uses Zoo.build, Gate.open',
+    );
+    const files = new Map(
+      generate(EMPTY_IR, new Map(), text).write.map((w) => [w.path, w.content]),
+    );
+    expect(zoo(files.get(GATE)!)).toEqual([VALUE]);
+    expect(zoo(files.get(SHUT)!)).toEqual(["import { Zoo } from '../domain/zoo';"]);
+    // an instance arrives through a parameter or a port
+    expect(files.get(SHUT)).not.toMatch(/import .*Gate/);
+  });
+
+  test('an instance method, and a static one of the same class, bring nothing', () => {
+    expect(zoo(after(gateUses('Zoo.shut'))(GATE))).toEqual([TYPE_ONLY]);
+    const own = after(gateUses('Gate.make'))(GATE);
+    expect(own).toContain("uses: ['method:Gate.make']");
+    expect(own).not.toMatch(/import .*Gate/);
+  });
+
+  test('added to a method that exists, the type-only import becomes a value and the body stays', () => {
+    const files = gateFile((s) => s.replace('return notImplemented();', '// by hand'));
+    const out = after(gateUses('Zoo.build'), files)(GATE);
+    expect(zoo(out)).toEqual([VALUE]);
+    expect(out).toContain('// by hand');
+    const next = codeOfText(gateUses('Zoo.build'));
+    expect(over(next, gateUses('Zoo.build'), new Map(next.files).set(GATE, out)).write).toEqual([]);
+  });
+
+  test('added to a use case that exists', () => {
+    const text = PARK.replace('when "At night."', 'when "At night."\n  uses Zoo.build');
+    expect(zoo(after(text)(SHUT))).toEqual(["import { Zoo } from '../domain/zoo';"]);
+  });
+
+  test.each([
+    ["import type { Zoo } from './zoo';", "import { Zoo } from './zoo';"],
+    ["import type { Other, Zoo } from './zoo';", "import { type Other, Zoo } from './zoo';"],
+    ["import { Other, type Zoo } from './zoo';", "import { Other, Zoo } from './zoo';"],
+    ["import type Zoo from './zoo';", "import Zoo from './zoo';"],
+    ["import Zoo from './zoo';", "import Zoo from './zoo';"],
+    ["import type { Zoo } from './index';", "import { Zoo } from './index';"],
+    ["import { Zoo } from './index';", "import { Zoo } from './index';"],
+  ])('%s becomes %s', (before, want) => {
+    const out = after(gateUses('Zoo.build'), gateFile((s) => s.replace(TYPE_ONLY, before)))(GATE);
+    expect(out).toContain("uses: ['method:Zoo.build']");
+    expect(zoo(out)).toEqual([want]);
+  });
+
+  test('imported under another name, or declared in the same file, it is not imported again', () => {
+    const alias = "import { type Zoo, Zoo as Park } from './zoo';";
+    expect(
+      zoo(after(gateUses('Zoo.build'), gateFile((s) => s.replace(TYPE_ONLY, alias)))(GATE)),
+    ).toEqual([alias]);
+    const ir = JSON.parse(JSON.stringify(code.ir).replaceAll('shop/domain/zoo.ts', GATE)) as IR;
+    const both = `${code.files.get(GATE)!.replace(TYPE_ONLY, '')}\n${code.files
+      .get('shop/domain/zoo.ts')!
+      .replace(/^import.*$/gm, '')}`;
+    const out = after(gateUses('Zoo.build'), gateFile(() => both), { ...code, ir })(GATE);
+    expect(out).toContain("uses: ['method:Zoo.build']");
+    expect(zoo(out)).toEqual([]);
+  });
+
+  test('a used method that becomes static brings its class to who uses it', () => {
+    const from = codeOfText(gateUses('Zoo.shut'));
+    expect(zoo(from.files.get(GATE)!)).toEqual([TYPE_ONLY]);
+    const text = gateUses('Zoo.shut').replace('  shut() "Shuts', '  static shut() "Shuts');
+    expect(zoo(after(text, from.files, from)(GATE))).toEqual([VALUE]);
+  });
+
+  test('an item that does not change keeps its imports', () => {
+    const text = gateUses('Zoo.build');
+    const from = codeOfText(text);
+    const r = over(from, text.replace('"At night."', '"By night."'));
+    expect(r.write.map((w) => w.path)).toEqual([SHUT]);
   });
 });

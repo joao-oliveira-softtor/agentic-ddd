@@ -70,6 +70,7 @@ function methodOf(entity: string, m: Method, source: string): IRMethod {
       ? { from: [...m.transition.from], to: m.transition.to }
       : null,
     emits: (m.emits ?? []).map((e) => `event:${e}`).sort(),
+    ...(m.uses?.length && { uses: [...m.uses].sort() }),
     source,
   };
 }

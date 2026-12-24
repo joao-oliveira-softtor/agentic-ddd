@@ -1,3 +1,5 @@
+import type { IR } from '../../contracts/ir';
+import { contractsOf } from '../graph';
 import { KEYWORDS } from './keywords';
 import type { Written } from './parse';
 import { tokenize } from './tokens';
@@ -18,12 +20,18 @@ const DATA = new RegExp(`(?:^|[\\s{}])(?:${KEYWORDS.data.join('|')})\\s*\\{`);
 export const declaresData = (text: string): boolean =>
   DATA.test(text.replace(TEXT_COMMENT_OR_CR, ' '));
 
-/** The declaration of `id` as written, for a method the `data` of its entity, then the `value` types it cites, directly or through another value; `undefined` when the text has no such item. */
-export function writtenItem(written: Written, id: string): string | undefined {
+/** The declaration of `id` as written, for a method the `data` of its entity, then the methods the item uses (each under its name) and the ports it needs, then the `value` types all of them cite, directly or through another value; `undefined` when the text has no such item. */
+export function writtenItem(
+  written: Written,
+  ir: IR,
+  id: string,
+): string | undefined {
   if (!written.has(id)) return undefined;
-  const ids = new Set([id]);
   const data = id.replace(/^method:(\w+)\..*$/, 'data:$1');
-  if (written.has(data)) ids.add(data);
+  const ids = new Set([
+    id,
+    ...[data, ...contractsOf(ir, id)].filter((i) => written.has(i)),
+  ]);
   // A Set visits what is added during the loop, so a cited value brings the ones it cites.
   for (const cited of ids) {
     const lexed = tokenize(written.get(cited)!);
@@ -32,5 +40,7 @@ export function writtenItem(written: Written, id: string): string | undefined {
       if (kind === 'name' && written.has(`valueobject:${value}`))
         ids.add(`valueobject:${value}`);
   }
-  return [...ids].map((i) => showCr(written.get(i)!)).join('\n\n');
+  const title = (i: string): string =>
+    i !== id && i.startsWith('method:') ? `// ${i.slice(7)}\n` : '';
+  return [...ids].map((i) => title(i) + showCr(written.get(i)!)).join('\n\n');
 }

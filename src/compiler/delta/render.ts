@@ -687,6 +687,8 @@ class Renderer {
       opts.push(`    emits: ${list(emits)},`);
       emits.forEach((ev) => this.importName(imports, file, ev, `${mAt}.emits`));
     }
+    if (orEmpty(m.uses).length > 0)
+      opts.push(`    uses: ${list(sorted(m.uses).map(literal))},`);
     m.params.forEach((p, i) =>
       this.importType(
         imports,

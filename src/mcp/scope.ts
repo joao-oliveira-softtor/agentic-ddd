@@ -51,7 +51,11 @@ export function scopeLock(lock: DomainLock, access: ModuleAccess): DomainLock {
       modules: ir.modules.filter((m) => access.has(m.name)),
       entities: entities.map(({ contains, references, ...e }) => ({
         ...e,
-        methods: e.methods.map((m) => ({ ...m, emits: keep(m.emits) })),
+        methods: e.methods.map(({ uses, ...m }) => ({
+          ...m,
+          emits: keep(m.emits),
+          ...optional('uses', uses),
+        })),
         ...optional('contains', contains),
         ...optional('references', references),
       })),

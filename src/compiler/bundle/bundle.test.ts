@@ -689,6 +689,38 @@ writeFileSync(out, JSON.stringify(base));`,
     expect(await leftovers(repo)).toEqual({ dirs: [], worktrees: 1 });
   }, 60_000);
 
+  test('a text whose new method uses one of the base gets its order and contract; a loop is refused with its members', async () => {
+    const send = (other: string) =>
+      compileBundle({
+        baseRoot: input().baseRoot,
+        baseRef: input().baseRef,
+        proposal: input().proposal,
+        text: `module shop
+
+entity Refund "A refund." {
+  settle() "Settles it." {
+    uses Order.pay, Refund.check
+  }
+  check() "Checks it."${other}
+}
+`,
+      });
+    const bundle = await send('');
+    const items = bundle.manifest.layers.target.items.map((i) => i.id);
+    expect(items.indexOf('method:Refund.settle')).toBeGreaterThan(
+      items.indexOf('method:Refund.check'),
+    );
+    const settle = bundle.files.filter((f) =>
+      f.content.includes('Calls operations: Order.pay, Refund.check'),
+    );
+    expect(settle.length).toBeGreaterThan(0);
+    const error = await send(' { uses Refund.settle }').catch((e: Error) => e);
+    expect(error).toMatchObject({ code: 'bundle.compile-failed' });
+    expect((error as Error).message).toContain(
+      'method:Refund.check -> method:Refund.settle -> method:Refund.check',
+    );
+  }, 180_000);
+
   test('a time limit of zero expires at once', async () => {
     expect(await refusal(compileBundle({ ...input(), timeoutMs: 0 }))).toBe(
       'bundle.compile-timeout',

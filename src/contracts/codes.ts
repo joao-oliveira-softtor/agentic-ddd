@@ -397,6 +397,8 @@ export const ERROR_CODES = {
   'validate.method-entity-missing':
     'A class with @AgentMethod has no @AgentEntity.',
   'validate.method-undecorated': 'A public entity method has no @AgentMethod.',
+  'validate.method-uses-cycle':
+    'Methods use each other in a cycle, so none can be implemented first.',
   'validate.name-pascal-case': 'A declared class name is not PascalCase.',
   'validate.operator-approval-unknown':
     'requiresApproval cites a use-case not in useCases.',
@@ -424,7 +426,8 @@ export const ERROR_CODES = {
   'validate.transition-without-states':
     'An entity has transitions but declares no states.',
   'validate.usecase-name-format': 'A use-case name is not snake_case.',
-  'validate.uses-unknown': 'A use-case uses a method that does not exist.',
+  'validate.uses-unknown':
+    'A use-case or a method uses a method that does not exist.',
   'validate.value-object-base-missing':
     'A value object does not extend the core ValueObject.',
   'validate.value-object-name-collision':

@@ -66,7 +66,7 @@ export async function analyzeCandidate(
           item,
           itemSpecification(ir, item, context.proposals, additions),
           configPath,
-          writtenItem(written, id),
+          writtenItem(written, ir, id),
         ),
       };
     }),

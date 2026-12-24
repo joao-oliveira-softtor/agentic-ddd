@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { compareStrings } from '../canonical';
+import { closureOf } from '../graph';
 import type { Coded, ErrorCode, IR, IREntity, IRUseCase } from '../ir';
 import { KEBAB, PASCAL } from '../validate';
 import {
@@ -76,6 +77,8 @@ const method = z.strictObject({
   params: list(field, LIMITS.params),
   returns: name,
   emits: list(name, LIMITS.references).optional(),
+  /** The methods it calls, as `method:Entity.method`. */
+  uses: list(name, LIMITS.uses).optional(),
   transition: z
     .strictObject({
       from: list(state, LIMITS.references).min(1),
@@ -360,6 +363,8 @@ interface BaseIndex {
   readonly portNames: readonly string[];
   /** `Entity.method` -> names of the events it emits. */
   readonly methodEmits: ReadonlyMap<string, readonly string[]>;
+  /** Method id -> ids of the methods it uses. */
+  readonly methodUses: ReadonlyMap<string, readonly string[]>;
   readonly classes: ReadonlySet<string>;
   readonly ids: ReadonlySet<string>;
   /** `entity:Name` of every entity another entity contains. */
@@ -383,6 +388,11 @@ function indexBase(base: IR | null, module: string): BaseIndex {
           m.id.replace(/^method:/, ''),
           m.emits.map((ev) => ev.replace(/^event:/, '')),
         ]),
+      ),
+    ),
+    methodUses: new Map(
+      entities.flatMap((e) =>
+        e.methods.map((m) => [m.id, orEmpty(m.uses)] as const),
       ),
     ),
     classes: baseClassNames(base),
@@ -416,6 +426,7 @@ class SemanticChecks {
   readonly #eventNames: ReadonlySet<string>;
   readonly #typeNames: ReadonlySet<string>;
   readonly #methodEmits: ReadonlyMap<string, readonly string[]>;
+  readonly #methodUses: ReadonlyMap<string, readonly string[]>;
   readonly #portNames: ReadonlySet<string>;
 
   constructor(delta: Delta, base: IR | null) {
@@ -441,6 +452,17 @@ class SemanticChecks {
           `${e.entity}.${m.name}`,
           m.emits ?? [],
         ]),
+      ),
+    ]);
+    this.#methodUses = new Map([
+      ...this.#base.methodUses,
+      ...[
+        ...delta.entities,
+        ...orEmpty(delta.entityAdditions).map((a) => ({ ...a, name: a.entity })),
+      ].flatMap((e) =>
+        e.methods.map(
+          (m) => [`method:${e.name}.${m.name}`, orEmpty(m.uses)] as const,
+        ),
       ),
     ]);
     this.#portNames = new Set([
@@ -737,9 +759,26 @@ class SemanticChecks {
     );
     this.emits(`${mp}.emits`, m.emits);
     this.noDuplicates(`${mp}.emits`, m.emits);
+    this.methodUses(`${mp}.uses`, `method:${scope.name}.${m.name}`, m.uses);
     if (m.transition)
       this.transition(scope.states, `${mp}.transition`, m.transition);
     this.invariants(scope, `${mp}.invariants`, m.invariants);
+  }
+
+  methodUses(
+    path: string,
+    id: string,
+    items: readonly string[] | undefined,
+  ): void {
+    this.noDuplicates(path, items);
+    this.uses(path, orEmpty(items));
+    const self = orEmpty(items).indexOf(id);
+    if (self >= 0)
+      this.add(
+        'delta.reference-unknown',
+        `${path}[${self}]`,
+        `${show(id)} cannot use itself`,
+      );
   }
 
   transition(
@@ -858,7 +897,11 @@ class SemanticChecks {
       const m = USES.exec(u);
       return (m && this.#methodEmits.get(`${m[1]}.${m[2]}`)) || [];
     };
-    for (const u of checkUses)
+    // A method causes the events of the ones it uses too.
+    const called = (uses: readonly string[]) => [
+      ...closureOf(uses, (u) => orEmpty(this.#methodUses.get(u))),
+    ];
+    for (const u of called(checkUses))
       for (const ev of emittedBy(u))
         if (!allEmits.includes(ev))
           this.add(
@@ -866,7 +909,7 @@ class SemanticChecks {
             `${path}.emits`,
             `${show(u)} emits ${show(ev)}, which is missing from emits`,
           );
-    const reachable = new Set(allUses.flatMap(emittedBy));
+    const reachable = new Set(called(allUses).flatMap(emittedBy));
     added.forEach((ev, i) => {
       if (!reachable.has(ev))
         this.add(

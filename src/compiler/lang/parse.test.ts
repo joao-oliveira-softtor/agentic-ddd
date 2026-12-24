@@ -525,7 +525,7 @@ describe('parseLang: errors', () => {
     [ent('m(): T x'), 'expected a text in double quotes, found "x"', 3, 8],
     [
       ent('m() "d" { foo }'),
-      'expected a transition, emits or rule, found "foo"',
+      'expected a transition, emits, uses or rule, found "foo"',
       3,
       11,
     ],

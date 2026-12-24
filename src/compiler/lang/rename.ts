@@ -215,7 +215,7 @@ function stepsOf(
   ];
 }
 
-/** The string literals of `key: ...` in the decorators of the classes (`only`: just those of that class). */
+/** The string literals of `key: ...` in the decorators of the classes and their methods (`only`: just those of that class). */
 function decoratorLiterals(
   source: ts.SourceFile,
   key: string,
@@ -224,7 +224,8 @@ function decoratorLiterals(
   return source.statements
     .filter(ts.isClassDeclaration)
     .filter((c) => only === undefined || c.name?.text === only)
-    .flatMap((c) => ts.getDecorators(c) ?? [])
+    .flatMap((c) => [c, ...c.members.filter(ts.isMethodDeclaration)])
+    .flatMap((d) => ts.getDecorators(d) ?? [])
     .flatMap((d) =>
       ts.isCallExpression(d.expression) ? d.expression.arguments : [],
     )

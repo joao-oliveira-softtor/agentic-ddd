@@ -47,6 +47,7 @@ const lock: DomainLock = {
             description: 'pay',
             transition: null,
             emits: ['event:OrderPaid', 'event:InvoiceIssued'],
+            uses: ['method:Order.pay', 'method:Invoice.issue'],
             source: 'x.ts:1',
           },
         ],
@@ -202,6 +203,7 @@ describe('scopeLock', () => {
     expect(order?.contains).toEqual(['entity:Line']);
     expect(order?.references).toBeUndefined();
     expect(order?.methods[0]?.emits).toEqual(['event:OrderPaid']);
+    expect(order?.methods[0]?.uses).toEqual(['method:Order.pay']);
     expect(line?.contains).toBeUndefined();
     const [useCase] = scoped.ir.useCases;
     expect(useCase?.uses).toEqual(['method:Order.pay']);

@@ -38,6 +38,7 @@ export interface MethodRecord {
   readonly description: string;
   readonly emits: readonly ClassRef[];
   readonly transition: TransitionSpec | null;
+  readonly uses?: readonly string[];
   readonly fn: Function;
   readonly source: SourceLoc;
 }

@@ -192,6 +192,22 @@ describe('renameModule', () => {
     );
   });
 
+  test('the `uses` of a method follow too', () => {
+    const cart = new Map([
+      [
+        'm/domain/cart.ts',
+        "export class Cart {\n  @AgentMethod({ uses: ['method:Cart.close'] })\n  leave() {}\n  @AgentMethod({ description: 'method:Cart.close' })\n  close() {}\n}\n",
+      ],
+    ]);
+    const out = renameModule(
+      cart,
+      [{ from: 'method:Cart.close', to: 'method:Cart.shut' }],
+      new Map([['method:Cart.close', 'm/domain/cart.ts:4']]),
+    ).get('m/domain/cart.ts')!;
+    expect(out).toContain("uses: ['method:Cart.shut']");
+    expect(out).toContain("description: 'method:Cart.close'");
+  });
+
   test('a declaration the service cannot find is refused, not skipped', () => {
     const odd = new Map([['m/domain/cart.ts', 'export function Cart() {}\n']]);
     try {
